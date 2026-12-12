@@ -274,12 +274,20 @@ def _estilos(factor: float = 1.0):
             leading=24,
             textColor=AZUL,
         ),
+        "folio_rotulo": ParagraphStyle(
+            "folio_rotulo",
+            fontName="Helvetica",
+            fontSize=6.5,
+            leading=8,
+            textColor=GRIS,
+            alignment=TA_RIGHT,
+        ),
         "folio": ParagraphStyle(
             "folio",
-            fontName="Helvetica",
-            fontSize=8,
-            leading=10,
-            textColor=GRIS,
+            fontName="Helvetica-Bold",
+            fontSize=10.5,
+            leading=12.5,
+            textColor=AZUL,
             alignment=TA_RIGHT,
         ),
         # Los bloques se separan por un espacio de poco más de medio renglón.
@@ -424,7 +432,10 @@ def _encabezado(doc, e):
         [
             [
                 Paragraph(escape(doc.tipo.nombre), estilo),
-                Paragraph(f"Folio {doc.folio}", e["folio"]),
+                [
+                    Paragraph("FOLIO", e["folio_rotulo"]),
+                    Paragraph(escape(doc.folio), e["folio"]),
+                ],
             ]
         ],
         colWidths=[ancho - 4.6 * cm, 4.6 * cm],
@@ -527,9 +538,6 @@ def _validacion(c, doc, qr):
     c.setFont("Courier-Bold", 9.5)
     c.setFillColor(AZUL)
     c.drawString(x + 3.35 * cm, y - 0.02 * cm, doc.codigo_visible)
-    c.setFont("Helvetica-Bold", 7.5)
-    c.setFillColor(TINTA)
-    c.drawString(x + 8.1 * cm, y, f"Folio: {doc.folio}")
     y -= 0.42 * cm
     c.setFont("Helvetica", 6.8)
     c.setFillColor(GRIS)

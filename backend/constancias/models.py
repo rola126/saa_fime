@@ -264,7 +264,7 @@ class Documento(models.Model):
 
     @staticmethod
     def siguiente_folio():
-        """Siguiente folio del año, p. ej. ``FIME-SACAD-2026-00001``.
+        """Siguiente folio del año, p. ej. ``SACAD-2026-00001``.
 
         El prefijo (``FOLIO_PREFIJO``: institución y área que expide) y el año
         van fijos; el consecutivo reinicia cada año.

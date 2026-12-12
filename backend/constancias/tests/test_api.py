@@ -345,16 +345,14 @@ class ApiTest(TestCase):
         self.emitir()
         self.emitir()
         folios = list(Documento.objects.order_by("id").values_list("folio", flat=True))
-        self.assertEqual(
-            folios, [f"FIME-SACAD-{anio}-00001", f"FIME-SACAD-{anio}-00002"]
-        )
+        self.assertEqual(folios, [f"SACAD-{anio}-00001", f"SACAD-{anio}-00002"])
 
     def test_el_consecutivo_reinicia_cada_anio(self):
         self.emitir()
         del_proximo = date(timezone.localdate().year + 1, 1, 15)
         anio = del_proximo.year
         with patch("constancias.models.timezone.localdate", return_value=del_proximo):
-            self.assertEqual(Documento.siguiente_folio(), f"FIME-SACAD-{anio}-00001")
+            self.assertEqual(Documento.siguiente_folio(), f"SACAD-{anio}-00001")
 
     def test_los_folios_con_el_formato_anterior_no_cuentan(self):
         self.emitir()
@@ -362,8 +360,8 @@ class ApiTest(TestCase):
         self.assertTrue(Documento.siguiente_folio().endswith("-00001"))
 
     def test_el_prefijo_se_configura(self):
-        with self.settings(FOLIO_PREFIJO="FIME-SGRAL"):
-            self.assertTrue(Documento.siguiente_folio().startswith("FIME-SGRAL-"))
+        with self.settings(FOLIO_PREFIJO="FIME-SACAD"):
+            self.assertTrue(Documento.siguiente_folio().startswith("FIME-SACAD-"))
 
     def test_texto_que_no_cabe_en_la_hoja_no_emite_ni_gasta_folio(self):
         self.tipo.cuerpo = "{vacaciones}\n\n" * 4
@@ -374,7 +372,7 @@ class ApiTest(TestCase):
         self.assertEqual(Documento.objects.count(), 0)
         self.assertEqual(ArchivoPdf.objects.count(), 0)
         self.assertEqual(
-            Documento.siguiente_folio(), f"FIME-SACAD-{timezone.localdate().year}-00001"
+            Documento.siguiente_folio(), f"SACAD-{timezone.localdate().year}-00001"
         )
 
     # --- campo con valor inicial («A quien corresponda») -------------

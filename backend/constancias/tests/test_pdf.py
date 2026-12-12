@@ -6,6 +6,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from PIL import Image
+from reportlab.platypus import Table
 
 from constancias import integridad
 from constancias.models import Alumno, Documento, TipoDocumento
@@ -78,6 +79,12 @@ class PdfTest(TestCase):
         return [
             getattr(p, "text", getattr(p, "texto", "")) for p in _contenido(self.doc)
         ]
+
+    def test_el_folio_va_con_su_etiqueta_junto_al_titulo(self):
+        titulo = next(p for p in _contenido(self.doc) if isinstance(p, Table))
+        nombre, folio = titulo._cellvalues[0]  # noqa: SLF001
+        self.assertEqual(nombre.text, "Constancia")
+        self.assertEqual([p.text for p in folio], ["FOLIO", "FIME-2026-000001"])
 
     def test_el_lema_va_justo_despues_de_atentamente(self):
         textos = self._textos()

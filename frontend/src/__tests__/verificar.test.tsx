@@ -7,7 +7,7 @@ import Verificar from '../pages/Verificar'
 
 const documento = {
   tipo: 'Constancia de Estudios',
-  folio: 'FIME-2026-000001',
+  folio: 'SACAD-2026-00001',
   codigo: 'ABCD-EFGH-JKMN',
   nombre: 'JUAN PEREZ',
   emisor: 'Facultad de Ingeniería Mecánica y Eléctrica, Unidad Norte',

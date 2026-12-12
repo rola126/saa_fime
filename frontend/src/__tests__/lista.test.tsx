@@ -9,7 +9,7 @@ const tipos = [
 ]
 
 const documento = {
-  folio: 'FIME-SACAD-2026-00001',
+  folio: 'SACAD-2026-00001',
   codigo: 'ABCDEFGHJKMN',
   tipo: 'Constancia de Terminación de Estudios',
   tipo_clave: '02',
@@ -50,7 +50,7 @@ describe('Lista', () => {
         <Lista />
       </MemoryRouter>,
     )
-    expect(await screen.findByText('FIME-SACAD-2026-00001')).toBeInTheDocument()
+    expect(await screen.findByText('SACAD-2026-00001')).toBeInTheDocument()
     expect(screen.getByText('02')).toHaveClass('clave')
   })
 
