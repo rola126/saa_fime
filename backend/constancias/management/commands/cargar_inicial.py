@@ -5,7 +5,10 @@ from django.core.management.base import BaseCommand
 
 from constancias.models import TipoDocumento
 
-CIERRE = "Se extiende la presente el día {fecha}, para los fines que convengan."
+CIERRE = (
+    "Se extiende la presente a petición del interesado, "
+    "para los fines legales a que haya lugar."
+)
 
 TIPOS = [
     (

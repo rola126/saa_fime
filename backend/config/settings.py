@@ -122,12 +122,24 @@ if not DEBUG:
 
 # --- Sistema de constancias --------------------------------------------------
 KEYS_DIR = Path(os.environ.get("KEYS_DIR", BASE_DIR / "keys"))
-INSTITUCION = os.environ.get("INSTITUCION", "Universidad Autónoma de Nuevo León")
+INSTITUCION = os.environ.get("INSTITUCION", "Universidad Autónoma de Coahuila")
 DEPENDENCIA = os.environ.get(
     "DEPENDENCIA", "Facultad de Ingeniería Mecánica y Eléctrica"
 )
-FIRMANTE_NOMBRE = os.environ.get("FIRMANTE_NOMBRE", "NOMBRE DEL FIRMANTE")
-FIRMANTE_CARGO = os.environ.get("FIRMANTE_CARGO", "Subdirector Académico")
+CIUDAD = os.environ.get("CIUDAD", "Monclova, Coahuila")
+PIE_DIRECCION = os.environ.get(
+    "PIE_DIRECCION",
+    "Barranquilla S/N, Col. Guadalupe, C.P. 25750 Monclova, Coah. México.|"
+    "Tel. 866 635 3847, www.uadec.mx/fime-un/",
+)
+LOGO_PATH = os.environ.get("LOGO_PATH", str(BASE_DIR / "assets" / "logo_uadec.png"))
+LOGO_FACULTAD_PATH = os.environ.get(
+    "LOGO_FACULTAD_PATH", str(BASE_DIR / "assets" / "logo_fime.png")
+)
+FIRMANTE_NOMBRE = os.environ.get("FIRMANTE_NOMBRE", "Dr. Jesús Rolando Rodríguez Silva")
+FIRMANTE_CARGO = os.environ.get(
+    "FIRMANTE_CARGO", "Director de la Facultad de Ingeniería Mecánica y Eléctrica"
+)
 
 # URL pública de verificación (la que lleva el QR): la página del frontend/FIME.
 VERIFY_BASE_URL = os.environ.get("VERIFY_BASE_URL", "http://localhost:5173/verificar")

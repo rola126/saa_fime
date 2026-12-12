@@ -1,10 +1,10 @@
-"""EnvÃ­a a la web de la FIME los documentos nuevos/cancelados (modelo push).
+"""Envía a la web de la FIME los documentos nuevos/cancelados (modelo push).
 
-Ejecutar periÃ³dicamente con el Programador de tareas de Windows, p. ej. cada 10 min:
+Ejecutar periódicamente con el Programador de tareas de Windows, p. ej. cada 10 min:
     python manage.py sincronizar_web
 
 Seguridad: el cuerpo JSON va firmado con HMAC-SHA256 (cabecera X-FIME-Signature) usando
-FIME_SYNC_SECRET, y solo se envÃ­an datos mÃ­nimos (sin calificaciones ni estado de pago).
+FIME_SYNC_SECRET, y solo se envían datos mínimos (sin calificaciones ni estado de pago).
 """
 
 import hashlib
@@ -69,7 +69,7 @@ class Command(BaseCommand):
             )
             r.raise_for_status()
         except requests.RequestException as e:
-            self.stderr.write(f"Fallo de envÃ­o (se reintentarÃ¡): {e}")
+            self.stderr.write(f"Fallo de envío (se reintentará): {e}")
             return
         Documento.objects.filter(pk__in=[d.pk for d in pendientes]).update(
             sincronizado=timezone.now()

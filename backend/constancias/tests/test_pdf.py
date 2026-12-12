@@ -1,0 +1,53 @@
+import tempfile
+from pathlib import Path
+
+from django.contrib.auth.models import User
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from PIL import Image
+
+from constancias import firma
+from constancias.models import Alumno, Documento, TipoDocumento
+from constancias.pdf import generar_pdf, render_cuerpo
+
+_KEYS = Path(tempfile.mkdtemp())
+
+
+@override_settings(KEYS_DIR=_KEYS)
+class PdfTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        firma.generar_llaves(forzar=True)
+        tipo = TipoDocumento.objects.create(
+            nombre="Constancia", cuerpo="Se hace constar que <b>{nombre}</b> ({folio})."
+        )
+        usuario = User.objects.create_user("u", password="x")
+        alumno = Alumno.objects.create(matricula="1", nombre="X", carrera="C")
+        cls.doc = Documento(
+            folio="FIME-2026-000001",
+            tipo=tipo,
+            alumno=alumno,
+            emitido_por=usuario,
+            fecha=timezone.now(),
+            datos={"nombre": "<i>PEREZ</i> & HIJOS", "matricula": "1"},
+        )
+        firma.firmar(cls.doc)
+
+    def test_escapa_datos_del_alumno(self):
+        texto = render_cuerpo(self.doc)
+        self.assertIn("&lt;i&gt;PEREZ&lt;/i&gt; &amp; HIJOS", texto)
+        self.assertIn("<b>", texto)  # el marcado de la plantilla se conserva
+
+    def test_genera_pdf_sin_logo(self):
+        self.assertTrue(generar_pdf(self.doc).startswith(b"%PDF"))
+
+    def test_genera_pdf_con_logo(self):
+        ruta = Path(tempfile.mkdtemp()) / "logo.png"
+        Image.new("RGBA", (300, 200), (11, 61, 107, 255)).save(ruta)
+        with override_settings(LOGO_PATH=str(ruta)):
+            sin = len(generar_pdf(self.doc))
+        self.assertGreater(sin, 1000)
+
+    def test_logo_inexistente_se_ignora(self):
+        with override_settings(LOGO_PATH="C:/no/existe.png"):
+            self.assertTrue(generar_pdf(self.doc).startswith(b"%PDF"))

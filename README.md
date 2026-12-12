@@ -60,8 +60,9 @@ npm run dev        # http://localhost:5173  (redirige /api al backend)
 | `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_HTTPS` | Modo y red |
 | `CORS_ALLOWED_ORIGINS` | Origen(es) del frontend, si se sirve desde otro dominio |
 | `DJANGO_DB_PATH`, `KEYS_DIR` | Ubicación de la base de datos y de las llaves |
-| `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA` | Encabezado y firmante del PDF |
-| `VERIFY_BASE_URL` | URL base que lleva el QR (p. ej. `https://fime.uanl.mx/verificar`) |
+| `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
+| `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |
+| `VERIFY_BASE_URL` | URL base que lleva el QR (p. ej. `https://www.uadec.mx/fime-un/verificar`) |
 | `FIME_SYNC_URL`, `FIME_SYNC_SECRET` | Endpoint receptor en la web de la FIME y secreto HMAC |
 
 Frontend: `VITE_API_URL` (opcional; por defecto `/api`).
