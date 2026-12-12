@@ -133,6 +133,8 @@ INSTITUCION = os.environ.get("INSTITUCION", "Universidad Autónoma de Coahuila")
 DEPENDENCIA = os.environ.get(
     "DEPENDENCIA", "Facultad de Ingeniería Mecánica y Eléctrica"
 )
+# La FIME tiene dos unidades; esta distingue a la Unidad Norte de la Unidad Laguna.
+UNIDAD = os.environ.get("UNIDAD", "Unidad Norte")
 CIUDAD = os.environ.get("CIUDAD", "Monclova, Coahuila")
 PIE_DIRECCION = os.environ.get(
     "PIE_DIRECCION",
@@ -143,10 +145,11 @@ LOGO_PATH = os.environ.get("LOGO_PATH", str(BASE_DIR / "assets" / "logo_uadec.pn
 LOGO_FACULTAD_PATH = os.environ.get(
     "LOGO_FACULTAD_PATH", str(BASE_DIR / "assets" / "logo_fime.png")
 )
-LEMA = os.environ.get("LEMA", "EN EL BIEN FINCAMOS EL SABER")  # vacío = sin lema
+LEMA = os.environ.get("LEMA", "En el bien fincamos el saber")  # vacío = sin lema
 FIRMANTE_NOMBRE = os.environ.get("FIRMANTE_NOMBRE", "Dr. Jesús Rolando Rodríguez Silva")
 FIRMANTE_CARGO = os.environ.get(
-    "FIRMANTE_CARGO", "Director de la Facultad de Ingeniería Mecánica y Eléctrica"
+    "FIRMANTE_CARGO",
+    "Director de la Facultad de Ingeniería Mecánica y Eléctrica, Unidad Norte",
 )
 
 # URL pública de verificación (la que lleva el QR): la página del frontend/FIME.

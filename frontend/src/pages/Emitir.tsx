@@ -82,8 +82,9 @@ export default function Emitir() {
         alumno,
         tipo: Number(tipoId),
         campos,
-        // Solo el administrador puede cambiar la fecha de expedición.
-        ...(perfil?.es_admin ? { fecha } : {}),
+        // Solo el administrador puede cambiar la fecha de expedición, y solo se envía si
+        // la cambió: si no, el servidor usa su propio «hoy» (evita choques de zona horaria).
+        ...(perfil?.es_admin && fecha !== hoy() ? { fecha } : {}),
         ...pago,
         monto: pago.monto || '0',
       })

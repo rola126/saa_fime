@@ -10,28 +10,33 @@ import qrcode
 from django.conf import settings
 from django.utils import timezone
 from reportlab.lib.colors import HexColor
-from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_RIGHT
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.lib.utils import ImageReader, simpleSplit
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Frame, Paragraph, Spacer, Table, TableStyle
+from reportlab.platypus.flowables import Flowable, HRFlowable
 
 AZUL = HexColor("#3251AC")  # azul de las franjas del Word oficial
 ORO = HexColor("#BF9B4C")  # franja dorada del pie
-GRIS = HexColor("#555555")
-FONDO = HexColor("#f1f3f6")
+GRIS = HexColor("#5b6372")
+TINTA = HexColor("#1c2233")  # texto: casi negro, más suave que el negro puro
+LINEA = HexColor("#d9dee8")  # filetes y bordes
+TARJETA = HexColor("#f5f7fb")  # fondo de las fichas
+BLANCO = HexColor("#ffffff")
 NEGRO = HexColor("#000000")
 ANCHO, ALTO = letter
 MARGEN_X = 3.0 * cm  # igual que el Word del membrete
-# Composición del cuerpo, tomada del Word oficial: Arial 11 pt con interlineado
-# de 1.5 (18.95 pt) y margen superior de 1900 twips.
-FUENTE = 11
-RENGLON = 18.95
-# Si el texto no cabe con el interlineado del Word, se aprieta por pasos (1.0 = Word).
-FACTORES_RENGLON = (1.0, 0.85, 0.77, 0.7, 0.67)
-TOPE_CUERPO_CM = 3.331  # 3.351 del Word, ajustado a la línea base de ReportLab
+# Composición del cuerpo (diseño «premium»): Helvetica 10.5 pt con interlineado de
+# 15.5 pt y títulos en Times. Si el texto no cabe en la hoja se aprieta el
+# interlineado por pasos (1.0 = el de diseño; 0.82 equivale a interlineado sencillo).
+FUENTE = 10.5
+RENGLON = 15.5
+FACTORES_RENGLON = (1.0, 0.94, 0.88, 0.82)
+TOPE_CUERPO_CM = 3.35  # margen superior del Word (1900 twips)
 MESES = (
     "enero",
     "febrero",
@@ -96,6 +101,7 @@ def _valores(doc) -> dict[str, str]:
         fecha=fecha_larga(doc.fecha),
         institucion=settings.INSTITUCION,
         dependencia=settings.DEPENDENCIA,
+        unidad=settings.UNIDAD,
     )
     return valores
 
@@ -184,32 +190,123 @@ def _pie(c):
         c.drawCentredString(ANCHO / 2, _y(26.206 + i * 0.4064), linea.strip())
 
 
+class _Rotulo(Flowable):
+    """Línea de texto con espacio entre letras (los párrafos no lo traen)."""
+
+    def __init__(self, texto, fuente, tamano, color, espacio, alinear="left"):
+        super().__init__()
+        self.texto, self.fuente, self.tamano = texto, fuente, tamano
+        self.color, self.espacio, self.alinear = color, espacio, alinear
+        self.ancho = 0
+
+    def wrap(self, ancho, alto):
+        """Ocupa todo el ancho y una línea de alto."""
+        self.ancho = ancho
+        return ancho, self.tamano * 1.3
+
+    def draw(self):
+        """Dibuja el texto alineado, con el espaciado entre letras."""
+        medida = stringWidth(self.texto, self.fuente, self.tamano)
+        medida += self.espacio * (len(self.texto) - 1)
+        x = {"left": 0, "center": (self.ancho - medida) / 2}[self.alinear]
+        self.canv.saveState()  # el espaciado no debe pasar al texto siguiente
+        texto = self.canv.beginText(x, self.tamano * 0.28)
+        texto.setFont(self.fuente, self.tamano)
+        texto.setFillColor(self.color)
+        texto.setCharSpace(self.espacio)
+        texto.textOut(self.texto)
+        self.canv.drawText(texto)
+        self.canv.restoreState()
+
+
 def _estilos(factor: float = 1.0):
-    """Estilos de párrafo del cuerpo (Helvetica ≈ Arial del Word)."""
+    """Estilos de párrafo del cuerpo."""
     renglon = RENGLON * factor
-    base = {"fontName": "Helvetica", "fontSize": FUENTE, "leading": renglon}
-    negrita = {**base, "fontName": "Helvetica-Bold"}
+    base = {
+        "fontName": "Helvetica",
+        "fontSize": FUENTE,
+        "leading": renglon,
+        "textColor": TINTA,
+    }
+    centro = {**base, "alignment": TA_CENTER}
     return {
-        "fecha": ParagraphStyle("fecha", alignment=TA_RIGHT, **base),
-        "titulo": ParagraphStyle("titulo", alignment=TA_LEFT, **negrita),
-        # Un párrafo termina como una línea en blanco (como dos «Enter» en Word).
-        "cuerpo": ParagraphStyle(
-            "cuerpo", alignment=TA_JUSTIFY, spaceAfter=renglon, **base
+        "fecha": ParagraphStyle(
+            "fecha", **{**base, "fontSize": 9.5, "textColor": GRIS}, alignment=TA_RIGHT
         ),
-        "subtitulo": ParagraphStyle("subtitulo", alignment=TA_LEFT, **negrita),
-        "centro": ParagraphStyle("centro", alignment=TA_CENTER, **base),
-        "centro_b": ParagraphStyle("centro_b", alignment=TA_CENTER, **negrita),
+        "titulo": ParagraphStyle(
+            "titulo",
+            fontName="Times-Roman",
+            fontSize=21,
+            leading=24,
+            textColor=AZUL,
+        ),
+        "folio": ParagraphStyle(
+            "folio",
+            fontName="Helvetica",
+            fontSize=8,
+            leading=10,
+            textColor=GRIS,
+            alignment=TA_RIGHT,
+        ),
+        # Los bloques se separan por un espacio de poco más de medio renglón.
+        "cuerpo": ParagraphStyle(
+            "cuerpo", **base, alignment=TA_JUSTIFY, spaceAfter=0.5 * renglon
+        ),
+        "nombre": ParagraphStyle(
+            "nombre", fontName="Times-Bold", fontSize=16, leading=19, textColor=TINTA
+        ),
+        "matricula": ParagraphStyle(
+            "matricula",
+            fontName="Helvetica",
+            fontSize=9.5,
+            leading=13,
+            textColor=GRIS,
+        ),
         "celda": ParagraphStyle(
-            "celda", fontName="Helvetica", fontSize=10, leading=12, textColor=GRIS
+            "celda", fontName="Helvetica", fontSize=9, leading=11.5, textColor=GRIS
         ),
         "celda_b": ParagraphStyle(
-            "celda_b", fontName="Helvetica-Bold", fontSize=10, leading=12
+            "celda_b",
+            fontName="Helvetica-Bold",
+            fontSize=10,
+            leading=12,
+            textColor=TINTA,
+        ),
+        "lema": ParagraphStyle(
+            "lema", **{**centro, "fontName": "Times-Italic", "fontSize": 12.5}
+        ),
+        "firmante": ParagraphStyle(
+            "firmante", **{**centro, "fontName": "Helvetica-Bold", "fontSize": 11}
+        ),
+        "cargo": ParagraphStyle("cargo", **{**centro, "fontSize": 9.5, "leading": 13}),
+        "institucion": ParagraphStyle(
+            "institucion",
+            **{**centro, "fontSize": 8.5, "leading": 12, "textColor": GRIS},
         ),
     }
 
 
+def _ficha(bloque: str, e):
+    """Destacado del interesado: la primera línea es el nombre y el resto, datos."""
+    lineas = [linea.strip()[1:].strip() for linea in bloque.splitlines()]
+    filas = [[Paragraph(lineas[0], e["nombre"])]]
+    filas += [[Paragraph(linea, e["matricula"])] for linea in lineas[1:]]
+    ficha = Table(filas, colWidths=[ANCHO - 2 * MARGEN_X], hAlign="LEFT")
+    ficha.setStyle(
+        TableStyle(
+            [
+                ("LINEBEFORE", (0, 0), (0, -1), 2.4, ORO),
+                ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                ("TOPPADDING", (0, 0), (-1, -1), 0),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+            ]
+        )
+    )
+    return ficha
+
+
 def _tabla(bloque: str, e):
-    """Cuadro de datos: cada línea ``| etiqueta | valor |`` es una fila."""
+    """Ficha de datos: cada línea ``| etiqueta | valor |`` es una fila."""
     filas = []
     for linea in bloque.splitlines():
         etiqueta, _, valor = linea.strip().strip("|").partition("|")
@@ -220,15 +317,19 @@ def _tabla(bloque: str, e):
             [Paragraph(etiqueta.strip(), e["celda"]), Paragraph(valor, e["celda_b"])]
         )
     ancho = ANCHO - 2 * MARGEN_X
-    tabla = Table(filas, colWidths=[6.4 * cm, ancho - 6.4 * cm], hAlign="LEFT")
+    tabla = Table(filas, colWidths=[6.0 * cm, ancho - 6.0 * cm], hAlign="LEFT")
     tabla.setStyle(
         TableStyle(
             [
+                ("BACKGROUND", (0, 0), (-1, -1), TARJETA),
+                ("BOX", (0, 0), (-1, -1), 0.5, LINEA),
+                ("LINEBELOW", (0, 0), (-1, -2), 0.5, LINEA),
+                ("LINEBEFORE", (0, 0), (0, -1), 2.4, AZUL),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("LINEBELOW", (0, 0), (-1, -1), 0.5, HexColor("#d3d7de")),
-                ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                ("TOPPADDING", (0, 0), (-1, -1), 1.8),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 1.8),
+                ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, -1), 2.6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2.6),
             ]
         )
     )
@@ -236,98 +337,151 @@ def _tabla(bloque: str, e):
 
 
 def _bloques(doc, e, renglon: float):
-    """Convierte el texto de la plantilla en elementos (párrafos, títulos, tablas).
+    """Convierte el texto de la plantilla en elementos (párrafos, títulos, fichas).
 
     Los bloques se separan con una línea en blanco. Un bloque cuyas líneas
-    empiezan con ``|`` es un cuadro de datos y uno que empieza con ``# `` es un
-    subtítulo; el resto son párrafos justificados.
+    empiezan con ``|`` es una ficha de datos, con ``>`` el destacado del
+    interesado y con ``# `` un subtítulo; el resto son párrafos justificados.
     """
+    hueco = Spacer(1, 0.5 * renglon)
     for bloque in render_cuerpo(doc).split("\n\n"):
         texto = bloque.strip()
         if not texto:
             continue
-        lineas = texto.splitlines()
-        if all(linea.strip().startswith("|") for linea in lineas):
+        lineas = [linea.strip() for linea in texto.splitlines()]
+        if all(linea.startswith("|") for linea in lineas):
             yield _tabla(texto, e)
-            yield Spacer(1, renglon)
+            yield hueco
+        elif all(linea.startswith(">") for linea in lineas):
+            yield _ficha(texto, e)
+            yield hueco
         elif texto.startswith("# "):
-            yield Paragraph(texto[2:].strip(), e["subtitulo"])
+            yield Spacer(1, 0.15 * renglon)
+            yield _Rotulo(texto[2:].strip().upper(), "Helvetica-Bold", 8.5, AZUL, 0.9)
+            yield Spacer(1, 0.3 * renglon)
         else:
             parrafo = _sin_huerfana(texto).replace("\n", "<br/>")
             yield Paragraph(parrafo, e["cuerpo"])
 
 
+def _encabezado(doc, e):
+    """Fecha a la derecha, título con el folio al costado y filete dorado."""
+    ancho = ANCHO - 2 * MARGEN_X
+    titulo = Table(
+        [
+            [
+                Paragraph(escape(doc.tipo.nombre), e["titulo"]),
+                Paragraph(f"Folio {doc.folio}", e["folio"]),
+            ]
+        ],
+        colWidths=[ancho - 4.6 * cm, 4.6 * cm],
+        hAlign="LEFT",
+    )
+    titulo.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                ("TOPPADDING", (0, 0), (-1, -1), 0),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ]
+        )
+    )
+    return [
+        Paragraph(f"{escape(settings.CIUDAD)}, {fecha_larga(doc.fecha)}.", e["fecha"]),
+        Spacer(1, 0.35 * cm),
+        titulo,
+        HRFlowable(
+            width="100%", thickness=1.1, color=ORO, spaceBefore=2, spaceAfter=0.4 * cm
+        ),
+    ]
+
+
 def _contenido(doc, factor: float = 1.0):
-    """Elementos del texto: fecha, título, cuerpo, ``ATENTAMENTE``, lema y firmante."""
+    """Elementos del texto: encabezado, cuerpo, ``ATENTAMENTE``, lema y firmante."""
     e = _estilos(factor)
     renglon = RENGLON * factor
-    en_blanco = Spacer(1, renglon)
     piezas = [
-        Paragraph(f"{escape(settings.CIUDAD)}, {fecha_larga(doc.fecha)}.", e["fecha"]),
-        en_blanco,
-        Paragraph(escape(doc.tipo.nombre.upper()), e["titulo"]),
-        en_blanco,
+        *_encabezado(doc, e),
         *_bloques(doc, e, renglon),
-        Paragraph("ATENTAMENTE", e["centro_b"]),
+        Spacer(1, 0.25 * renglon),
+        _Rotulo("ATENTAMENTE", "Helvetica-Bold", 9.5, TINTA, 2.2, "center"),
     ]
     if settings.LEMA:
-        piezas.append(Paragraph(f"\u201c{escape(settings.LEMA)}\u201d", e["centro_b"]))
+        piezas.append(Paragraph(f"\u00ab{escape(settings.LEMA)}\u00bb", e["lema"]))
     piezas += [
-        Spacer(1, 2 * RENGLON),  # espacio para la firma (no se aprieta)
-        Paragraph(escape(settings.FIRMANTE_NOMBRE), e["centro_b"]),
-        Paragraph(escape(settings.FIRMANTE_CARGO), e["centro"]),
-        Paragraph(escape(settings.INSTITUCION), e["centro"]),
+        Spacer(1, 0.55 * cm),  # documento digital: sin renglón ni espacio de firma
+        Paragraph(escape(settings.FIRMANTE_NOMBRE), e["firmante"]),
+        Paragraph(escape(settings.FIRMANTE_CARGO), e["cargo"]),
+        Paragraph(escape(settings.INSTITUCION), e["institucion"]),
     ]
     return piezas
 
 
-def _folio(c, doc):
-    """Folio pequeño, a la derecha, en el renglón en blanco bajo la fecha."""
-    c.setFillColor(GRIS)
-    c.setFont("Helvetica", 8)
-    c.drawRightString(
-        ANCHO - MARGEN_X, _y(TOPE_CUERPO_CM + 1.05), f"Folio: {doc.folio}"
-    )
-
-
-def _linea(c, x, y, texto, fuente, tamano, color=NEGRO):
-    """Escribe una línea de texto y devuelve la ``y`` de la siguiente."""
-    c.setFillColor(color)
-    c.setFont(fuente, tamano)
-    c.drawString(x, y, texto)
-    return y - (tamano + 2.6)
-
-
 def _validacion(c, doc, qr):
-    """Caja «Validación documental»: QR, folio, huella SHA-256 y URL de consulta."""
+    """Tarjeta «Validación documental»: QR, folio, huella SHA-256 y URL de consulta."""
     base, alto_caja = 2.9 * cm, 3.0 * cm  # sobre las franjas del pie
     ancho_caja = ANCHO - 2 * MARGEN_X
-    c.setFillColor(FONDO)
-    c.setStrokeColor(HexColor("#c9ced6"))
-    c.setLineWidth(0.6)
-    c.roundRect(MARGEN_X, base, ancho_caja, alto_caja, 6, fill=1, stroke=1)
+    c.setFillColor(BLANCO)
+    c.setStrokeColor(LINEA)
+    c.setLineWidth(0.7)
+    c.rect(MARGEN_X, base, ancho_caja, alto_caja, fill=1, stroke=1)
+    c.setFillColor(AZUL)
+    c.rect(MARGEN_X, base, 0.17 * cm, alto_caja, fill=1, stroke=0)
+
+    lado = 2.2 * cm
+    c.setStrokeColor(LINEA)
+    c.rect(
+        MARGEN_X + 0.55 * cm,
+        base + (alto_caja - lado) / 2,
+        lado,
+        lado,
+        fill=0,
+        stroke=1,
+    )
     c.drawImage(
-        ImageReader(qr), MARGEN_X + 0.3 * cm, base + 0.35 * cm, 2.6 * cm, 2.6 * cm
+        ImageReader(qr),
+        MARGEN_X + 0.65 * cm,
+        base + (alto_caja - lado) / 2 + 0.1 * cm,
+        lado - 0.2 * cm,
+        lado - 0.2 * cm,
     )
 
-    x = MARGEN_X + 3.0 * cm
-    ancho = ancho_caja - 3.0 * cm - 0.3 * cm
-    y = base + alto_caja - 0.55 * cm
-    y = _linea(c, x, y, "VALIDACIÓN DOCUMENTAL", "Helvetica-Bold", 8.5, AZUL)
+    x = MARGEN_X + 3.3 * cm
+    ancho = ancho_caja - 3.3 * cm - 0.3 * cm
+    y = base + alto_caja - 0.62 * cm
+    c.saveState()  # el espaciado entre letras solo vale para este rótulo
+    rotulo = c.beginText(x, y)
+    rotulo.setFont("Helvetica-Bold", 8)
+    rotulo.setFillColor(AZUL)
+    rotulo.setCharSpace(1.0)
+    rotulo.textOut("VALIDACIÓN DOCUMENTAL")
+    c.drawText(rotulo)
+    c.restoreState()
+    y -= 0.45 * cm
     aviso = (
         "Verifique la autenticidad e integridad de este documento mediante el "
         "código QR o el portal institucional de verificación."
     )
+    c.setFillColor(GRIS)
+    c.setFont("Helvetica", 7)
     for linea in simpleSplit(aviso, "Helvetica", 7, ancho):
-        y = _linea(c, x, y, linea, "Helvetica", 7)
-    y = _linea(c, x, y, f"Folio: {doc.folio}", "Helvetica-Bold", 7.5)
-    c.setFillColor(NEGRO)
+        c.drawString(x, y, linea)
+        y -= 0.33 * cm
+    c.setFillColor(TINTA)
+    c.setFont("Helvetica-Bold", 7.5)
+    c.drawString(x, y - 0.03 * cm, f"Folio: {doc.folio}")
+    y -= 0.42 * cm
     c.setFont("Helvetica-Bold", 6.5)
     c.drawString(x, y, "Huella SHA-256:")
     c.setFont("Courier", 6.5)
+    c.setFillColor(GRIS)
     c.drawString(x + 2.0 * cm, y, doc.huella)
-    y -= 6.5 + 2.6
-    _linea(c, x, y, url_verificacion(doc), "Helvetica", 6.8, AZUL)
+    y -= 0.36 * cm
+    c.setFont("Helvetica", 6.8)
+    c.setFillColor(AZUL)
+    c.drawString(x, y, url_verificacion(doc))
 
 
 def _componer(doc, qr, factor: float) -> bytes | None:
@@ -339,7 +493,6 @@ def _componer(doc, qr, factor: float) -> bytes | None:
     _membrete(c)
     _pie(c)
     _validacion(c, doc, qr)
-    _folio(c, doc)
 
     # Zona de texto: entre el membrete y la caja de validación.
     y_inf = 6.2 * cm

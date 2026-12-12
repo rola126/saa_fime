@@ -29,10 +29,10 @@ T = CampoTipo.Tipo
 TIPOS = [
     (
         "Constancia de Estudios",
-        "[si:dirigida_a]{dirigida_a}:\n\n[/si]"
-        "La {institucion}, a través de la {dependencia}, hace constar que "
+        "[si:dirigida_a]<b>{dirigida_a}:</b>\n\n[/si]"
+        "La {institucion}, a través de la {dependencia}, {unidad}, hace constar que "
         "el(la) estudiante:\n\n"
-        "<b>{nombre}</b>\nMatrícula: {matricula}\n\n"
+        "> {nombre}\n> Matrícula: {matricula}\n\n"
         "Se encuentra registrado(a) en esta institución de educación superior, "
         "conforme a la siguiente información académica:\n\n"
         "| Programa académico | {carrera} |\n"

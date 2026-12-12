@@ -63,23 +63,30 @@ de `administrador`).
 - **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio} {institucion}
   {dependencia}` y la clave de cada campo (`{semestre}`); un fragmento opcional se escribe
   `[si:clave] … {clave} … [/si]`. Un bloque (separado por una línea en blanco) que empieza con `# ` es un
-  subtítulo y uno cuyas líneas empiezan con `|` es un cuadro de datos (`| etiqueta | valor |`).
+  subtítulo, uno cuyas líneas empiezan con `>` es el destacado del interesado (primera línea = nombre) y uno
+  cuyas líneas empiezan con `|` es la ficha de datos (`| etiqueta | valor |`).
 - **Valor inicial de un campo**: sale ya escrito en el formulario; si el campo no es obligatorio la secretaria
   puede borrarlo para omitirlo (p. ej. «A quien corresponda»). También se usa en los documentos emitidos antes
   de que existiera el campo, que así no cambian.
 - **Ajuste a una hoja**: el texto se compone con el interlineado del Word y, solo si no cabe, se aprieta por
   pasos; si ni así cabe, el documento no se emite.
-- **Validación**: el PDF no lleva firma visible; se valida con el QR, el folio y la huella SHA-256.
+- **Validación documental**: el PDF no lleva firma; una tarjeta con QR, folio, huella SHA-256 y URL permite
+  comprobar su autenticidad.
 - **Membrete y pie**: igual que el Word oficial (medidas tomadas del encabezado/pie del `.docx`): logo UAdeC
   y logo FIME, franja azul `#3251AC` bajo el encabezado y, en el pie, franja azul + franja dorada `#BF9B4C`
   con la dirección (`PIE_DIRECCION`) en Arial 10 pt.
-- **Cuerpo**: como el Word oficial (Arial 11 pt, interlineado 1.5, márgenes de 3 cm, fecha a la derecha, título en
-  negritas) y, tras «ATENTAMENTE», el lema «EN EL BIEN FINCAMOS EL SABER» (variable `LEMA`; vacía = sin lema).
+- **Cuerpo (diseño premium)**: fecha a la derecha, título en Times con el folio al costado y filete dorado,
+  nombre del interesado destacado, ficha de datos académicos, receso vacacional opcional y, tras
+  «ATENTAMENTE», el lema «En el bien fincamos el saber» (variable `LEMA`; vacía = sin lema). Los documentos son
+  **digitales: no llevan renglón ni espacio de firma**; bajo el lema solo van el nombre y cargo de quien expide
+  (`FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, que incluye la **Unidad Norte**, variable `UNIDAD`).
 - **Validación al emitir**: el nombre y los campos solo admiten caracteres que el PDF dibuja (letras con
   acentos, ñ, ü… pero no `Ł`, `Ő`, etc.; se avisa en lugar de imprimir un recuadro negro). Si el texto no cabe
   en una hoja, el documento **no se emite** ni gasta folio. El folio usa el año de la hora local.
 - **Fecha de expedición**: es la de hoy; solo el administrador puede cambiarla (nunca a una fecha futura).
-- `python manage.py cargar_inicial --actualizar` restaura las plantillas iniciales (pierde ediciones).
+- `python manage.py cargar_inicial --actualizar` restaura las plantillas iniciales (pierde ediciones); con
+  `.\dev.ps1 -ActualizarPlantillas` se hace al arrancar. **Ojo**: el PDF se dibuja con la plantilla vigente, así
+  que cambiar una plantilla cambia también la redacción con que se descargan los documentos ya emitidos.
 
 ## Roles
 
@@ -110,7 +117,7 @@ de `administrador`).
 | `AUTH_DISABLED` | `1` = modo sin login (solo con `DJANGO_DEBUG=1`; ver arriba) |
 | `CORS_ALLOWED_ORIGINS` | Origen(es) del frontend, si se sirve desde otro dominio |
 | `DJANGO_DB_PATH`, `KEYS_DIR` | Ubicación de la base de datos y de las llaves |
-| `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
+| `UNIDAD`, `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |
 | `VERIFY_BASE_URL` | URL base que lleva el QR (p. ej. `https://www.uadec.mx/fime-un/verificar`) |
 | `FIME_SYNC_URL`, `FIME_SYNC_SECRET` | Endpoint receptor en la web de la FIME y secreto HMAC |
