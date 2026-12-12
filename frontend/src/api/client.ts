@@ -1,0 +1,97 @@
+/**
+ * Cliente HTTP de la API. Guarda el token de acceso en memoria y el de
+ * renovación en sessionStorage (se borra al cerrar la pestaña).
+ */
+const BASE = import.meta.env.VITE_API_URL ?? '/api'
+const REFRESH_KEY = 'refresh_token'
+
+let accessToken: string | null = null
+
+export class ApiError extends Error {
+  status: number
+  detalle: Record<string, unknown>
+
+  constructor(status: number, detalle: Record<string, unknown>) {
+    super(typeof detalle.detail === 'string' ? detalle.detail : `Error ${status}`)
+    this.status = status
+    this.detalle = detalle
+  }
+
+  /** Mensajes de validación por campo, p. ej. { recibo: "Obligatorio" }. */
+  campos(): Record<string, string> {
+    const salida: Record<string, string> = {}
+    for (const [clave, valor] of Object.entries(this.detalle)) {
+      if (clave === 'detail') continue
+      salida[clave] = Array.isArray(valor) ? String(valor[0]) : JSON.stringify(valor)
+    }
+    return salida
+  }
+}
+
+export function guardarSesion(access: string, refresh?: string): void {
+  accessToken = access
+  if (refresh) sessionStorage.setItem(REFRESH_KEY, refresh)
+}
+
+export function borrarSesion(): void {
+  accessToken = null
+  sessionStorage.removeItem(REFRESH_KEY)
+}
+
+export function haySesionGuardada(): boolean {
+  return accessToken !== null || sessionStorage.getItem(REFRESH_KEY) !== null
+}
+
+async function renovar(): Promise<boolean> {
+  const refresh = sessionStorage.getItem(REFRESH_KEY)
+  if (!refresh) return false
+  const r = await fetch(`${BASE}/auth/refresh/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh }),
+  })
+  if (!r.ok) {
+    borrarSesion()
+    return false
+  }
+  const datos = (await r.json()) as { access: string; refresh?: string }
+  guardarSesion(datos.access, datos.refresh)
+  return true
+}
+
+async function peticion(ruta: string, init: RequestInit, reintentar = true): Promise<Response> {
+  if (!accessToken && sessionStorage.getItem(REFRESH_KEY)) await renovar()
+  const headers = new Headers(init.headers)
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  const r = await fetch(`${BASE}${ruta}`, { ...init, headers })
+  if (r.status === 401 && reintentar && (await renovar())) return peticion(ruta, init, false)
+  return r
+}
+
+async function leer<T>(r: Response): Promise<T> {
+  if (!r.ok) {
+    const detalle = (await r.json().catch(() => ({}))) as Record<string, unknown>
+    throw new ApiError(r.status, detalle)
+  }
+  return (await r.json()) as T
+}
+
+export const api = {
+  get: <T>(ruta: string) => peticion(ruta, {}).then((r) => leer<T>(r)),
+  post: <T>(ruta: string, cuerpo: unknown) =>
+    peticion(ruta, { method: 'POST', body: JSON.stringify(cuerpo) }).then((r) => leer<T>(r)),
+  patch: <T>(ruta: string, cuerpo: unknown) =>
+    peticion(ruta, { method: 'PATCH', body: JSON.stringify(cuerpo) }).then((r) => leer<T>(r)),
+  /** Descarga un archivo binario (PDF) respetando la autenticación. */
+  async blob(ruta: string): Promise<Blob> {
+    const r = await peticion(ruta, {})
+    if (!r.ok)
+      throw new ApiError(r.status, (await r.json().catch(() => ({}))) as Record<string, unknown>)
+    return r.blob()
+  },
+  /** Petición pública sin credenciales (verificación). */
+  async publico<T>(ruta: string): Promise<T> {
+    return leer<T>(await fetch(`${BASE}${ruta}`))
+  },
+}

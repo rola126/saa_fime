@@ -1,0 +1,304 @@
+:root {
+  --azul: #0b3d6b;
+  --fondo: #f4f5f7;
+  --borde: #d9dde3;
+  --error: #a11;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  color: #1c1f24;
+  background: var(--fondo);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.5rem;
+  margin: 0 0 1rem;
+}
+
+h2 {
+  font-size: 1.15rem;
+  margin: 1.8rem 0 0.6rem;
+}
+
+a {
+  color: var(--azul);
+}
+
+/* --- Barra de navegación (mobile-first) --- */
+.barra {
+  background: var(--azul);
+  color: #fff;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 1rem;
+  gap: 0.5rem;
+}
+
+.barra a {
+  color: #fff;
+  text-decoration: none;
+}
+
+.marca {
+  font-weight: 700;
+}
+
+.menu-toggle {
+  background: transparent;
+  color: #fff;
+  border: 1px solid #fff8;
+  border-radius: 6px;
+  padding: 0.4rem 0.8rem;
+  font-size: 1rem;
+}
+
+.menu {
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  gap: 0.7rem;
+  padding: 0.5rem 0;
+}
+
+.menu.abierto {
+  display: flex;
+}
+
+.menu a.active {
+  text-decoration: underline;
+}
+
+.usuario {
+  opacity: 0.85;
+}
+
+@media (min-width: 760px) {
+  .menu-toggle {
+    display: none;
+  }
+
+  .menu {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    width: auto;
+    gap: 1.2rem;
+    padding: 0;
+  }
+}
+
+/* --- Contenido --- */
+.contenido {
+  max-width: 1050px;
+  margin: 1rem auto;
+  padding: 1rem;
+  background: #fff;
+  border-radius: 8px;
+}
+
+.contenido.angosto {
+  max-width: 440px;
+}
+
+.centrado {
+  text-align: center;
+  padding: 2rem;
+}
+
+@media (min-width: 760px) {
+  .contenido {
+    margin: 1.5rem auto;
+    padding: 1.5rem;
+  }
+}
+
+/* --- Formularios --- */
+.formulario {
+  display: grid;
+  gap: 0.9rem;
+  max-width: 560px;
+}
+
+fieldset {
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+}
+
+label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.92rem;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  padding: 0.6rem;
+  font: inherit;
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  min-height: 44px; /* objetivo táctil cómodo en celular */
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+.btn:focus-visible,
+a:focus-visible {
+  outline: 3px solid #4b8bd1;
+  outline-offset: 1px;
+}
+
+.btn {
+  background: var(--azul);
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  padding: 0.65rem 1.2rem;
+  font: inherit;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn.secundario {
+  background: #fff;
+  color: var(--azul);
+  border: 1px solid var(--azul);
+}
+
+.btn.peligro {
+  background: var(--error);
+}
+
+.btn.pequeno {
+  padding: 0.3rem 0.8rem;
+  min-height: 36px;
+}
+
+.error {
+  color: var(--error);
+  font-size: 0.88rem;
+}
+
+.aviso {
+  background: #e6f2e6;
+  padding: 0.6rem;
+  border-radius: 6px;
+}
+
+.tarjeta.valido {
+  border-left: 5px solid #1b7a1b;
+  background: #f1f9f1;
+  padding: 0.5rem 1rem;
+}
+
+/* --- Lista --- */
+.filtros {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.8rem;
+}
+
+@media (min-width: 760px) {
+  .filtros {
+    grid-template-columns: 1fr 220px;
+  }
+}
+
+.paginacion {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  flex-wrap: wrap;
+}
+
+.etiqueta {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  background: #ddd;
+  margin-right: 0.3rem;
+}
+
+.etiqueta.pagado {
+  background: #cfe8cf;
+}
+
+.etiqueta.pendiente {
+  background: #fde2b8;
+}
+
+.etiqueta.beca {
+  background: #cfe0f5;
+}
+
+.etiqueta.cancelado {
+  background: #f3c4c4;
+}
+
+/* Tabla en escritorio; tarjetas apiladas en celular */
+.tabla-responsiva {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tabla-responsiva th,
+.tabla-responsiva td {
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--borde);
+  text-align: left;
+  font-size: 0.92rem;
+}
+
+@media (max-width: 759px) {
+  .tabla-responsiva thead {
+    position: absolute;
+    left: -9999px;
+  }
+
+  .tabla-responsiva tr {
+    display: block;
+    border: 1px solid var(--borde);
+    border-radius: 8px;
+    margin-bottom: 0.8rem;
+    padding: 0.4rem;
+  }
+
+  .tabla-responsiva td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    border: 0;
+    text-align: right;
+  }
+
+  .tabla-responsiva td[data-label]::before {
+    content: attr(data-label);
+    font-weight: 600;
+    text-align: left;
+  }
+}

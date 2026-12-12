@@ -1,0 +1,127 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { useParams } from 'react-router-dom'
+import { ApiError, api } from '../api/client'
+import { abrirPdf } from '../api/pdf'
+import type { DatosPago, Documento } from '../api/types'
+import { useAuth } from '../auth/AuthContext'
+import PagoBadge from '../components/PagoBadge'
+import PagoCampos from '../components/PagoCampos'
+
+function aPago(d: Documento): DatosPago {
+  return {
+    estado_pago: d.estado_pago,
+    monto: d.monto,
+    recibo: d.recibo,
+    observaciones: d.observaciones,
+  }
+}
+
+export default function Detalle() {
+  const { folio = '' } = useParams()
+  const { perfil } = useAuth()
+  const [doc, setDoc] = useState<Documento | null>(null)
+  const [pago, setPago] = useState<DatosPago | null>(null)
+  const [errores, setErrores] = useState<Record<string, string>>({})
+  const [aviso, setAviso] = useState('')
+  const [motivo, setMotivo] = useState('')
+
+  useEffect(() => {
+    api
+      .get<Documento>(`/documentos/${folio}/`)
+      .then((d) => {
+        setDoc(d)
+        setPago(aPago(d))
+      })
+      .catch(() => setErrores({ general: 'Documento no encontrado.' }))
+  }, [folio])
+
+  async function guardar(e: FormEvent) {
+    e.preventDefault()
+    if (!pago) return
+    setErrores({})
+    setAviso('')
+    try {
+      const d = await api.patch<Documento>(`/documentos/${folio}/`, pago)
+      setDoc(d)
+      setPago(aPago(d))
+      setAviso('Datos de pago actualizados.')
+    } catch (err) {
+      setErrores(err instanceof ApiError ? err.campos() : { general: 'Error de conexión.' })
+    }
+  }
+
+  async function cancelar(e: FormEvent) {
+    e.preventDefault()
+    if (!window.confirm('¿Cancelar este documento? No se puede deshacer.')) return
+    try {
+      const d = await api.post<Documento>(`/documentos/${folio}/cancelar/`, { motivo })
+      setDoc(d)
+      setAviso('Documento cancelado.')
+    } catch (err) {
+      setErrores(err instanceof ApiError ? err.campos() : { general: 'Error de conexión.' })
+    }
+  }
+
+  if (!doc || !pago) return <p>{errores.general ?? 'Cargando…'}</p>
+
+  return (
+    <>
+      <h1>
+        {doc.folio} {doc.cancelado && <span className="etiqueta cancelado">CANCELADO</span>}
+      </h1>
+      <p>
+        <strong>{doc.tipo}</strong> — {doc.alumno.matricula} {doc.alumno.nombre} —{' '}
+        {doc.alumno.carrera}
+        <br />
+        Emitido por {doc.emitido_por} el {new Date(doc.fecha).toLocaleString('es-MX')} ·{' '}
+        <PagoBadge estado={doc.estado_pago} />
+      </p>
+      {!doc.cancelado && (
+        <button
+          className="btn"
+          onClick={() =>
+            abrirPdf(doc.folio).catch(() => setErrores({ general: 'No se pudo abrir el PDF.' }))
+          }
+        >
+          Descargar PDF
+        </button>
+      )}
+      {aviso && (
+        <p className="aviso" role="status">
+          {aviso}
+        </p>
+      )}
+      {errores.general && (
+        <p className="error" role="alert">
+          {errores.general}
+        </p>
+      )}
+
+      <h2>Control de pago</h2>
+      <form onSubmit={guardar} className="formulario">
+        <PagoCampos valor={pago} errores={errores} onChange={(c) => setPago({ ...pago, ...c })} />
+        <button className="btn">Guardar</button>
+      </form>
+
+      {perfil?.es_admin && !doc.cancelado && (
+        <>
+          <h2>Cancelar documento</h2>
+          <form onSubmit={cancelar} className="formulario">
+            <label>
+              Motivo
+              <input
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                required
+                maxLength={200}
+              />
+              {errores.motivo && <span className="error">{errores.motivo}</span>}
+            </label>
+            <button className="btn peligro">Cancelar documento</button>
+          </form>
+        </>
+      )}
+    </>
+  )
+}
