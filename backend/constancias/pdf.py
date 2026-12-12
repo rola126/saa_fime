@@ -138,6 +138,9 @@ def url_verificacion(doc):
     return f"{settings.VERIFY_BASE_URL.rstrip('/')}/{doc.codigo}"
 
 
+TAMANOS_NOMBRE = (16, 15, 14, 13, 12)  # pt: baja de tamaño si es larguísimo
+RENGLONES_NOMBRE = 3  # hasta aquí se conserva el tamaño; más largo, se achica
+RELLENO_FICHA = (10, 6)  # izquierdo (junto a la barra dorada) y derecho, en pt
 TITULO_MINIMO = 17  # pt: límite al que se achica un título largo
 DPI_LOGOS = 300  # calidad de impresión; el archivo pesa mucho menos que el original
 
@@ -324,17 +327,42 @@ def _estilos(factor: float = 1.0):
     }
 
 
+def _nombre_completo(texto: str, estilo, ancho: float):
+    """Párrafo del nombre; si es larguísimo, achica la letra para que nunca se corte.
+
+    El nombre se imprime siempre completo, nunca se acorta. Mientras pase de
+    ``RENGLONES_NOMBRE`` renglones baja de tamaño (de 16 a 12 pt); si aun así
+    es más largo, se queda en el mínimo con los renglones que necesite, y es la
+    prueba de emisión (que la hoja quepa) la que decide si se puede emitir.
+    """
+    for tamano in TAMANOS_NOMBRE:
+        estilo_ajustado = ParagraphStyle(
+            "nombre_ajustado",
+            parent=estilo,
+            fontSize=tamano,
+            leading=round(tamano * 1.19),
+        )
+        parrafo = Paragraph(texto, estilo_ajustado)
+        parrafo.wrap(ancho, 10_000)
+        if len(parrafo.blPara.lines) <= RENGLONES_NOMBRE:
+            break
+    return parrafo
+
+
 def _ficha(bloque: str, e):
     """Destacado del interesado: la primera línea es el nombre y el resto, datos."""
     lineas = [linea.strip()[1:].strip() for linea in bloque.splitlines()]
-    filas = [[Paragraph(lineas[0], e["nombre"])]]
+    ancho_ficha = ANCHO - 2 * MARGEN_X
+    ancho_nombre = ancho_ficha - sum(RELLENO_FICHA)  # lo que de verdad queda libre
+    filas = [[_nombre_completo(lineas[0], e["nombre"], ancho_nombre)]]
     filas += [[Paragraph(linea, e["matricula"])] for linea in lineas[1:]]
-    ficha = Table(filas, colWidths=[ANCHO - 2 * MARGEN_X], hAlign="LEFT")
+    ficha = Table(filas, colWidths=[ancho_ficha], hAlign="LEFT")
     ficha.setStyle(
         TableStyle(
             [
                 ("LINEBEFORE", (0, 0), (0, -1), 2.4, ORO),
-                ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                ("LEFTPADDING", (0, 0), (-1, -1), RELLENO_FICHA[0]),
+                ("RIGHTPADDING", (0, 0), (-1, -1), RELLENO_FICHA[1]),
                 ("TOPPADDING", (0, 0), (-1, -1), 0),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
             ]

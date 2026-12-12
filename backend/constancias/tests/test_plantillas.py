@@ -8,7 +8,18 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 
 from constancias.models import Carrera, Documento, TipoDocumento
-from constancias.pdf import TITULO_MINIMO, _titulo_en_un_renglon, render_cuerpo
+from constancias.pdf import (
+    ANCHO,
+    MARGEN_X,
+    RENGLONES_NOMBRE,
+    TAMANOS_NOMBRE,
+    TITULO_MINIMO,
+    _contenido,
+    _estilos,
+    _nombre_completo,
+    _titulo_en_un_renglon,
+    render_cuerpo,
+)
 from constancias.services import emitir_documento, pdf_de
 
 ALUMNO = {
@@ -114,6 +125,97 @@ class PlantillasInicialesTest(TestCase):
         )
         self.assertEqual(paginas(pdf_de(doc)), 1)
         self.assertEqual(Documento.objects.count(), 1)
+
+    def nombre_impreso(self, doc):
+        """Párrafo del nombre tal como se compone en la hoja."""
+        for flujo in _contenido(doc):
+            celdas = getattr(flujo, "_cellvalues", None)
+            estilo = getattr(celdas[0][0], "style", None) if celdas else None
+            if estilo is not None and estilo.name == "nombre_ajustado":
+                return celdas[0][0]
+        self.fail("no se encontró el nombre en la hoja")
+
+    def renglones_en_la_ficha(self, doc):
+        ficha = next(
+            f
+            for f in _contenido(doc)
+            if getattr(f, "_cellvalues", None)
+            and getattr(f._cellvalues[0][0], "style", None)  # noqa: SLF001
+            and f._cellvalues[0][0].style.name == "nombre_ajustado"  # noqa: SLF001
+        )
+        ficha.wrap(ANCHO - 2 * MARGEN_X, 10_000)  # la tabla compone con su relleno
+        celda = ficha._cellvalues[0][0]  # noqa: SLF001
+        parrafo = celda[0] if isinstance(celda, (list, tuple)) else celda
+        return len(parrafo.blPara.lines)
+
+    def test_un_nombre_larguisimo_se_imprime_completo_en_las_dos_constancias(self):
+        nombre = (
+            "JOSÉ FRANCISCO JAVIER DE JESÚS MARÍA GUADALUPE FERNÁNDEZ DE LA CRUZ "
+            "Y RODRÍGUEZ-VILLARREAL DE LA GARZA SALINAS MARTÍNEZ DEL BOSQUE "
+            "SÁNCHEZ ESPINOZA CASTAÑEDA JOSÉ FRANCISCO JAVIER DE JESÚS MARÍA"
+        )
+        self.assertGreater(len(nombre), 190)
+        alumno = {**ALUMNO, "nombre": nombre}
+        estudios = {
+            "periodo": "Agosto-Diciembre 2026",
+            "semestre": "9",
+            "situacion": "irregular",
+            # El receso vacacional agrega un párrafo: el caso más apretado.
+            "periodos_vacacionales": "del 20 de diciembre de 2026 al 4 de enero 2027",
+        }
+        terminacion = {"fecha_egreso": "2026-06", "promedio": "88.14"}
+        for tipo, campos in ((ESTUDIOS, estudios), (TERMINACION, terminacion)):
+            with self.subTest(tipo=tipo):
+                doc = self.emitir(tipo, campos, alumno)
+                self.assertEqual(paginas(pdf_de(doc)), 1)
+                impreso = self.nombre_impreso(doc)
+                self.assertEqual(impreso.text, nombre)  # ni una letra de menos
+                self.assertLess(impreso.style.fontSize, TAMANOS_NOMBRE[0])
+                # Lo que de verdad se compone es lo mismo que se midió.
+                self.assertEqual(
+                    len(impreso.blPara.lines), self.renglones_en_la_ficha(doc)
+                )
+
+    def test_un_nombre_normal_conserva_su_tamano(self):
+        doc = self.emitir(
+            ESTUDIOS, {"periodo": "x", "semestre": "1", "situacion": "regular"}
+        )
+        self.assertEqual(self.nombre_impreso(doc).style.fontSize, TAMANOS_NOMBRE[0])
+
+
+class NombreCompletoTest(TestCase):
+    ancho = 15.5 * cm
+
+    def componer(self, texto):
+        return _nombre_completo(texto, _estilos()["nombre"], self.ancho)
+
+    def test_un_nombre_corto_va_a_tamano_completo_en_un_renglon(self):
+        parrafo = self.componer("JUAN CARLOS PÉREZ HERNÁNDEZ")
+        self.assertEqual(parrafo.style.fontSize, TAMANOS_NOMBRE[0])
+        self.assertEqual(len(parrafo.blPara.lines), 1)
+
+    def test_hasta_tres_renglones_no_se_achica(self):
+        nombre = " ".join(["FERNÁNDEZ"] * 12)  # ~3 renglones a 16 pt
+        parrafo = self.componer(nombre)
+        self.assertEqual(parrafo.style.fontSize, TAMANOS_NOMBRE[0])
+        self.assertLessEqual(len(parrafo.blPara.lines), RENGLONES_NOMBRE)
+
+    def test_si_pasa_de_tres_renglones_baja_la_letra_sin_cortar_nada(self):
+        nombre = " ".join(["FERNÁNDEZ"] * 16)
+        parrafo = self.componer(nombre)
+        self.assertLess(parrafo.style.fontSize, TAMANOS_NOMBRE[0])
+        self.assertGreaterEqual(parrafo.style.fontSize, TAMANOS_NOMBRE[-1])
+        self.assertEqual(parrafo.text, nombre)
+
+    def test_un_nombre_absurdo_se_queda_en_el_minimo_pero_completo(self):
+        nombre = " ".join(["FERNÁNDEZ"] * 60)
+        parrafo = self.componer(nombre)
+        self.assertEqual(parrafo.style.fontSize, TAMANOS_NOMBRE[-1])
+        self.assertEqual(parrafo.text, nombre)
+
+    def test_el_interlineado_acompana_al_tamano(self):
+        parrafo = self.componer(" ".join(["FERNÁNDEZ"] * 16))
+        self.assertGreater(parrafo.style.leading, parrafo.style.fontSize)
 
 
 class TituloTest(TestCase):
