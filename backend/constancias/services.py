@@ -73,7 +73,7 @@ def emitir_documento(
         pago["monto"] = 0
 
     documento = Documento(
-        folio=Documento.siguiente_folio(),
+        folio=Documento.siguiente_folio(tipo),
         codigo=_codigo_libre(),
         tipo=tipo,
         alumno=alumno,

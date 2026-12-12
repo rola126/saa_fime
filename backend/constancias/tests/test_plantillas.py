@@ -1,13 +1,17 @@
 import io
 import re
+from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.test import TestCase
+from django.utils import timezone
 from PIL import Image
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
+from reportlab.platypus import Table
 
 from constancias.foto import procesar as procesar_foto
 from constancias.models import Carrera, Documento, TipoDocumento
@@ -429,6 +433,123 @@ class NombreCompletoTest(TestCase):
     def test_el_interlineado_acompana_al_tamano(self):
         parrafo = self.componer(" ".join(["FERNÁNDEZ"] * 16))
         self.assertGreater(parrafo.style.leading, parrafo.style.fontSize)
+
+
+class FolioPorTipoTest(TestCase):
+    """Cada área (prefijo) lleva su propio consecutivo, que reinicia cada año."""
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("cargar_inicial", stdout=io.StringIO())
+        cls.usuario = User.objects.create_user("sec", password="x")
+        cls.estudios = TipoDocumento.objects.get(nombre=ESTUDIOS)
+        cls.justificante = TipoDocumento.objects.get(nombre=JUSTIFICANTE)
+        cls.anio = timezone.localdate().year
+
+    def emitir(self, tipo):
+        campos = {
+            ESTUDIOS: {"periodo": "x", "semestre": "7", "situacion": "regular"},
+            JUSTIFICANTE: {"fecha_inicio": "2026-12-10", "motivo": "Salud"},
+        }[tipo.nombre]
+        return emitir_documento(
+            usuario=self.usuario,
+            tipo=tipo,
+            datos_alumno=ALUMNO,
+            campos=campos,
+            estado_pago="beca",
+        ).folio
+
+    def test_el_justificante_usa_el_prefijo_de_control_escolar(self):
+        self.assertEqual(self.justificante.folio_prefijo, "CE")
+        self.assertEqual(self.justificante.prefijo_de_folio, "CE")
+        self.assertEqual(self.emitir(self.justificante), f"CE-{self.anio}-00001")
+
+    def test_las_constancias_siguen_con_el_prefijo_general(self):
+        self.assertEqual(self.estudios.folio_prefijo, "")
+        self.assertEqual(self.estudios.prefijo_de_folio, settings.FOLIO_PREFIJO)
+        self.assertEqual(self.emitir(self.estudios), f"SACAD-{self.anio}-00001")
+
+    def test_los_consecutivos_son_independientes(self):
+        folios = [
+            self.emitir(t)
+            for t in (
+                self.estudios,
+                self.justificante,
+                self.estudios,
+                self.estudios,
+                self.justificante,
+            )
+        ]
+        a = self.anio
+        self.assertEqual(
+            folios,
+            [
+                f"SACAD-{a}-00001",
+                f"CE-{a}-00001",
+                f"SACAD-{a}-00002",
+                f"SACAD-{a}-00003",
+                f"CE-{a}-00002",
+            ],
+        )
+
+    def test_los_tipos_con_el_mismo_prefijo_comparten_consecutivo(self):
+        promedio = TipoDocumento.objects.get(nombre=PROMEDIO)
+        self.emitir(self.estudios)
+        promedio_folio = emitir_documento(
+            usuario=self.usuario,
+            tipo=promedio,
+            datos_alumno=ALUMNO,
+            campos={"periodo": "x", "semestre": "7", "promedio": "88.14"},
+            estado_pago="beca",
+        ).folio
+        self.assertEqual(promedio_folio, f"SACAD-{self.anio}-00002")
+
+    def test_cada_ano_reinicia_el_consecutivo_de_cada_prefijo(self):
+        proximo = timezone.localdate().replace(year=self.anio + 1, month=1, day=15)
+        self.emitir(self.justificante)
+        with mock.patch("constancias.models.timezone.localdate", return_value=proximo):
+            self.assertEqual(
+                Documento.siguiente_folio(self.justificante),
+                f"CE-{self.anio + 1}-00001",
+            )
+
+    def test_sin_tipo_el_folio_usa_el_prefijo_general(self):
+        self.assertEqual(Documento.siguiente_folio(), f"SACAD-{self.anio}-00001")
+
+    def test_el_folio_aparece_en_la_hoja_con_su_prefijo(self):
+        folio = self.emitir(self.justificante)
+        documento = Documento.objects.get(folio=folio)
+        titulo = next(p for p in _contenido(documento) if isinstance(p, Table))
+        self.assertEqual([p.text for p in titulo._cellvalues[0][1]], ["FOLIO", folio])  # noqa: SLF001
+
+    def test_el_prefijo_se_guarda_en_mayusculas_y_sin_espacios(self):
+        self.justificante.folio_prefijo = "  ce "
+        self.justificante.save()
+        self.justificante.refresh_from_db()
+        self.assertEqual(self.justificante.folio_prefijo, "CE")
+
+    def test_el_prefijo_solo_admite_letras_numeros_y_guiones(self):
+        for malo in ("C E", "CE/1", "CE_1", "-CE", "CE-", "CE--1", "ÑU", "x" * 16):
+            self.justificante.folio_prefijo = malo
+            with self.assertRaises(ValidationError, msg=malo):
+                self.justificante.full_clean()
+        for bueno in ("", "CE", "ce", "FIME-CE", "CE2"):
+            self.justificante.folio_prefijo = bueno
+            self.justificante.full_clean()  # no lanza
+
+    def test_el_prefijo_mas_largo_cabe_en_el_folio(self):
+        self.justificante.folio_prefijo = "A" * 15
+        self.justificante.save()
+        folio = self.emitir(self.justificante)  # lanza si no cabe en el campo
+        self.assertLessEqual(len(folio), Documento._meta.get_field("folio").max_length)
+
+    def test_actualizar_plantillas_restaura_el_prefijo_del_justificante(self):
+        self.justificante.folio_prefijo = "XX"
+        self.justificante.save()
+        call_command("cargar_inicial", "--actualizar", stdout=io.StringIO())
+        self.assertEqual(
+            TipoDocumento.objects.get(nombre=JUSTIFICANTE).folio_prefijo, "CE"
+        )
 
 
 class FirmanteDelTipoTest(TestCase):

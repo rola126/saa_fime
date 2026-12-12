@@ -136,6 +136,12 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
   la variable `{rango_fechas}`, que existe en cualquier tipo que tenga un campo `fecha_inicio` (y, opcional,
   `fecha_fin`); el sistema exige que `fecha_fin` no sea anterior a `fecha_inicio`. Las fechas no pueden ser
   futuras. En el detalle y en el portal las etiquetas salen sin la instrucción entre paréntesis del formulario.
+- **Folio por área**: el prefijo del folio puede ser propio de cada tipo de documento (`/admin/` → Tipos de
+  documento → «Prefijo del folio»; solo letras, números y guiones, se guarda en mayúsculas). Cada prefijo lleva
+  **su propio consecutivo** que reinicia cada año: las constancias siguen en `SACAD-2026-00001, 00002…` y el
+  Justificante de Faltas (Control Escolar) lleva `CE-2026-00001, 00002…` aparte. Los tipos con el mismo prefijo
+  comparten consecutivo; un tipo sin prefijo usa el general. Cambiar el prefijo de un tipo solo afecta a los
+  documentos que se emitan después. `cargar_inicial --actualizar` restaura `CE` en el justificante.
 - **Firmante por tipo** (`/admin/` → Tipos de documento → «Cargo del firmante» y «Nombre del firmante»): si un
   tipo define un cargo propio, el documento cierra con ese cargo (y el nombre, si se escribe; sin nombre solo
   sale el cargo). Si el cargo está vacío firma el Director, como las constancias. Un nombre sin cargo se
@@ -217,7 +223,7 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
 | `CSRF_TRUSTED_ORIGINS` | Orígenes `https://…` de formularios cuando hay un proxy con HTTPS delante |
 | `FRONTEND_DIST` | Carpeta del frontend compilado; si se define, Django lo sirve junto con la API (así corre la imagen de Docker) |
 | `DJANGO_DB_PATH` | Ubicación de la base de datos |
-| `FOLIO_PREFIJO` | Prefijo del folio (por defecto `SACAD`: Secretaría Académica). El folio queda `SACAD-2026-00001`: prefijo, año y consecutivo de 5 dígitos que reinicia cada año. Con `FOLIO_PREFIJO=FIME-SACAD` sería `FIME-SACAD-2026-00001` |
+| `FOLIO_PREFIJO` | Prefijo general del folio (por defecto `SACAD`: Secretaría Académica). El folio queda `SACAD-2026-00001`: prefijo, año y consecutivo de 5 dígitos que reinicia cada año. Un tipo de documento puede tener su propio prefijo (p. ej. el Justificante usa `CE`: Control Escolar). Con `FOLIO_PREFIJO=FIME-SACAD` sería `FIME-SACAD-2026-00001` |
 | `UNIDAD`, `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |
 | `VERIFY_BASE_URL` | URL del portal de verificación que lleva el QR (p. ej. `https://constancias.uadec.mx/verificar`); el código se agrega al final |

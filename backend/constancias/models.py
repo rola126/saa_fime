@@ -5,7 +5,11 @@ import secrets
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import (
+    MaxValueValidator,
+    MinValueValidator,
+    RegexValidator,
+)
 from django.db import models, transaction
 from django.utils import timezone
 
@@ -100,6 +104,20 @@ class TipoDocumento(models.Model):
         default=Formato.OFICIAL,
         help_text="Cómo se ve la hoja. Los documentos ya emitidos no cambian.",
     )
+    folio_prefijo = models.CharField(
+        "prefijo del folio",
+        max_length=15,
+        blank=True,
+        validators=[
+            RegexValidator(
+                r"^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$",
+                "Solo letras, números y guiones, sin espacios (ej. CE).",
+            )
+        ],
+        help_text="Clave del área que expide, p. ej. CE (Control Escolar): el folio "
+        "queda CE-2026-00001, con su propio consecutivo. Vacío = el general (SACAD). "
+        "Los tipos con el mismo prefijo comparten consecutivo.",
+    )
     firmante_cargo = models.CharField(
         "cargo del firmante",
         max_length=200,
@@ -144,6 +162,7 @@ class TipoDocumento(models.Model):
 
     def save(self, *args, **kwargs):
         """Asigna el siguiente número libre y no deja cambiarlo si ya hay documentos."""
+        self.folio_prefijo = self.folio_prefijo.strip().upper()
         if self.numero is None:
             ultimo = TipoDocumento.objects.aggregate(m=models.Max("numero"))["m"]
             self.numero = (ultimo or 0) + 1
@@ -167,6 +186,11 @@ class TipoDocumento(models.Model):
     def clave(self):
         """El número de tipo con dos dígitos: ``01``."""
         return f"{self.numero:02d}"
+
+    @property
+    def prefijo_de_folio(self) -> str:
+        """Prefijo con el que se numeran sus documentos: el propio o el general."""
+        return self.folio_prefijo or settings.FOLIO_PREFIJO
 
     @property
     def firmante(self) -> tuple[str, str]:
@@ -307,14 +331,17 @@ class Documento(models.Model):
         return bool(self.huella_foto)
 
     @staticmethod
-    def siguiente_folio():
-        """Siguiente folio del año, p. ej. ``SACAD-2026-00001``.
+    def siguiente_folio(tipo=None):
+        """Siguiente folio del año, p. ej. ``SACAD-2026-00001`` o ``CE-2026-00001``.
 
-        El prefijo (``FOLIO_PREFIJO``: institución y área que expide) y el año
-        van fijos; el consecutivo reinicia cada año.
+        El prefijo es el del tipo de documento (su área: Secretaría Académica,
+        Control Escolar…) o, si no tiene, ``FOLIO_PREFIJO``. Cada prefijo lleva su
+        propio consecutivo, que reinicia cada año; los tipos que comparten prefijo
+        comparten consecutivo.
         """
+        prefijo = tipo.prefijo_de_folio if tipo else settings.FOLIO_PREFIJO
         anio = timezone.localdate().year  # coherente con la fecha impresa
-        base = f"{settings.FOLIO_PREFIJO}-{anio}-"
+        base = f"{prefijo}-{anio}-"
         with transaction.atomic():
             n = (
                 Documento.objects.select_for_update()
