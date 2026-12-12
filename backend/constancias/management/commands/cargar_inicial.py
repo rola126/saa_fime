@@ -1,5 +1,6 @@
 """Comando: carga carreras, plantillas iniciales y, opcionalmente, el admin."""
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -20,7 +21,10 @@ CARRERAS = [
 T = CampoTipo.Tipo
 
 # (nombre, cuerpo, costo,
-#  [(clave, etiqueta, tipo, opciones, requerido[, valor inicial])][, formato])
+#  [(clave, etiqueta, tipo, opciones, requerido[, valor inicial])][, extras])
+# extras: valores opcionales del tipo (formato, firmante_cargo, firmante_nombre). Solo
+# lo que se declara se escribe: un nombre capturado en el panel no se pierde al
+# actualizar las plantillas.
 TIPOS = [
     (
         "Constancia de Estudios",
@@ -108,7 +112,13 @@ TIPOS = [
             ("motivo", "Motivo", T.ELECCION, "Salud\nFamiliar\nActividad académica o institucional\nTrámite oficial\nCausa de fuerza mayor", True),  # noqa: E501
             ("comprobante", "Documento que presentó, si aplica (ej. constancia médica)", T.TEXTO, "", False),  # noqa: E501
         ],
-        TipoDocumento.Formato.SENCILLO,
+        {
+            "formato": TipoDocumento.Formato.SENCILLO,
+            # Firma Control Escolar, no el Director. Falta el nombre de la persona:
+            # mientras no se declare aquí (o en /admin/) la hoja imprime solo el cargo.
+            "firmante_cargo": f"Control Escolar de la {settings.DEPENDENCIA}, "
+            f"{settings.UNIDAD}",
+        },
     ),
 ]  # fmt: skip
 
@@ -146,14 +156,15 @@ class Command(BaseCommand):
                     defaults={"duracion_semestres": semestres},
                 )
         for nombre, cuerpo, costo, campos, *resto in TIPOS:
-            formato = resto[0] if resto else TipoDocumento.Formato.OFICIAL
+            extras = resto[0] if resto else {}
             tipo, creado = TipoDocumento.objects.get_or_create(
-                nombre=nombre,
-                defaults={"cuerpo": cuerpo, "costo": costo, "formato": formato},
+                nombre=nombre, defaults={"cuerpo": cuerpo, "costo": costo, **extras}
             )
             if not (creado or options["actualizar"]):
                 continue
-            tipo.cuerpo, tipo.costo, tipo.formato = cuerpo, costo, formato
+            tipo.cuerpo, tipo.costo = cuerpo, costo
+            for atributo, valor in extras.items():
+                setattr(tipo, atributo, valor)
             tipo.save()
             tipo.campos.all().delete()
             for orden, (clave, etiqueta, tp, opciones, requerido, *resto) in enumerate(

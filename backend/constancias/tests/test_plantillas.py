@@ -233,13 +233,51 @@ class PlantillasInicialesTest(TestCase):
         self.assertNotIn("Documento presentado", texto)
         self.assertNotIn("{", texto)  # ninguna variable quedó sin llenar
 
-    def test_el_justificante_sencillo_no_lleva_firmante_ni_atentamente(self):
-        doc = self.justificante()
-        textos = [getattr(p, "text", "") for p in _contenido(doc)]
-        self.assertNotIn("ATENTAMENTE", textos)
+    def cierre(self, doc):
+        """Textos del cierre (de ATENTAMENTE al cargo) y lo que viene después."""
+        piezas = _contenido(doc)
+        textos = [getattr(p, "text", getattr(p, "texto", "")) for p in piezas]
+        i = textos.index("ATENTAMENTE")
+        return textos[i:], piezas[i:]
+
+    def test_el_justificante_cierra_con_atentamente_el_lema_y_control_escolar(self):
+        textos, _ = self.cierre(self.justificante())
+        cierre = [t for t in textos if t]
+        self.assertEqual(
+            cierre,
+            [
+                "ATENTAMENTE",
+                "\u00abEn el bien fincamos el saber\u00bb",
+                f"Control Escolar de la {settings.DEPENDENCIA}, {settings.UNIDAD}",
+            ],
+        )  # sin nombre todavía: solo el cargo
+
+    def test_el_firmante_del_justificante_no_es_el_director(self):
+        textos, _ = self.cierre(self.justificante())
         self.assertNotIn(settings.FIRMANTE_NOMBRE, textos)
         self.assertNotIn(settings.FIRMANTE_CARGO, textos)
-        self.assertIsInstance(_contenido(doc)[-1], _CajaValidacion)  # QR al final
+
+    def test_con_el_nombre_de_control_escolar_se_imprime_antes_del_cargo(self):
+        TipoDocumento.objects.filter(nombre=JUSTIFICANTE).update(
+            firmante_nombre="Lic. Ana Pérez López"
+        )
+        textos, _ = self.cierre(self.justificante())
+        cierre = [t for t in textos if t]
+        self.assertEqual(cierre[2], "Lic. Ana Pérez López")
+        self.assertTrue(cierre[3].startswith("Control Escolar de la"))
+
+    def test_en_el_justificante_la_validacion_va_despues_del_cierre(self):
+        _, piezas = self.cierre(self.justificante())
+        self.assertIsInstance(piezas[-1], _CajaValidacion)
+
+    def test_actualizar_plantillas_restaura_el_cargo_pero_conserva_el_nombre(self):
+        TipoDocumento.objects.filter(nombre=JUSTIFICANTE).update(
+            firmante_nombre="Lic. Ana Pérez López", firmante_cargo="otro cargo"
+        )
+        call_command("cargar_inicial", "--actualizar", stdout=io.StringIO())
+        tipo = TipoDocumento.objects.get(nombre=JUSTIFICANTE)
+        self.assertEqual(tipo.firmante_nombre, "Lic. Ana Pérez López")
+        self.assertTrue(tipo.firmante_cargo.startswith("Control Escolar"))
 
     def test_el_justificante_cabe_en_una_hoja_y_trae_el_codigo_de_validacion(self):
         doc = self.justificante(comprobante="Constancia médica")
@@ -391,6 +429,31 @@ class NombreCompletoTest(TestCase):
     def test_el_interlineado_acompana_al_tamano(self):
         parrafo = self.componer(" ".join(["FERNÁNDEZ"] * 16))
         self.assertGreater(parrafo.style.leading, parrafo.style.fontSize)
+
+
+class FirmanteDelTipoTest(TestCase):
+    def tipo(self, **kw):
+        return TipoDocumento(nombre="T", cuerpo="x", **kw)
+
+    def test_sin_firmante_propio_firma_el_director(self):
+        self.assertEqual(
+            self.tipo().firmante, (settings.FIRMANTE_NOMBRE, settings.FIRMANTE_CARGO)
+        )
+
+    def test_con_cargo_propio_sin_nombre_solo_sale_el_cargo(self):
+        self.assertEqual(self.tipo(firmante_cargo="Control Escolar").firmante,
+                         ("", "Control Escolar"))  # fmt: skip
+
+    def test_con_cargo_y_nombre_propios(self):
+        tipo = self.tipo(firmante_cargo="Control Escolar", firmante_nombre="Ana")
+        self.assertEqual(tipo.firmante, ("Ana", "Control Escolar"))
+
+    def test_un_nombre_sin_cargo_se_ignora_y_firma_el_director(self):
+        # Evita un documento con el nombre de una persona y el cargo del Director.
+        tipo = self.tipo(firmante_nombre="Ana")
+        self.assertEqual(
+            tipo.firmante, (settings.FIRMANTE_NOMBRE, settings.FIRMANTE_CARGO)
+        )
 
 
 class TituloTest(TestCase):

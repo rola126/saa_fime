@@ -87,10 +87,10 @@ class TipoDocumento(models.Model):
     class Formato(models.TextChoices):
         """Aspecto de la hoja."""
 
-        OFICIAL = "oficial", "Oficial: texto formal, ATENTAMENTE y firmante"
+        OFICIAL = "oficial", "Oficial: texto formal, con la validación al pie"
         SENCILLO = (
             "sencillo",
-            "Sencillo: para enviar por correo, sin firmante",
+            "Sencillo: texto corto y letra grande, con la validación debajo",
         )
 
     nombre = models.CharField(max_length=120, unique=True)
@@ -99,6 +99,20 @@ class TipoDocumento(models.Model):
         choices=Formato.choices,
         default=Formato.OFICIAL,
         help_text="Cómo se ve la hoja. Los documentos ya emitidos no cambian.",
+    )
+    firmante_cargo = models.CharField(
+        "cargo del firmante",
+        max_length=200,
+        blank=True,
+        help_text="Vacío = firma el Director de la Facultad (de la configuración). Si "
+        "escribes un cargo, el documento lo imprime con el nombre de abajo.",
+    )
+    firmante_nombre = models.CharField(
+        "nombre del firmante",
+        max_length=120,
+        blank=True,
+        help_text="Solo con un cargo propio. Si lo dejas vacío se imprime únicamente "
+        "el cargo.",
     )
     cuerpo = models.TextField(
         help_text="Texto del documento. Variables: {nombre} {matricula} {carrera} "
@@ -153,6 +167,13 @@ class TipoDocumento(models.Model):
     def clave(self):
         """El número de tipo con dos dígitos: ``01``."""
         return f"{self.numero:02d}"
+
+    @property
+    def firmante(self) -> tuple[str, str]:
+        """(nombre, cargo) que cierra el documento: el del tipo o el del Director."""
+        if self.firmante_cargo:
+            return self.firmante_nombre, self.firmante_cargo
+        return settings.FIRMANTE_NOMBRE, settings.FIRMANTE_CARGO
 
 
 class CampoTipo(models.Model):

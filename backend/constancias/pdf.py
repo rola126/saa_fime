@@ -608,33 +608,41 @@ def _es_sencillo(doc) -> bool:
     return doc.tipo.formato == doc.tipo.Formato.SENCILLO
 
 
-def _contenido(doc, factor: float = 1.0, qr=None):
-    """Elementos del texto: encabezado y cuerpo; luego el cierre según el formato.
-
-    Oficial: ``ATENTAMENTE``, lema y firmante. Sencillo: directamente la tarjeta de
-    validación, sin firmante (la validación por código es lo que da la autenticidad).
-    """
-    sencillo = _es_sencillo(doc)
-    e = _estilos(factor, sencillo=sencillo)
-    renglon = (RENGLON_SENCILLO if sencillo else RENGLON) * factor
-    piezas = [*_encabezado(doc, e), *_bloques(doc, e, renglon)]
-    if sencillo:
-        return [
-            *piezas,
-            Spacer(1, 0.5 * cm),
-            _CajaValidacion(doc, qr or _qr_de(doc), ANCHO - 2 * MARGEN_X),
-        ]
-    piezas += [
+def _cierre(doc, e, renglon: float):
+    """``ATENTAMENTE``, lema y firmante (su nombre solo si el tipo lo tiene)."""
+    piezas = [
         Spacer(1, 0.25 * renglon),
         _Rotulo("ATENTAMENTE", "Helvetica-Bold", 9.5, TINTA, 2.2, "center"),
     ]
     if settings.LEMA:
         piezas.append(Paragraph(f"\u00ab{escape(settings.LEMA)}\u00bb", e["lema"]))
-    piezas += [
-        Spacer(1, 0.55 * cm),  # documento digital: sin renglón ni espacio de firma
-        Paragraph(escape(settings.FIRMANTE_NOMBRE), e["firmante"]),
-        Paragraph(escape(settings.FIRMANTE_CARGO), e["cargo"]),
+    nombre, cargo = doc.tipo.firmante
+    piezas.append(Spacer(1, 0.55 * cm))  # documento digital: sin espacio de firma
+    if nombre:
+        piezas.append(Paragraph(escape(nombre), e["firmante"]))
+    piezas.append(Paragraph(escape(cargo), e["cargo"]))
+    return piezas
+
+
+def _contenido(doc, factor: float = 1.0, qr=None):
+    """Elementos del texto: encabezado, cuerpo y cierre según el formato.
+
+    Oficial: el cierre va al final y la validación se dibuja al pie de la hoja.
+    Sencillo: la tarjeta de validación va dentro del texto, debajo del cierre.
+    """
+    sencillo = _es_sencillo(doc)
+    e = _estilos(factor, sencillo=sencillo)
+    renglon = (RENGLON_SENCILLO if sencillo else RENGLON) * factor
+    piezas = [
+        *_encabezado(doc, e),
+        *_bloques(doc, e, renglon),
+        *_cierre(doc, e, renglon),
     ]
+    if sencillo:
+        piezas += [
+            Spacer(1, 0.7 * cm),
+            _CajaValidacion(doc, qr or _qr_de(doc), ANCHO - 2 * MARGEN_X),
+        ]
     return piezas
 
 

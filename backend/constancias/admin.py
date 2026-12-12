@@ -61,7 +61,7 @@ class CampoInline(admin.TabularInline):
 class TipoAdmin(admin.ModelAdmin):
     """Alta y edición de plantillas de documento."""
 
-    list_display = ("clave", "nombre", "costo", "activo")
+    list_display = ("clave", "nombre", "formato", "costo", "activo")
     inlines = [CampoInline]
 
     @admin.display(description="Clave", ordering="numero")

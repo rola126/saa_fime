@@ -127,15 +127,20 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
   últimas calificaciones, semestre y promedio general. El campo **Promedio** solo acepta de 0 a 100 con
   máximo dos decimales y siempre se imprime con dos (88.1 → 88.10).
 - **Justificante de Faltas (04)**, sin costo y en **formato sencillo** (pensado para mandarse por correo y
-  validarse desde el celular): letra más grande, sin «A quien corresponda», sin ATENTAMENTE ni firmante, un
-  recuadro con las fechas y el motivo, y justo debajo la tarjeta «Valida este documento» con el QR grande y el
-  código. Campos: primer día, último día (opcional: vacío = un solo día), motivo de una lista cerrada (Salud,
+  validarse desde el celular): letra más grande, sin «A quien corresponda», un recuadro con las fechas y el
+  motivo, el cierre «ATENTAMENTE · En el bien fincamos el saber» con **Control Escolar** como firmante (no el
+  Director) y, justo debajo, la tarjeta «Valida este documento» con el QR grande y el código. Campos: primer día, último día (opcional: vacío = un solo día), motivo de una lista cerrada (Salud,
   Familiar, Actividad académica o institucional, Trámite oficial, Causa de fuerza mayor) y documento
   presentado (opcional). Solo imprime la **categoría** del motivo, no detalles médicos ni personales. El
   periodo sale como se escribe en español (`10 de diciembre de 2026`, `del 7 al 11 de diciembre de 2026`) con
   la variable `{rango_fechas}`, que existe en cualquier tipo que tenga un campo `fecha_inicio` (y, opcional,
   `fecha_fin`); el sistema exige que `fecha_fin` no sea anterior a `fecha_inicio`. Las fechas no pueden ser
   futuras. En el detalle y en el portal las etiquetas salen sin la instrucción entre paréntesis del formulario.
+- **Firmante por tipo** (`/admin/` → Tipos de documento → «Cargo del firmante» y «Nombre del firmante»): si un
+  tipo define un cargo propio, el documento cierra con ese cargo (y el nombre, si se escribe; sin nombre solo
+  sale el cargo). Si el cargo está vacío firma el Director, como las constancias. Un nombre sin cargo se
+  ignora. Para el Justificante el cargo es «Control Escolar de la Facultad…» y **falta capturar el nombre**.
+  `cargar_inicial --actualizar` restaura el cargo pero no borra el nombre capturado en el panel.
 - **Formato de la hoja** (campo «Formato» de cada tipo, en `/admin/`): *Oficial* (las constancias) o
   *Sencillo*. Solo cambia el aspecto de los documentos que se emitan después; los ya emitidos conservan su
   PDF. En la plantilla, un bloque cuyas líneas empiezan con `! Etiqueta | valor` dibuja el recuadro de datos
