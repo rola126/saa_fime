@@ -20,7 +20,7 @@ CARRERAS = [
 T = CampoTipo.Tipo
 
 # (nombre, cuerpo, costo,
-#  [(clave, etiqueta, tipo, opciones, requerido[, valor inicial])])
+#  [(clave, etiqueta, tipo, opciones, requerido[, valor inicial])][, formato])
 TIPOS = [
     (
         "Constancia de Estudios",
@@ -95,28 +95,20 @@ TIPOS = [
     ),
     (
         "Justificante de Faltas",
-        "[si:dirigida_a]<b>{dirigida_a}:</b>\n\n[/si]"
-        "La {institucion}, a través de la {dependencia}, {unidad}, hace constar que "
-        "el(la) estudiante:\n\n"
-        "> {nombre}\n> Matrícula: {matricula}\n\n"
-        "Se encuentra registrado(a) en esta institución de educación superior y se "
-        "justifica su inasistencia a las actividades académicas, conforme a lo "
-        "siguiente:\n\n"
-        "| Programa académico | {carrera} |\n"
-        "| Plan curricular | {plan} |\n"
-        "| Inasistencia | {rango_fechas} |\n"
-        "| Motivo | {motivo} |"
-        "[si:comprobante]\n| Documento presentado | {comprobante} |[/si]\n\n"
-        "El presente justificante se expide a solicitud del(la) interesado(a), "
-        "para los fines que a su derecho convengan.",
+        "La {dependencia}, {unidad}, justifica las faltas del(la) estudiante:\n\n"
+        "> {nombre}\n> Matrícula: {matricula} · {carrera}\n\n"
+        "! Faltas justificadas | {rango_fechas}\n"
+        "! Motivo | {motivo}"
+        "[si:comprobante]\n! Documento presentado | {comprobante}[/si]\n\n"
+        "Se expide a solicitud del(la) interesado(a).",
         0,
         [
-            ("dirigida_a", "Dirigida a (borra el texto para omitirlo)", T.TEXTO, "", False, "A los docentes que correspondan"),  # noqa: E501
             ("fecha_inicio", "Primer día de inasistencia", T.FECHA, "", True),
             ("fecha_fin", "Último día (déjalo vacío si fue un solo día)", T.FECHA, "", False),  # noqa: E501
             ("motivo", "Motivo", T.ELECCION, "Salud\nFamiliar\nActividad académica o institucional\nTrámite oficial\nCausa de fuerza mayor", True),  # noqa: E501
             ("comprobante", "Documento que presentó, si aplica (ej. constancia médica)", T.TEXTO, "", False),  # noqa: E501
         ],
+        TipoDocumento.Formato.SENCILLO,
     ),
 ]  # fmt: skip
 
@@ -153,13 +145,15 @@ class Command(BaseCommand):
                     clave=clave,
                     defaults={"duracion_semestres": semestres},
                 )
-        for nombre, cuerpo, costo, campos in TIPOS:
+        for nombre, cuerpo, costo, campos, *resto in TIPOS:
+            formato = resto[0] if resto else TipoDocumento.Formato.OFICIAL
             tipo, creado = TipoDocumento.objects.get_or_create(
-                nombre=nombre, defaults={"cuerpo": cuerpo, "costo": costo}
+                nombre=nombre,
+                defaults={"cuerpo": cuerpo, "costo": costo, "formato": formato},
             )
             if not (creado or options["actualizar"]):
                 continue
-            tipo.cuerpo, tipo.costo = cuerpo, costo
+            tipo.cuerpo, tipo.costo, tipo.formato = cuerpo, costo, formato
             tipo.save()
             tipo.campos.all().delete()
             for orden, (clave, etiqueta, tp, opciones, requerido, *resto) in enumerate(

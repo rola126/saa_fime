@@ -12,7 +12,7 @@ from django.conf import settings
 from django.utils import timezone
 from PIL import Image
 from reportlab.lib.colors import HexColor
-from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_RIGHT
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
@@ -39,6 +39,9 @@ MARGEN_X = 3.0 * cm  # igual que el Word del membrete
 FUENTE = 10.5
 RENGLON = 15.5
 FACTORES_RENGLON = (1.0, 0.94, 0.88, 0.82)
+# Formato «sencillo» (para enviar por correo): letra más grande, legible en el celular.
+FUENTE_SENCILLO = 11.5
+RENGLON_SENCILLO = 17
 TOPE_CUERPO_CM = 3.35  # margen superior del Word (1900 twips)
 MESES = (
     "enero",
@@ -282,12 +285,12 @@ class _Rotulo(Flowable):
         self.canv.restoreState()
 
 
-def _estilos(factor: float = 1.0):
-    """Estilos de párrafo del cuerpo."""
-    renglon = RENGLON * factor
+def _estilos(factor: float = 1.0, *, sencillo: bool = False):
+    """Estilos de párrafo del cuerpo (más grandes y sin justificar en el sencillo)."""
+    renglon = (RENGLON_SENCILLO if sencillo else RENGLON) * factor
     base = {
         "fontName": "Helvetica",
-        "fontSize": FUENTE,
+        "fontSize": FUENTE_SENCILLO if sencillo else FUENTE,
         "leading": renglon,
         "textColor": TINTA,
     }
@@ -321,7 +324,31 @@ def _estilos(factor: float = 1.0):
         ),
         # Los bloques se separan por un espacio de poco más de medio renglón.
         "cuerpo": ParagraphStyle(
-            "cuerpo", **base, alignment=TA_JUSTIFY, spaceAfter=0.5 * renglon
+            "cuerpo",
+            **base,
+            alignment=TA_LEFT if sencillo else TA_JUSTIFY,
+            spaceAfter=0.5 * renglon,
+        ),
+        "dest_rotulo": ParagraphStyle(
+            "dest_rotulo",
+            fontName="Helvetica-Bold",
+            fontSize=7.5,
+            leading=10,
+            textColor=GRIS,
+        ),
+        "dest_valor": ParagraphStyle(
+            "dest_valor",
+            fontName="Helvetica-Bold",
+            fontSize=11.5,
+            leading=15,
+            textColor=TINTA,
+        ),
+        "dest_principal": ParagraphStyle(
+            "dest_principal",
+            fontName="Helvetica-Bold",
+            fontSize=15,
+            leading=19,
+            textColor=AZUL,
         ),
         "nombre": ParagraphStyle(
             "nombre", fontName="Times-Bold", fontSize=16, leading=19, textColor=TINTA
@@ -417,6 +444,44 @@ def _ficha(bloque: str, e, foto: bytes | None = None):
     return ficha
 
 
+def _destacados(bloque: str, e):
+    """Recuadro de datos grandes: cada línea ``! Etiqueta | valor`` es un dato.
+
+    El primero es el principal (más grande y en azul); los demás, de tamaño normal.
+    """
+    filas = []
+    for i, linea in enumerate(bloque.splitlines()):
+        etiqueta, _, valor = linea.strip()[1:].partition("|")
+        valor = valor.strip()
+        if valor and not valor.startswith("<"):
+            valor = valor[0].upper() + valor[1:]
+        estilo = e["dest_principal" if i == 0 else "dest_valor"]
+        filas.append(
+            [
+                [
+                    Paragraph(etiqueta.strip().upper(), e["dest_rotulo"]),
+                    Paragraph(valor, estilo),
+                ]
+            ]
+        )
+    tabla = Table(filas, colWidths=[ANCHO - 2 * MARGEN_X], hAlign="LEFT")
+    tabla.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), TARJETA),
+                ("BOX", (0, 0), (-1, -1), 0.5, LINEA),
+                ("LINEBELOW", (0, 0), (-1, -2), 0.5, LINEA),
+                ("LINEBEFORE", (0, 0), (0, -1), 2.4, AZUL),
+                ("LEFTPADDING", (0, 0), (-1, -1), 12),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+            ]
+        )
+    )
+    return tabla
+
+
 def _tabla(bloque: str, e):
     """Ficha de datos: cada línea ``| etiqueta | valor |`` es una fila."""
     filas = []
@@ -453,7 +518,8 @@ def _bloques(doc, e, renglon: float):
 
     Los bloques se separan con una línea en blanco. Un bloque cuyas líneas
     empiezan con ``|`` es una ficha de datos, con ``>`` el destacado del
-    interesado y con ``# `` un subtítulo; el resto son párrafos justificados.
+    interesado, con ``!`` un recuadro de datos grandes y con ``# `` un subtítulo;
+    el resto son párrafos.
     """
     hueco = Spacer(1, 0.5 * renglon)
     foto = _foto_de(doc)
@@ -464,6 +530,9 @@ def _bloques(doc, e, renglon: float):
         lineas = [linea.strip() for linea in texto.splitlines()]
         if all(linea.startswith("|") for linea in lineas):
             yield _tabla(texto, e)
+            yield hueco
+        elif all(linea.startswith("!") for linea in lineas):
+            yield _destacados(texto, e)
             yield hueco
         elif all(linea.startswith(">") for linea in lineas):
             yield _ficha(texto, e, foto)
@@ -534,13 +603,28 @@ def _encabezado(doc, e):
     ]
 
 
-def _contenido(doc, factor: float = 1.0):
-    """Elementos del texto: encabezado, cuerpo, ``ATENTAMENTE``, lema y firmante."""
-    e = _estilos(factor)
-    renglon = RENGLON * factor
-    piezas = [
-        *_encabezado(doc, e),
-        *_bloques(doc, e, renglon),
+def _es_sencillo(doc) -> bool:
+    """El tipo de documento usa el formato sencillo (para enviar por correo)."""
+    return doc.tipo.formato == doc.tipo.Formato.SENCILLO
+
+
+def _contenido(doc, factor: float = 1.0, qr=None):
+    """Elementos del texto: encabezado y cuerpo; luego el cierre según el formato.
+
+    Oficial: ``ATENTAMENTE``, lema y firmante. Sencillo: directamente la tarjeta de
+    validación, sin firmante (la validación por código es lo que da la autenticidad).
+    """
+    sencillo = _es_sencillo(doc)
+    e = _estilos(factor, sencillo=sencillo)
+    renglon = (RENGLON_SENCILLO if sencillo else RENGLON) * factor
+    piezas = [*_encabezado(doc, e), *_bloques(doc, e, renglon)]
+    if sencillo:
+        return [
+            *piezas,
+            Spacer(1, 0.5 * cm),
+            _CajaValidacion(doc, qr or _qr_de(doc), ANCHO - 2 * MARGEN_X),
+        ]
+    piezas += [
         Spacer(1, 0.25 * renglon),
         _Rotulo("ATENTAMENTE", "Helvetica-Bold", 9.5, TINTA, 2.2, "center"),
     ]
@@ -552,6 +636,91 @@ def _contenido(doc, factor: float = 1.0):
         Paragraph(escape(settings.FIRMANTE_CARGO), e["cargo"]),
     ]
     return piezas
+
+
+class _CajaValidacion(Flowable):
+    """Tarjeta de validación del formato sencillo: QR grande y el código bien visible.
+
+    Va justo debajo del texto (no al pie de la hoja) para que, al abrir el correo en
+    el celular, lo primero que se vea después de los datos sea cómo comprobarlos.
+    """
+
+    ALTO = 3.8 * cm
+    LADO_QR = 2.9 * cm
+
+    def __init__(self, doc, qr, ancho: float):
+        super().__init__()
+        self.doc, self.qr, self.ancho = doc, qr, ancho
+
+    def wrap(self, ancho_libre, alto_libre):
+        """Ocupa todo el ancho y un alto fijo."""
+        return self.ancho, self.ALTO
+
+    def draw(self):
+        """Dibuja la tarjeta: QR a la izquierda; a la derecha, cómo validar."""
+        c, ancho, alto = self.canv, self.ancho, self.ALTO
+        c.setFillColor(BLANCO)
+        c.setStrokeColor(LINEA)
+        c.setLineWidth(0.7)
+        c.rect(0, 0, ancho, alto, fill=1, stroke=1)
+        c.setFillColor(AZUL)
+        c.rect(0, 0, 0.17 * cm, alto, fill=1, stroke=0)
+
+        qr_x, qr_y = 0.6 * cm, (alto - self.LADO_QR) / 2
+        c.setStrokeColor(LINEA)
+        c.rect(qr_x, qr_y, self.LADO_QR, self.LADO_QR, fill=0, stroke=1)
+        margen = 0.1 * cm
+        c.drawImage(
+            ImageReader(self.qr),
+            qr_x + margen,
+            qr_y + margen,
+            self.LADO_QR - 2 * margen,
+            self.LADO_QR - 2 * margen,
+        )
+        enlace = url_verificacion(self.doc)
+        c.linkURL(
+            enlace,
+            (qr_x, qr_y, qr_x + self.LADO_QR, qr_y + self.LADO_QR),
+            relative=1,
+            thickness=0,
+        )
+
+        x = qr_x + self.LADO_QR + 0.7 * cm
+        libre = ancho - x - 0.4 * cm
+        y = alto - 0.8 * cm
+        c.saveState()  # el espaciado entre letras solo vale para este rótulo
+        rotulo = c.beginText(x, y)
+        rotulo.setFont("Helvetica-Bold", 8.5)
+        rotulo.setFillColor(AZUL)
+        rotulo.setCharSpace(1.0)
+        rotulo.textOut("VALIDA ESTE DOCUMENTO")
+        c.drawText(rotulo)
+        c.restoreState()
+        y -= 0.55 * cm
+        c.setFillColor(TINTA)
+        c.setFont("Helvetica", 9)
+        pasos = "Escanee el código QR o escriba este código en el portal:"
+        for linea in simpleSplit(pasos, "Helvetica", 9, libre):
+            c.drawString(x, y, linea)
+            y -= 0.42 * cm
+        y -= 0.3 * cm  # aire entre la indicación y el código
+        c.setFont("Courier-Bold", 17)
+        c.setFillColor(AZUL)
+        c.drawString(x, y, self.doc.codigo_visible)
+        y -= 0.6 * cm
+        portal = settings.VERIFY_BASE_URL
+        c.setFont("Helvetica", 8)
+        c.drawString(x, y, portal)
+        c.linkURL(
+            enlace,
+            (x, y - 0.1 * cm, x + c.stringWidth(portal, "Helvetica", 8), y + 0.35 * cm),
+            relative=1,
+            thickness=0,
+        )
+        y -= 0.42 * cm
+        c.setFillColor(GRIS)
+        c.setFont("Helvetica", 7)
+        c.drawString(x, y, "Documento digital: no requiere firma ni impresión.")
 
 
 def _validacion(c, doc, qr):
@@ -638,10 +807,13 @@ def _componer(doc, qr, factor: float) -> bytes | None:
     c.setSubject(f"Código de verificación {doc.codigo_visible}")
     _membrete(c)
     _pie(c)
-    _validacion(c, doc, qr)
+    sencillo = _es_sencillo(doc)
+    if not sencillo:
+        _validacion(c, doc, qr)
 
-    # Zona de texto: entre el membrete y la caja de validación.
-    y_inf = 6.2 * cm
+    # Zona de texto: entre el membrete y la caja de validación (que en el formato
+    # sencillo va dentro del texto, así que llega hasta las franjas del pie).
+    y_inf = 3.2 * cm if sencillo else 6.2 * cm
     marco = Frame(
         MARGEN_X,
         y_inf,
@@ -652,7 +824,7 @@ def _componer(doc, qr, factor: float) -> bytes | None:
         topPadding=0,
         bottomPadding=0,
     )
-    elementos = _contenido(doc, factor)
+    elementos = _contenido(doc, factor, qr)
     marco.addFromList(elementos, c)
     if elementos:
         return None
@@ -661,13 +833,18 @@ def _componer(doc, qr, factor: float) -> bytes | None:
     return buf.getvalue()
 
 
+def _qr_de(doc):
+    """Imagen del código QR con la dirección de verificación del documento."""
+    return qrcode.make(url_verificacion(doc)).convert("RGB")
+
+
 def generar_pdf(doc) -> bytes:
     """Dibuja el documento y devuelve los bytes del PDF.
 
     Usa el interlineado del Word y, solo si el texto no cabe en la hoja, lo va
     apretando; si ni así cabe lanza ``TextoMuyLargoError``.
     """
-    qr = qrcode.make(url_verificacion(doc)).convert("RGB")
+    qr = _qr_de(doc)
     for factor in FACTORES_RENGLON:
         pdf = _componer(doc, qr, factor)
         if pdf:

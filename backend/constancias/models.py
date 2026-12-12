@@ -84,7 +84,22 @@ class PlanEstudios(models.Model):
 class TipoDocumento(models.Model):
     """Plantilla de documento. El administrador puede crear nuevos tipos."""
 
+    class Formato(models.TextChoices):
+        """Aspecto de la hoja."""
+
+        OFICIAL = "oficial", "Oficial: texto formal, ATENTAMENTE y firmante"
+        SENCILLO = (
+            "sencillo",
+            "Sencillo: para enviar por correo, sin firmante",
+        )
+
     nombre = models.CharField(max_length=120, unique=True)
+    formato = models.CharField(
+        max_length=10,
+        choices=Formato.choices,
+        default=Formato.OFICIAL,
+        help_text="Cómo se ve la hoja. Los documentos ya emitidos no cambian.",
+    )
     cuerpo = models.TextField(
         help_text="Texto del documento. Variables: {nombre} {matricula} {carrera} "
         "{duracion} {fecha} {folio} y la clave de cada campo propio, p. ej. "

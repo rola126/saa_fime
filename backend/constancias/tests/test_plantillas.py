@@ -1,12 +1,15 @@
 import io
 import re
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.test import TestCase
+from PIL import Image
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 
+from constancias.foto import procesar as procesar_foto
 from constancias.models import Carrera, Documento, TipoDocumento
 from constancias.pdf import (
     ANCHO,
@@ -14,6 +17,7 @@ from constancias.pdf import (
     RENGLONES_NOMBRE,
     TAMANOS_NOMBRE,
     TITULO_MINIMO,
+    _CajaValidacion,
     _contenido,
     _estilos,
     _nombre_completo,
@@ -37,6 +41,10 @@ JUSTIFICANTE = "Justificante de Faltas"
 
 def paginas(pdf: bytes) -> int:
     return len(re.findall(rb"/Type /Page(?!s)", pdf))
+
+
+def imagenes_en(pdf: bytes) -> int:
+    return len(re.findall(rb"/Subtype /Image", pdf))
 
 
 class PlantillasInicialesTest(TestCase):
@@ -177,14 +185,14 @@ class PlantillasInicialesTest(TestCase):
         base = {"fecha_inicio": "2026-12-10", "motivo": "Salud"}
         return self.emitir(JUSTIFICANTE, {**base, **campos})
 
-    def test_el_justificante_existe_con_su_numero_y_sin_costo(self):
+    def test_el_justificante_existe_con_su_numero_sin_costo_y_formato_sencillo(self):
         tipo = TipoDocumento.objects.get(nombre=JUSTIFICANTE)
         self.assertEqual(tipo.clave, "04")
         self.assertEqual(tipo.costo, 0)
+        self.assertEqual(tipo.formato, TipoDocumento.Formato.SENCILLO)
         campos = {c.clave: c for c in tipo.campos.all()}
         self.assertEqual(
-            list(campos),
-            ["dirigida_a", "fecha_inicio", "fecha_fin", "motivo", "comprobante"],
+            list(campos), ["fecha_inicio", "fecha_fin", "motivo", "comprobante"]
         )
         obligatorios = {k for k, c in campos.items() if c.requerido}
         self.assertEqual(obligatorios, {"fecha_inicio", "motivo"})
@@ -199,24 +207,64 @@ class PlantillasInicialesTest(TestCase):
             ],
         )
 
+    def test_las_constancias_siguen_con_el_formato_oficial(self):
+        for nombre in (ESTUDIOS, TERMINACION, PROMEDIO):
+            tipo = TipoDocumento.objects.get(nombre=nombre)
+            self.assertEqual(tipo.formato, TipoDocumento.Formato.OFICIAL, nombre)
+
     def test_el_justificante_de_un_dia(self):
         texto = render_cuerpo(self.justificante(comprobante="Constancia médica"))
         for esperado in (
-            "A los docentes que correspondan:",
-            "| Inasistencia | 10 de diciembre de 2026 |",
-            "| Motivo | Salud |",
-            "| Documento presentado | Constancia médica |",
+            "justifica las faltas del(la) estudiante",
+            "Matrícula: 20123456 · Ingeniería Mecánica Electricista",
+            "! Faltas justificadas | 10 de diciembre de 2026",
+            "! Motivo | Salud",
+            "! Documento presentado | Constancia médica",
             "Unidad Norte",
         ):
             self.assertIn(esperado, texto)
+        self.assertNotIn("A los docentes", texto)
 
     def test_el_justificante_de_varios_dias_y_sin_documento(self):
         texto = render_cuerpo(
             self.justificante(fecha_inicio="2026-12-07", fecha_fin="2026-12-11")
         )
-        self.assertIn("| Inasistencia | del 7 al 11 de diciembre de 2026 |", texto)
+        self.assertIn("! Faltas justificadas | del 7 al 11 de diciembre de 2026", texto)
         self.assertNotIn("Documento presentado", texto)
         self.assertNotIn("{", texto)  # ninguna variable quedó sin llenar
+
+    def test_el_justificante_sencillo_no_lleva_firmante_ni_atentamente(self):
+        doc = self.justificante()
+        textos = [getattr(p, "text", "") for p in _contenido(doc)]
+        self.assertNotIn("ATENTAMENTE", textos)
+        self.assertNotIn(settings.FIRMANTE_NOMBRE, textos)
+        self.assertNotIn(settings.FIRMANTE_CARGO, textos)
+        self.assertIsInstance(_contenido(doc)[-1], _CajaValidacion)  # QR al final
+
+    def test_el_justificante_cabe_en_una_hoja_y_trae_el_codigo_de_validacion(self):
+        doc = self.justificante(comprobante="Constancia médica")
+        pdf = pdf_de(doc)
+        self.assertEqual(paginas(pdf), 1)
+        self.assertGreaterEqual(imagenes_en(pdf), 3)  # logos + QR
+
+    def test_el_qr_del_formato_sencillo_va_una_sola_vez_y_el_oficial_no_lo_lleva_dentro(
+        self,
+    ):
+        cajas = [
+            p for p in _contenido(self.justificante()) if isinstance(p, _CajaValidacion)
+        ]
+        self.assertEqual(len(cajas), 1)
+        estudios = self.emitir(
+            ESTUDIOS,
+            {
+                "periodo": "Agosto-Diciembre 2026",
+                "semestre": "7",
+                "situacion": "regular",
+            },
+        )
+        self.assertFalse(
+            [p for p in _contenido(estudios) if isinstance(p, _CajaValidacion)]
+        )  # el oficial lo dibuja al pie de la hoja
 
     def test_el_detalle_muestra_las_etiquetas_sin_las_instrucciones_del_formulario(
         self,
@@ -234,25 +282,23 @@ class PlantillasInicialesTest(TestCase):
         self.assertEqual(etiqueta_corta("(solo esto)"), "(solo esto)")
         self.assertEqual(etiqueta_corta("Sin paréntesis"), "Sin paréntesis")
 
-    def test_el_justificante_sin_destinatario(self):
-        # La secretaria puede borrar «A los docentes que correspondan».
-        doc = self.justificante(dirigida_a="")
-        self.assertTrue(render_cuerpo(doc).startswith("La Universidad"))
-
     def test_el_justificante_cabe_en_una_hoja_con_todos_los_datos_y_foto(self):
-        largo = " ".join(["FERNÁNDEZ"] * 12)
-        alumno = {**ALUMNO, "nombre": largo}
-        doc = self.emitir(
-            JUSTIFICANTE,
-            {
+        retrato = io.BytesIO()
+        Image.new("RGB", (600, 800), (120, 140, 200)).save(retrato, "JPEG")
+        doc = emitir_documento(
+            usuario=self.usuario,
+            tipo=TipoDocumento.objects.get(nombre=JUSTIFICANTE),
+            datos_alumno={**ALUMNO, "nombre": " ".join(["FERNÁNDEZ"] * 12)},
+            campos={
                 "fecha_inicio": "2026-12-30",
                 "fecha_fin": "2027-01-02",
                 "motivo": "Actividad académica o institucional",
                 "comprobante": "Oficio de comisión de la Dirección de la Facultad",
-                "dirigida_a": "A los docentes que impartan clase al(la) estudiante",
             },
-            alumno,
+            estado_pago="beca",
+            foto=procesar_foto(retrato.getvalue()),
         )
+        self.assertTrue(doc.tiene_foto)
         self.assertEqual(paginas(pdf_de(doc)), 1)
 
     def nombre_impreso(self, doc):

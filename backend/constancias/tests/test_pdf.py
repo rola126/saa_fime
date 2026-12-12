@@ -13,6 +13,8 @@ from constancias import integridad
 from constancias.models import Alumno, Documento, TipoDocumento
 from constancias.pdf import (
     _contenido,
+    _destacados,
+    _estilos,
     _sin_huerfana,
     caracteres_no_imprimibles,
     fecha_larga,
@@ -143,3 +145,31 @@ class RangoDeFechasTest(TestCase):
             rango_de_fechas(date(2026, 12, 30), date(2027, 12, 2)),
             "del 30 de diciembre de 2026 al 2 de diciembre de 2027",
         )
+
+
+class DestacadosTest(TestCase):
+    def test_cada_linea_es_un_dato_con_su_etiqueta(self):
+        tabla = _destacados(
+            "! Faltas justificadas | del 7 al 11 de diciembre de 2026\n"
+            "! Motivo | salud",
+            _estilos(),
+        )
+        filas = tabla._cellvalues  # noqa: SLF001
+        self.assertEqual(len(filas), 2)
+        etiqueta, valor = filas[0][0]
+        self.assertEqual(etiqueta.text, "FALTAS JUSTIFICADAS")
+        self.assertEqual(valor.text, "Del 7 al 11 de diciembre de 2026")
+        self.assertEqual(filas[1][0][1].text, "Salud")  # primera letra en mayúscula
+
+    def test_el_primer_dato_es_el_principal_y_mas_grande(self):
+        estilos = _estilos()
+        tabla = _destacados("! A | uno\n! B | dos", estilos)
+        principal = tabla._cellvalues[0][0][1]  # noqa: SLF001
+        otro = tabla._cellvalues[1][0][1]  # noqa: SLF001
+        self.assertGreater(principal.style.fontSize, otro.style.fontSize)
+
+    def test_el_formato_sencillo_usa_letra_mas_grande_y_sin_justificar(self):
+        oficial, sencillo = _estilos(), _estilos(sencillo=True)
+        self.assertGreater(sencillo["cuerpo"].fontSize, oficial["cuerpo"].fontSize)
+        self.assertEqual(sencillo["cuerpo"].alignment, 0)  # a la izquierda
+        self.assertEqual(oficial["cuerpo"].alignment, 4)  # justificado
