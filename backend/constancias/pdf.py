@@ -11,7 +11,7 @@ import qrcode
 from django.conf import settings
 from django.utils import timezone
 from reportlab.lib.colors import HexColor
-from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_RIGHT
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
@@ -26,6 +26,11 @@ FONDO = HexColor("#f1f3f6")
 NEGRO = HexColor("#000000")
 ANCHO, ALTO = letter
 MARGEN_X = 3.0 * cm  # igual que el Word del membrete
+# Composición del cuerpo, tomada del Word oficial: Arial 11 pt con interlineado
+# de 1.5 (18.95 pt) y margen superior de 1900 twips.
+FUENTE = 11
+RENGLON = 18.95
+TOPE_CUERPO_CM = 3.331  # 3.351 del Word, ajustado a la línea base de ReportLab
 MESES = (
     "enero",
     "febrero",
@@ -173,53 +178,51 @@ def _pie(c):
 
 def _estilos():
     """Estilos de párrafo del cuerpo (Helvetica ≈ Arial del Word)."""
-    base = {"fontName": "Helvetica", "fontSize": 11.5, "leading": 18}
+    base = {"fontName": "Helvetica", "fontSize": FUENTE, "leading": RENGLON}
+    negrita = {**base, "fontName": "Helvetica-Bold"}
     return {
         "fecha": ParagraphStyle("fecha", alignment=TA_RIGHT, **base),
-        "titulo": ParagraphStyle(
-            "titulo",
-            alignment=TA_CENTER,
-            fontName="Helvetica-Bold",
-            fontSize=15,
-            leading=20,
+        "titulo": ParagraphStyle("titulo", alignment=TA_LEFT, **negrita),
+        # Un párrafo termina como una línea en blanco (como dos «Enter» en Word).
+        "cuerpo": ParagraphStyle(
+            "cuerpo", alignment=TA_JUSTIFY, spaceAfter=RENGLON, **base
         ),
-        "folio": ParagraphStyle(
-            "folio",
-            alignment=TA_RIGHT,
-            fontName="Helvetica",
-            fontSize=8,
-            leading=10,
-            textColor=GRIS,
-        ),
-        "cuerpo": ParagraphStyle("cuerpo", alignment=TA_JUSTIFY, spaceAfter=10, **base),
         "centro": ParagraphStyle("centro", alignment=TA_CENTER, **base),
-        "centro_b": ParagraphStyle(
-            "centro_b", alignment=TA_CENTER, **{**base, "fontName": "Helvetica-Bold"}
-        ),
+        "centro_b": ParagraphStyle("centro_b", alignment=TA_CENTER, **negrita),
     }
 
 
 def _contenido(doc):
-    """Lista de elementos del texto: fecha, título, cuerpo y firmante."""
+    """Elementos del texto: fecha, título, cuerpo, ``ATENTAMENTE``, lema y firmante."""
     e = _estilos()
+    en_blanco = Spacer(1, RENGLON)
     piezas = [
         Paragraph(f"{escape(settings.CIUDAD)}, {fecha_larga(doc.fecha)}.", e["fecha"]),
-        Spacer(1, 0.9 * cm),
+        en_blanco,
         Paragraph(escape(doc.tipo.nombre.upper()), e["titulo"]),
-        Paragraph(f"Folio: {doc.folio}", e["folio"]),
-        Spacer(1, 0.7 * cm),
+        en_blanco,
     ]
     for bloque in render_cuerpo(doc).split("\n\n"):
         texto = _sin_huerfana(bloque.strip()).replace("\n", "<br/>")
         piezas.append(Paragraph(texto, e["cuerpo"]))
+    piezas.append(Paragraph("ATENTAMENTE", e["centro_b"]))
+    if settings.LEMA:
+        piezas.append(Paragraph(f"\u201c{escape(settings.LEMA)}\u201d", e["centro_b"]))
     piezas += [
-        Spacer(1, 0.6 * cm),
-        Paragraph("ATENTAMENTE", e["centro_b"]),
-        Spacer(1, 1.7 * cm),
+        Spacer(1, 2 * RENGLON),  # espacio para la firma
         Paragraph(escape(settings.FIRMANTE_NOMBRE), e["centro_b"]),
         Paragraph(escape(settings.FIRMANTE_CARGO), e["centro"]),
     ]
     return piezas
+
+
+def _folio(c, doc):
+    """Folio pequeño, a la derecha, en el renglón en blanco bajo la fecha."""
+    c.setFillColor(GRIS)
+    c.setFont("Helvetica", 8)
+    c.drawRightString(
+        ANCHO - MARGEN_X, _y(TOPE_CUERPO_CM + 1.05), f"Folio: {doc.folio}"
+    )
 
 
 def _sello(c, doc):
@@ -270,6 +273,7 @@ def generar_pdf(doc) -> bytes:
     _membrete(c)
     _pie(c)
     _sello(c, doc)
+    _folio(c, doc)
 
     # Zona de texto: entre el membrete y el recuadro del sello.
     y_inf = 7.6 * cm
@@ -277,7 +281,7 @@ def generar_pdf(doc) -> bytes:
         MARGEN_X,
         y_inf,
         ANCHO - 2 * MARGEN_X,
-        ALTO - 4.0 * cm - y_inf,
+        ALTO - TOPE_CUERPO_CM * cm - y_inf,
         leftPadding=0,
         rightPadding=0,
         topPadding=0,

@@ -10,6 +10,7 @@ from PIL import Image
 from constancias import firma
 from constancias.models import Alumno, Documento, TipoDocumento
 from constancias.pdf import (
+    _contenido,
     _sin_huerfana,
     caracteres_no_imprimibles,
     fecha_larga,
@@ -75,3 +76,17 @@ class PdfTest(TestCase):
         )
         self.assertEqual(_sin_huerfana("<b>uno dos</b>"), "<b>uno\u00a0dos</b>")
         self.assertEqual(_sin_huerfana("sola"), "sola")
+
+    def _textos(self):
+        return [getattr(p, "text", "") for p in _contenido(self.doc)]
+
+    def test_el_lema_va_justo_despues_de_atentamente(self):
+        textos = self._textos()
+        i = textos.index("ATENTAMENTE")
+        self.assertEqual(textos[i + 1], "\u201cEN EL BIEN FINCAMOS EL SABER\u201d")
+
+    @override_settings(LEMA="")
+    def test_sin_lema_no_se_imprime(self):
+        textos = self._textos()
+        self.assertNotIn("\u201cEN EL BIEN FINCAMOS EL SABER\u201d", textos)
+        self.assertEqual(textos[textos.index("ATENTAMENTE") + 1], "")

@@ -65,6 +65,8 @@ de `administrador`).
 - **Membrete y pie**: igual que el Word oficial (medidas tomadas del encabezado/pie del `.docx`): logo UAdeC
   y logo FIME, franja azul `#3251AC` bajo el encabezado y, en el pie, franja azul + franja dorada `#BF9B4C`
   con la dirección (`PIE_DIRECCION`) en Arial 10 pt.
+- **Cuerpo**: como el Word oficial (Arial 11 pt, interlineado 1.5, márgenes de 3 cm, fecha a la derecha, título en
+  negritas) y, tras «ATENTAMENTE», el lema «EN EL BIEN FINCAMOS EL SABER» (variable `LEMA`; vacía = sin lema).
 - **Validación al emitir**: el nombre y los campos solo admiten caracteres que el PDF dibuja (letras con
   acentos, ñ, ü… pero no `Ł`, `Ő`, etc.; se avisa en lugar de imprimir un recuadro negro). Si el texto no cabe
   en una hoja, el documento **no se emite** ni gasta folio. El folio usa el año de la hora local.
@@ -100,7 +102,7 @@ de `administrador`).
 | `AUTH_DISABLED` | `1` = modo sin login (solo con `DJANGO_DEBUG=1`; ver arriba) |
 | `CORS_ALLOWED_ORIGINS` | Origen(es) del frontend, si se sirve desde otro dominio |
 | `DJANGO_DB_PATH`, `KEYS_DIR` | Ubicación de la base de datos y de las llaves |
-| `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
+| `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |
 | `VERIFY_BASE_URL` | URL base que lleva el QR (p. ej. `https://www.uadec.mx/fime-un/verificar`) |
 | `FIME_SYNC_URL`, `FIME_SYNC_SECRET` | Endpoint receptor en la web de la FIME y secreto HMAC |

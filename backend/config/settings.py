@@ -143,6 +143,7 @@ LOGO_PATH = os.environ.get("LOGO_PATH", str(BASE_DIR / "assets" / "logo_uadec.pn
 LOGO_FACULTAD_PATH = os.environ.get(
     "LOGO_FACULTAD_PATH", str(BASE_DIR / "assets" / "logo_fime.png")
 )
+LEMA = os.environ.get("LEMA", "EN EL BIEN FINCAMOS EL SABER")  # vacío = sin lema
 FIRMANTE_NOMBRE = os.environ.get("FIRMANTE_NOMBRE", "Dr. Jesús Rolando Rodríguez Silva")
 FIRMANTE_CARGO = os.environ.get(
     "FIRMANTE_CARGO", "Director de la Facultad de Ingeniería Mecánica y Eléctrica"
