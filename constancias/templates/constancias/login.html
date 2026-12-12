@@ -1,0 +1,6 @@
+{% extends "constancias/base.html" %}
+{% block content %}
+<h2>Iniciar sesión</h2>
+<form method="post" style="max-width:340px">{% csrf_token %}{{ form.as_p }}
+<button class="btn">Entrar</button></form>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "constancias/base.html" %}
+{% block content %}
+<h2>Documentos emitidos</h2>
+<form method="get" style="display:flex;gap:.5rem;margin-bottom:1rem">
+ <input name="q" value="{{ q }}" placeholder="Buscar por nombre, matrícula o folio">
+ <select name="pago" style="max-width:180px"><option value="">Todos los pagos</option>
+ {% for v,l in opciones_pago %}<option value="{{ v }}" {% if v == pago %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+ <button class="btn">Filtrar</button></form>
+<p>Total cobrado (resultado actual): <strong>${{ total }}</strong></p>
+<table><tr><th>Folio</th><th>Alumno</th><th>Documento</th><th>Fecha</th><th>Pago</th><th>Monto</th><th></th></tr>
+{% for d in docs %}<tr>
+ <td><a href="{% url 'detalle' d.folio %}">{{ d.folio }}</a></td>
+ <td>{{ d.alumno.matricula }} {{ d.alumno.nombre }}</td><td>{{ d.tipo }}</td>
+ <td>{{ d.fecha|date:"d/m/Y" }}</td>
+ <td><span class="tag {{ d.estado_pago }}">{{ d.get_estado_pago_display }}</span>{% if d.cancelado %} <span class="tag">Cancelado</span>{% endif %}</td>
+ <td>${{ d.monto }}</td><td><a href="{% url 'pdf' d.folio %}" target="_blank">PDF</a></td></tr>
+{% empty %}<tr><td colspan="7">Sin resultados.</td></tr>{% endfor %}</table>
+{% endblock %}

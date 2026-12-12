@@ -1,0 +1,59 @@
+"""Envía a la web de la FIME los documentos nuevos/cancelados (modelo push).
+
+Ejecutar periódicamente con el Programador de tareas de Windows, p. ej. cada 10 min:
+    python manage.py sincronizar_web
+
+Seguridad: el cuerpo JSON va firmado con HMAC-SHA256 (cabecera X-FIME-Signature) usando
+FIME_SYNC_SECRET, y solo se envían datos mínimos (sin calificaciones ni estado de pago).
+"""
+import hashlib
+import hmac
+import json
+
+import requests
+from django.conf import settings
+from django.core.management.base import BaseCommand
+from django.utils import timezone
+
+from constancias.models import Documento
+
+LOTE = 100
+
+
+def registro(d):
+    nombre = d.datos.get("nombre", "")
+    return {
+        "folio": d.folio,
+        "tipo": d.tipo.nombre,
+        "fecha": d.fecha.isoformat(),
+        "nombre_parcial": " ".join(p[0] + "*" * (len(p) - 1) for p in nombre.split()),
+        "huella": d.huella,
+        "sello": d.sello,
+        "cancelado": d.cancelado,
+    }
+
+
+class Command(BaseCommand):
+    help = "Sincroniza documentos pendientes con la web de la FIME."
+
+    def handle(self, *a, **o):
+        if not settings.FIME_SYNC_URL or not settings.FIME_SYNC_SECRET:
+            self.stderr.write("Configura FIME_SYNC_URL y FIME_SYNC_SECRET.")
+            return
+        pendientes = list(Documento.objects.filter(sincronizado__isnull=True)
+                          .select_related("tipo", "alumno")[:LOTE])
+        if not pendientes:
+            self.stdout.write("Nada que sincronizar.")
+            return
+        cuerpo = json.dumps({"documentos": [registro(d) for d in pendientes]},
+                            ensure_ascii=False).encode()
+        firma = hmac.new(settings.FIME_SYNC_SECRET.encode(), cuerpo, hashlib.sha256).hexdigest()
+        try:
+            r = requests.post(settings.FIME_SYNC_URL, data=cuerpo, timeout=30, headers={
+                "Content-Type": "application/json", "X-FIME-Signature": firma})
+            r.raise_for_status()
+        except requests.RequestException as e:
+            self.stderr.write(f"Fallo de envío (se reintentará): {e}")
+            return
+        Documento.objects.filter(pk__in=[d.pk for d in pendientes]).update(sincronizado=timezone.now())
+        self.stdout.write(self.style.SUCCESS(f"{len(pendientes)} documento(s) sincronizados."))

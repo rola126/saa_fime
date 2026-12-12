@@ -1,0 +1,14 @@
+{% extends "constancias/base.html" %}
+{% block content %}
+<h2>{{ doc.folio }} {% if doc.cancelado %}<span class="tag">CANCELADO</span>{% endif %}</h2>
+<p><strong>{{ doc.tipo }}</strong> — {{ doc.alumno }} — {{ doc.alumno.carrera }}<br>
+Emitido por {{ doc.emitido_por }} el {{ doc.fecha|date:"d/m/Y H:i" }}</p>
+<p><a class="btn" href="{% url 'pdf' doc.folio %}" target="_blank">Descargar PDF</a></p>
+<h3>Control de pago</h3>
+<form method="post" style="max-width:420px">{% csrf_token %}{{ form.as_p }}<button class="btn">Guardar</button></form>
+{% if user.is_staff and not doc.cancelado %}
+<h3>Cancelar documento</h3>
+<form method="post" action="{% url 'cancelar' doc.folio %}" style="max-width:420px">{% csrf_token %}
+<input name="motivo" placeholder="Motivo" required><button class="btn red">Cancelar documento</button></form>
+{% endif %}
+{% endblock %}

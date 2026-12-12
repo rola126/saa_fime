@@ -1,0 +1,6 @@
+{% extends "constancias/base.html" %}
+{% block content %}
+<h2>Nuevo documento</h2>
+<form method="post" style="max-width:560px">{% csrf_token %}{{ form.as_p }}
+<button class="btn">Generar y firmar</button></form>
+{% endblock %}

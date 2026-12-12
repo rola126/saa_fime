@@ -1,0 +1,12 @@
+{% extends "constancias/base.html" %}
+{% block content %}
+<h2>Verificación de documento</h2>
+{% if not doc %}
+ <p class="err"><strong>Folio {{ folio }}: no encontrado.</strong> El documento no es auténtico.</p>
+{% elif valido %}
+ <p style="color:#146c14"><strong>✔ Documento auténtico y vigente</strong></p>
+ <p>Folio: {{ doc.folio }}<br>Tipo: {{ doc.tipo }}<br>A nombre de: {{ nombre_parcial }}<br>Expedido: {{ doc.fecha|date:"d/m/Y" }}</p>
+{% else %}
+ <p class="err"><strong>✘ Documento cancelado o con sello inválido.</strong></p>
+{% endif %}
+{% endblock %}
