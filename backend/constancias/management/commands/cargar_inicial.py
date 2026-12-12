@@ -17,11 +17,6 @@ CARRERAS = [
     ("Ingeniería en Electrónica Industrial", "IEI", [("957", 10)]),
 ]
 
-CIERRE = (
-    "Se extiende la presente a petición del interesado, "
-    "para los fines legales a que haya lugar."
-)
-
 T = CampoTipo.Tipo
 
 # (nombre, cuerpo, costo,
@@ -57,14 +52,23 @@ TIPOS = [
     ),
     (
         "Constancia de Terminación de Estudios",
-        "A quien corresponda:\n\nSe hace constar que <b>{nombre}</b>, con matrícula "
-        "<b>{matricula}</b>, concluyó satisfactoriamente la totalidad de los "
-        "créditos de la carrera de <b>{carrera}</b>, plan de estudios <b>{plan}</b> "
-        "({duracion} semestres), con "
-        "fecha de egreso <b>{fecha_egreso}</b>, generación <b>{generacion}</b> y "
-        "un promedio general de <b>{promedio}</b>.\n\n" + CIERRE,
+        "[si:dirigida_a]<b>{dirigida_a}:</b>\n\n[/si]"
+        "La {institucion}, a través de la {dependencia}, {unidad}, hace constar que "
+        "el(la) estudiante:\n\n"
+        "> {nombre}\n> Matrícula: {matricula}\n\n"
+        "Concluyó satisfactoriamente la totalidad de los créditos de su plan de "
+        "estudios, conforme a la siguiente información académica:\n\n"
+        "| Programa académico | {carrera} |\n"
+        "| Nivel educativo | Licenciatura |\n"
+        "| Plan curricular | {plan} ({duracion} semestres) |\n"
+        "| Generación | {generacion} |\n"
+        "| Fecha de egreso | {fecha_egreso} |\n"
+        "| Promedio general | {promedio} |\n\n"
+        "La presente constancia se expide a solicitud del(la) interesado(a), "
+        "para los fines que a su derecho convengan.",
         100,
         [
+            ("dirigida_a", "Dirigida a (borra el texto para omitirlo)", T.TEXTO, "", False, "A quien corresponda"),  # noqa: E501
             ("fecha_egreso", "Fecha de egreso", T.FECHA, "", True),
             ("generacion", "Generación (año en que concluyó)", T.ANIO, "", True),
             ("promedio", "Promedio general", T.NUMERO, "", True),

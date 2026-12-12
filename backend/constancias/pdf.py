@@ -130,6 +130,7 @@ def url_verificacion(doc):
     return f"{settings.VERIFY_BASE_URL.rstrip('/')}/{doc.codigo}"
 
 
+TITULO_MINIMO = 17  # pt: límite al que se achica un título largo
 DPI_LOGOS = 300  # calidad de impresión; el archivo pesa mucho menos que el original
 
 
@@ -389,13 +390,32 @@ def _bloques(doc, e, renglon: float):
             yield Paragraph(parrafo, e["cuerpo"])
 
 
+def _titulo_en_un_renglon(texto, estilo, ancho):
+    """Estilo del título, más chico si hace falta para que quepa en un renglón.
+
+    Un nombre largo («Constancia de Terminación de Estudios») se achica hasta
+    ``TITULO_MINIMO``; si ni así cabe, el título se parte en dos renglones.
+    """
+    tamano = estilo.fontSize
+    while (
+        tamano > TITULO_MINIMO and stringWidth(texto, estilo.fontName, tamano) > ancho
+    ):
+        tamano -= 0.5
+    if tamano == estilo.fontSize:
+        return estilo
+    return ParagraphStyle(
+        "titulo_ajustado", parent=estilo, fontSize=tamano, leading=tamano + 3
+    )
+
+
 def _encabezado(doc, e):
     """Fecha a la derecha, título con el folio al costado y filete dorado."""
     ancho = ANCHO - 2 * MARGEN_X
+    estilo = _titulo_en_un_renglon(doc.tipo.nombre, e["titulo"], ancho - 4.6 * cm)
     titulo = Table(
         [
             [
-                Paragraph(escape(doc.tipo.nombre), e["titulo"]),
+                Paragraph(escape(doc.tipo.nombre), estilo),
                 Paragraph(f"Folio {doc.folio}", e["folio"]),
             ]
         ],
