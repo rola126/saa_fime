@@ -87,18 +87,18 @@ class PdfTest(TestCase):
         self.assertEqual(nombre.text, "Constancia")
         self.assertEqual([p.text for p in folio], ["FOLIO", "FIME-2026-000001"])
 
-    def test_la_universidad_va_despues_del_director_y_del_mismo_tamano_que_el_cargo(
+    def test_la_universidad_va_al_final_y_del_mismo_tamano_que_el_cargo(
         self,
     ):
         piezas = {getattr(p, "text", ""): p for p in _contenido(self.doc)}
         orden = [getattr(p, "text", "") for p in _contenido(self.doc)]
-        nombre, universidad, cargo = (
+        nombre, cargo, universidad = (
             settings.FIRMANTE_NOMBRE,
-            settings.INSTITUCION,
             settings.FIRMANTE_CARGO,
+            settings.INSTITUCION,
         )
         i = orden.index(nombre)
-        self.assertEqual(orden[i : i + 3], [nombre, universidad, cargo])
+        self.assertEqual(orden[i : i + 3], [nombre, cargo, universidad])
         self.assertEqual(
             piezas[universidad].style.fontSize, piezas[cargo].style.fontSize
         )
