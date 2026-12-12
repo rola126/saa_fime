@@ -1,13 +1,9 @@
 """Vistas de la API REST."""
 
-import hashlib
-
-from django.conf import settings
 from django.db.models import Q, Sum
 from django.http import HttpResponse
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -210,37 +206,3 @@ class VerificarPdfView(APIView):
         )
         respuesta["Content-Disposition"] = f'inline; filename="{documento.folio}.pdf"'
         return respuesta
-
-
-class VerificarArchivoView(APIView):
-    """Verificación pública subiendo el PDF: solo el archivo original coincide."""
-
-    permission_classes = [AllowAny]
-    authentication_classes: list = []
-    parser_classes = [MultiPartParser]
-
-    def post(self, request):
-        """Calcula la huella del archivo y busca el documento que la tiene."""
-        demasiado = Response(
-            {"detail": "El archivo es demasiado grande para ser un documento."},
-            status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-        )
-        maximo = settings.VERIFY_MAX_BYTES
-        # Se rechaza por la cabecera antes de leer el cuerpo.
-        if int(request.META.get("CONTENT_LENGTH") or 0) > maximo + 4096:
-            return demasiado
-        archivo = request.FILES.get("archivo")
-        if archivo is None:
-            return Response(
-                {"detail": "Falta el archivo."}, status=status.HTTP_400_BAD_REQUEST
-            )
-        if archivo.size > maximo:
-            return demasiado
-        huella = hashlib.sha256()
-        for trozo in archivo.chunks():
-            huella.update(trozo)
-        huella = huella.hexdigest()
-        documento = _documentos_publicos().filter(huella_pdf=huella).first()
-        return Response(
-            VerificacionSerializer(services.verificacion(documento, huella)).data
-        )

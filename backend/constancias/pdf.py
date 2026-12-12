@@ -484,8 +484,8 @@ def _validacion(c, doc, qr):
     y -= 0.45 * cm
     aviso = (
         "Documento digital: no requiere firma ni impresión. Para comprobar que es "
-        "auténtico y no ha sido alterado, escanee el código QR o cargue este archivo "
-        "en el portal de verificación."
+        "auténtico, escanee el código QR o escriba el código de verificación en el "
+        "portal."
     )
     c.setFillColor(GRIS)
     c.setFont("Helvetica", 7)

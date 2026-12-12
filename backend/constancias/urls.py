@@ -17,11 +17,6 @@ urlpatterns = [
     path("auth/refresh/", TokenRefreshView.as_view(), name="refresh"),
     path("auth/yo/", views.PerfilView.as_view(), name="perfil"),
     path(
-        "verificar-archivo/",
-        views.VerificarArchivoView.as_view(),
-        name="verificar-archivo",
-    ),
-    path(
         "verificar/<str:codigo>/pdf/",
         views.VerificarPdfView.as_view(),
         name="verificar-pdf",

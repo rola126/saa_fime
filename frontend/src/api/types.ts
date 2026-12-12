@@ -84,8 +84,6 @@ export interface DocumentoPublico {
   nombre: string
   emisor: string
   fecha: string
-  /** SHA-256 del PDF emitido. */
-  huella_pdf: string
   detalles: Detalle[]
 }
 
@@ -96,8 +94,6 @@ export interface Verificacion {
   estado: EstadoVerificacion
   valido: boolean
   documento: DocumentoPublico | null
-  /** SHA-256 del archivo recibido (solo al verificar subiendo un PDF). */
-  huella: string | null
 }
 
 export interface DatosPago {

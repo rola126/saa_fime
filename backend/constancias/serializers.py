@@ -310,8 +310,7 @@ class DocumentoPublicoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Documento
         fields = [
-            "tipo", "folio", "codigo", "nombre", "emisor", "fecha", "huella_pdf",
-            "detalles",
+            "tipo", "folio", "codigo", "nombre", "emisor", "fecha", "detalles",
         ]  # fmt: skip
 
     def get_emisor(self, obj) -> str:
@@ -328,7 +327,7 @@ class DocumentoPublicoSerializer(serializers.ModelSerializer):
 
 
 class VerificacionSerializer(serializers.Serializer):
-    """Respuesta pública de verificación, por código o por archivo."""
+    """Respuesta pública de verificación por código."""
 
     encontrado = serializers.BooleanField()
     estado = serializers.ChoiceField(
@@ -336,4 +335,3 @@ class VerificacionSerializer(serializers.Serializer):
     )
     valido = serializers.BooleanField()
     documento = DocumentoPublicoSerializer(allow_null=True)
-    huella = serializers.CharField(allow_null=True)  # SHA-256 del archivo recibido

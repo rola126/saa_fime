@@ -128,7 +128,7 @@ def estado_de(documento: Documento) -> str:
     return "cancelado" if documento.cancelado else "vigente"
 
 
-def verificacion(documento: Documento | None, huella: str | None = None) -> dict:
+def verificacion(documento: Documento | None) -> dict:
     """Resultado de verificación para el portal público (``None`` = no se encontró)."""
     estado = "no_encontrado" if documento is None else estado_de(documento)
     return {
@@ -136,5 +136,4 @@ def verificacion(documento: Documento | None, huella: str | None = None) -> dict
         "estado": estado,
         "valido": estado == "vigente",
         "documento": documento,
-        "huella": huella,
     }

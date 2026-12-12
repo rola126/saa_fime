@@ -1,10 +1,8 @@
-import { useEffect, useState, type DragEvent, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, urlApi } from '../api/client'
 import { normalizarCodigo } from '../api/codigo'
 import type { Verificacion } from '../api/types'
-
-type Origen = 'codigo' | 'archivo'
 
 function Fecha({ valor }: { valor: string }) {
   return <>{new Date(valor).toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short' })}</>
@@ -34,43 +32,22 @@ function Original({ codigo }: { codigo: string }) {
   )
 }
 
-function Resultado({ r, origen }: { r: Verificacion; origen: Origen }) {
+function Resultado({ r }: { r: Verificacion }) {
   const d = r.documento
 
-  if (r.estado === 'no_encontrado') {
+  if (r.estado === 'no_encontrado' || !d) {
     return (
       <div className="tarjeta invalido" role="status">
         <p>
-          <strong>
-            ✘ {origen === 'archivo' ? 'Archivo no reconocido' : 'Código no encontrado'}
-          </strong>
+          <strong>✘ Código no encontrado</strong>
         </p>
-        {origen === 'archivo' ? (
-          <>
-            <p>
-              Este archivo no coincide con ningún documento emitido por la Facultad. Puede haber
-              sido modificado, o no ser el archivo original (una impresión escaneada o una foto no
-              coinciden).
-            </p>
-            {r.huella && (
-              <p className="huella">
-                Huella SHA-256 del archivo: <code>{r.huella}</code>
-              </p>
-            )}
-          </>
-        ) : (
-          <p>No existe ningún documento con ese código. Revise que lo escribió completo.</p>
-        )}
+        <p>No existe ningún documento con ese código. Revise que lo escribió completo.</p>
       </div>
     )
   }
 
-  if (!d) return null
   const titulo = {
-    vigente:
-      origen === 'archivo'
-        ? '✔ Documento auténtico: el archivo es idéntico al original emitido'
-        : '✔ Documento emitido y vigente',
+    vigente: '✔ Documento emitido y vigente',
     cancelado: '✘ Documento cancelado: fue emitido, pero ya no tiene validez',
     alterado: '✘ Registro con inconsistencias: no lo acepte y avise a la Facultad',
     no_encontrado: '',
@@ -81,10 +58,10 @@ function Resultado({ r, origen }: { r: Verificacion; origen: Origen }) {
       <p>
         <strong>{titulo}</strong>
       </p>
-      {r.valido && origen === 'codigo' && (
+      {r.valido && (
         <p>
-          El código corresponde a un documento emitido. Compare estos datos con su hoja; para
-          comprobar además que su archivo no fue modificado, cárguelo abajo.
+          El código corresponde a un documento emitido por la Facultad. Compare estos datos con los
+          de su documento: deben ser idénticos.
         </p>
       )}
       <dl className="datos">
@@ -108,27 +85,20 @@ function Resultado({ r, origen }: { r: Verificacion; origen: Origen }) {
         <dd>{d.folio}</dd>
         <dt>Código</dt>
         <dd>{d.codigo}</dd>
-        <dt>Huella SHA-256</dt>
-        <dd>
-          <code className="huella">{d.huella_pdf}</code>
-        </dd>
       </dl>
       {r.valido && <Original codigo={d.codigo} />}
     </div>
   )
 }
 
-/** Portal público: se llega con el QR (o el código) y se puede subir el PDF a comprobar. */
+/** Portal público: se llega con el QR de la hoja o escribiendo su código de verificación. */
 export default function Verificar() {
   const { codigo = '' } = useParams()
   const navigate = useNavigate()
   const [r, setR] = useState<Verificacion | null>(null)
-  const [origen, setOrigen] = useState<Origen>('codigo')
   const [error, setError] = useState('')
   const [consultado, setConsultado] = useState('') // último código de la URL ya respondido
-  const [subiendo, setSubiendo] = useState(false)
-  const [arrastrando, setArrastrando] = useState(false)
-  const consultando = subiendo || (codigo !== '' && consultado !== codigo)
+  const consultando = codigo !== '' && consultado !== codigo
 
   useEffect(() => {
     if (!codigo) return
@@ -137,7 +107,6 @@ export default function Verificar() {
       .publico<Verificacion>(`/verificar/${encodeURIComponent(normalizarCodigo(codigo))}/`)
       .then((v) => {
         if (!vigente) return
-        setOrigen('codigo')
         setError('')
         setR(v)
       })
@@ -155,33 +124,12 @@ export default function Verificar() {
     if (limpio) navigate(`/verificar/${limpio}`)
   }
 
-  async function subir(archivo: File | undefined) {
-    if (!archivo) return
-    setSubiendo(true)
-    setError('')
-    try {
-      const v = await api.publicoArchivo<Verificacion>('/verificar-archivo/', archivo)
-      setOrigen('archivo')
-      setR(v)
-    } catch {
-      setError('No se pudo revisar el archivo. Verifique que sea un PDF de tamaño normal.')
-    } finally {
-      setSubiendo(false)
-    }
-  }
-
-  function soltar(e: DragEvent<HTMLLabelElement>) {
-    e.preventDefault()
-    setArrastrando(false)
-    void subir(e.dataTransfer.files[0])
-  }
-
   return (
     <main className="contenido medio">
       <h1>Verificación de documentos</h1>
       <p>
         Los documentos de la Facultad son digitales y no llevan firma. Para comprobar que uno es
-        auténtico y no fue alterado, escriba su código de verificación o cargue el archivo PDF.
+        auténtico, escanee el código QR de la hoja o escriba su código de verificación.
       </p>
 
       <form key={codigo} onSubmit={buscar} className="buscar">
@@ -196,37 +144,13 @@ export default function Verificar() {
           />
         </label>
         <button className="btn" type="submit" disabled={consultando}>
-          Verificar código
+          Verificar
         </button>
       </form>
 
-      <label
-        className={`zona-archivo${arrastrando ? ' activa' : ''}`}
-        onDragOver={(e) => {
-          e.preventDefault()
-          setArrastrando(true)
-        }}
-        onDragLeave={() => setArrastrando(false)}
-        onDrop={soltar}
-      >
-        <span>
-          <strong>Cargar el archivo PDF</strong>
-          <br />
-          Compruebe que es idéntico al emitido. Arrástrelo aquí o toque para elegirlo.
-        </span>
-        <input
-          type="file"
-          accept="application/pdf,.pdf"
-          onChange={(e) => {
-            void subir(e.target.files?.[0])
-            e.target.value = ''
-          }}
-        />
-      </label>
-
       {consultando && <p>Consultando…</p>}
       {error && <p className="error">{error}</p>}
-      {r && !consultando && <Resultado r={r} origen={origen} />}
+      {r && !consultando && !error && <Resultado r={r} />}
     </main>
   )
 }

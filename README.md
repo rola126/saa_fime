@@ -172,7 +172,6 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
 | `GET /salud/` | **Pública**: estado de la aplicación y la base de datos (la usa Docker) |
 | `GET /api/verificar/{código}/` | **Pública**: si el código corresponde a un documento emitido y vigente, con los datos de la hoja |
 | `GET /api/verificar/{código}/pdf/` | **Pública**: el PDF original (solo si está vigente) |
-| `POST /api/verificar-archivo/` | **Pública**: sube un PDF (`archivo`, multipart) y responde si es idéntico a uno emitido |
 
 ## Configuración (variables de entorno del backend)
 
@@ -188,7 +187,6 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
 | `UNIDAD`, `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |
 | `VERIFY_BASE_URL` | URL del portal de verificación que lleva el QR (p. ej. `https://constancias.uadec.mx/verificar`); el código se agrega al final |
-| `VERIFY_MAX_BYTES` | Tamaño máximo del PDF que se sube a verificar (por defecto 5 MB; los emitidos pesan ~230 KB) |
 | `FIME_SYNC_URL`, `FIME_SYNC_SECRET` | Endpoint receptor en la web de la FIME y secreto HMAC |
 
 Frontend: `VITE_API_URL` (opcional; por defecto `/api`).
@@ -196,29 +194,31 @@ Frontend: `VITE_API_URL` (opcional; por defecto `/api`).
 ## Validación digital
 
 Los documentos son solo digitales: no se imprimen ni llevan firma. Su autenticidad se comprueba en el
-**portal de verificación** (`/verificar`), sin llaves ni certificados que cuidar:
+**portal de verificación** (`/verificar`) con el **QR** o el **código** de la hoja, sin llaves ni certificados que
+cuidar:
 
-1. **Al emitir**, el sistema dibuja el PDF una vez, lo **guarda** (en la base de datos) y registra su huella
-   **SHA-256**. Cada documento recibe además un **código de verificación** aleatorio de 12 caracteres
-   (`ABCD-EFGH-JKMN`, ≈59 bits: no se puede adivinar; no usa el folio, que es consecutivo).
-2. La hoja trae un **QR** que abre `VERIFY_BASE_URL/<código>`, el código escrito y el portal.
-3. En el portal se puede **escribir el código** (o escanear el QR) para ver los datos que se expidieron y el PDF
-   original, y **cargar el archivo PDF** para comprobar que es *idéntico* al emitido: si se cambia un solo byte
-   (nombre, fecha, matrícula…), la huella ya no coincide y se rechaza. Solo se acepta el archivo original: una
-   impresión escaneada, una foto o un PDF «guardado como» desde un visor no coinciden.
+1. **Al emitir**, el sistema dibuja el PDF una vez y lo **guarda** (en la base de datos) con su huella SHA-256.
+   Cada documento recibe además un **código de verificación** aleatorio de 12 caracteres (`ABCD-EFGH-JKMN`,
+   ≈59 bits: no se puede adivinar; no usa el folio, que es consecutivo).
+2. La hoja trae un **QR** que abre `VERIFY_BASE_URL/<código>`, el código escrito y la dirección del portal.
+3. En el portal, quien recibe el documento escanea el QR (o escribe el código, con o sin guiones y en
+   minúsculas) y ve los datos tal como se expidieron —nombre, matrícula, carrera, fecha, emisor— junto con el
+   **PDF original**. Debe comparar esos datos con los de su documento.
 4. Estados: **vigente**, **cancelado** (se cancela desde el sistema y el portal lo refleja de inmediato) y
    **alterado** (los datos o el PDF guardados ya no coinciden con su huella: alguien tocó la base de datos).
 
-Límites que conviene conocer: la garantía descansa en que el servidor de la facultad sea de confianza (como en
-cualquier sistema de este tipo; no hay firma criptográfica del PDF, que exigiría un certificado emitido por
-una autoridad). El código y el QR dan acceso a los datos que ya trae la hoja (nombre, matrícula, carrera…);
-quien tenga el PDF tiene el código. El portal limita las consultas por IP (60 por minuto).
+Límites que conviene conocer: el portal confirma que **el código existe y qué datos tiene**; la persona que
+verifica debe compararlos con su hoja (un PDF retocado que conserve un código real se descubre porque los datos
+ya no coinciden con los del portal). No hay firma criptográfica del PDF (exigiría un certificado emitido por una
+autoridad): la garantía descansa en que el servidor de la facultad sea de confianza. El código y el QR dan acceso
+a los datos que ya trae la hoja (nombre, matrícula, carrera…); quien tenga el PDF tiene el código. El portal
+limita las consultas por IP (60 por minuto).
 El QR debe apuntar a una dirección a la que pueda llegar quien recibe el documento (el servidor de la facultad
 suele ser solo de la red interna): para verificar desde fuera hay que **publicar el portal** (`/verificar`,
 `/api/verificar…`) o sincronizarlo con la web de la FIME (siguiente sección).
 
-Un documento emitido antes de este mecanismo (solo existe en bases de prueba) se «congela» la primera vez que se
-descarga su PDF; hasta entonces no se puede verificar subiendo el archivo.
+Un documento emitido antes de este mecanismo (solo existe en bases de prueba) guarda su PDF la primera vez que
+se descarga.
 
 ## Sincronización con la web de la FIME (push)
 

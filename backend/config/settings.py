@@ -185,9 +185,6 @@ FIRMANTE_CARGO = os.environ.get(
 # URL pública de verificación (la que lleva el QR): la página del frontend/FIME.
 VERIFY_BASE_URL = os.environ.get("VERIFY_BASE_URL", "http://localhost:5173/verificar")
 
-# Tamaño máximo del PDF que se sube a verificar (los emitidos pesan unos 100 KB).
-VERIFY_MAX_BYTES = int(os.environ.get("VERIFY_MAX_BYTES", 5 * 1024 * 1024))
-
 # Sincronización hacia la web de la FIME (vacío = desactivada).
 FIME_SYNC_URL = os.environ.get("FIME_SYNC_URL", "")
 FIME_SYNC_SECRET = os.environ.get("FIME_SYNC_SECRET", "")

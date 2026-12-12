@@ -102,12 +102,6 @@ export const api = {
   async publico<T>(ruta: string): Promise<T> {
     return leer<T>(await fetch(`${BASE}${ruta}`))
   },
-  /** Sube un archivo a un servicio público (verificación por PDF). */
-  async publicoArchivo<T>(ruta: string, archivo: File): Promise<T> {
-    const cuerpo = new FormData()
-    cuerpo.append('archivo', archivo)
-    return leer<T>(await fetch(`${BASE}${ruta}`, { method: 'POST', body: cuerpo }))
-  },
 }
 
 /** URL completa de un recurso de la API (para incrustarlo, p. ej. el PDF original). */

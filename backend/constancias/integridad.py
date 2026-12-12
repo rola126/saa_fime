@@ -2,7 +2,7 @@
 
 No hay firma ni llaves que cuidar: la autenticidad la da el propio sistema, que
 guarda el PDF exacto que entregó (y su huella) y responde en el portal público si
-un código o un archivo corresponde a algo que él emitió.
+un código corresponde a algo que él emitió y sigue intacto.
 """
 
 import hashlib

@@ -1,7 +1,6 @@
 from datetime import timedelta
 
 from django.contrib.auth.models import User
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -417,12 +416,6 @@ class ApiTest(TestCase):
         pdf = self.cliente(self.sec1).get(f"/api/documentos/{doc.folio}/pdf/").content
         return doc, pdf
 
-    def subir(self, contenido, nombre="constancia.pdf"):
-        archivo = SimpleUploadedFile(nombre, contenido, content_type="application/pdf")
-        return self.cliente().post(
-            "/api/verificar-archivo/", {"archivo": archivo}, format="multipart"
-        )
-
     def test_se_guarda_el_pdf_exacto_y_su_huella(self):
         doc, pdf = self.emitido()
         guardado = ArchivoPdf.objects.get(documento=doc)
@@ -485,7 +478,6 @@ class ApiTest(TestCase):
         self.assertEqual(r["Content-Type"], "application/pdf")
         self.assertEqual(r.content, pdf)
         datos = self.cliente().get(f"/api/verificar/{doc.codigo}/").data["documento"]
-        self.assertEqual(datos["huella_pdf"], integridad.sha256(pdf))
         self.assertIn("Unidad Norte", datos["emisor"])
         self.cliente(self.admin).post(
             f"/api/documentos/{doc.folio}/cancelar/", {"motivo": "error"}, format="json"
@@ -510,49 +502,19 @@ class ApiTest(TestCase):
         self.assertFalse(r.data["encontrado"])
         self.assertFalse(r.data["valido"])
 
-    def test_subir_el_pdf_original_lo_reconoce(self):
-        doc, pdf = self.emitido()
-        r = self.subir(pdf)
-        self.assertEqual(r.status_code, 200, r.data)
-        self.assertTrue(r.data["encontrado"])
-        self.assertTrue(r.data["valido"])
-        self.assertEqual(r.data["documento"]["folio"], doc.folio)
-        self.assertEqual(r.data["huella"], doc.huella_pdf)
-
-    def test_un_pdf_alterado_no_coincide(self):
-        _, pdf = self.emitido()
-        medio = len(pdf) // 2
-        cambiado = pdf[:medio] + bytes([pdf[medio] ^ 1]) + pdf[medio + 1 :]
-        for alterado in (pdf + b"\n%", pdf[:-10], cambiado, b"%PDF-1.4 otro"):
-            self.assertNotEqual(alterado, pdf)
-            r = self.subir(alterado)
-            self.assertEqual(r.status_code, 200)
-            self.assertFalse(r.data["encontrado"])
-            self.assertFalse(r.data["valido"])
-            self.assertEqual(r.data["estado"], "no_encontrado")
-            self.assertIsNone(r.data["documento"])
-            self.assertEqual(r.data["huella"], integridad.sha256(alterado))
-
-    def test_subir_sin_archivo_o_demasiado_grande(self):
-        self.assertEqual(
-            self.cliente()
-            .post("/api/verificar-archivo/", {}, format="multipart")
-            .status_code,
-            400,
-        )
-        with self.settings(VERIFY_MAX_BYTES=1000):
-            self.assertEqual(self.subir(b"x" * 1001).status_code, 413)
-            self.assertEqual(self.subir(b"x" * 1000).status_code, 200)
+    def test_no_se_verifica_subiendo_archivos(self):
+        r = self.cliente().post("/api/verificar-archivo/", {}, format="multipart")
+        self.assertEqual(r.status_code, 404)
 
     def test_documento_cancelado_se_reconoce_pero_no_es_valido(self):
-        doc, pdf = self.emitido()
+        doc, _ = self.emitido()
         self.cliente(self.admin).post(
             f"/api/documentos/{doc.folio}/cancelar/", {"motivo": "error"}, format="json"
         )
-        for r in (self.cliente().get(f"/api/verificar/{doc.codigo}/"), self.subir(pdf)):
-            self.assertTrue(r.data["encontrado"])
-            self.assertFalse(r.data["valido"])
-            self.assertEqual(r.data["estado"], "cancelado")
+        r = self.cliente().get(f"/api/verificar/{doc.codigo}/")
+        self.assertTrue(r.data["encontrado"])
+        self.assertFalse(r.data["valido"])
+        self.assertEqual(r.data["estado"], "cancelado")
 
     def test_datos_alterados_en_la_base_se_detectan(self):
         doc, _ = self.emitido()
@@ -564,10 +526,9 @@ class ApiTest(TestCase):
     def test_pdf_guardado_alterado_en_la_base_se_detecta(self):
         doc, pdf = self.emitido()
         ArchivoPdf.objects.filter(documento=doc).update(contenido=pdf + b"x")
-        self.assertEqual(self.subir(pdf).data["estado"], "alterado")
-        self.assertFalse(
-            self.cliente().get(f"/api/verificar/{doc.codigo}/").data["valido"]
-        )
+        r = self.cliente().get(f"/api/verificar/{doc.codigo}/")
+        self.assertEqual(r.data["estado"], "alterado")
+        self.assertFalse(r.data["valido"])
 
     def test_documento_anterior_se_congela_al_pedir_su_pdf(self):
         doc, _ = self.emitido()

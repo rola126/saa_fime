@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Verificacion } from '../api/types'
@@ -12,7 +12,6 @@ const documento = {
   nombre: 'JUAN PEREZ',
   emisor: 'Facultad de Ingeniería Mecánica y Eléctrica, Unidad Norte',
   fecha: '2026-12-12T18:00:00Z',
-  huella_pdf: 'a'.repeat(64),
   detalles: [
     { etiqueta: 'Matrícula', valor: '1234567' },
     { etiqueta: 'Periodo escolar (ej. Agosto – diciembre 2026)', valor: 'Enero-Mayo 2027' },
@@ -20,14 +19,7 @@ const documento = {
 }
 
 function respuesta(r: Partial<Verificacion>): Response {
-  const base: Verificacion = {
-    encontrado: true,
-    estado: 'vigente',
-    valido: true,
-    documento,
-    huella: null,
-    ...r,
-  }
+  const base: Verificacion = { encontrado: true, estado: 'vigente', valido: true, documento, ...r }
   return new Response(JSON.stringify(base), { status: 200 })
 }
 
@@ -59,8 +51,23 @@ describe('Verificar', () => {
     expect(screen.getByText('JUAN PEREZ')).toBeInTheDocument()
     expect(screen.getByText('1234567')).toBeInTheDocument()
     expect(screen.getByText('Periodo escolar')).toBeInTheDocument() // sin el ejemplo del formulario
-    expect(screen.getByText('a'.repeat(64))).toBeInTheDocument()
     expect(screen.getByLabelText('Documento original')).toBeInTheDocument()
+  })
+
+  it('al escribir el código lo consulta aunque lleve guiones y minúsculas', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(respuesta({}))
+    pagina('/verificar')
+    fireEvent.change(screen.getByLabelText('Código de verificación'), {
+      target: { value: 'abcd-efgh-jkmn' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Verificar' }))
+    expect(await screen.findByText(/Documento emitido y vigente/)).toBeInTheDocument()
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/verificar/ABCDEFGHJKMN/')
+  })
+
+  it('ya no se puede cargar un archivo para verificar', () => {
+    const { container } = pagina('/verificar')
+    expect(container.querySelector('input[type=file]')).toBeNull()
   })
 
   it('un código que no existe lo dice sin mostrar datos', async () => {
@@ -79,40 +86,6 @@ describe('Verificar', () => {
     pagina()
     expect(await screen.findByText(/Documento cancelado/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Documento original')).toBeNull()
-  })
-
-  it('al subir el PDF original lo reconoce como idéntico', async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(respuesta({ huella: 'a'.repeat(64) }))
-    const { container } = pagina('/verificar')
-    const campo = container.querySelector('input[type=file]') as HTMLInputElement
-    const archivo = new File(['%PDF-1.4'], 'constancia.pdf', { type: 'application/pdf' })
-    fireEvent.change(campo, { target: { files: [archivo] } })
-    expect(await screen.findByText(/el archivo es idéntico al original/)).toBeInTheDocument()
-    const [url, init] = fetchMock.mock.calls[0]
-    expect(String(url)).toContain('/verificar-archivo/')
-    const cuerpo = init?.body as FormData
-    expect(cuerpo.get('archivo')).toBeInstanceOf(File)
-  })
-
-  it('un PDF modificado no se reconoce y muestra su huella', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      respuesta({
-        encontrado: false,
-        estado: 'no_encontrado',
-        valido: false,
-        documento: null,
-        huella: 'b'.repeat(64),
-      }),
-    )
-    const { container } = pagina('/verificar')
-    const campo = container.querySelector('input[type=file]') as HTMLInputElement
-    fireEvent.change(campo, {
-      target: { files: [new File(['x'], 'otro.pdf', { type: 'application/pdf' })] },
-    })
-    expect(await screen.findByText(/Archivo no reconocido/)).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByText('b'.repeat(64))).toBeInTheDocument())
   })
 
   it('avisa si no se pudo consultar', async () => {

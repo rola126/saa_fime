@@ -210,7 +210,7 @@ class Documento(models.Model):
     # Código no adivinable que va en el QR y se escribe en la hoja (12 caracteres).
     codigo = models.CharField(max_length=12, unique=True, editable=False)
     huella = models.CharField(max_length=64, editable=False)  # SHA-256 de los datos
-    # SHA-256 del PDF exacto que se entregó; con él se valida el archivo que se sube.
+    # SHA-256 del PDF exacto que se entregó: detecta si el PDF guardado fue tocado.
     huella_pdf = models.CharField(
         max_length=64, blank=True, db_index=True, editable=False
     )
