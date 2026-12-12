@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { api } from '../api/client'
+import { api, urlApi } from '../api/client'
 import { normalizarCodigo } from '../api/codigo'
 import type { Verificacion } from '../api/types'
 
@@ -39,6 +39,15 @@ function Resultado({ r }: { r: Verificacion }) {
           El código corresponde a un documento emitido por la Facultad. Compare estos datos con los
           de su documento: deben ser idénticos.
         </p>
+      )}
+      {r.valido && d.tiene_foto && (
+        <figure className="foto-verificacion">
+          <img
+            src={urlApi(`/verificar/${encodeURIComponent(normalizarCodigo(d.codigo))}/foto/`)}
+            alt="Fotografía de la persona a quien se expidió el documento"
+          />
+          <figcaption>Compare esta fotografía con la persona que presenta el documento.</figcaption>
+        </figure>
       )}
       <dl className="datos">
         <dt>Documento</dt>

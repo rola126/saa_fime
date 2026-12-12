@@ -9,7 +9,14 @@ from django.db import transaction
 from django.utils import timezone
 
 from . import integridad
-from .models import Alumno, ArchivoPdf, Documento, PlanEstudios, nuevo_codigo
+from .models import (
+    Alumno,
+    ArchivoPdf,
+    Documento,
+    FotoDocumento,
+    PlanEstudios,
+    nuevo_codigo,
+)
 from .pdf import generar_pdf
 
 
@@ -30,12 +37,14 @@ def emitir_documento(
     datos_alumno: dict[str, Any],
     campos: dict[str, str] | None = None,
     fecha: date | None = None,
+    foto: bytes | None = None,
     **pago,
 ) -> Documento:
     """Crea o actualiza al alumno y emite el documento, guardando su PDF exacto.
 
     ``campos`` son los valores ya validados de los campos propios del tipo.
-    ``fecha`` es el día de expedición (si falta, hoy). ``pago`` acepta
+    ``fecha`` es el día de expedición (si falta, hoy). ``foto`` es la fotografía ya
+    procesada con ``foto.procesar``; queda sellada con el documento. ``pago`` acepta
     ``estado_pago``, ``monto``, ``recibo`` y ``observaciones``.
 
     Lanza ``pdf.TextoMuyLargoError`` (y no emite nada, ni consume folio) si el texto no
@@ -71,10 +80,13 @@ def emitir_documento(
         emitido_por=usuario,
         fecha=_fecha_de_expedicion(fecha),
         datos=datos,
+        huella_foto=integridad.sha256(foto) if foto else "",
         **pago,
     )
     integridad.sellar_datos(documento)
     documento.save()
+    if foto:
+        FotoDocumento.objects.create(documento=documento, imagen=foto)
     pdf_de(documento)  # si no cabe en la hoja, la transacción se revierte
     return documento
 
@@ -125,6 +137,10 @@ def estado_de(documento: Documento) -> str:
     archivo = ArchivoPdf.objects.filter(documento=documento).first()
     if archivo and integridad.sha256(bytes(archivo.contenido)) != documento.huella_pdf:
         return "alterado"
+    if documento.huella_foto:
+        foto = FotoDocumento.objects.filter(documento=documento).first()
+        if not foto or integridad.sha256(bytes(foto.imagen)) != documento.huella_foto:
+            return "alterado"
     return "cancelado" if documento.cancelado else "vigente"
 
 

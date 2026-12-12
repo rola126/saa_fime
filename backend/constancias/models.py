@@ -253,6 +253,8 @@ class Documento(models.Model):
     huella_pdf = models.CharField(
         max_length=64, blank=True, db_index=True, editable=False
     )
+    # SHA-256 de la fotografía con que se emitió; vacío si el documento no lleva foto.
+    huella_foto = models.CharField(max_length=64, blank=True, editable=False)
     cancelado = models.BooleanField(default=False)
     motivo_cancelacion = models.CharField(max_length=200, blank=True)
     sincronizado = models.DateTimeField(null=True, blank=True, editable=False)
@@ -262,6 +264,11 @@ class Documento(models.Model):
 
     def __str__(self):
         return self.folio
+
+    @property
+    def tiene_foto(self) -> bool:
+        """Indica si el documento se emitió con la fotografía del interesado."""
+        return bool(self.huella_foto)
 
     @staticmethod
     def siguiente_folio():
@@ -301,3 +308,19 @@ class ArchivoPdf(models.Model):
 
     def __str__(self):
         return f"PDF de {self.documento_id}"
+
+
+class FotoDocumento(models.Model):
+    """Fotografía (JPEG ya recortada) con la que se emitió un documento.
+
+    Va aparte, como el PDF, para que las consultas de documentos no carguen los
+    bytes. Solo existe ligada a su documento: no es un expediente del alumno.
+    """
+
+    documento = models.OneToOneField(
+        Documento, on_delete=models.PROTECT, related_name="foto", editable=False
+    )
+    imagen = models.BinaryField(editable=False)
+
+    def __str__(self):
+        return f"Foto de {self.documento_id}"

@@ -62,6 +62,8 @@ export interface Documento {
   observaciones: string
   cancelado: boolean
   motivo_cancelacion: string
+  /** El documento se emitió con la fotografía del interesado. */
+  tiene_foto: boolean
 }
 
 export interface Pagina<T> {
@@ -97,6 +99,7 @@ export interface DocumentoPublico {
   emisor: string
   fecha: string
   detalles: Detalle[]
+  tiene_foto: boolean
 }
 
 export type EstadoVerificacion = 'vigente' | 'cancelado' | 'alterado' | 'no_encontrado'

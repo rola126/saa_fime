@@ -6,6 +6,7 @@ import { valoresIniciales } from '../api/campos'
 import type { Alumno, Carrera, DatosPago, Documento, TipoDocumento } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import CampoDinamico from '../components/CampoDinamico'
+import FotoCampo from '../components/FotoCampo'
 import PagoCampos from '../components/PagoCampos'
 
 const ALUMNO_VACIO: Alumno = { matricula: '', nombre: '', carrera: '', plan: '' }
@@ -21,6 +22,7 @@ export default function Emitir() {
   const [tipoId, setTipoId] = useState('')
   const [campos, setCampos] = useState<Record<string, string>>({})
   const [fecha, setFecha] = useState(hoy())
+  const [foto, setFoto] = useState('')
   const [pago, setPago] = useState(PAGO_VACIO)
   const [errores, setErrores] = useState<Record<string, string>>({})
   const [enviando, setEnviando] = useState(false)
@@ -82,6 +84,7 @@ export default function Emitir() {
         alumno,
         tipo: Number(tipoId),
         campos,
+        ...(foto ? { foto } : {}),
         // Solo el administrador puede cambiar la fecha de expedición, y solo se envía si
         // la cambió: si no, el servidor usa su propio «hoy» (evita choques de zona horaria).
         ...(perfil?.es_admin && fecha !== hoy() ? { fecha } : {}),
@@ -195,6 +198,11 @@ export default function Emitir() {
               {errores.fecha && <span className="error">{errores.fecha}</span>}
             </label>
           )}
+        </fieldset>
+
+        <fieldset>
+          <legend>Fotografía</legend>
+          <FotoCampo valor={foto} error={errores.foto} onChange={setFoto} />
         </fieldset>
 
         <fieldset>

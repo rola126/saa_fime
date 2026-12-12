@@ -85,6 +85,9 @@ async function leer<T>(r: Response): Promise<T> {
   return (await r.json()) as T
 }
 
+/** URL absoluta de un recurso público de la API (p. ej. una imagen en un <img>). */
+export const urlApi = (ruta: string) => `${BASE}${ruta}`
+
 export const api = {
   get: <T>(ruta: string) => peticion(ruta, {}).then((r) => leer<T>(r)),
   post: <T>(ruta: string, cuerpo: unknown) =>

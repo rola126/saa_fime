@@ -1,7 +1,7 @@
 """Vistas de la API REST."""
 
 from django.db.models import Q, Sum
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -11,7 +11,14 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from . import services
-from .models import Alumno, Carrera, Documento, TipoDocumento, normalizar_codigo
+from .models import (
+    Alumno,
+    Carrera,
+    Documento,
+    FotoDocumento,
+    TipoDocumento,
+    normalizar_codigo,
+)
 from .permissions import EsAdministrador
 from .serializers import (
     AlumnoSerializer,
@@ -187,3 +194,32 @@ class VerificarView(APIView):
         return Response(
             VerificacionSerializer(services.verificacion(documento.first())).data
         )
+
+
+class VerificarFotoView(APIView):
+    """Fotografía del documento, para quien verifica el código en el portal.
+
+    Es la única imagen que se muestra: sirve para comparar a quien presenta el
+    documento con quien se le expidió. Solo se entrega si el documento sigue
+    vigente e intacto; en cualquier otro caso responde como si no existiera.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes: list = []
+
+    def get(self, request, codigo):
+        """Devuelve el JPEG de la foto de un documento vigente."""
+        documento = (
+            _documentos_publicos()
+            .filter(codigo=normalizar_codigo(codigo))
+            .exclude(huella_foto="")
+            .first()
+        )
+        if documento is None or services.estado_de(documento) != "vigente":
+            raise Http404
+        foto = FotoDocumento.objects.filter(documento=documento).first()
+        if foto is None:
+            raise Http404
+        respuesta = HttpResponse(bytes(foto.imagen), content_type="image/jpeg")
+        respuesta["Cache-Control"] = "private, no-store"
+        return respuesta

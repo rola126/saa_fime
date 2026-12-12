@@ -8,6 +8,7 @@ from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers
 
+from . import foto as fotografia
 from . import services
 from .models import (
     Alumno,
@@ -153,7 +154,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
         fields = [
             "folio", "codigo", "tipo", "tipo_clave", "destinatario", "alumno",
             "detalles", "fecha", "emitido_por", "estado_pago", "monto", "recibo",
-            "observaciones", "cancelado", "motivo_cancelacion",
+            "observaciones", "cancelado", "motivo_cancelacion", "tiene_foto",
         ]  # fmt: skip
 
     def get_destinatario(self, obj) -> str:
@@ -262,6 +263,22 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
     )
     recibo = serializers.CharField(max_length=60, required=False, allow_blank=True)
     observaciones = serializers.CharField(required=False, allow_blank=True)
+    foto = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        write_only=True,
+        max_length=fotografia.FOTO_MAX_TEXTO,
+        help_text="Fotografía del interesado en base64 (data URL); opcional.",
+    )
+
+    def validate_foto(self, valor: str) -> bytes | None:
+        """Imagen ya recortada y recodificada, o ``None`` si no se envió foto."""
+        if not valor:
+            return None
+        try:
+            return fotografia.desde_texto(valor)
+        except fotografia.FotoInvalidaError as error:
+            raise serializers.ValidationError(str(error)) from error
 
     def validate_fecha(self, valor: date) -> date:
         """Solo el administrador cambia la fecha de expedición; nunca a futuro."""
@@ -313,6 +330,7 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
                 datos_alumno=validated_data.pop("alumno"),
                 campos=validated_data.pop("campos"),
                 fecha=validated_data.pop("fecha", None),
+                foto=validated_data.pop("foto", None),
                 **validated_data,
             )
         except TextoMuyLargoError as error:
@@ -338,6 +356,7 @@ class DocumentoPublicoSerializer(serializers.ModelSerializer):
         model = Documento
         fields = [
             "tipo", "folio", "codigo", "nombre", "emisor", "fecha", "detalles",
+            "tiene_foto",
         ]  # fmt: skip
 
     def get_emisor(self, obj) -> str:

@@ -20,6 +20,7 @@ from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Frame, Paragraph, Spacer, Table, TableStyle
+from reportlab.platypus import Image as ImagenPdf
 from reportlab.platypus.flowables import Flowable, HRFlowable
 
 AZUL = HexColor("#3251AC")  # azul de las franjas del Word oficial
@@ -141,6 +142,8 @@ def url_verificacion(doc):
 TAMANOS_NOMBRE = (16, 15, 14, 13, 12)  # pt: baja de tamaño si es larguísimo
 RENGLONES_NOMBRE = 3  # hasta aquí se conserva el tamaño; más largo, se achica
 RELLENO_FICHA = (10, 6)  # izquierdo (junto a la barra dorada) y derecho, en pt
+FOTO_ANCHO, FOTO_ALTO = 2.5 * cm, 3.0 * cm  # tamaño infantil, junto al nombre
+SEPARACION_FOTO = 0.45 * cm  # entre el texto del interesado y su fotografía
 TITULO_MINIMO = 17  # pt: límite al que se achica un título largo
 DPI_LOGOS = 300  # calidad de impresión; el archivo pesa mucho menos que el original
 
@@ -349,25 +352,45 @@ def _nombre_completo(texto: str, estilo, ancho: float):
     return parrafo
 
 
-def _ficha(bloque: str, e):
-    """Destacado del interesado: la primera línea es el nombre y el resto, datos."""
+def _foto_de(doc) -> bytes | None:
+    """JPEG de la fotografía con que se emite el documento (``None`` si no lleva)."""
+    foto = getattr(doc, "foto", None)  # relación inversa: no existe si no hay foto
+    return bytes(foto.imagen) if foto else None
+
+
+def _ficha(bloque: str, e, foto: bytes | None = None):
+    """Destacado del interesado: la primera línea es el nombre y el resto, datos.
+
+    Con ``foto`` va su fotografía a la derecha y el texto, centrado a su altura.
+    """
     lineas = [linea.strip()[1:].strip() for linea in bloque.splitlines()]
     ancho_ficha = ANCHO - 2 * MARGEN_X
-    ancho_nombre = ancho_ficha - sum(RELLENO_FICHA)  # lo que de verdad queda libre
-    filas = [[_nombre_completo(lineas[0], e["nombre"], ancho_nombre)]]
-    filas += [[Paragraph(linea, e["matricula"])] for linea in lineas[1:]]
-    ficha = Table(filas, colWidths=[ancho_ficha], hAlign="LEFT")
-    ficha.setStyle(
-        TableStyle(
-            [
-                ("LINEBEFORE", (0, 0), (0, -1), 2.4, ORO),
-                ("LEFTPADDING", (0, 0), (-1, -1), RELLENO_FICHA[0]),
-                ("RIGHTPADDING", (0, 0), (-1, -1), RELLENO_FICHA[1]),
-                ("TOPPADDING", (0, 0), (-1, -1), 0),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
-            ]
+    ancho_texto = ancho_ficha - (FOTO_ANCHO if foto else 0)
+    derecho = RELLENO_FICHA[1] + (SEPARACION_FOTO if foto else 0)
+    ancho_nombre = ancho_texto - RELLENO_FICHA[0] - derecho  # lo que de verdad queda
+    texto = [_nombre_completo(lineas[0], e["nombre"], ancho_nombre)]
+    texto += [Paragraph(linea, e["matricula"]) for linea in lineas[1:]]
+    estilo = [
+        ("LINEBEFORE", (0, 0), (0, -1), 2.4, ORO),
+        ("LEFTPADDING", (0, 0), (0, -1), RELLENO_FICHA[0]),
+        ("RIGHTPADDING", (0, 0), (0, -1), derecho),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+    ]
+    if foto:
+        retrato = ImagenPdf(io.BytesIO(foto), FOTO_ANCHO, FOTO_ALTO)
+        ficha = Table(
+            [[texto, retrato]], colWidths=[ancho_texto, FOTO_ANCHO], hAlign="LEFT"
         )
-    )
+        estilo += [
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (1, 0), (1, 0), 0),
+            ("RIGHTPADDING", (1, 0), (1, 0), 0),
+            ("BOX", (1, 0), (1, 0), 0.6, LINEA),
+        ]
+    else:
+        ficha = Table([[t] for t in texto], colWidths=[ancho_ficha], hAlign="LEFT")
+    ficha.setStyle(TableStyle(estilo))
     return ficha
 
 
@@ -410,6 +433,7 @@ def _bloques(doc, e, renglon: float):
     interesado y con ``# `` un subtítulo; el resto son párrafos justificados.
     """
     hueco = Spacer(1, 0.5 * renglon)
+    foto = _foto_de(doc)
     for bloque in render_cuerpo(doc).split("\n\n"):
         texto = bloque.strip()
         if not texto:
@@ -419,7 +443,8 @@ def _bloques(doc, e, renglon: float):
             yield _tabla(texto, e)
             yield hueco
         elif all(linea.startswith(">") for linea in lineas):
-            yield _ficha(texto, e)
+            yield _ficha(texto, e, foto)
+            foto = None  # una sola fotografía por documento
             yield hueco
         elif texto.startswith("# "):
             yield Spacer(1, 0.15 * renglon)

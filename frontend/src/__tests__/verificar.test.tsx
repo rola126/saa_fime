@@ -16,6 +16,7 @@ const documento = {
     { etiqueta: 'Matrícula', valor: '1234567' },
     { etiqueta: 'Periodo escolar (ej. Agosto – diciembre 2026)', valor: 'Enero-Mayo 2027' },
   ],
+  tiene_foto: false,
 }
 
 function respuesta(r: Partial<Verificacion>): Response {
@@ -54,6 +55,37 @@ describe('Verificar', () => {
     // El portal muestra datos, no el archivo: ni enlace ni visor del PDF.
     expect(screen.queryByLabelText('Documento original')).toBeNull()
     expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  it('si el documento lleva foto, el portal la muestra para comparar', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      respuesta({ documento: { ...documento, tiene_foto: true } }),
+    )
+    pagina()
+    const foto = await screen.findByAltText(/Fotografía de la persona/)
+    expect(foto).toHaveAttribute('src', expect.stringContaining('/verificar/ABCDEFGHJKMN/foto/'))
+    expect(screen.getByText(/Compare esta fotografía/)).toBeInTheDocument()
+    expect(screen.queryByRole('link')).toBeNull() // sigue sin enlace al archivo
+  })
+
+  it('sin foto no se muestra ninguna', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(respuesta({}))
+    pagina()
+    await screen.findByText(/Documento emitido y vigente/)
+    expect(screen.queryByRole('img')).toBeNull()
+  })
+
+  it('un documento cancelado con foto no la muestra', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      respuesta({
+        estado: 'cancelado',
+        valido: false,
+        documento: { ...documento, tiene_foto: true },
+      }),
+    )
+    pagina()
+    await screen.findByText(/Documento cancelado/)
+    expect(screen.queryByRole('img')).toBeNull()
   })
 
   it('al escribir el código lo consulta aunque lleve guiones y minúsculas', async () => {

@@ -23,6 +23,8 @@ def payload_canonico(doc) -> bytes:
         "fecha": doc.fecha.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S%z"),
         "datos": doc.datos,
     }
+    if doc.huella_foto:  # solo si lleva foto: así no cambia la huella de lo ya emitido
+        data["foto"] = doc.huella_foto
     return json.dumps(
         data, sort_keys=True, ensure_ascii=False, separators=(",", ":")
     ).encode()

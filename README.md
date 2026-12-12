@@ -126,6 +126,14 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
   mes y año de egreso (solo mes y año, p. ej. «junio de 2026») y promedio. Promedio (03): periodo de las
   últimas calificaciones, semestre y promedio general. El campo **Promedio** solo acepta de 0 a 100 con
   máximo dos decimales y siempre se imprime con dos (88.1 → 88.10).
+- **Fotografía del alumno (opcional, en cualquier constancia)**: la secretaria elige o toma la foto al emitir
+  (en el celular abre la cámara). El navegador la reduce y el servidor la valida (solo JPG/PNG, mínimo
+  240 px por lado, máximo 2 MB), la recorta a **tamaño infantil 5:6 (2.5 × 3 cm)**, la recodifica a JPEG y le
+  quita los metadatos (p. ej. ubicación GPS). Va en la hoja junto al nombre y queda **sellada** con el
+  documento (su huella entra en la del documento: si alguien cambia la foto guardada, el portal lo marca
+  «alterado»). **No se guarda como expediente del alumno**: solo existe ligada a cada documento. En el
+  portal público, quien verifica el código ve esa foto para compararla con quien presenta el documento (solo
+  si el documento está vigente e intacto); la web de la FIME que recibe `sincronizar_web` **no** la recibe.
 - **Número de tipo**: cada tipo de documento tiene un número de dos dígitos (01 Constancia de Estudios, 02
   Constancia de Terminación, 03 Constancia de Promedio…) que se asigna solo, se ve junto al nombre en la lista y el detalle y sirve para
   filtrar la lista por tipo. **No va en el folio** (que es un solo consecutivo por año). Una vez que hay

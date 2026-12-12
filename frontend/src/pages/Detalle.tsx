@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
-import { ApiError, api } from '../api/client'
+import { ApiError, api, urlApi } from '../api/client'
 import { abrirPdf } from '../api/pdf'
 import type { DatosPago, Documento } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
@@ -77,6 +77,13 @@ export default function Detalle() {
         Emitido por {doc.emitido_por} el {new Date(doc.fecha).toLocaleString('es-MX')} ·{' '}
         <PagoBadge estado={doc.estado_pago} />
       </p>
+      {doc.tiene_foto && !doc.cancelado && (
+        <img
+          className="foto-miniatura"
+          src={urlApi(`/verificar/${doc.codigo}/foto/`)}
+          alt="Fotografía con la que se emitió el documento"
+        />
+      )}
       <dl className="detalles">
         {doc.detalles.map((d) => (
           <div key={d.etiqueta}>

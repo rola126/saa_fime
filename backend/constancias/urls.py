@@ -17,5 +17,10 @@ urlpatterns = [
     path("auth/refresh/", TokenRefreshView.as_view(), name="refresh"),
     path("auth/yo/", views.PerfilView.as_view(), name="perfil"),
     path("verificar/<str:codigo>/", views.VerificarView.as_view(), name="verificar"),
+    path(
+        "verificar/<str:codigo>/foto/",
+        views.VerificarFotoView.as_view(),
+        name="verificar-foto",
+    ),
     path("", include(router.urls)),
 ]
