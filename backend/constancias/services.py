@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from . import firma
 from .models import Alumno, Documento, PlanEstudios
+from .pdf import generar_pdf
 
 
 def _fecha_de_expedicion(dia: date | None) -> datetime:
@@ -36,6 +37,9 @@ def emitir_documento(
     ``campos`` son los valores ya validados de los campos propios del tipo.
     ``fecha`` es el día de expedición (si falta, hoy). ``pago`` acepta
     ``estado_pago``, ``monto``, ``recibo`` y ``observaciones``.
+
+    Lanza ``pdf.TextoMuyLargoError`` (y no emite nada, ni consume folio) si el texto no
+    cabe en la hoja: un documento firmado que no se puede imprimir no debe existir.
     """
     plan = PlanEstudios.objects.select_related("carrera").get(
         carrera__nombre=datos_alumno["carrera"], clave=datos_alumno["plan"]
@@ -70,6 +74,7 @@ def emitir_documento(
     )
     firma.firmar(documento)
     documento.save()
+    generar_pdf(documento)  # ensayo: si falla, la transacción se revierte
     return documento
 
 

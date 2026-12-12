@@ -9,7 +9,13 @@ from PIL import Image
 
 from constancias import firma
 from constancias.models import Alumno, Documento, TipoDocumento
-from constancias.pdf import fecha_larga, generar_pdf, render_cuerpo
+from constancias.pdf import (
+    _sin_huerfana,
+    caracteres_no_imprimibles,
+    fecha_larga,
+    generar_pdf,
+    render_cuerpo,
+)
 
 _KEYS = Path(tempfile.mkdtemp())
 
@@ -57,3 +63,15 @@ class PdfTest(TestCase):
     def test_logo_inexistente_se_ignora(self):
         with override_settings(LOGO_PATH="C:/no/existe.png"):
             self.assertTrue(generar_pdf(self.doc).startswith(b"%PDF"))
+
+    def test_caracteres_no_imprimibles(self):
+        self.assertEqual(caracteres_no_imprimibles("Muñoz Güemes Ç Ø Ž €"), "")
+        self.assertEqual(caracteres_no_imprimibles("Łukasz Žolik Ł Ő"), "ŁŐ")
+
+    def test_la_ultima_palabra_no_queda_sola(self):
+        self.assertEqual(
+            _sin_huerfana("para los fines a que haya lugar."),
+            "para los fines a que haya\u00a0lugar.",
+        )
+        self.assertEqual(_sin_huerfana("<b>uno dos</b>"), "<b>uno\u00a0dos</b>")
+        self.assertEqual(_sin_huerfana("sola"), "sola")

@@ -192,7 +192,7 @@ class Documento(models.Model):
     @staticmethod
     def siguiente_folio():
         """Calcula el siguiente folio del año, p. ej. ``FIME-2026-000001``."""
-        anio = timezone.now().year
+        anio = timezone.localdate().year  # coherente con la fecha impresa
         with transaction.atomic():
             n = (
                 Documento.objects.select_for_update()

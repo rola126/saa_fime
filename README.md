@@ -62,6 +62,9 @@ de `administrador`).
   generación (año en que concluyó) y promedio.
 - **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio}` y la clave
   de cada campo (`{semestre}`); un fragmento opcional se escribe `[si:clave] … {clave} … [/si]`.
+- **Validación al emitir**: el nombre y los campos solo admiten caracteres que el PDF dibuja (letras con
+  acentos, ñ, ü… pero no `Ł`, `Ő`, etc.; se avisa en lugar de imprimir un recuadro negro). Si el texto no cabe
+  en una hoja, el documento **no se emite** ni gasta folio. El folio usa el año de la hora local.
 - **Fecha de expedición**: es la de hoy; solo el administrador puede cambiarla (nunca a una fecha futura).
 - `python manage.py cargar_inicial --actualizar` restaura las plantillas iniciales (pierde ediciones).
 

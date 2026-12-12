@@ -15,6 +15,16 @@ from .models import (
     PlanEstudios,
     TipoDocumento,
 )
+from .pdf import TextoMuyLargoError, caracteres_no_imprimibles
+
+
+def _imprimible(valor: str) -> str:
+    """Rechaza texto con caracteres que el PDF no puede dibujar (saldrían como ▮)."""
+    raros = caracteres_no_imprimibles(valor)
+    if raros:
+        msg = f"Caracteres que no se pueden imprimir en el PDF: {raros}"
+        raise serializers.ValidationError(msg)
+    return valor
 
 
 class PlanSerializer(serializers.ModelSerializer):
@@ -74,6 +84,10 @@ class AlumnoSerializer(serializers.ModelSerializer):
             "matricula": {"validators": []},
             "plan": {"required": True, "allow_blank": False},
         }
+
+    def validate_nombre(self, valor: str) -> str:
+        """El nombre se imprime tal cual: solo caracteres que el PDF dibuja."""
+        return _imprimible(valor)
 
     def validate(self, attrs):
         """La carrera y el plan deben existir, estar activos y corresponderse."""
@@ -245,7 +259,7 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
                     errores[clave] = "Este campo es obligatorio."
                 continue
             try:
-                limpios[clave] = _normalizar_campo(campo, valor, duracion)
+                limpios[clave] = _imprimible(_normalizar_campo(campo, valor, duracion))
             except serializers.ValidationError as error:
                 errores[clave] = error.detail[0]
         if errores:
@@ -255,14 +269,17 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
 
     def create(self, validated_data):
         """Delega la emisión a la capa de servicios."""
-        return services.emitir_documento(
-            usuario=self.context["request"].user,
-            tipo=validated_data.pop("tipo"),
-            datos_alumno=validated_data.pop("alumno"),
-            campos=validated_data.pop("campos"),
-            fecha=validated_data.pop("fecha", None),
-            **validated_data,
-        )
+        try:
+            return services.emitir_documento(
+                usuario=self.context["request"].user,
+                tipo=validated_data.pop("tipo"),
+                datos_alumno=validated_data.pop("alumno"),
+                campos=validated_data.pop("campos"),
+                fecha=validated_data.pop("fecha", None),
+                **validated_data,
+            )
+        except TextoMuyLargoError as error:
+            raise serializers.ValidationError({"general": str(error)}) from error
 
 
 class CancelarSerializer(serializers.Serializer):

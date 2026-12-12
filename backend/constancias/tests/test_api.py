@@ -275,6 +275,29 @@ class ApiTest(TestCase):
         self.emitir(campos={"egreso": "2026-06-30"})
         self.assertIn("30 de junio de 2026", render_cuerpo(Documento.objects.get()))
 
+    def test_nombre_con_caracteres_que_el_pdf_no_dibuja(self):
+        r = self.emitir(alumno={**ALUMNO, "nombre": "Łukasz Pérez"})
+        self.assertEqual(r.status_code, 400, r.data)
+        self.assertIn("Ł", r.data["alumno"]["nombre"][0])
+        self.assertEqual(Documento.objects.count(), 0)
+
+    def test_campo_con_caracteres_que_el_pdf_no_dibuja(self):
+        errores = self.errores_campos(self.emitir(campos={"vacaciones": "Verano Ő"}))
+        self.assertIn("Ő", errores["vacaciones"])
+
+    def test_acentos_y_enes_si_se_aceptan(self):
+        r = self.emitir(alumno={**ALUMNO, "nombre": "Muñoz Güemes Núñez"})
+        self.assertEqual(r.status_code, 201, r.data)
+
+    def test_texto_que_no_cabe_en_la_hoja_no_emite_ni_gasta_folio(self):
+        self.tipo.cuerpo = "{vacaciones}\n\n" * 4
+        self.tipo.save()
+        r = self.emitir(campos={"vacaciones": "palabra " * 240})
+        self.assertEqual(r.status_code, 400, r.data)
+        self.assertIn("no cabe", r.data["general"])
+        self.assertEqual(Documento.objects.count(), 0)
+        self.assertTrue(Documento.siguiente_folio().endswith("000001"))
+
     # --- integridad y permisos ---------------------------------------
     def test_alteracion_invalida_sello(self):
         self.emitir()

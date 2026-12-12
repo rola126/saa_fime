@@ -41,11 +41,32 @@ MESES = (
 )
 
 
+class TextoMuyLargoError(ValueError):
+    """El texto del documento no cabe en una página."""
+
+
 class _Seguro(dict):
     """Deja intactas las variables desconocidas de la plantilla."""
 
     def __missing__(self, k):
         return "{" + k + "}"
+
+
+def caracteres_no_imprimibles(texto: str) -> str:
+    """Caracteres de ``texto`` que la fuente del PDF (Helvetica, Latin-1) no dibuja."""
+    raros = []
+    for caracter in texto:
+        try:
+            caracter.encode("cp1252")
+        except UnicodeEncodeError:
+            if caracter not in raros:
+                raros.append(caracter)
+    return "".join(raros)
+
+
+def _sin_huerfana(texto: str) -> str:
+    """Une las dos últimas palabras con un espacio duro (sin línea de una palabra)."""
+    return re.sub(r" (?=[^ ]+$)", "\u00a0", texto)
 
 
 def fecha_larga(fecha) -> str:
@@ -175,7 +196,8 @@ def _contenido(doc):
         Spacer(1, 0.7 * cm),
     ]
     for bloque in render_cuerpo(doc).split("\n\n"):
-        piezas.append(Paragraph(bloque.strip().replace("\n", "<br/>"), e["cuerpo"]))
+        texto = _sin_huerfana(bloque.strip()).replace("\n", "<br/>")
+        piezas.append(Paragraph(texto, e["cuerpo"]))
     piezas += [
         Spacer(1, 0.6 * cm),
         Paragraph("ATENTAMENTE", e["centro_b"]),
@@ -251,7 +273,7 @@ def generar_pdf(doc) -> bytes:
     marco.addFromList(elementos, c)
     if elementos:
         msg = "El texto del documento no cabe en una página; acórtalo."
-        raise ValueError(msg)
+        raise TextoMuyLargoError(msg)
     c.showPage()
     c.save()
     return buf.getvalue()
