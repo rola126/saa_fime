@@ -321,18 +321,6 @@ def _estilos(factor: float = 1.0):
             "firmante", **{**centro, "fontName": "Helvetica-Bold", "fontSize": 11}
         ),
         "cargo": ParagraphStyle("cargo", **{**centro, "fontSize": 9.5, "leading": 13}),
-        # La universidad es tan importante como la facultad: va al final, del mismo
-        # tamaño que el cargo, en negritas y con el azul institucional.
-        "institucion": ParagraphStyle(
-            "institucion",
-            **{
-                **centro,
-                "fontName": "Helvetica-Bold",
-                "fontSize": 9.5,
-                "leading": 13,
-                "textColor": AZUL,
-            },
-        ),
     }
 
 
@@ -486,7 +474,6 @@ def _contenido(doc, factor: float = 1.0):
         Spacer(1, 0.55 * cm),  # documento digital: sin renglón ni espacio de firma
         Paragraph(escape(settings.FIRMANTE_NOMBRE), e["firmante"]),
         Paragraph(escape(settings.FIRMANTE_CARGO), e["cargo"]),
-        Paragraph(escape(settings.INSTITUCION), e["institucion"]),
     ]
     return piezas
 

@@ -87,21 +87,20 @@ class PdfTest(TestCase):
         self.assertEqual(nombre.text, "Constancia")
         self.assertEqual([p.text for p in folio], ["FOLIO", "FIME-2026-000001"])
 
-    def test_la_universidad_va_al_final_y_del_mismo_tamano_que_el_cargo(
-        self,
-    ):
-        piezas = {getattr(p, "text", ""): p for p in _contenido(self.doc)}
-        orden = [getattr(p, "text", "") for p in _contenido(self.doc)]
-        nombre, cargo, universidad = (
-            settings.FIRMANTE_NOMBRE,
-            settings.FIRMANTE_CARGO,
-            settings.INSTITUCION,
-        )
-        i = orden.index(nombre)
-        self.assertEqual(orden[i : i + 3], [nombre, cargo, universidad])
+    def test_el_cierre_es_solo_nombre_y_cargo_como_en_el_word(self):
+        textos = self._textos()
+        cierre = [t for t in textos[textos.index("ATENTAMENTE") :] if t]
         self.assertEqual(
-            piezas[universidad].style.fontSize, piezas[cargo].style.fontSize
+            cierre,
+            [
+                "ATENTAMENTE",
+                "\u00abEn el bien fincamos el saber\u00bb",
+                settings.FIRMANTE_NOMBRE,
+                settings.FIRMANTE_CARGO,
+            ],
         )
+        # La universidad ya está en el logo y en la primera frase del texto.
+        self.assertNotIn(settings.INSTITUCION, cierre)
 
     def test_el_lema_va_justo_despues_de_atentamente(self):
         textos = self._textos()
