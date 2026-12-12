@@ -6,7 +6,12 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   server: {
-    proxy: { '/api': 'http://localhost:8000' },
+    proxy: {
+      '/api': 'http://localhost:8000',
+      // Panel de administración de Django (usuarios y plantillas) y sus estáticos.
+      '/admin': 'http://localhost:8000',
+      '/static': 'http://localhost:8000',
+    },
   },
   test: {
     environment: 'jsdom',

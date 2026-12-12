@@ -32,6 +32,21 @@ npm install
 npm run dev        # http://localhost:5173  (redirige /api al backend)
 ```
 
+## Modo desarrollo SIN login (temporal)
+
+Mientras no haya usuarios, el sistema puede abrir directo como **administrador**, sin pantalla de
+login (ni para `/admin/`). Se arranca todo con:
+
+```powershell
+.\dev.ps1        # backend :8000 + frontend :5173, con DJANGO_DEBUG=1 y AUTH_DISABLED=1
+```
+
+Salvaguardas: solo funciona con `DJANGO_DEBUG=1` (con `DEBUG=0` el sistema **se niega a arrancar** si
+`AUTH_DISABLED=1`) y solo para conexiones desde la misma computadora; desde otra máquina de la red se
+siguen pidiendo credenciales. El usuario `administrador` se crea solo y no tiene contraseña. Para
+activar el login real basta con no definir `AUTH_DISABLED` (los documentos ya emitidos quedan a nombre
+de `administrador`).
+
 ## Roles
 
 - **Administrador** (`is_staff`): ve todos los documentos, cancela, y crea usuarios y plantillas en
@@ -58,6 +73,7 @@ npm run dev        # http://localhost:5173  (redirige /api al backend)
 |---|---|
 | `DJANGO_SECRET_KEY` | **Obligatoria** si `DJANGO_DEBUG` no es `1` |
 | `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_HTTPS` | Modo y red |
+| `AUTH_DISABLED` | `1` = modo sin login (solo con `DJANGO_DEBUG=1`; ver arriba) |
 | `CORS_ALLOWED_ORIGINS` | Origen(es) del frontend, si se sirve desde otro dominio |
 | `DJANGO_DB_PATH`, `KEYS_DIR` | Ubicación de la base de datos y de las llaves |
 | `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |

@@ -14,14 +14,17 @@ const AuthContext = createContext<AuthState | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [perfil, setPerfil] = useState<Perfil | null>(null)
-  const [cargando, setCargando] = useState(haySesionGuardada())
+  const [cargando, setCargando] = useState(true)
 
   useEffect(() => {
-    if (!haySesionGuardada()) return
+    // Siempre se consulta el perfil: con el modo sin login el backend responde
+    // aunque no haya token; en modo normal responde 401 y se muestra el login.
     api
       .get<Perfil>('/auth/yo/')
       .then(setPerfil)
-      .catch(() => borrarSesion())
+      .catch(() => {
+        if (haySesionGuardada()) borrarSesion()
+      })
       .finally(() => setCargando(false))
   }, [])
 

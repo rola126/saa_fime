@@ -40,6 +40,8 @@ export interface TipoDocumento {
 export interface Perfil {
   username: string
   es_admin: boolean
+  /** true cuando el backend está en el modo temporal de desarrollo sin login. */
+  sin_login: boolean
 }
 
 export interface Verificacion {

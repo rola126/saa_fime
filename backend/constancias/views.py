@@ -23,6 +23,7 @@ from .serializers import (
     TipoDocumentoSerializer,
     VerificacionSerializer,
 )
+from .sin_login import SinLoginAdmin
 
 
 class LoginView(TokenObtainPairView):
@@ -38,9 +39,15 @@ class PerfilView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        """Devuelve nombre de usuario y si es administrador."""
+        """Devuelve usuario, rol y si se está en el modo temporal sin login."""
         return Response(
-            {"username": request.user.get_username(), "es_admin": request.user.is_staff}
+            {
+                "username": request.user.get_username(),
+                "es_admin": request.user.is_staff,
+                "sin_login": isinstance(
+                    request.successful_authenticator, SinLoginAdmin
+                ),
+            }
         )
 
 
