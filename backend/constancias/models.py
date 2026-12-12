@@ -10,7 +10,7 @@ from django.utils import timezone
 
 # Variables que el sistema ya llena; un campo propio no puede usar estas claves.
 CLAVES_RESERVADAS = {
-    "matricula", "nombre", "carrera", "duracion", "folio", "fecha",
+    "matricula", "nombre", "carrera", "plan", "duracion", "folio", "fecha",
 }  # fmt: skip
 
 
@@ -18,17 +18,45 @@ class Carrera(models.Model):
     """Carrera del catálogo (lista precargada que elige la secretaria)."""
 
     nombre = models.CharField(max_length=200, unique=True)
-    duracion_semestres = models.PositiveSmallIntegerField(
-        "duración (semestres)",
-        validators=[MinValueValidator(1), MaxValueValidator(20)],
-    )
+    siglas = models.CharField(max_length=10, blank=True)
     activa = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["nombre"]
 
     def __str__(self):
-        return f"{self.nombre} ({self.duracion_semestres} semestres)"
+        return f"{self.siglas} - {self.nombre}" if self.siglas else self.nombre
+
+
+class PlanEstudios(models.Model):
+    """Plan de estudios de una carrera; de él sale la duración en semestres.
+
+    Un plan que ya no recibe alumnos nuevos se deja activo mientras haya
+    alumnos en curso, para poder seguir expidiéndoles documentos.
+    """
+
+    carrera = models.ForeignKey(
+        Carrera, on_delete=models.CASCADE, related_name="planes"
+    )
+    clave = models.CharField(max_length=20, help_text="Ej. 966, A05.")
+    duracion_semestres = models.PositiveSmallIntegerField(
+        "duración (semestres)",
+        validators=[MinValueValidator(1), MaxValueValidator(20)],
+    )
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["carrera__nombre", "clave"]
+        verbose_name = "plan de estudios"
+        verbose_name_plural = "planes de estudios"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["carrera", "clave"], name="plan_unico_por_carrera"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.carrera} · plan {self.clave} ({self.duracion_semestres} sem.)"
 
 
 class TipoDocumento(models.Model):
@@ -115,6 +143,7 @@ class Alumno(models.Model):
     matricula = models.CharField(max_length=20, unique=True)
     nombre = models.CharField(max_length=200)
     carrera = models.CharField(max_length=200)  # nombre de una Carrera del catálogo
+    plan = models.CharField(max_length=20, blank=True)  # clave de su PlanEstudios
 
     class Meta:
         ordering = ["nombre"]

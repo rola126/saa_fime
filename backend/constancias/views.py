@@ -63,7 +63,7 @@ class TipoDocumentoViewSet(viewsets.ReadOnlyModelViewSet):
 class CarreraViewSet(viewsets.ReadOnlyModelViewSet):
     """Catálogo de carreras activas."""
 
-    queryset = Carrera.objects.filter(activa=True)
+    queryset = Carrera.objects.filter(activa=True).prefetch_related("planes")
     serializer_class = CarreraSerializer
     pagination_class = None
 

@@ -4,12 +4,19 @@ export interface Alumno {
   matricula: string
   nombre: string
   carrera: string
+  plan: string
+}
+
+export interface Plan {
+  clave: string
+  duracion_semestres: number
 }
 
 export interface Carrera {
   id: number
   nombre: string
-  duracion_semestres: number
+  siglas: string
+  planes: Plan[]
 }
 
 export type TipoCampo = 'texto' | 'parrafo' | 'fecha' | 'numero' | 'anio' | 'eleccion' | 'semestre'

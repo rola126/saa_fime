@@ -8,13 +8,24 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from constancias import firma
-from constancias.models import CampoTipo, Carrera, Documento, TipoDocumento
+from constancias.models import (
+    CampoTipo,
+    Carrera,
+    Documento,
+    PlanEstudios,
+    TipoDocumento,
+)
 from constancias.pdf import render_cuerpo
 
 _KEYS = Path(tempfile.mkdtemp())
 T = CampoTipo.Tipo
 
-ALUMNO = {"matricula": "1234567", "nombre": "juan perez", "carrera": "IMTC"}
+ALUMNO = {
+    "matricula": "1234567",
+    "nombre": "juan perez",
+    "carrera": "IMTC",
+    "plan": "A34",
+}
 
 
 @override_settings(KEYS_DIR=_KEYS)
@@ -22,8 +33,16 @@ class ApiTest(TestCase):
     @classmethod
     def setUpTestData(cls):
         firma.generar_llaves(forzar=True)
-        Carrera.objects.create(nombre="IMTC", duracion_semestres=9)
-        Carrera.objects.create(nombre="VIEJA", duracion_semestres=8, activa=False)
+        imtc = Carrera.objects.create(nombre="IMTC", siglas="IMTC")
+        PlanEstudios.objects.create(carrera=imtc, clave="A34", duracion_semestres=9)
+        PlanEstudios.objects.create(carrera=imtc, clave="957", duracion_semestres=10)
+        PlanEstudios.objects.create(
+            carrera=imtc, clave="OLD", duracion_semestres=8, activo=False
+        )
+        vieja = Carrera.objects.create(nombre="VIEJA", activa=False)
+        PlanEstudios.objects.create(carrera=vieja, clave="V1", duracion_semestres=8)
+        otra = Carrera.objects.create(nombre="OTRA")
+        PlanEstudios.objects.create(carrera=otra, clave="X1", duracion_semestres=6)
         cls.tipo = TipoDocumento.objects.create(
             nombre="Constancia",
             cuerpo=(
@@ -105,6 +124,7 @@ class ApiTest(TestCase):
         self.assertEqual(filas["Semestre"], "3 de 9")
         self.assertEqual(filas["Situación"], "regular")
         self.assertEqual(filas["Carrera"], "IMTC")
+        self.assertEqual(filas["Plan de estudios"], "A34")
 
     def test_semestre_fuera_de_rango(self):
         for valor in ("0", "10", "abc"):
@@ -147,10 +167,61 @@ class ApiTest(TestCase):
             self.assertEqual(r.status_code, 400)
             self.assertIn("carrera", r.data["alumno"])
 
-    def test_catalogo_de_carreras_solo_activas(self):
+    def test_plan_debe_corresponder_a_la_carrera(self):
+        r = self.emitir(alumno={**ALUMNO, "plan": "X1"})  # plan de otra carrera
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("plan", r.data["alumno"])
+
+    def test_plan_inactivo_no_se_puede_usar(self):
+        r = self.emitir(alumno={**ALUMNO, "plan": "OLD"})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("plan", r.data["alumno"])
+
+    def test_plan_es_obligatorio(self):
+        alumno = {k: v for k, v in ALUMNO.items() if k != "plan"}
+        r = self.emitir(alumno=alumno)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("plan", r.data["alumno"])
+
+    def test_la_duracion_depende_del_plan(self):
+        # El plan 957 dura 10 semestres: el 10 es válido; en el A34 (9) no.
+        self.assertEqual(
+            self.emitir(
+                alumno={**ALUMNO, "plan": "957"}, campos={"semestre": "10"}
+            ).status_code,
+            201,
+        )
+        doc = Documento.objects.get()
+        self.assertEqual(doc.datos["duracion"], "10")
+        self.assertEqual(doc.datos["plan"], "957")
+        self.assertIn(
+            "semestre", self.errores_campos(self.emitir(campos={"semestre": "10"}))
+        )
+
+    def test_catalogo_de_carreras_con_planes_activos(self):
         r = self.cliente(self.sec1).get("/api/carreras/")
-        self.assertEqual([c["nombre"] for c in r.data], ["IMTC"])
-        self.assertEqual(r.data[0]["duracion_semestres"], 9)
+        self.assertEqual([c["nombre"] for c in r.data], ["IMTC", "OTRA"])
+        imtc = r.data[0]
+        self.assertEqual(imtc["siglas"], "IMTC")
+        self.assertEqual(
+            {p["clave"]: p["duracion_semestres"] for p in imtc["planes"]},
+            {"957": 10, "A34": 9},  # OLD (inactivo) no aparece
+        )
+
+    def test_desactivar_un_plan_lo_oculta_pero_no_toca_documentos(self):
+        self.emitir()
+        PlanEstudios.objects.filter(clave="A34").update(activo=False)
+        claves = [
+            p["clave"]
+            for p in self.cliente(self.sec1).get("/api/carreras/").data[0]["planes"]
+        ]
+        self.assertEqual(claves, ["957"])
+        doc = Documento.objects.get()
+        self.assertTrue(firma.verificar(doc))
+        self.assertEqual(
+            self.cliente(self.sec1).get(f"/api/documentos/{doc.folio}/").status_code,
+            200,
+        )
 
     def test_pagado_requiere_recibo(self):
         r = self.emitir(recibo="")

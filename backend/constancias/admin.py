@@ -2,15 +2,52 @@
 
 from django.contrib import admin
 
-from .models import Alumno, CampoTipo, Carrera, Documento, TipoDocumento
+from .models import (
+    Alumno,
+    CampoTipo,
+    Carrera,
+    Documento,
+    PlanEstudios,
+    TipoDocumento,
+)
+
+
+class PlanInline(admin.TabularInline):
+    """Planes de estudios de la carrera, cada uno con su duración."""
+
+    model = PlanEstudios
+    extra = 1
 
 
 @admin.register(Carrera)
 class CarreraAdmin(admin.ModelAdmin):
-    """Catálogo de carreras y su duración en semestres."""
+    """Catálogo de carreras y sus planes de estudios."""
 
-    list_display = ("nombre", "duracion_semestres", "activa")
+    list_display = ("siglas", "nombre", "activa")
     list_filter = ("activa",)
+    inlines = [PlanInline]
+
+
+@admin.register(PlanEstudios)
+class PlanAdmin(admin.ModelAdmin):
+    """Planes de estudios: aquí se desactivan los que ya no tienen alumnos."""
+
+    list_display = ("carrera", "clave", "duracion_semestres", "activo")
+    list_filter = ("activo", "carrera")
+    list_editable = ("activo",)
+    actions = ("desactivar", "activar")
+
+    @admin.action(description="Marcar como inactivos (ya sin alumnos)")
+    def desactivar(self, request, queryset):
+        """Oculta los planes de la lista de la secretaria."""
+        n = queryset.update(activo=False)
+        self.message_user(request, f"{n} plan(es) desactivado(s).")
+
+    @admin.action(description="Marcar como activos")
+    def activar(self, request, queryset):
+        """Vuelve a mostrar los planes seleccionados."""
+        n = queryset.update(activo=True)
+        self.message_user(request, f"{n} plan(es) activado(s).")
 
 
 class CampoInline(admin.TabularInline):

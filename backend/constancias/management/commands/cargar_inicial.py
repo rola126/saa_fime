@@ -4,13 +4,17 @@ from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from constancias.models import CampoTipo, Carrera, TipoDocumento
+from constancias.models import CampoTipo, Carrera, PlanEstudios, TipoDocumento
 
-# Carreras que la UAdeC menciona para la FIME Unidad Norte. Las DURACIONES son
-# provisionales: confírmalas en el panel de administración (/admin/).
+# (nombre, siglas, [(clave del plan, semestres)]). Datos dados por la FIME.
+# Los planes que ya no reciben alumnos nuevos siguen activos mientras haya
+# alumnos en curso; se desactivan en el panel (/admin/) cuando ya no tengan.
 CARRERAS = [
-    ("Ingeniería Mecánica Electricista", 10),
-    ("Ingeniería en Mecatrónica", 9),
+    ("Ingeniería Mecánica Electricista", "IME", [("966", 10), ("A05", 9)]),
+    ("Ingeniería Biomédica", "IB", [("937", 10), ("A33", 9)]),
+    ("Ingeniería en Sistemas Computacionales", "ISC", [("682", 10), ("A14", 9)]),
+    ("Ingeniería en Mecatrónica", "IMTC", [("A34", 9)]),
+    ("Ingeniería en Electrónica Industrial", "IEI", [("957", 10)]),
 ]
 
 CIERRE = (
@@ -26,8 +30,9 @@ TIPOS = [
         "Constancia de Estudios",
         "A quien corresponda:\n\nPor medio de la presente se hace constar que "
         "<b>{nombre}</b>, con matrícula <b>{matricula}</b>, es alumno(a) "
-        "<b>{situacion}</b> de la carrera de <b>{carrera}</b>, cursando el "
-        "semestre <b>{semestre}</b> de <b>{duracion}</b> en el periodo "
+        "<b>{situacion}</b> de la carrera de <b>{carrera}</b> (plan de estudios "
+        "<b>{plan}</b>), cursando el semestre <b>{semestre}</b> de "
+        "<b>{duracion}</b> en el periodo "
         "<b>{periodo}</b>.[si:periodos_vacacionales] Periodos vacacionales: "
         "<b>{periodos_vacacionales}</b>.[/si]\n\n" + CIERRE,
         30,
@@ -42,7 +47,8 @@ TIPOS = [
         "Constancia de Terminación de Estudios",
         "A quien corresponda:\n\nSe hace constar que <b>{nombre}</b>, con matrícula "
         "<b>{matricula}</b>, concluyó satisfactoriamente la totalidad de los "
-        "créditos de la carrera de <b>{carrera}</b> ({duracion} semestres), con "
+        "créditos de la carrera de <b>{carrera}</b>, plan de estudios <b>{plan}</b> "
+        "({duracion} semestres), con "
         "fecha de egreso <b>{fecha_egreso}</b>, generación <b>{generacion}</b> y "
         "un promedio general de <b>{promedio}</b>.\n\n" + CIERRE,
         100,
@@ -74,10 +80,19 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         """Crea los datos iniciales sin duplicar."""
-        for nombre, duracion in CARRERAS:
-            Carrera.objects.get_or_create(
-                nombre=nombre, defaults={"duracion_semestres": duracion}
+        for nombre, siglas, planes in CARRERAS:
+            carrera, _ = Carrera.objects.get_or_create(
+                nombre=nombre, defaults={"siglas": siglas}
             )
+            if not carrera.siglas:
+                carrera.siglas = siglas
+                carrera.save(update_fields=["siglas"])
+            for clave, semestres in planes:
+                PlanEstudios.objects.get_or_create(
+                    carrera=carrera,
+                    clave=clave,
+                    defaults={"duracion_semestres": semestres},
+                )
         for nombre, cuerpo, costo, campos in TIPOS:
             tipo, creado = TipoDocumento.objects.get_or_create(
                 nombre=nombre, defaults={"cuerpo": cuerpo, "costo": costo}

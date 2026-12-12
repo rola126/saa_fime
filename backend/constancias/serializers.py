@@ -7,15 +7,37 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from . import services
-from .models import Alumno, CampoTipo, Carrera, Documento, TipoDocumento
+from .models import (
+    Alumno,
+    CampoTipo,
+    Carrera,
+    Documento,
+    PlanEstudios,
+    TipoDocumento,
+)
+
+
+class PlanSerializer(serializers.ModelSerializer):
+    """Plan de estudios con su duración."""
+
+    class Meta:
+        model = PlanEstudios
+        fields = ["clave", "duracion_semestres"]
 
 
 class CarreraSerializer(serializers.ModelSerializer):
-    """Carrera del catálogo, con su duración."""
+    """Carrera del catálogo, con sus planes de estudios activos."""
+
+    planes = serializers.SerializerMethodField()
 
     class Meta:
         model = Carrera
-        fields = ["id", "nombre", "duracion_semestres"]
+        fields = ["id", "nombre", "siglas", "planes"]
+
+    def get_planes(self, obj) -> list[dict]:
+        """Solo los planes activos (los que aún tienen alumnos en curso)."""
+        activos = [p for p in obj.planes.all() if p.activo]
+        return PlanSerializer(activos, many=True).data
 
 
 class CampoTipoSerializer(serializers.ModelSerializer):
@@ -47,15 +69,26 @@ class AlumnoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Alumno
-        fields = ["matricula", "nombre", "carrera"]
-        extra_kwargs = {"matricula": {"validators": []}}
+        fields = ["matricula", "nombre", "carrera", "plan"]
+        extra_kwargs = {
+            "matricula": {"validators": []},
+            "plan": {"required": True, "allow_blank": False},
+        }
 
-    def validate_carrera(self, valor: str) -> str:
-        """La carrera debe existir y estar activa en el catálogo."""
-        if not Carrera.objects.filter(nombre=valor, activa=True).exists():
-            msg = "Elige una carrera del catálogo."
-            raise serializers.ValidationError(msg)
-        return valor
+    def validate(self, attrs):
+        """La carrera y el plan deben existir, estar activos y corresponderse."""
+        carreras = Carrera.objects.filter(nombre=attrs["carrera"], activa=True)
+        if not carreras.exists():
+            raise serializers.ValidationError(
+                {"carrera": "Elige una carrera del catálogo."}
+            )
+        if not PlanEstudios.objects.filter(
+            carrera__in=carreras, clave=attrs["plan"], activo=True
+        ).exists():
+            raise serializers.ValidationError(
+                {"plan": "Ese plan no corresponde a la carrera elegida."}
+            )
+        return attrs
 
 
 def _mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:
@@ -93,6 +126,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
         filas = [
             {"etiqueta": "Matrícula", "valor": obj.datos.get("matricula", "")},
             {"etiqueta": "Carrera", "valor": obj.datos.get("carrera", "")},
+            {"etiqueta": "Plan de estudios", "valor": obj.datos.get("plan", "")},
         ]
         for campo in obj.tipo.campos.all():
             valor = obj.datos.get(campo.clave)
@@ -196,8 +230,8 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
     def validate(self, attrs):
         """Valida los campos propios según el tipo y la carrera elegidos."""
         attrs = super().validate(attrs)
-        duracion = Carrera.objects.get(
-            nombre=attrs["alumno"]["carrera"]
+        duracion = PlanEstudios.objects.get(
+            carrera__nombre=attrs["alumno"]["carrera"], clave=attrs["alumno"]["plan"]
         ).duracion_semestres
         definidos = {c.clave: c for c in attrs["tipo"].campos.all()}
         recibidos = attrs.get("campos", {})

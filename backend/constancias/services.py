@@ -9,7 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from . import firma
-from .models import Alumno, Carrera, Documento
+from .models import Alumno, Documento, PlanEstudios
 
 
 def _fecha_de_expedicion(dia: date | None) -> datetime:
@@ -37,19 +37,23 @@ def emitir_documento(
     ``fecha`` es el día de expedición (si falta, hoy). ``pago`` acepta
     ``estado_pago``, ``monto``, ``recibo`` y ``observaciones``.
     """
-    carrera = Carrera.objects.get(nombre=datos_alumno["carrera"])
+    plan = PlanEstudios.objects.select_related("carrera").get(
+        carrera__nombre=datos_alumno["carrera"], clave=datos_alumno["plan"]
+    )
     alumno, _ = Alumno.objects.update_or_create(
         matricula=datos_alumno["matricula"].strip(),
         defaults={
             "nombre": datos_alumno["nombre"].strip().upper(),
-            "carrera": carrera.nombre,
+            "carrera": plan.carrera.nombre,
+            "plan": plan.clave,
         },
     )
     datos = {
         "nombre": alumno.nombre,
         "matricula": alumno.matricula,
         "carrera": alumno.carrera,
-        "duracion": str(carrera.duracion_semestres),
+        "plan": alumno.plan,
+        "duracion": str(plan.duracion_semestres),
         **(campos or {}),
     }
     if pago.get("estado_pago") == Documento.Pago.BECA:

@@ -49,9 +49,13 @@ de `administrador`).
 
 ## Carreras, documentos y campos (se administran en `/admin/`)
 
-- **Carreras**: catálogo precargado con su duración en semestres. La secretaria **elige** la carrera
-  de una lista, y el campo de semestre ofrece «1 de N … N de N» según la carrera elegida.
-  **Las duraciones sembradas son provisionales: confírmalas en `/admin/` → Carreras.**
+- **Carreras y planes de estudios**: la secretaria elige la carrera (se muestra con sus siglas) y su
+  **plan**; la duración en semestres sale del plan (p. ej. IME: plan 966 de 10 semestres, plan A05 de 9) y
+  el campo de semestre ofrece «1 de N … N de N». Un plan que ya no recibe alumnos nuevos se deja
+  **activo mientras haya alumnos en curso**; cuando ya no tenga, se marca **inactivo** en
+  `/admin/` → Planes de estudios (casilla «Activo» o la acción «Marcar como inactivos»). Un plan inactivo
+  deja de ofrecerse, pero los documentos ya emitidos no cambian. Si hay que expedir algo a un alumno de un
+  plan inactivo (p. ej. una constancia de terminación años después), se reactiva temporalmente.
 - **Tipos de documento**: cada uno tiene su texto y sus **campos propios** (texto, párrafo, fecha, número,
   año, lista de opciones, semestre), con clave, etiqueta y si es obligatorio. Constancia de Estudios:
   periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación: fecha de egreso,

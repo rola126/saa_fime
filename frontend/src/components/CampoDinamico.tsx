@@ -1,9 +1,10 @@
-import type { CampoTipo, Carrera } from '../api/types'
+import type { CampoTipo } from '../api/types'
 
 interface Props {
   campo: CampoTipo
   valor: string
-  carrera: Carrera | undefined
+  /** Semestres del plan elegido; undefined mientras no se elige carrera y plan. */
+  duracion: number | undefined
   error?: string
   onChange: (valor: string) => void
 }
@@ -12,7 +13,7 @@ const ANIO_MAX = new Date().getFullYear() + 1
 const HOY = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD en hora local
 
 /** Dibuja el control adecuado para un campo propio del tipo de documento. */
-export default function CampoDinamico({ campo, valor, carrera, error, onChange }: Props) {
+export default function CampoDinamico({ campo, valor, duracion, error, onChange }: Props) {
   const comun = { required: campo.requerido, value: valor }
   let control
   switch (campo.tipo) {
@@ -61,10 +62,10 @@ export default function CampoDinamico({ campo, valor, carrera, error, onChange }
       )
       break
     case 'semestre': {
-      const total = carrera?.duracion_semestres ?? 0
+      const total = duracion ?? 0
       control = (
-        <select {...comun} disabled={!carrera} onChange={(e) => onChange(e.target.value)}>
-          <option value="">{carrera ? 'Selecciona…' : 'Elige primero la carrera'}</option>
+        <select {...comun} disabled={!duracion} onChange={(e) => onChange(e.target.value)}>
+          <option value="">{duracion ? 'Selecciona…' : 'Elige primero carrera y plan'}</option>
           {Array.from({ length: total }, (_, i) => i + 1).map((n) => (
             <option key={n} value={n}>
               {n} de {total}

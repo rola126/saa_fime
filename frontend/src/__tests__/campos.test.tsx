@@ -13,21 +13,14 @@ const semestre: CampoTipo = {
 
 describe('CampoDinamico', () => {
   it('semestre: ofrece 1..N de la carrera elegida', () => {
-    render(
-      <CampoDinamico
-        campo={semestre}
-        valor=""
-        carrera={{ id: 1, nombre: 'IME', duracion_semestres: 9 }}
-        onChange={() => {}}
-      />,
-    )
+    render(<CampoDinamico campo={semestre} valor="" duracion={9} onChange={() => {}} />)
     expect(screen.getByRole('option', { name: '1 de 9' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: '9 de 9' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: '10 de 9' })).toBeNull()
   })
 
-  it('semestre: está deshabilitado hasta elegir carrera', () => {
-    render(<CampoDinamico campo={semestre} valor="" carrera={undefined} onChange={() => {}} />)
+  it('semestre: está deshabilitado hasta elegir carrera y plan', () => {
+    render(<CampoDinamico campo={semestre} valor="" duracion={undefined} onChange={() => {}} />)
     expect(screen.getByRole('combobox')).toBeDisabled()
   })
 
@@ -40,14 +33,14 @@ describe('CampoDinamico', () => {
       opciones: ['regular', 'irregular'],
       requerido: true,
     }
-    render(<CampoDinamico campo={campo} valor="" carrera={undefined} onChange={onChange} />)
+    render(<CampoDinamico campo={campo} valor="" duracion={undefined} onChange={onChange} />)
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'irregular' } })
     expect(onChange).toHaveBeenCalledWith('irregular')
   })
 
   it('campo opcional se marca como tal', () => {
     const campo: CampoTipo = { ...semestre, tipo: 'texto', requerido: false }
-    render(<CampoDinamico campo={campo} valor="" carrera={undefined} onChange={() => {}} />)
+    render(<CampoDinamico campo={campo} valor="" duracion={undefined} onChange={() => {}} />)
     expect(screen.getByText('(opcional)')).toBeInTheDocument()
   })
 })

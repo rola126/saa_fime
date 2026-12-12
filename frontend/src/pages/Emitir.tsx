@@ -7,7 +7,7 @@ import { useAuth } from '../auth/AuthContext'
 import CampoDinamico from '../components/CampoDinamico'
 import PagoCampos from '../components/PagoCampos'
 
-const ALUMNO_VACIO: Alumno = { matricula: '', nombre: '', carrera: '' }
+const ALUMNO_VACIO: Alumno = { matricula: '', nombre: '', carrera: '', plan: '' }
 const PAGO_VACIO: DatosPago = { estado_pago: 'pendiente', monto: '', recibo: '', observaciones: '' }
 const hoy = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD en hora local
 
@@ -35,6 +35,8 @@ export default function Emitir() {
 
   const tipo = tipos.find((t) => String(t.id) === tipoId)
   const carrera = carreras.find((c) => c.nombre === alumno.carrera)
+  const plan = carrera?.planes.find((p) => p.clave === alumno.plan)
+  const duracion = plan?.duracion_semestres
 
   function elegirTipo(id: string) {
     setTipoId(id)
@@ -44,9 +46,17 @@ export default function Emitir() {
   }
 
   function elegirCarrera(nombre: string) {
-    setAlumno({ ...alumno, carrera: nombre })
-    // Si el semestre elegido ya no cabe en la nueva carrera, se limpia.
-    const total = carreras.find((c) => c.nombre === nombre)?.duracion_semestres ?? 0
+    // Con un solo plan activo se elige solo; con varios, la secretaria lo escoge.
+    const planes = carreras.find((c) => c.nombre === nombre)?.planes ?? []
+    elegirPlan(nombre, planes.length === 1 ? planes[0].clave : '')
+  }
+
+  function elegirPlan(nombreCarrera: string, clave: string) {
+    setAlumno({ ...alumno, carrera: nombreCarrera, plan: clave })
+    // Si el semestre elegido ya no cabe en el nuevo plan, se limpia.
+    const total =
+      carreras.find((c) => c.nombre === nombreCarrera)?.planes.find((p) => p.clave === clave)
+        ?.duracion_semestres ?? 0
     if (Number(campos.semestre) > total) setCampos({ ...campos, semestre: '' })
   }
 
@@ -55,7 +65,7 @@ export default function Emitir() {
     if (!alumno.matricula.trim() || alumno.nombre) return
     try {
       const a = await api.get<Alumno>(`/alumnos/${encodeURIComponent(alumno.matricula.trim())}/`)
-      setAlumno({ ...alumno, nombre: a.nombre, carrera: a.carrera })
+      setAlumno({ ...alumno, nombre: a.nombre, carrera: a.carrera, plan: a.plan })
     } catch {
       /* matrícula nueva: se captura a mano */
     }
@@ -116,16 +126,30 @@ export default function Emitir() {
               <option value="">Selecciona…</option>
               {carreras.map((c) => (
                 <option key={c.id} value={c.nombre}>
-                  {c.nombre}
+                  {c.siglas ? `${c.siglas} · ${c.nombre}` : c.nombre}
                 </option>
               ))}
             </select>
-            {carrera && (
-              <span className="ayuda">Duración: {carrera.duracion_semestres} semestres</span>
-            )}
             {errores['alumno.carrera'] && (
               <span className="error">{errores['alumno.carrera']}</span>
             )}
+          </label>
+          <label>
+            Plan de estudios
+            <select
+              value={alumno.plan}
+              required
+              disabled={!carrera}
+              onChange={(e) => elegirPlan(alumno.carrera, e.target.value)}
+            >
+              <option value="">{carrera ? 'Selecciona…' : 'Elige primero la carrera'}</option>
+              {carrera?.planes.map((p) => (
+                <option key={p.clave} value={p.clave}>
+                  Plan {p.clave} · {p.duracion_semestres} semestres
+                </option>
+              ))}
+            </select>
+            {errores['alumno.plan'] && <span className="error">{errores['alumno.plan']}</span>}
           </label>
         </fieldset>
 
@@ -147,7 +171,7 @@ export default function Emitir() {
               key={`${tipo.id}-${c.clave}`}
               campo={c}
               valor={campos[c.clave] ?? ''}
-              carrera={carrera}
+              duracion={duracion}
               error={errores[`campos.${c.clave}`]}
               onChange={(v) => setCampos({ ...campos, [c.clave]: v })}
             />
