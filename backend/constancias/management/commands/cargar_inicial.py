@@ -51,13 +51,13 @@ TIPOS = [
         "<b>{matricula}</b>, concluyó satisfactoriamente la totalidad de los "
         "créditos de la carrera de <b>{carrera}</b>, plan de estudios <b>{plan}</b> "
         "({duracion} semestres), con "
-        "fecha de egreso <b>{fecha_egreso}</b>, generación <b>{generacion}</b> y "
-        "un promedio general de <b>{promedio}</b>.\n\n" + CIERRE,
+        "egreso en <b>{egreso_mes} de {egreso_anio}</b> y un promedio general de "
+        "<b>{promedio}</b>.\n\n" + CIERRE,
         100,
         True,  # egresados de planes ya cerrados también piden su constancia
         [
-            ("fecha_egreso", "Fecha de egreso", T.FECHA, "", True),
-            ("generacion", "Generación (año en que concluyó)", T.ANIO, "", True),
+            ("egreso_mes", "Mes de egreso", T.ELECCION, "junio\ndiciembre", True),
+            ("egreso_anio", "Año de egreso", T.ANIO, "", True),
             ("promedio", "Promedio general", T.NUMERO, "", True),
         ],
     ),

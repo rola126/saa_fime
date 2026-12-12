@@ -60,8 +60,8 @@ de `administrador`).
   «(inactivo)». Se configura por tipo en `/admin/` → Tipos de documento.
 - **Tipos de documento**: cada uno tiene su texto y sus **campos propios** (texto, párrafo, fecha, número,
   año, lista de opciones, semestre), con clave, etiqueta y si es obligatorio. Constancia de Estudios:
-  periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación: fecha de egreso,
-  generación (año en que concluyó) y promedio.
+  periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación: mes de egreso
+  (solo junio o diciembre), año de egreso y promedio.
 - **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio}` y la clave
   de cada campo (`{semestre}`); un fragmento opcional se escribe `[si:clave] … {clave} … [/si]`.
 - **Fecha de expedición**: es la de hoy; solo el administrador puede cambiarla (nunca a una fecha futura).
