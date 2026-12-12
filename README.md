@@ -119,11 +119,11 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
   `/admin/` → Planes de estudios (casilla «Activo» o la acción «Marcar como inactivos»). Un plan inactivo
   deja de ofrecerse, pero los documentos ya emitidos no cambian. Si hay que expedir algo a un alumno de un
   plan inactivo (p. ej. una constancia de terminación años después), se reactiva temporalmente.
-- **Tipos de documento**: cada uno tiene su texto y sus **campos propios** (texto, párrafo, fecha, número,
+- **Tipos de documento**: cada uno tiene su texto y sus **campos propios** (texto, párrafo, fecha, mes y año, número,
   año, lista de opciones, semestre), con clave, etiqueta y si es obligatorio. Ambas constancias
-  tienen el mismo diseño y un campo «Dirigida a» opcional (por defecto «A quien corresponda»). Constancia de
-  Estudios: periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación: fecha de
-  egreso, generación (año en que concluyó) y promedio.
+  tienen el mismo diseño. Constancia de Estudios: «Dirigida a» opcional (por defecto «A quien corresponda»),
+  periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación: **sin destinatario**;
+  mes y año de egreso (solo mes y año, p. ej. «junio de 2026»), generación (año en que concluyó) y promedio.
 - **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio} {institucion}
   {dependencia}` y la clave de cada campo (`{semestre}`); un fragmento opcional se escribe
   `[si:clave] … {clave} … [/si]`. Un bloque (separado por una línea en blanco) que empieza con `# ` es un

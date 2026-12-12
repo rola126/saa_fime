@@ -319,6 +319,61 @@ class ApiTest(TestCase):
         }  # fmt: skip
         return self.cliente(self.sec1).post("/api/documentos/", cuerpo, format="json")
 
+    # --- campo «mes y año» ---------------------------------------------
+    def tipo_con_mes(self):
+        tipo = TipoDocumento.objects.create(
+            nombre="Con mes", cuerpo="{nombre} egresó en {egreso}."
+        )
+        CampoTipo.objects.create(
+            tipo_documento=tipo, clave="egreso", etiqueta="Mes y año de egreso",
+            tipo=T.MES_ANIO, requerido=True,
+        )  # fmt: skip
+        return tipo
+
+    def test_mes_y_anio_se_imprime_con_letra(self):
+        tipo = self.tipo_con_mes()
+        r = self.emitir_tipo(tipo, {"egreso": "2026-06"})
+        self.assertEqual(r.status_code, 201, r.data)
+        doc = Documento.objects.get()
+        self.assertEqual(doc.datos["egreso"], "2026-06")
+        self.assertEqual(render_cuerpo(doc), "JUAN PEREZ egresó en junio de 2026.")
+        filas = {f["etiqueta"]: f["valor"] for f in r.data["detalles"]}
+        self.assertEqual(filas["Mes y año de egreso"], "junio de 2026")
+
+    def test_mes_y_anio_invalidos_se_rechazan(self):
+        tipo = self.tipo_con_mes()
+        for malo in (
+            "2026-13",
+            "2026-00",
+            "2026-6",
+            "2026-06-30",
+            "1900-01",
+            "2099-01",
+            "junio",
+            "-06",
+            "2026-",
+        ):
+            r = self.emitir_tipo(tipo, {"egreso": malo})
+            self.assertEqual(r.status_code, 400, malo)
+            self.assertIn("egreso", r.data["campos"], malo)
+        self.assertEqual(Documento.objects.count(), 0)
+
+    def test_mes_y_anio_es_obligatorio_si_el_campo_lo_es(self):
+        tipo = self.tipo_con_mes()
+        self.assertEqual(self.emitir_tipo(tipo, {}).status_code, 400)
+
+    def test_documento_con_fecha_completa_en_un_campo_mes_y_anio_se_lee_bien(self):
+        # Documentos emitidos cuando el campo era una fecha completa.
+        tipo = self.tipo_con_mes()
+        self.emitir_tipo(tipo, {"egreso": "2026-06"})
+        Documento.objects.update(
+            datos={**Documento.objects.get().datos, "egreso": "2026-06-30"}
+        )
+        self.assertEqual(
+            render_cuerpo(Documento.objects.get()),
+            "JUAN PEREZ egresó en junio de 2026.",
+        )
+
     def test_el_catalogo_expone_el_valor_inicial(self):
         self.tipo_con_destinatario()
         tipos = self.cliente(self.sec1).get("/api/tipos/").data

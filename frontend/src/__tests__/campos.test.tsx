@@ -82,4 +82,39 @@ describe('valoresIniciales', () => {
     fireEvent.change(screen.getByDisplayValue('A quien corresponda'), { target: { value: '' } })
     expect(onChange).toHaveBeenCalledWith('')
   })
+
+  it('mes y año: junta los dos controles como AAAA-MM', () => {
+    const onChange = vi.fn()
+    const campo: CampoTipo = {
+      ...semestre,
+      clave: 'egreso',
+      etiqueta: 'Mes y año de egreso',
+      tipo: 'mes_anio',
+    }
+    render(<CampoDinamico campo={campo} valor="" duracion={undefined} onChange={onChange} />)
+    fireEvent.change(screen.getByLabelText('Mes y año de egreso: mes'), { target: { value: '06' } })
+    expect(onChange).toHaveBeenLastCalledWith('-06') // aún falta el año
+    fireEvent.change(screen.getByLabelText('Mes y año de egreso: año'), {
+      target: { value: '2026' },
+    })
+    expect(onChange).toHaveBeenLastCalledWith('2026-')
+  })
+
+  it('mes y año: muestra el valor guardado y completa la pareja', () => {
+    const onChange = vi.fn()
+    const campo: CampoTipo = { ...semestre, clave: 'egreso', etiqueta: 'Egreso', tipo: 'mes_anio' }
+    render(<CampoDinamico campo={campo} valor="2026-06" duracion={undefined} onChange={onChange} />)
+    expect(screen.getByLabelText('Egreso: mes')).toHaveValue('06')
+    expect(screen.getByLabelText('Egreso: año')).toHaveValue(2026)
+    fireEvent.change(screen.getByLabelText('Egreso: mes'), { target: { value: '12' } })
+    expect(onChange).toHaveBeenLastCalledWith('2026-12')
+  })
+
+  it('mes y año: sin valor no manda nada y ambos controles son obligatorios', () => {
+    const campo: CampoTipo = { ...semestre, clave: 'egreso', etiqueta: 'Egreso', tipo: 'mes_anio' }
+    render(<CampoDinamico campo={campo} valor="" duracion={undefined} onChange={() => {}} />)
+    expect(screen.getByLabelText('Egreso: mes')).toBeRequired()
+    expect(screen.getByLabelText('Egreso: año')).toBeRequired()
+    expect(screen.getByLabelText('Egreso: año')).toHaveValue(null)
+  })
 })

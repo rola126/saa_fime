@@ -1,5 +1,6 @@
 """Serializadores de la API."""
 
+import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -16,7 +17,7 @@ from .models import (
     PlanEstudios,
     TipoDocumento,
 )
-from .pdf import TextoMuyLargoError, caracteres_no_imprimibles
+from .pdf import TextoMuyLargoError, caracteres_no_imprimibles, mes_anio_largo
 
 
 def _imprimible(valor: str) -> str:
@@ -110,6 +111,8 @@ def _mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:
     """Texto legible de un valor capturado."""
     if campo.tipo == CampoTipo.Tipo.FECHA:
         return date.fromisoformat(valor).strftime("%d/%m/%Y")
+    if campo.tipo == CampoTipo.Tipo.MES_ANIO:
+        return mes_anio_largo(valor)
     if campo.tipo == CampoTipo.Tipo.SEMESTRE:
         return f"{valor} de {datos.get('duracion', '?')}"
     return valor
@@ -182,12 +185,20 @@ class PagoSerializer(_PagoMixin, serializers.ModelSerializer):
         fields = ["estado_pago", "monto", "recibo", "observaciones"]
 
 
+_MES_ANIO = re.compile(r"(\d{4})-(0[1-9]|1[0-2])")
+
+
 def _normalizar_campo(campo: CampoTipo, valor: str, duracion: int) -> str:
     """Valida un valor según el tipo del campo y lo devuelve normalizado."""
     tipos = CampoTipo.Tipo
     try:
         if campo.tipo == tipos.FECHA:
             return date.fromisoformat(valor).isoformat()
+        if campo.tipo == tipos.MES_ANIO:
+            anio, mes = _MES_ANIO.fullmatch(valor).groups()  # AttributeError si no
+            if not 1950 <= int(anio) <= timezone.localdate().year + 1:  # noqa: PLR2004
+                raise ValueError
+            return f"{anio}-{mes}"
         if campo.tipo == tipos.NUMERO:
             numero = Decimal(valor)
             if not numero.is_finite():
@@ -204,9 +215,10 @@ def _normalizar_campo(campo: CampoTipo, valor: str, duracion: int) -> str:
                 msg = f"El semestre debe estar entre 1 y {duracion}."
                 raise serializers.ValidationError(msg)
             return str(semestre)
-    except (ValueError, InvalidOperation) as error:
+    except (ValueError, AttributeError, InvalidOperation) as error:
         msg = {
             tipos.FECHA: "Fecha inválida (use AAAA-MM-DD).",
+            tipos.MES_ANIO: "Elige un mes y un año válidos.",
             tipos.ANIO: "Año inválido (4 dígitos).",
         }.get(campo.tipo, "Número inválido.")
         raise serializers.ValidationError(msg) from error

@@ -374,3 +374,16 @@ a:focus-visible {
     margin-top: 0;
   }
 }
+
+/* --- Campo «mes y año» --- */
+.mes-anio {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.92rem;
+}
+
+.mes-anio-controles {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 0.5rem;
+}

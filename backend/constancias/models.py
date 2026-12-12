@@ -112,6 +112,7 @@ class CampoTipo(models.Model):
         TEXTO = "texto", "Texto corto"
         PARRAFO = "parrafo", "Párrafo"
         FECHA = "fecha", "Fecha"
+        MES_ANIO = "mes_anio", "Mes y año"
         NUMERO = "numero", "Número"
         ANIO = "anio", "Año (4 dígitos)"
         ELECCION = "eleccion", "Elegir de una lista"

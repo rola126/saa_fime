@@ -19,7 +19,8 @@ export interface Carrera {
   planes: Plan[]
 }
 
-export type TipoCampo = 'texto' | 'parrafo' | 'fecha' | 'numero' | 'anio' | 'eleccion' | 'semestre'
+export type TipoCampo =
+  'texto' | 'parrafo' | 'fecha' | 'mes_anio' | 'numero' | 'anio' | 'eleccion' | 'semestre'
 
 export interface CampoTipo {
   clave: string

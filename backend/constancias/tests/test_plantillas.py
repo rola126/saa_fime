@@ -7,7 +7,7 @@ from django.test import TestCase
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 
-from constancias.models import Documento, TipoDocumento
+from constancias.models import Carrera, Documento, TipoDocumento
 from constancias.pdf import TITULO_MINIMO, _titulo_en_un_renglon, render_cuerpo
 from constancias.services import emitir_documento, pdf_de
 
@@ -43,25 +43,29 @@ class PlantillasInicialesTest(TestCase):
         )
 
     def terminacion(self, **campos):
-        base = {"fecha_egreso": "2026-06-30", "generacion": "2026", "promedio": "88.14"}
+        base = {"fecha_egreso": "2026-06", "generacion": "2026", "promedio": "88.14"}
         return self.emitir(TERMINACION, {**base, **campos})
 
-    def test_terminacion_dirigida_a_es_opcional_y_trae_el_valor_inicial(self):
+    def test_terminacion_no_lleva_destinatario(self):
+        tipo = TipoDocumento.objects.get(nombre=TERMINACION)
+        self.assertFalse(tipo.campos.filter(clave="dirigida_a").exists())
+        texto = render_cuerpo(self.terminacion())
+        self.assertNotIn("corresponda", texto.lower())
+        self.assertTrue(texto.startswith("La Universidad"))
+
+    def test_la_fecha_de_egreso_es_solo_mes_y_anio(self):
         campo = TipoDocumento.objects.get(nombre=TERMINACION).campos.get(
-            clave="dirigida_a"
+            clave="fecha_egreso"
         )
-        self.assertFalse(campo.requerido)
-        self.assertEqual(campo.valor_inicial, "A quien corresponda")
+        self.assertEqual(campo.tipo, "mes_anio")
+        texto = render_cuerpo(self.terminacion())
+        self.assertIn("| Fecha de egreso | junio de 2026 |", texto)
+        self.assertNotIn("30 de junio", texto)
 
-    def test_terminacion_con_destinatario(self):
-        for texto in ("A quien corresponda", "Lic. Ana Pérez Soto"):
-            doc = self.terminacion(dirigida_a=texto)
-            self.assertTrue(render_cuerpo(doc).startswith(f"<b>{texto}:</b>"))
-
-    def test_terminacion_sin_destinatario_se_omite(self):
-        doc = self.terminacion(dirigida_a="")
-        self.assertNotIn("A quien corresponda", render_cuerpo(doc))
-        self.assertTrue(render_cuerpo(doc).startswith("La Universidad"))
+    def test_mecatronica_se_llama_ingenieria_mecatronica(self):
+        carrera = Carrera.objects.get(siglas="IMTC")
+        self.assertEqual(carrera.nombre, "Ingeniería Mecatrónica")
+        self.assertFalse(Carrera.objects.filter(nombre__contains="en Mecatr").exists())
 
     def test_terminacion_lleva_la_informacion_academica(self):
         texto = render_cuerpo(self.terminacion())
@@ -69,7 +73,7 @@ class PlantillasInicialesTest(TestCase):
             "Ingeniería Mecánica Electricista",
             "966 (10 semestres)",
             "| Generación | 2026 |",
-            "30 de junio de 2026",
+            "junio de 2026",
             "| Promedio general | 88.14 |",
             "Unidad Norte",
         ):
@@ -85,8 +89,7 @@ class PlantillasInicialesTest(TestCase):
         doc = self.emitir(
             TERMINACION,
             {
-                "dirigida_a": "Lic. Ana Patricia Domínguez Soto, Subdirectora de RH",
-                "fecha_egreso": "2025-12-12",
+                "fecha_egreso": "2025-12",
                 "generacion": "2025",
                 "promedio": "95.5",
             },

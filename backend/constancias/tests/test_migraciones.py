@@ -5,9 +5,16 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
 
-from constancias.models import ALFABETO_CODIGO, CampoTipo, TipoDocumento
+from constancias.models import (
+    ALFABETO_CODIGO,
+    Alumno,
+    CampoTipo,
+    Carrera,
+    TipoDocumento,
+)
 
 M = import_module("constancias.migrations.0005_destinatario_opcional_en_estudios")
+M7 = import_module("constancias.migrations.0007_mes_y_anio_y_mecatronica")
 T = CampoTipo.Tipo
 
 
@@ -102,3 +109,28 @@ class ValidacionDigitalTest(TransactionTestCase):
         for codigo in codigos:
             self.assertEqual(len(codigo), 12)
             self.assertTrue(set(codigo) <= set(ALFABETO_CODIGO))
+
+
+class RenombrarMecatronicaTest(TestCase):
+    def test_renombra_la_carrera_y_a_sus_alumnos(self):
+        Carrera.objects.create(nombre=M7.ANTES, siglas="IMTC")
+        Carrera.objects.create(nombre="Ingeniería Biomédica", siglas="IB")
+        Alumno.objects.create(matricula="1", nombre="A", carrera=M7.ANTES)
+        Alumno.objects.create(matricula="2", nombre="B", carrera="Ingeniería Biomédica")
+        M7.renombrar_carrera(apps, None)
+        self.assertEqual(Carrera.objects.get(siglas="IMTC").nombre, M7.DESPUES)
+        self.assertEqual(Alumno.objects.get(matricula="1").carrera, M7.DESPUES)
+        self.assertEqual(
+            Alumno.objects.get(matricula="2").carrera, "Ingeniería Biomédica"
+        )
+
+    def test_no_mezcla_carreras_si_el_nombre_nuevo_ya_existe(self):
+        Carrera.objects.create(nombre=M7.ANTES, siglas="IMTC")
+        Carrera.objects.create(nombre=M7.DESPUES, siglas="MEC")
+        M7.renombrar_carrera(apps, None)
+        self.assertTrue(Carrera.objects.filter(nombre=M7.ANTES).exists())
+
+    def test_reversa(self):
+        Carrera.objects.create(nombre=M7.DESPUES, siglas="IMTC")
+        M7.restaurar_carrera(apps, None)
+        self.assertEqual(Carrera.objects.get().nombre, M7.ANTES)

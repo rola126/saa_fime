@@ -13,7 +13,7 @@ CARRERAS = [
     ("Ingeniería Mecánica Electricista", "IME", [("966", 10), ("A05", 9)]),
     ("Ingeniería Biomédica", "IB", [("937", 10), ("A33", 9)]),
     ("Ingeniería en Sistemas Computacionales", "ISC", [("682", 10), ("A14", 9)]),
-    ("Ingeniería en Mecatrónica", "IMTC", [("A34", 9)]),
+    ("Ingeniería Mecatrónica", "IMTC", [("A34", 9)]),
     ("Ingeniería en Electrónica Industrial", "IEI", [("957", 10)]),
 ]
 
@@ -52,7 +52,6 @@ TIPOS = [
     ),
     (
         "Constancia de Terminación de Estudios",
-        "[si:dirigida_a]<b>{dirigida_a}:</b>\n\n[/si]"
         "La {institucion}, a través de la {dependencia}, {unidad}, hace constar que "
         "el(la) estudiante:\n\n"
         "> {nombre}\n> Matrícula: {matricula}\n\n"
@@ -68,8 +67,7 @@ TIPOS = [
         "para los fines que a su derecho convengan.",
         100,
         [
-            ("dirigida_a", "Dirigida a (borra el texto para omitirlo)", T.TEXTO, "", False, "A quien corresponda"),  # noqa: E501
-            ("fecha_egreso", "Fecha de egreso", T.FECHA, "", True),
+            ("fecha_egreso", "Mes y año de egreso", T.MES_ANIO, "", True),
             ("generacion", "Generación (año en que concluyó)", T.ANIO, "", True),
             ("promedio", "Promedio general", T.NUMERO, "", True),
         ],

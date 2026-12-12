@@ -90,6 +90,12 @@ def fecha_larga(fecha) -> str:
     return f"{fecha.day} de {MESES[fecha.month - 1]} de {fecha.year}"
 
 
+def mes_anio_largo(valor: str) -> str:
+    """``2026-06`` -> ``junio de 2026`` (acepta también ``2026-06-30``)."""
+    anio, mes = valor[:7].split("-")
+    return f"{MESES[int(mes) - 1]} de {anio}"
+
+
 def _valores(doc) -> dict[str, str]:
     """Valores sin escapar disponibles para la plantilla."""
     valores = {k: str(v) for k, v in doc.datos.items()}
@@ -98,6 +104,8 @@ def _valores(doc) -> dict[str, str]:
             valores[campo.clave] = campo.valor_inicial  # emitido antes del campo
         if campo.tipo == "fecha" and valores.get(campo.clave):
             valores[campo.clave] = fecha_larga(date.fromisoformat(valores[campo.clave]))
+        if campo.tipo == "mes_anio" and valores.get(campo.clave):
+            valores[campo.clave] = mes_anio_largo(valores[campo.clave])
     valores.update(
         folio=doc.folio,
         fecha=fecha_larga(doc.fecha),
