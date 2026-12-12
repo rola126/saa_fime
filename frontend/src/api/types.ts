@@ -41,6 +41,8 @@ export interface Documento {
   folio: string
   codigo: string
   tipo: string
+  /** Número de tipo con dos dígitos: «01». */
+  tipo_clave: string
   destinatario: string
   alumno: Alumno
   detalles: Detalle[]
@@ -64,6 +66,7 @@ export interface Pagina<T> {
 
 export interface TipoDocumento {
   id: number
+  clave: string
   nombre: string
   costo: string
   campos: CampoTipo[]

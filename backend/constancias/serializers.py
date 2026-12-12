@@ -67,13 +67,14 @@ class CampoTipoSerializer(serializers.ModelSerializer):
 
 
 class TipoDocumentoSerializer(serializers.ModelSerializer):
-    """Tipo de documento disponible para emitir, con sus campos."""
+    """Tipo de documento disponible para emitir, con su clave y sus campos."""
 
+    clave = serializers.CharField(read_only=True)
     campos = CampoTipoSerializer(many=True, read_only=True)
 
     class Meta:
         model = TipoDocumento
-        fields = ["id", "nombre", "costo", "campos"]
+        fields = ["id", "clave", "nombre", "costo", "campos"]
 
 
 class AlumnoSerializer(serializers.ModelSerializer):
@@ -141,6 +142,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
     """Lectura de un documento emitido."""
 
     tipo = serializers.StringRelatedField()
+    tipo_clave = serializers.CharField(source="tipo.clave", read_only=True)
     alumno = AlumnoSerializer(read_only=True)
     emitido_por = serializers.StringRelatedField()
     destinatario = serializers.SerializerMethodField()
@@ -149,9 +151,9 @@ class DocumentoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Documento
         fields = [
-            "folio", "codigo", "tipo", "destinatario", "alumno", "detalles", "fecha",
-            "emitido_por", "estado_pago", "monto", "recibo", "observaciones",
-            "cancelado", "motivo_cancelacion",
+            "folio", "codigo", "tipo", "tipo_clave", "destinatario", "alumno",
+            "detalles", "fecha", "emitido_por", "estado_pago", "monto", "recibo",
+            "observaciones", "cancelado", "motivo_cancelacion",
         ]  # fmt: skip
 
     def get_destinatario(self, obj) -> str:

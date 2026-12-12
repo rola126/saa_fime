@@ -222,7 +222,7 @@ a:focus-visible {
 
 @media (min-width: 760px) {
   .filtros {
-    grid-template-columns: 1fr 220px;
+    grid-template-columns: 1fr 260px 160px;
   }
 }
 
@@ -386,4 +386,17 @@ a:focus-visible {
   display: grid;
   grid-template-columns: 2fr 1fr;
   gap: 0.5rem;
+}
+
+/* Número de tipo de documento (01, 02…) */
+.clave {
+  display: inline-block;
+  min-width: 1.9em;
+  padding: 0 0.35em;
+  border-radius: 4px;
+  background: #e7edf5;
+  color: var(--azul);
+  font-weight: 600;
+  font-size: 0.85em;
+  text-align: center;
 }

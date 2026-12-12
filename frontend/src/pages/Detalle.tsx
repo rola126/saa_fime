@@ -71,7 +71,8 @@ export default function Detalle() {
         {doc.folio} {doc.cancelado && <span className="etiqueta cancelado">CANCELADO</span>}
       </h1>
       <p>
-        <strong>{doc.tipo}</strong> — {doc.destinatario}
+        <span className="clave">{doc.tipo_clave}</span> <strong>{doc.tipo}</strong> —{' '}
+        {doc.destinatario}
         <br />
         Emitido por {doc.emitido_por} el {new Date(doc.fecha).toLocaleString('es-MX')} ·{' '}
         <PagoBadge estado={doc.estado_pago} />

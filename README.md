@@ -124,6 +124,10 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
   tienen el mismo diseño. Constancia de Estudios: «Dirigida a» opcional (por defecto «A quien corresponda»),
   periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación: **sin destinatario**;
   mes y año de egreso (solo mes y año, p. ej. «junio de 2026») y promedio.
+- **Número de tipo**: cada tipo de documento tiene un número de dos dígitos (01 Constancia de Estudios, 02
+  Constancia de Terminación…) que se asigna solo, se ve junto al nombre en la lista y el detalle y sirve para
+  filtrar la lista por tipo. **No va en el folio** (que es un solo consecutivo por año). Una vez que hay
+  documentos de ese tipo, su número ya no se puede cambiar.
 - **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio} {institucion}
   {dependencia}` y la clave de cada campo (`{semestre}`); un fragmento opcional se escribe
   `[si:clave] … {clave} … [/si]`. Un bloque (separado por una línea en blanco) que empieza con `# ` es un
@@ -165,7 +169,7 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
 |---|---|
 | `POST /api/auth/login/`, `/api/auth/refresh/` | JWT (acceso 15 min, renovación 8 h) |
 | `GET /api/auth/yo/` | Usuario actual y rol |
-| `GET/POST /api/documentos/` | Listar (filtros `q`, `estado_pago`, paginado) / emitir |
+| `GET/POST /api/documentos/` | Listar (filtros `q`, `estado_pago`, `tipo`, paginado) / emitir |
 | `GET/PATCH /api/documentos/{folio}/` | Detalle / actualizar pago |
 | `POST /api/documentos/{folio}/cancelar/` | Cancelar (solo admin) |
 | `GET /api/documentos/{folio}/pdf/` | El PDF tal como se emitió (siempre el mismo archivo) |
@@ -230,7 +234,7 @@ programarlo con el Programador de tareas de Windows (p. ej. cada 10 min). Si fal
 ```
 POST <FIME_SYNC_URL>
 X-FIME-Signature: HMAC-SHA256(cuerpo, FIME_SYNC_SECRET) en hex
-{"documentos":[{"folio","codigo","tipo","fecha","nombre_parcial","huella","huella_pdf","cancelado"}]}
+{"documentos":[{"folio","codigo","tipo","tipo_clave","fecha","nombre_parcial","huella","huella_pdf","cancelado"}]}
 ```
 
 No se envían calificaciones, montos ni estado de pago.

@@ -134,3 +134,49 @@ class RenombrarMecatronicaTest(TestCase):
         Carrera.objects.create(nombre=M7.DESPUES, siglas="IMTC")
         M7.restaurar_carrera(apps, None)
         self.assertEqual(Carrera.objects.get().nombre, M7.ANTES)
+
+
+class NumeroDeTipoTest(TransactionTestCase):
+    """La migración 0008 numera los tipos que ya existían."""
+
+    antes = [("constancias", "0007_mes_y_anio_y_mecatronica")]
+    despues = [("constancias", "0008_numero_de_tipo")]
+
+    def migrar(self, destino):
+        ejecutor = MigrationExecutor(connection)
+        ejecutor.loader.build_graph()
+        ejecutor.migrate(destino)
+        return ejecutor.loader.project_state(destino).apps
+
+    def tearDown(self):
+        ejecutor = MigrationExecutor(connection)
+        ejecutor.loader.build_graph()
+        ejecutor.migrate(ejecutor.loader.graph.leaf_nodes())
+
+    def test_los_iniciales_son_01_y_02_y_los_demas_siguen(self):
+        viejas = self.migrar(self.antes)
+        tipos = viejas.get_model("constancias", "TipoDocumento").objects
+        # Creados en otro orden: primero uno propio, luego los dos iniciales.
+        for nombre in (
+            "Carta de buena conducta",
+            "Constancia de Terminación de Estudios",
+            "Constancia de Estudios",
+            "Otra más",
+        ):
+            tipos.create(nombre=nombre, cuerpo="x")
+
+        nuevas = self.migrar(self.despues)
+        numeros = dict(
+            nuevas.get_model("constancias", "TipoDocumento").objects.values_list(
+                "nombre", "numero"
+            )
+        )
+        self.assertEqual(
+            numeros,
+            {
+                "Constancia de Estudios": 1,
+                "Constancia de Terminación de Estudios": 2,
+                "Carta de buena conducta": 3,
+                "Otra más": 4,
+            },
+        )

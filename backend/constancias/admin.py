@@ -61,8 +61,19 @@ class CampoInline(admin.TabularInline):
 class TipoAdmin(admin.ModelAdmin):
     """Alta y edición de plantillas de documento."""
 
-    list_display = ("nombre", "costo", "activo")
+    list_display = ("clave", "nombre", "costo", "activo")
     inlines = [CampoInline]
+
+    @admin.display(description="Clave", ordering="numero")
+    def clave(self, obj):
+        """Número de tipo con dos dígitos."""
+        return obj.clave
+
+    def get_readonly_fields(self, request, obj=None):
+        """El número de un tipo con documentos emitidos queda fijo."""
+        if obj and obj.documento_set.exists():
+            return ("numero",)
+        return ()
 
 
 @admin.register(Alumno)

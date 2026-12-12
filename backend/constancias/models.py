@@ -18,6 +18,7 @@ CLAVES_RESERVADAS = {
 
 ALFABETO_CODIGO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # sin 0/O ni 1/I/L (se confunden)
 LARGO_CODIGO = 12
+MAX_TIPOS = 99  # el número de tipo tiene dos dígitos
 
 
 def nuevo_codigo():
@@ -93,14 +94,50 @@ class TipoDocumento(models.Model):
     )
     costo = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     activo = models.BooleanField(default=True)
+    numero = models.PositiveSmallIntegerField(
+        "número de tipo",
+        unique=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(99)],
+        help_text=(
+            "Número que identifica este tipo de documento (01, 02…). Se asigna solo "
+            "(déjalo en blanco); no se puede cambiar si ya hay documentos de este tipo."
+        ),
+    )
 
     class Meta:
         verbose_name = "tipo de documento"
         verbose_name_plural = "tipos de documento"
-        ordering = ["nombre"]
+        ordering = ["numero"]
 
     def __str__(self):
         return self.nombre
+
+    def save(self, *args, **kwargs):
+        """Asigna el siguiente número libre y no deja cambiarlo si ya hay documentos."""
+        if self.numero is None:
+            ultimo = TipoDocumento.objects.aggregate(m=models.Max("numero"))["m"]
+            self.numero = (ultimo or 0) + 1
+            if self.numero > MAX_TIPOS:
+                msg = f"Ya existen {MAX_TIPOS} tipos de documento."
+                raise ValidationError(msg)
+        elif self.pk:
+            antes = (
+                TipoDocumento.objects.filter(pk=self.pk)
+                .values_list("numero", flat=True)
+                .first()
+            )
+            if antes not in (None, self.numero) and self.documento_set.exists():
+                msg = (
+                    "El número de un tipo con documentos emitidos no se puede cambiar."
+                )
+                raise ValidationError(msg)
+        super().save(*args, **kwargs)
+
+    @property
+    def clave(self):
+        """El número de tipo con dos dígitos: ``01``."""
+        return f"{self.numero:02d}"
 
 
 class CampoTipo(models.Model):

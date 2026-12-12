@@ -1,12 +1,15 @@
 from datetime import date, timedelta
 from unittest.mock import patch
 
+from django.contrib.admin.sites import AdminSite
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from constancias import integridad, services
+from constancias.admin import TipoAdmin
 from constancias.models import (
     ALFABETO_CODIGO,
     ArchivoPdf,
@@ -287,6 +290,54 @@ class ApiTest(TestCase):
     def test_acentos_y_enes_si_se_aceptan(self):
         r = self.emitir(alumno={**ALUMNO, "nombre": "Muñoz Güemes Núñez"})
         self.assertEqual(r.status_code, 201, r.data)
+
+    # --- número de tipo -----------------------------------------------
+    def test_cada_tipo_lleva_su_numero_de_dos_digitos(self):
+        otro = TipoDocumento.objects.create(nombre="Otro", cuerpo="x")
+        self.assertEqual((self.tipo.clave, otro.clave), ("01", "02"))
+        tipos = self.cliente(self.sec1).get("/api/tipos/").data
+        self.assertEqual([t["clave"] for t in tipos], ["01", "02"])
+
+    def test_el_documento_y_la_lista_muestran_la_clave_del_tipo(self):
+        r = self.emitir()
+        self.assertEqual(r.data["tipo_clave"], "01")
+        lista = self.cliente(self.sec1).get("/api/documentos/").data["results"]
+        self.assertEqual(lista[0]["tipo_clave"], "01")
+
+    def test_filtrar_la_lista_por_tipo(self):
+        otro = TipoDocumento.objects.create(nombre="Otro", cuerpo="Hola {nombre}.")
+        self.emitir()
+        self.emitir_tipo(otro, {})
+        api = self.cliente(self.admin)
+        self.assertEqual(api.get("/api/documentos/").data["count"], 2)
+        solo = api.get(f"/api/documentos/?tipo={otro.pk}").data
+        self.assertEqual(solo["count"], 1)
+        self.assertEqual(solo["results"][0]["tipo_clave"], "02")
+        self.assertEqual(api.get("/api/documentos/?tipo=abc").data["count"], 2)
+
+    def test_el_numero_de_un_tipo_con_documentos_no_se_puede_cambiar(self):
+        self.emitir()
+        self.tipo.numero = 7
+        with self.assertRaises(ValidationError):
+            self.tipo.save()
+        self.tipo.refresh_from_db()
+        self.assertEqual(self.tipo.numero, 1)
+
+    def test_el_numero_de_un_tipo_sin_documentos_si_se_puede_cambiar(self):
+        otro = TipoDocumento.objects.create(nombre="Otro", cuerpo="x")
+        otro.numero = 7
+        otro.save()
+        self.assertEqual(TipoDocumento.objects.get(pk=otro.pk).clave, "07")
+        siguiente = TipoDocumento.objects.create(nombre="Siguiente", cuerpo="x")
+        self.assertEqual(siguiente.clave, "08")
+
+    def test_el_panel_bloquea_el_numero_si_hay_documentos(self):
+        admin_tipo = TipoAdmin(TipoDocumento, AdminSite())
+        otro = TipoDocumento.objects.create(nombre="Otro", cuerpo="x")
+        self.emitir()
+        self.assertEqual(admin_tipo.get_readonly_fields(None, self.tipo), ("numero",))
+        self.assertEqual(admin_tipo.get_readonly_fields(None, otro), ())
+        self.assertEqual(admin_tipo.get_readonly_fields(None, None), ())
 
     # --- formato del folio --------------------------------------------
     def test_folio_con_prefijo_de_secretaria_academica_y_consecutivo(self):

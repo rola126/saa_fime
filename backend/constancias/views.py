@@ -105,6 +105,8 @@ class DocumentoViewSet(
             )
         if estado := params.get("estado_pago"):
             qs = qs.filter(estado_pago=estado)
+        if (tipo := params.get("tipo", "")).isdigit():
+            qs = qs.filter(tipo_id=int(tipo))
         return qs
 
     def get_serializer_class(self):

@@ -29,6 +29,7 @@ def registro(d):
         "folio": d.folio,
         "codigo": d.codigo,
         "tipo": d.tipo.nombre,
+        "tipo_clave": d.tipo.clave,
         "fecha": d.fecha.isoformat(),
         "nombre_parcial": nombre_parcial(nombre),
         "huella": d.huella,
