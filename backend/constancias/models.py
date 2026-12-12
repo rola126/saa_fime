@@ -227,16 +227,21 @@ class Documento(models.Model):
 
     @staticmethod
     def siguiente_folio():
-        """Calcula el siguiente folio del año, p. ej. ``FIME-2026-000001``."""
+        """Siguiente folio del año, p. ej. ``FIME-SACAD-2026-00001``.
+
+        El prefijo (``FOLIO_PREFIJO``: institución y área que expide) y el año
+        van fijos; el consecutivo reinicia cada año.
+        """
         anio = timezone.localdate().year  # coherente con la fecha impresa
+        base = f"{settings.FOLIO_PREFIJO}-{anio}-"
         with transaction.atomic():
             n = (
                 Documento.objects.select_for_update()
-                .filter(folio__startswith=f"FIME-{anio}-")
+                .filter(folio__startswith=base)
                 .count()
                 + 1
             )
-        return f"FIME-{anio}-{n:06d}"
+        return f"{base}{n:05d}"
 
     @property
     def codigo_visible(self):

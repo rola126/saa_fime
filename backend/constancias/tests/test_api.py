@@ -1,4 +1,5 @@
-from datetime import timedelta
+from datetime import date, timedelta
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -287,6 +288,32 @@ class ApiTest(TestCase):
         r = self.emitir(alumno={**ALUMNO, "nombre": "Muñoz Güemes Núñez"})
         self.assertEqual(r.status_code, 201, r.data)
 
+    # --- formato del folio --------------------------------------------
+    def test_folio_con_prefijo_de_secretaria_academica_y_consecutivo(self):
+        anio = timezone.localdate().year
+        self.emitir()
+        self.emitir()
+        folios = list(Documento.objects.order_by("id").values_list("folio", flat=True))
+        self.assertEqual(
+            folios, [f"FIME-SACAD-{anio}-00001", f"FIME-SACAD-{anio}-00002"]
+        )
+
+    def test_el_consecutivo_reinicia_cada_anio(self):
+        self.emitir()
+        del_proximo = date(timezone.localdate().year + 1, 1, 15)
+        anio = del_proximo.year
+        with patch("constancias.models.timezone.localdate", return_value=del_proximo):
+            self.assertEqual(Documento.siguiente_folio(), f"FIME-SACAD-{anio}-00001")
+
+    def test_los_folios_con_el_formato_anterior_no_cuentan(self):
+        self.emitir()
+        Documento.objects.update(folio="FIME-2026-000001")  # emitido antes del cambio
+        self.assertTrue(Documento.siguiente_folio().endswith("-00001"))
+
+    def test_el_prefijo_se_configura(self):
+        with self.settings(FOLIO_PREFIJO="FIME-SGRAL"):
+            self.assertTrue(Documento.siguiente_folio().startswith("FIME-SGRAL-"))
+
     def test_texto_que_no_cabe_en_la_hoja_no_emite_ni_gasta_folio(self):
         self.tipo.cuerpo = "{vacaciones}\n\n" * 4
         self.tipo.save()
@@ -295,7 +322,9 @@ class ApiTest(TestCase):
         self.assertIn("no cabe", r.data["general"])
         self.assertEqual(Documento.objects.count(), 0)
         self.assertEqual(ArchivoPdf.objects.count(), 0)
-        self.assertTrue(Documento.siguiente_folio().endswith("000001"))
+        self.assertEqual(
+            Documento.siguiente_folio(), f"FIME-SACAD-{timezone.localdate().year}-00001"
+        )
 
     # --- campo con valor inicial («A quien corresponda») -------------
     def tipo_con_destinatario(self, con_campo=True):

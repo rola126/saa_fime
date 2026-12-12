@@ -184,6 +184,7 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
 | `CSRF_TRUSTED_ORIGINS` | Orígenes `https://…` de formularios cuando hay un proxy con HTTPS delante |
 | `FRONTEND_DIST` | Carpeta del frontend compilado; si se define, Django lo sirve junto con la API (así corre la imagen de Docker) |
 | `DJANGO_DB_PATH` | Ubicación de la base de datos |
+| `FOLIO_PREFIJO` | Prefijo del folio (por defecto `FIME-SACAD`; SACAD = Secretaría Académica). El folio queda `FIME-SACAD-2026-00001`: prefijo, año y consecutivo de 5 dígitos que reinicia cada año |
 | `UNIDAD`, `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |
 | `VERIFY_BASE_URL` | URL del portal de verificación que lleva el QR (p. ej. `https://constancias.uadec.mx/verificar`); el código se agrega al final |
