@@ -1,8 +1,8 @@
 # Generador de Constancias FIME
 
-Sistema local para que las secretarias emitan constancias y otros documentos en PDF con sello
-digital verificable, control de pago (pagado / no pagado / beca) y sincronización con la web de
-la FIME.
+Sistema local para que las secretarias emitan constancias y otros documentos **100 % digitales** (PDF sin
+firma ni impresión) que cualquiera puede verificar en un portal público, con control de pago
+(pagado / no pagado / beca) y sincronización con la web de la FIME.
 
 ```
 backend/    API REST (Django + Django REST Framework + JWT)
@@ -23,7 +23,6 @@ python -m venv .venv
 .\.venv\Scripts\pip install -r requirements.txt
 $env:DJANGO_DEBUG = "1"
 .\.venv\Scripts\python manage.py migrate
-.\.venv\Scripts\python manage.py generar_llaves
 .\.venv\Scripts\python manage.py cargar_inicial --admin-user admin --admin-password <CONTRASEÑA-LARGA>
 .\.venv\Scripts\python manage.py runserver 8000
 ```
@@ -55,7 +54,7 @@ de `administrador`).
 ## Instalación en el servidor (Docker)
 
 Una sola instancia compartida en un servidor de la facultad; las secretarias entran con el navegador por la
-red local. La imagen incluye la API y el frontend (un solo puerto) y guarda la base de datos y las llaves en
+red local. La imagen incluye la API y el frontend (un solo puerto) y guarda la base de datos (con todos los PDF emitidos) en
 un volumen (`datos`), así que se puede recrear el contenedor sin perder nada.
 
 Requisitos: Docker Engine con Docker Compose **2.24 o más nuevo**.
@@ -71,8 +70,7 @@ docker compose exec web python manage.py createsuperuser     # primer administra
 
 Abre `http://<servidor>:8000`. Las secretarias y demás usuarios se crean en `/admin/` (Usuarios; las
 secretarias **sin** «Es staff»). El contenedor arranca solo con el servidor (`restart: unless-stopped`) y
-Docker lo vigila con `GET /salud/`. En el primer arranque se crean las llaves y se muestra la llave pública
-(`docker compose logs web`).
+Docker lo vigila con `GET /salud/`.
 
 **Modo de prueba sin login (temporal)**, solo para probar desde el propio servidor:
 
@@ -91,12 +89,11 @@ Entra como «administrador» sin contraseña. Es seguro únicamente porque el pu
 | Restaurar el texto de las plantillas | poner `ACTUALIZAR_PLANTILLAS=1` en `.env` y `docker compose up -d` (pierde ediciones; quítalo después) |
 | Detener / volver a arrancar | `docker compose stop` · `docker compose start` |
 
-**Respaldo** (hazlo a diario; sin las llaves los sellos de los documentos dejarían de verificarse):
+**Respaldo** (hazlo a diario; todo —documentos, PDF emitidos y usuarios— está en un solo archivo, la base de datos):
 
 ```bash
 docker compose exec -T web python -c "import sqlite3; o=sqlite3.connect('/data/db.sqlite3'); d=sqlite3.connect('/data/respaldo.sqlite3'); o.backup(d); d.close()"
 docker compose cp web:/data/respaldo.sqlite3 ./respaldo/db.sqlite3
-docker compose cp web:/data/keys ./respaldo/keys
 docker compose exec -T web rm /data/respaldo.sqlite3
 ```
 
@@ -105,7 +102,6 @@ docker compose exec -T web rm /data/respaldo.sqlite3
 ```bash
 docker compose up -d --no-start
 docker compose cp ./respaldo/db.sqlite3 web:/data/db.sqlite3
-docker compose cp ./respaldo/keys web:/data/
 docker compose run --rm --no-deps -u root --entrypoint sh web -c "chown -R app:app /data"
 docker compose start
 ```
@@ -137,8 +133,8 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
   de que existiera el campo, que así no cambian.
 - **Ajuste a una hoja**: el texto se compone con el interlineado del Word y, solo si no cabe, se aprieta por
   pasos; si ni así cabe, el documento no se emite.
-- **Validación documental**: el PDF no lleva firma; una tarjeta con QR, folio, huella SHA-256 y URL permite
-  comprobar su autenticidad.
+- **Validación documental** (ver [Validación digital](#validación-digital)): el PDF no lleva firma; una tarjeta con
+  QR, código de verificación, folio y portal permite comprobar su autenticidad.
 - **Membrete y pie**: igual que el Word oficial (medidas tomadas del encabezado/pie del `.docx`): logo UAdeC
   y logo FIME, franja azul `#3251AC` bajo el encabezado y, en el pie, franja azul + franja dorada `#BF9B4C`
   con la dirección (`PIE_DIRECCION`) en Arial 10 pt.
@@ -152,8 +148,8 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
   en una hoja, el documento **no se emite** ni gasta folio. El folio usa el año de la hora local.
 - **Fecha de expedición**: es la de hoy; solo el administrador puede cambiarla (nunca a una fecha futura).
 - `python manage.py cargar_inicial --actualizar` restaura las plantillas iniciales (pierde ediciones); con
-  `.\dev.ps1 -ActualizarPlantillas` se hace al arrancar. **Ojo**: el PDF se dibuja con la plantilla vigente, así
-  que cambiar una plantilla cambia también la redacción con que se descargan los documentos ya emitidos.
+  `.\dev.ps1 -ActualizarPlantillas` se hace al arrancar. El PDF se dibuja **una sola vez, al emitir**, y
+  se guarda; editar una plantilla después no cambia los documentos ya emitidos.
 
 ## Roles
 
@@ -171,10 +167,12 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
 | `GET/POST /api/documentos/` | Listar (filtros `q`, `estado_pago`, paginado) / emitir |
 | `GET/PATCH /api/documentos/{folio}/` | Detalle / actualizar pago |
 | `POST /api/documentos/{folio}/cancelar/` | Cancelar (solo admin) |
-| `GET /api/documentos/{folio}/pdf/` | PDF firmado |
+| `GET /api/documentos/{folio}/pdf/` | El PDF tal como se emitió (siempre el mismo archivo) |
 | `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración) |
 | `GET /salud/` | **Pública**: estado de la aplicación y la base de datos (la usa Docker) |
-| `GET /api/verificar/{folio}/` | **Pública**: validez del documento, sin datos sensibles |
+| `GET /api/verificar/{código}/` | **Pública**: si el código corresponde a un documento emitido y vigente, con los datos de la hoja |
+| `GET /api/verificar/{código}/pdf/` | **Pública**: el PDF original (solo si está vigente) |
+| `POST /api/verificar-archivo/` | **Pública**: sube un PDF (`archivo`, multipart) y responde si es idéntico a uno emitido |
 
 ## Configuración (variables de entorno del backend)
 
@@ -186,20 +184,41 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
 | `CORS_ALLOWED_ORIGINS` | Origen(es) del frontend, si se sirve desde otro dominio |
 | `CSRF_TRUSTED_ORIGINS` | Orígenes `https://…` de formularios cuando hay un proxy con HTTPS delante |
 | `FRONTEND_DIST` | Carpeta del frontend compilado; si se define, Django lo sirve junto con la API (así corre la imagen de Docker) |
-| `DJANGO_DB_PATH`, `KEYS_DIR` | Ubicación de la base de datos y de las llaves |
+| `DJANGO_DB_PATH` | Ubicación de la base de datos |
 | `UNIDAD`, `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |
-| `VERIFY_BASE_URL` | URL base que lleva el QR (p. ej. `https://www.uadec.mx/fime-un/verificar`) |
+| `VERIFY_BASE_URL` | URL del portal de verificación que lleva el QR (p. ej. `https://constancias.uadec.mx/verificar`); el código se agrega al final |
+| `VERIFY_MAX_BYTES` | Tamaño máximo del PDF que se sube a verificar (por defecto 5 MB; los emitidos pesan ~230 KB) |
 | `FIME_SYNC_URL`, `FIME_SYNC_SECRET` | Endpoint receptor en la web de la FIME y secreto HMAC |
 
 Frontend: `VITE_API_URL` (opcional; por defecto `/api`).
 
-## Firma electrónica
+## Validación digital
 
-Cada documento guarda una huella SHA-256 y una firma **Ed25519** de sus datos inmutables (folio,
-tipo, matrícula, nombre, periodo, fecha). La llave privada está en `backend/keys/private.pem`
-(**respáldala; no se sube a git**). Si cambia cualquier dato, la verificación falla. El QR del PDF
-abre `VERIFY_BASE_URL/<folio>`.
+Los documentos son solo digitales: no se imprimen ni llevan firma. Su autenticidad se comprueba en el
+**portal de verificación** (`/verificar`), sin llaves ni certificados que cuidar:
+
+1. **Al emitir**, el sistema dibuja el PDF una vez, lo **guarda** (en la base de datos) y registra su huella
+   **SHA-256**. Cada documento recibe además un **código de verificación** aleatorio de 12 caracteres
+   (`ABCD-EFGH-JKMN`, ≈59 bits: no se puede adivinar; no usa el folio, que es consecutivo).
+2. La hoja trae un **QR** que abre `VERIFY_BASE_URL/<código>`, el código escrito y el portal.
+3. En el portal se puede **escribir el código** (o escanear el QR) para ver los datos que se expidieron y el PDF
+   original, y **cargar el archivo PDF** para comprobar que es *idéntico* al emitido: si se cambia un solo byte
+   (nombre, fecha, matrícula…), la huella ya no coincide y se rechaza. Solo se acepta el archivo original: una
+   impresión escaneada, una foto o un PDF «guardado como» desde un visor no coinciden.
+4. Estados: **vigente**, **cancelado** (se cancela desde el sistema y el portal lo refleja de inmediato) y
+   **alterado** (los datos o el PDF guardados ya no coinciden con su huella: alguien tocó la base de datos).
+
+Límites que conviene conocer: la garantía descansa en que el servidor de la facultad sea de confianza (como en
+cualquier sistema de este tipo; no hay firma criptográfica del PDF, que exigiría un certificado emitido por
+una autoridad). El código y el QR dan acceso a los datos que ya trae la hoja (nombre, matrícula, carrera…);
+quien tenga el PDF tiene el código. El portal limita las consultas por IP (60 por minuto).
+El QR debe apuntar a una dirección a la que pueda llegar quien recibe el documento (el servidor de la facultad
+suele ser solo de la red interna): para verificar desde fuera hay que **publicar el portal** (`/verificar`,
+`/api/verificar…`) o sincronizarlo con la web de la FIME (siguiente sección).
+
+Un documento emitido antes de este mecanismo (solo existe en bases de prueba) se «congela» la primera vez que se
+descarga su PDF; hasta entonces no se puede verificar subiendo el archivo.
 
 ## Sincronización con la web de la FIME (push)
 
@@ -209,7 +228,7 @@ programarlo con el Programador de tareas de Windows (p. ej. cada 10 min). Si fal
 ```
 POST <FIME_SYNC_URL>
 X-FIME-Signature: HMAC-SHA256(cuerpo, FIME_SYNC_SECRET) en hex
-{"documentos":[{"folio","tipo","fecha","nombre_parcial","huella","sello","cancelado"}]}
+{"documentos":[{"folio","codigo","tipo","fecha","nombre_parcial","huella","huella_pdf","cancelado"}]}
 ```
 
 No se envían calificaciones, montos ni estado de pago.
@@ -224,4 +243,4 @@ cd frontend; npm run lint; npm run format:check; npm test; npm run build
 
 ## Respaldos
 
-Programar copias periódicas de `backend/db.sqlite3` y `backend/keys/`.
+Programar copias periódicas de `backend/db.sqlite3`.

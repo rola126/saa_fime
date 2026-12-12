@@ -27,11 +27,12 @@ def registro(d):
     nombre = d.datos.get("nombre", "")
     return {
         "folio": d.folio,
+        "codigo": d.codigo,
         "tipo": d.tipo.nombre,
         "fecha": d.fecha.isoformat(),
         "nombre_parcial": nombre_parcial(nombre),
         "huella": d.huella,
-        "sello": d.sello,
+        "huella_pdf": d.huella_pdf,
         "cancelado": d.cancelado,
     }
 

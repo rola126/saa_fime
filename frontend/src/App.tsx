@@ -13,7 +13,8 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route path="/verificar/:folio" element={<Verificar />} />
+          <Route path="/verificar" element={<Verificar />} />
+          <Route path="/verificar/:codigo" element={<Verificar />} />
           <Route element={<Layout />}>
             <Route index element={<Lista />} />
             <Route path="emitir" element={<Emitir />} />

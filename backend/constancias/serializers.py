@@ -3,6 +3,7 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -114,6 +115,25 @@ def _mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:
     return valor
 
 
+def detalles_de(obj, *, con_plan=True) -> list[dict[str, str]]:
+    """Datos del documento con su etiqueta, en el orden de los campos del tipo."""
+    filas = [
+        {"etiqueta": "Matrícula", "valor": obj.datos.get("matricula", "")},
+        {"etiqueta": "Carrera", "valor": obj.datos.get("carrera", "")},
+    ]
+    if con_plan:
+        filas.append(
+            {"etiqueta": "Plan de estudios", "valor": obj.datos.get("plan", "")}
+        )
+    for campo in obj.tipo.campos.all():
+        valor = obj.datos.get(campo.clave)
+        if valor:
+            filas.append(
+                {"etiqueta": campo.etiqueta, "valor": _mostrar(campo, valor, obj.datos)}
+            )
+    return filas
+
+
 class DocumentoSerializer(serializers.ModelSerializer):
     """Lectura de un documento emitido."""
 
@@ -126,7 +146,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Documento
         fields = [
-            "folio", "tipo", "destinatario", "alumno", "detalles", "fecha",
+            "folio", "codigo", "tipo", "destinatario", "alumno", "detalles", "fecha",
             "emitido_por", "estado_pago", "monto", "recibo", "observaciones",
             "cancelado", "motivo_cancelacion",
         ]  # fmt: skip
@@ -137,21 +157,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
 
     def get_detalles(self, obj) -> list[dict[str, str]]:
         """Datos capturados con su etiqueta, en el orden de los campos del tipo."""
-        filas = [
-            {"etiqueta": "Matrícula", "valor": obj.datos.get("matricula", "")},
-            {"etiqueta": "Carrera", "valor": obj.datos.get("carrera", "")},
-            {"etiqueta": "Plan de estudios", "valor": obj.datos.get("plan", "")},
-        ]
-        for campo in obj.tipo.campos.all():
-            valor = obj.datos.get(campo.clave)
-            if valor:
-                filas.append(
-                    {
-                        "etiqueta": campo.etiqueta,
-                        "valor": _mostrar(campo, valor, obj.datos),
-                    }
-                )
-        return filas
+        return detalles_de(obj)
 
 
 class _PagoMixin:
@@ -292,12 +298,42 @@ class CancelarSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=200)
 
 
-class VerificacionSerializer(serializers.Serializer):
-    """Respuesta pública de verificación (sin datos sensibles)."""
+class DocumentoPublicoSerializer(serializers.ModelSerializer):
+    """Lo que ve quien verifica: lo mismo que dice la hoja, sin datos de cobro."""
 
-    folio = serializers.CharField()
+    tipo = serializers.StringRelatedField()
+    codigo = serializers.CharField(source="codigo_visible")
+    nombre = serializers.SerializerMethodField()
+    emisor = serializers.SerializerMethodField()
+    detalles = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Documento
+        fields = [
+            "tipo", "folio", "codigo", "nombre", "emisor", "fecha", "huella_pdf",
+            "detalles",
+        ]  # fmt: skip
+
+    def get_emisor(self, obj) -> str:
+        """Quién expide el documento (facultad y unidad)."""
+        return f"{settings.DEPENDENCIA}, {settings.UNIDAD}"
+
+    def get_nombre(self, obj) -> str:
+        """Nombre completo de quien recibió el documento."""
+        return obj.datos.get("nombre", "")
+
+    def get_detalles(self, obj) -> list[dict[str, str]]:
+        """Datos de la hoja (sin el plan de estudios, que no sirve para comparar)."""
+        return detalles_de(obj, con_plan=False)
+
+
+class VerificacionSerializer(serializers.Serializer):
+    """Respuesta pública de verificación, por código o por archivo."""
+
     encontrado = serializers.BooleanField()
+    estado = serializers.ChoiceField(
+        choices=["vigente", "cancelado", "alterado", "no_encontrado"]
+    )
     valido = serializers.BooleanField()
-    tipo = serializers.CharField(allow_null=True)
-    nombre_parcial = serializers.CharField(allow_null=True)
-    fecha = serializers.DateTimeField(allow_null=True)
+    documento = DocumentoPublicoSerializer(allow_null=True)
+    huella = serializers.CharField(allow_null=True)  # SHA-256 del archivo recibido

@@ -16,6 +16,16 @@ urlpatterns = [
     path("auth/login/", views.LoginView.as_view(), name="login"),
     path("auth/refresh/", TokenRefreshView.as_view(), name="refresh"),
     path("auth/yo/", views.PerfilView.as_view(), name="perfil"),
-    path("verificar/<str:folio>/", views.VerificarView.as_view(), name="verificar"),
+    path(
+        "verificar-archivo/",
+        views.VerificarArchivoView.as_view(),
+        name="verificar-archivo",
+    ),
+    path(
+        "verificar/<str:codigo>/pdf/",
+        views.VerificarPdfView.as_view(),
+        name="verificar-pdf",
+    ),
+    path("verificar/<str:codigo>/", views.VerificarView.as_view(), name="verificar"),
     path("", include(router.urls)),
 ]

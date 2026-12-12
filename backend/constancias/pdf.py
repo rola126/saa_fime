@@ -1,14 +1,16 @@
-"""Generación del PDF firmado con el membrete de la FIME, sello digital y QR."""
+"""Generación del PDF con el membrete de la FIME, código de verificación y QR."""
 
 import io
 import re
 from datetime import date, datetime
+from functools import lru_cache
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 import qrcode
 from django.conf import settings
 from django.utils import timezone
+from PIL import Image
 from reportlab.lib.colors import HexColor
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_RIGHT
 from reportlab.lib.pagesizes import letter
@@ -124,15 +126,38 @@ def render_cuerpo(doc):
 
 
 def url_verificacion(doc):
-    """URL pública que abre el código QR del documento."""
-    return f"{settings.VERIFY_BASE_URL.rstrip('/')}/{doc.folio}"
+    """URL pública que abre el código QR del documento (lleva su código)."""
+    return f"{settings.VERIFY_BASE_URL.rstrip('/')}/{doc.codigo}"
 
 
-def _imagen(ajuste: str):
+DPI_LOGOS = 300  # calidad de impresión; el archivo pesa mucho menos que el original
+
+
+@lru_cache(maxsize=8)
+def _logo_reducido(ruta: str, modificado: float, ancho_cm: float) -> bytes:
+    """PNG del logo a ``DPI_LOGOS`` para el tamaño en que se dibuja (con su caché).
+
+    Los logos originales son mucho más grandes de lo que se ve en la hoja y cada
+    PDF emitido se guarda completo, así que se reducen una sola vez.
+    """
+    with Image.open(ruta) as original:
+        logo = original.convert("RGBA")
+    lado = round(ancho_cm / 2.54 * DPI_LOGOS)
+    if logo.width > lado:
+        logo = logo.resize(
+            (lado, round(logo.height * lado / logo.width)), Image.LANCZOS
+        )
+    salida = io.BytesIO()
+    logo.save(salida, "PNG", optimize=True)
+    return salida.getvalue()
+
+
+def _imagen(ajuste: str, ancho_cm: float):
     """Carga la imagen cuya ruta está en el ajuste ``ajuste`` (o None)."""
     ruta = getattr(settings, ajuste, "")
     if ruta and Path(ruta).is_file():
-        return ImageReader(str(ruta))
+        modificado = Path(ruta).stat().st_mtime
+        return ImageReader(io.BytesIO(_logo_reducido(str(ruta), modificado, ancho_cm)))
     return None
 
 
@@ -162,10 +187,10 @@ def _membrete(c):
     izquierda): logo UAdeC en (0.748, 0.506) de 5.5 x 2.519 y franja azul de
     0.127 de grosor a 2.81 del borde superior.
     """
-    universidad = _imagen("LOGO_PATH")
+    universidad = _imagen("LOGO_PATH", 5.5)
     if universidad:
         _dibujar(c, universidad, 0.748 * cm, _y(0.506), 5.5 * cm, 2.519 * cm)
-    facultad = _imagen("LOGO_FACULTAD_PATH")
+    facultad = _imagen("LOGO_FACULTAD_PATH", 2.3)
     if facultad:  # cabe sobre la franja: 0.4 + 2.3 = 2.7 < 2.81
         _dibujar(c, facultad, ANCHO - 1.2 * cm, _y(0.4), 2.3 * cm, 2.3 * cm, True)
     else:  # sin logo de la facultad: su nombre, como en el Word
@@ -420,7 +445,7 @@ def _contenido(doc, factor: float = 1.0):
 
 
 def _validacion(c, doc, qr):
-    """Tarjeta «Validación documental»: QR, folio, huella SHA-256 y URL de consulta."""
+    """Tarjeta «Validación documental»: QR, código de verificación, folio y portal."""
     base, alto_caja = 2.9 * cm, 3.0 * cm  # sobre las franjas del pie
     ancho_caja = ANCHO - 2 * MARGEN_X
     c.setFillColor(BLANCO)
@@ -431,22 +456,19 @@ def _validacion(c, doc, qr):
     c.rect(MARGEN_X, base, 0.17 * cm, alto_caja, fill=1, stroke=0)
 
     lado = 2.2 * cm
+    qr_x = MARGEN_X + 0.55 * cm
+    qr_y = base + (alto_caja - lado) / 2
     c.setStrokeColor(LINEA)
-    c.rect(
-        MARGEN_X + 0.55 * cm,
-        base + (alto_caja - lado) / 2,
-        lado,
-        lado,
-        fill=0,
-        stroke=1,
-    )
+    c.rect(qr_x, qr_y, lado, lado, fill=0, stroke=1)
     c.drawImage(
         ImageReader(qr),
-        MARGEN_X + 0.65 * cm,
-        base + (alto_caja - lado) / 2 + 0.1 * cm,
+        qr_x + 0.1 * cm,
+        qr_y + 0.1 * cm,
         lado - 0.2 * cm,
         lado - 0.2 * cm,
     )
+    enlace = url_verificacion(doc)
+    c.linkURL(enlace, (qr_x, qr_y, qr_x + lado, qr_y + lado), relative=0, thickness=0)
 
     x = MARGEN_X + 3.3 * cm
     ancho = ancho_caja - 3.3 * cm - 0.3 * cm
@@ -461,27 +483,43 @@ def _validacion(c, doc, qr):
     c.restoreState()
     y -= 0.45 * cm
     aviso = (
-        "Verifique la autenticidad e integridad de este documento mediante el "
-        "código QR o el portal institucional de verificación."
+        "Documento digital: no requiere firma ni impresión. Para comprobar que es "
+        "auténtico y no ha sido alterado, escanee el código QR o cargue este archivo "
+        "en el portal de verificación."
     )
     c.setFillColor(GRIS)
     c.setFont("Helvetica", 7)
     for linea in simpleSplit(aviso, "Helvetica", 7, ancho):
         c.drawString(x, y, linea)
         y -= 0.33 * cm
+    y -= 0.12 * cm
     c.setFillColor(TINTA)
     c.setFont("Helvetica-Bold", 7.5)
-    c.drawString(x, y - 0.03 * cm, f"Folio: {doc.folio}")
-    y -= 0.42 * cm
-    c.setFont("Helvetica-Bold", 6.5)
-    c.drawString(x, y, "Huella SHA-256:")
-    c.setFont("Courier", 6.5)
-    c.setFillColor(GRIS)
-    c.drawString(x + 2.0 * cm, y, doc.huella)
-    y -= 0.36 * cm
-    c.setFont("Helvetica", 6.8)
+    c.drawString(x, y, "Código de verificación:")
+    c.setFont("Courier-Bold", 9.5)
     c.setFillColor(AZUL)
-    c.drawString(x, y, url_verificacion(doc))
+    c.drawString(x + 3.35 * cm, y - 0.02 * cm, doc.codigo_visible)
+    c.setFont("Helvetica-Bold", 7.5)
+    c.setFillColor(TINTA)
+    c.drawString(x + 8.1 * cm, y, f"Folio: {doc.folio}")
+    y -= 0.42 * cm
+    c.setFont("Helvetica", 6.8)
+    c.setFillColor(GRIS)
+    c.drawString(x, y, "Portal:")
+    c.setFillColor(AZUL)
+    portal = settings.VERIFY_BASE_URL
+    c.drawString(x + 1.0 * cm, y, portal)
+    c.linkURL(
+        enlace,
+        (
+            x + 1.0 * cm,
+            y - 0.1 * cm,
+            x + 1.0 * cm + c.stringWidth(portal, "Helvetica", 6.8),
+            y + 0.3 * cm,
+        ),
+        relative=0,
+        thickness=0,
+    )
 
 
 def _componer(doc, qr, factor: float) -> bytes | None:
@@ -490,6 +528,7 @@ def _componer(doc, qr, factor: float) -> bytes | None:
     c = canvas.Canvas(buf, pagesize=letter)
     c.setTitle(f"{doc.tipo.nombre} {doc.folio}")
     c.setAuthor(settings.DEPENDENCIA)
+    c.setSubject(f"Código de verificación {doc.codigo_visible}")
     _membrete(c)
     _pie(c)
     _validacion(c, doc, qr)

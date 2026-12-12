@@ -10,15 +10,10 @@ $raiz = $PSScriptRoot
 $env:DJANGO_DEBUG = "1"
 $env:AUTH_DISABLED = "1"
 
-# Llaves de firma: se crean solo si no existen (ver README).
 $python = "$raiz\backend\.venv\Scripts\python.exe"
 if (-not (Test-Path $python)) {
     Write-Error "Falta el entorno virtual. Sigue 'Puesta en marcha' del README."
     exit 1
-}
-$llaves = if ($env:KEYS_DIR) { $env:KEYS_DIR } else { "$raiz\backend\keys" }
-if (-not (Test-Path "$llaves\private.pem")) {
-    & $python "$raiz\backend\manage.py" generar_llaves
 }
 & $python "$raiz\backend\manage.py" migrate -v 0
 if ($ActualizarPlantillas) {

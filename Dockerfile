@@ -26,7 +26,7 @@ COPY backend/ ./
 COPY --from=frontend /app/dist /app/frontend-dist
 COPY docker/entrypoint.sh /entrypoint.sh
 
-# Usuario sin privilegios; /data guarda la base de datos y las llaves (volumen).
+# Usuario sin privilegios; /data guarda la base de datos (volumen).
 RUN useradd --uid 10001 --home-dir /app --no-create-home app \
     && sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh \
     && mkdir -p /data && chown app:app /data \
@@ -34,7 +34,6 @@ RUN useradd --uid 10001 --home-dir /app --no-create-home app \
 
 ENV FRONTEND_DIST=/app/frontend-dist \
     DJANGO_DB_PATH=/data/db.sqlite3 \
-    KEYS_DIR=/data/keys \
     VERIFY_BASE_URL=http://localhost:8000/verificar
 
 USER app

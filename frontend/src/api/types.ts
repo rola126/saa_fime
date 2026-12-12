@@ -38,6 +38,7 @@ export interface Detalle {
 
 export interface Documento {
   folio: string
+  codigo: string
   tipo: string
   destinatario: string
   alumno: Alumno
@@ -74,13 +75,29 @@ export interface Perfil {
   sin_login: boolean
 }
 
-export interface Verificacion {
+/** Lo que ve quien verifica: lo mismo que dice la hoja, sin datos de cobro. */
+export interface DocumentoPublico {
+  tipo: string
   folio: string
+  /** Código de verificación en grupos: ABCD-EFGH-JKMN. */
+  codigo: string
+  nombre: string
+  emisor: string
+  fecha: string
+  /** SHA-256 del PDF emitido. */
+  huella_pdf: string
+  detalles: Detalle[]
+}
+
+export type EstadoVerificacion = 'vigente' | 'cancelado' | 'alterado' | 'no_encontrado'
+
+export interface Verificacion {
   encontrado: boolean
+  estado: EstadoVerificacion
   valido: boolean
-  tipo: string | null
-  nombre_parcial: string | null
-  fecha: string | null
+  documento: DocumentoPublico | null
+  /** SHA-256 del archivo recibido (solo al verificar subiendo un PDF). */
+  huella: string | null
 }
 
 export interface DatosPago {

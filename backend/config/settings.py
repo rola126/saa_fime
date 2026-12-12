@@ -148,6 +148,9 @@ SIMPLE_JWT = {
 # Origen(es) del frontend autorizados a llamar la API.
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
 
+# El portal de verificación muestra el PDF original en un marco de la misma página.
+X_FRAME_OPTIONS = "SAMEORIGIN"
+
 # --- Seguridad en producción -------------------------------------------------
 if not DEBUG:
     SECURE_CONTENT_TYPE_NOSNIFF = True
@@ -156,7 +159,6 @@ if not DEBUG:
     )
 
 # --- Sistema de constancias --------------------------------------------------
-KEYS_DIR = Path(os.environ.get("KEYS_DIR", BASE_DIR / "keys"))
 INSTITUCION = os.environ.get("INSTITUCION", "Universidad Autónoma de Coahuila")
 DEPENDENCIA = os.environ.get(
     "DEPENDENCIA", "Facultad de Ingeniería Mecánica y Eléctrica"
@@ -182,6 +184,9 @@ FIRMANTE_CARGO = os.environ.get(
 
 # URL pública de verificación (la que lleva el QR): la página del frontend/FIME.
 VERIFY_BASE_URL = os.environ.get("VERIFY_BASE_URL", "http://localhost:5173/verificar")
+
+# Tamaño máximo del PDF que se sube a verificar (los emitidos pesan unos 100 KB).
+VERIFY_MAX_BYTES = int(os.environ.get("VERIFY_MAX_BYTES", 5 * 1024 * 1024))
 
 # Sincronización hacia la web de la FIME (vacío = desactivada).
 FIME_SYNC_URL = os.environ.get("FIME_SYNC_URL", "")

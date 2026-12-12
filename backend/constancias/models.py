@@ -1,6 +1,7 @@
 """Modelos del dominio: carreras, tipos de documento, alumnos y documentos."""
 
 import re
+import secrets
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -13,6 +14,25 @@ CLAVES_RESERVADAS = {
     "matricula", "nombre", "carrera", "plan", "duracion", "folio", "fecha",
     "institucion", "dependencia", "unidad",
 }  # fmt: skip
+
+
+ALFABETO_CODIGO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # sin 0/O ni 1/I/L (se confunden)
+LARGO_CODIGO = 12
+
+
+def nuevo_codigo():
+    """Código aleatorio de verificación (≈59 bits: no se puede adivinar)."""
+    return "".join(secrets.choice(ALFABETO_CODIGO) for _ in range(LARGO_CODIGO))
+
+
+def formatear_codigo(codigo):
+    """``ABCDEFGHJKMN`` -> ``ABCD-EFGH-JKMN``."""
+    return "-".join(codigo[i : i + 4] for i in range(0, len(codigo), 4))
+
+
+def normalizar_codigo(texto):
+    """Acepta el código con guiones, espacios o minúsculas: ``abcd-efgh-jkmn``."""
+    return "".join(c for c in texto.upper() if c.isalnum())
 
 
 class Carrera(models.Model):
@@ -163,7 +183,7 @@ class Alumno(models.Model):
 
 
 class Documento(models.Model):
-    """Documento emitido y firmado, con su control de pago."""
+    """Documento emitido, con su huella digital y su control de pago."""
 
     class Pago(models.TextChoices):
         """Estados posibles del pago."""
@@ -187,8 +207,13 @@ class Documento(models.Model):
     recibo = models.CharField("folio de recibo", max_length=60, blank=True)
     observaciones = models.TextField(blank=True)
 
-    huella = models.CharField(max_length=64, editable=False)  # SHA-256
-    sello = models.TextField(editable=False)  # firma Ed25519 (base64)
+    # Código no adivinable que va en el QR y se escribe en la hoja (12 caracteres).
+    codigo = models.CharField(max_length=12, unique=True, editable=False)
+    huella = models.CharField(max_length=64, editable=False)  # SHA-256 de los datos
+    # SHA-256 del PDF exacto que se entregó; con él se valida el archivo que se sube.
+    huella_pdf = models.CharField(
+        max_length=64, blank=True, db_index=True, editable=False
+    )
     cancelado = models.BooleanField(default=False)
     motivo_cancelacion = models.CharField(max_length=200, blank=True)
     sincronizado = models.DateTimeField(null=True, blank=True, editable=False)
@@ -211,3 +236,24 @@ class Documento(models.Model):
                 + 1
             )
         return f"FIME-{anio}-{n:06d}"
+
+    @property
+    def codigo_visible(self):
+        """El código en grupos de cuatro para leerlo y teclearlo: ``ABCD-EFGH-JKMN``."""
+        return formatear_codigo(self.codigo)
+
+
+class ArchivoPdf(models.Model):
+    """PDF exacto que se entregó al emitir el documento.
+
+    Se guarda aparte para que las consultas de documentos nunca carguen los bytes.
+    Editar después la plantilla no cambia lo ya emitido: el archivo es este.
+    """
+
+    documento = models.OneToOneField(
+        Documento, on_delete=models.PROTECT, related_name="archivo", editable=False
+    )
+    contenido = models.BinaryField(editable=False)
+
+    def __str__(self):
+        return f"PDF de {self.documento_id}"

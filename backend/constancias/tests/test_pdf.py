@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from PIL import Image
 
-from constancias import firma
+from constancias import integridad
 from constancias.models import Alumno, Documento, TipoDocumento
 from constancias.pdf import (
     _contenido,
@@ -18,14 +18,10 @@ from constancias.pdf import (
     render_cuerpo,
 )
 
-_KEYS = Path(tempfile.mkdtemp())
 
-
-@override_settings(KEYS_DIR=_KEYS)
 class PdfTest(TestCase):
     @classmethod
     def setUpTestData(cls):
-        firma.generar_llaves(forzar=True)
         tipo = TipoDocumento.objects.create(
             nombre="Constancia", cuerpo="Se hace constar que <b>{nombre}</b> ({folio})."
         )
@@ -33,13 +29,14 @@ class PdfTest(TestCase):
         alumno = Alumno.objects.create(matricula="1", nombre="X", carrera="C")
         cls.doc = Documento(
             folio="FIME-2026-000001",
+            codigo="ABCDEFGHJKMN",
             tipo=tipo,
             alumno=alumno,
             emitido_por=usuario,
             fecha=timezone.now(),
             datos={"nombre": "<i>PEREZ</i> & HIJOS", "matricula": "1"},
         )
-        firma.firmar(cls.doc)
+        integridad.sellar_datos(cls.doc)
 
     def test_escapa_datos_del_alumno(self):
         texto = render_cuerpo(self.doc)

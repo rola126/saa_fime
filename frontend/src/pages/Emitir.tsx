@@ -208,7 +208,7 @@ export default function Emitir() {
           </p>
         )}
         <button className="btn" disabled={enviando}>
-          {enviando ? 'Generando…' : 'Generar y firmar'}
+          {enviando ? 'Generando…' : 'Generar documento'}
         </button>
       </form>
     </>

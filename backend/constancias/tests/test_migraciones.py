@@ -1,9 +1,11 @@
 from importlib import import_module
 
 from django.apps import apps
-from django.test import TestCase
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TestCase, TransactionTestCase
 
-from constancias.models import CampoTipo, TipoDocumento
+from constancias.models import ALFABETO_CODIGO, CampoTipo, TipoDocumento
 
 M = import_module("constancias.migrations.0005_destinatario_opcional_en_estudios")
 T = CampoTipo.Tipo
@@ -50,3 +52,53 @@ class DestinatarioOpcionalTest(TestCase):
         tipo.refresh_from_db()
         self.assertEqual(tipo.cuerpo, "A quien corresponda:\n\nHola.")
         self.assertFalse(tipo.campos.filter(clave="dirigida_a").exists())
+
+
+class ValidacionDigitalTest(TransactionTestCase):
+    """La migración 0006 da código a los documentos que ya existían."""
+
+    antes = [("constancias", "0005_destinatario_opcional_en_estudios")]
+    despues = [("constancias", "0006_validacion_digital")]
+
+    def migrar(self, destino):
+        ejecutor = MigrationExecutor(connection)
+        ejecutor.loader.build_graph()
+        ejecutor.migrate(destino)
+        return ejecutor.loader.project_state(destino).apps
+
+    def tearDown(self):
+        ejecutor = MigrationExecutor(connection)
+        ejecutor.loader.build_graph()
+        ejecutor.migrate(ejecutor.loader.graph.leaf_nodes())
+
+    def test_los_documentos_existentes_reciben_un_codigo_unico(self):
+        viejas = self.migrar(self.antes)
+
+        def modelo(app, nombre):
+            return viejas.get_model(app, nombre).objects
+
+        usuario = modelo("auth", "User").create(username="u")
+        tipo = modelo("constancias", "TipoDocumento").create(nombre="T", cuerpo="x")
+        alumno = modelo("constancias", "Alumno").create(
+            matricula="1", nombre="A", carrera="C"
+        )
+        for n in range(1, 4):
+            modelo("constancias", "Documento").create(
+                folio=f"FIME-2026-00000{n}",
+                tipo=tipo,
+                alumno=alumno,
+                emitido_por=usuario,
+                huella="h",
+                sello="s",
+            )
+
+        nuevas = self.migrar(self.despues)
+        codigos = list(
+            nuevas.get_model("constancias", "Documento").objects.values_list(
+                "codigo", flat=True
+            )
+        )
+        self.assertEqual(len(set(codigos)), 3)
+        for codigo in codigos:
+            self.assertEqual(len(codigo), 12)
+            self.assertTrue(set(codigo) <= set(ALFABETO_CODIGO))
