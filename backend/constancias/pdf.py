@@ -2,7 +2,6 @@
 
 import io
 import re
-import textwrap
 from datetime import date, datetime
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -15,9 +14,9 @@ from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
-from reportlab.lib.utils import ImageReader
+from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.pdfgen import canvas
-from reportlab.platypus import Frame, Paragraph, Spacer
+from reportlab.platypus import Frame, Paragraph, Spacer, Table, TableStyle
 
 AZUL = HexColor("#3251AC")  # azul de las franjas del Word oficial
 ORO = HexColor("#BF9B4C")  # franja dorada del pie
@@ -30,6 +29,8 @@ MARGEN_X = 3.0 * cm  # igual que el Word del membrete
 # de 1.5 (18.95 pt) y margen superior de 1900 twips.
 FUENTE = 11
 RENGLON = 18.95
+# Si el texto no cabe con el interlineado del Word, se aprieta por pasos (1.0 = Word).
+FACTORES_RENGLON = (1.0, 0.85, 0.77, 0.7, 0.67)
 TOPE_CUERPO_CM = 3.331  # 3.351 del Word, ajustado a la línea base de ReportLab
 MESES = (
     "enero",
@@ -86,9 +87,16 @@ def _valores(doc) -> dict[str, str]:
     """Valores sin escapar disponibles para la plantilla."""
     valores = {k: str(v) for k, v in doc.datos.items()}
     for campo in doc.tipo.campos.all():
+        if campo.clave not in doc.datos and campo.valor_inicial:
+            valores[campo.clave] = campo.valor_inicial  # emitido antes del campo
         if campo.tipo == "fecha" and valores.get(campo.clave):
             valores[campo.clave] = fecha_larga(date.fromisoformat(valores[campo.clave]))
-    valores.update(folio=doc.folio, fecha=fecha_larga(doc.fecha))
+    valores.update(
+        folio=doc.folio,
+        fecha=fecha_larga(doc.fecha),
+        institucion=settings.INSTITUCION,
+        dependencia=settings.DEPENDENCIA,
+    )
     return valores
 
 
@@ -176,42 +184,99 @@ def _pie(c):
         c.drawCentredString(ANCHO / 2, _y(26.206 + i * 0.4064), linea.strip())
 
 
-def _estilos():
+def _estilos(factor: float = 1.0):
     """Estilos de párrafo del cuerpo (Helvetica ≈ Arial del Word)."""
-    base = {"fontName": "Helvetica", "fontSize": FUENTE, "leading": RENGLON}
+    renglon = RENGLON * factor
+    base = {"fontName": "Helvetica", "fontSize": FUENTE, "leading": renglon}
     negrita = {**base, "fontName": "Helvetica-Bold"}
     return {
         "fecha": ParagraphStyle("fecha", alignment=TA_RIGHT, **base),
         "titulo": ParagraphStyle("titulo", alignment=TA_LEFT, **negrita),
         # Un párrafo termina como una línea en blanco (como dos «Enter» en Word).
         "cuerpo": ParagraphStyle(
-            "cuerpo", alignment=TA_JUSTIFY, spaceAfter=RENGLON, **base
+            "cuerpo", alignment=TA_JUSTIFY, spaceAfter=renglon, **base
         ),
+        "subtitulo": ParagraphStyle("subtitulo", alignment=TA_LEFT, **negrita),
         "centro": ParagraphStyle("centro", alignment=TA_CENTER, **base),
         "centro_b": ParagraphStyle("centro_b", alignment=TA_CENTER, **negrita),
+        "celda": ParagraphStyle(
+            "celda", fontName="Helvetica", fontSize=10, leading=12, textColor=GRIS
+        ),
+        "celda_b": ParagraphStyle(
+            "celda_b", fontName="Helvetica-Bold", fontSize=10, leading=12
+        ),
     }
 
 
-def _contenido(doc):
+def _tabla(bloque: str, e):
+    """Cuadro de datos: cada línea ``| etiqueta | valor |`` es una fila."""
+    filas = []
+    for linea in bloque.splitlines():
+        etiqueta, _, valor = linea.strip().strip("|").partition("|")
+        valor = valor.strip()
+        if valor and not valor.startswith("<"):
+            valor = valor[0].upper() + valor[1:]
+        filas.append(
+            [Paragraph(etiqueta.strip(), e["celda"]), Paragraph(valor, e["celda_b"])]
+        )
+    ancho = ANCHO - 2 * MARGEN_X
+    tabla = Table(filas, colWidths=[6.4 * cm, ancho - 6.4 * cm], hAlign="LEFT")
+    tabla.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LINEBELOW", (0, 0), (-1, -1), 0.5, HexColor("#d3d7de")),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("TOPPADDING", (0, 0), (-1, -1), 1.8),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 1.8),
+            ]
+        )
+    )
+    return tabla
+
+
+def _bloques(doc, e, renglon: float):
+    """Convierte el texto de la plantilla en elementos (párrafos, títulos, tablas).
+
+    Los bloques se separan con una línea en blanco. Un bloque cuyas líneas
+    empiezan con ``|`` es un cuadro de datos y uno que empieza con ``# `` es un
+    subtítulo; el resto son párrafos justificados.
+    """
+    for bloque in render_cuerpo(doc).split("\n\n"):
+        texto = bloque.strip()
+        if not texto:
+            continue
+        lineas = texto.splitlines()
+        if all(linea.strip().startswith("|") for linea in lineas):
+            yield _tabla(texto, e)
+            yield Spacer(1, renglon)
+        elif texto.startswith("# "):
+            yield Paragraph(texto[2:].strip(), e["subtitulo"])
+        else:
+            parrafo = _sin_huerfana(texto).replace("\n", "<br/>")
+            yield Paragraph(parrafo, e["cuerpo"])
+
+
+def _contenido(doc, factor: float = 1.0):
     """Elementos del texto: fecha, título, cuerpo, ``ATENTAMENTE``, lema y firmante."""
-    e = _estilos()
-    en_blanco = Spacer(1, RENGLON)
+    e = _estilos(factor)
+    renglon = RENGLON * factor
+    en_blanco = Spacer(1, renglon)
     piezas = [
         Paragraph(f"{escape(settings.CIUDAD)}, {fecha_larga(doc.fecha)}.", e["fecha"]),
         en_blanco,
         Paragraph(escape(doc.tipo.nombre.upper()), e["titulo"]),
         en_blanco,
+        *_bloques(doc, e, renglon),
+        Paragraph("ATENTAMENTE", e["centro_b"]),
     ]
-    for bloque in render_cuerpo(doc).split("\n\n"):
-        texto = _sin_huerfana(bloque.strip()).replace("\n", "<br/>")
-        piezas.append(Paragraph(texto, e["cuerpo"]))
-    piezas.append(Paragraph("ATENTAMENTE", e["centro_b"]))
     if settings.LEMA:
         piezas.append(Paragraph(f"\u201c{escape(settings.LEMA)}\u201d", e["centro_b"]))
     piezas += [
-        Spacer(1, 2 * RENGLON),  # espacio para la firma
+        Spacer(1, 2 * RENGLON),  # espacio para la firma (no se aprieta)
         Paragraph(escape(settings.FIRMANTE_NOMBRE), e["centro_b"]),
         Paragraph(escape(settings.FIRMANTE_CARGO), e["centro"]),
+        Paragraph(escape(settings.INSTITUCION), e["centro"]),
     ]
     return piezas
 
@@ -225,58 +290,59 @@ def _folio(c, doc):
     )
 
 
-def _sello(c, doc):
-    """Recuadro con QR, sello digital, huella y URL de verificación."""
-    base, alto_caja = 3.0 * cm, 4.3 * cm  # sobre las franjas del pie
+def _linea(c, x, y, texto, fuente, tamano, color=NEGRO):
+    """Escribe una línea de texto y devuelve la ``y`` de la siguiente."""
+    c.setFillColor(color)
+    c.setFont(fuente, tamano)
+    c.drawString(x, y, texto)
+    return y - (tamano + 2.6)
+
+
+def _validacion(c, doc, qr):
+    """Caja «Validación documental»: QR, folio, huella SHA-256 y URL de consulta."""
+    base, alto_caja = 2.9 * cm, 3.0 * cm  # sobre las franjas del pie
     ancho_caja = ANCHO - 2 * MARGEN_X
     c.setFillColor(FONDO)
     c.setStrokeColor(HexColor("#c9ced6"))
     c.setLineWidth(0.6)
     c.roundRect(MARGEN_X, base, ancho_caja, alto_caja, 6, fill=1, stroke=1)
-
-    qr = qrcode.make(url_verificacion(doc)).convert("RGB")
     c.drawImage(
-        ImageReader(qr), MARGEN_X + 0.3 * cm, base + 0.65 * cm, 3.0 * cm, 3.0 * cm
+        ImageReader(qr), MARGEN_X + 0.3 * cm, base + 0.35 * cm, 2.6 * cm, 2.6 * cm
     )
 
-    x = MARGEN_X + 3.7 * cm
-    y = base + alto_caja - 0.6 * cm
-    c.setFillColor(AZUL)
-    c.setFont("Helvetica-Bold", 8.5)
-    c.drawString(x, y, "SELLO DIGITAL (Ed25519)")
-    c.setFillColor(HexColor("#222222"))
-    c.setFont("Courier", 6.8)
-    y -= 0.45 * cm
-    for linea in textwrap.wrap(doc.sello, 46):
-        c.drawString(x, y, linea)
-        y -= 0.3 * cm
-    c.setFont("Helvetica-Bold", 6.8)
-    y -= 0.1 * cm
+    x = MARGEN_X + 3.0 * cm
+    ancho = ancho_caja - 3.0 * cm - 0.3 * cm
+    y = base + alto_caja - 0.55 * cm
+    y = _linea(c, x, y, "VALIDACIÓN DOCUMENTAL", "Helvetica-Bold", 8.5, AZUL)
+    aviso = (
+        "Verifique la autenticidad e integridad de este documento mediante el "
+        "código QR o el portal institucional de verificación."
+    )
+    for linea in simpleSplit(aviso, "Helvetica", 7, ancho):
+        y = _linea(c, x, y, linea, "Helvetica", 7)
+    y = _linea(c, x, y, f"Folio: {doc.folio}", "Helvetica-Bold", 7.5)
+    c.setFillColor(NEGRO)
+    c.setFont("Helvetica-Bold", 6.5)
     c.drawString(x, y, "Huella SHA-256:")
-    c.setFont("Courier", 6.3)
-    for linea in textwrap.wrap(doc.huella, 46):
-        y -= 0.3 * cm
-        c.drawString(x, y, linea)
-    c.setFont("Helvetica", 6.8)
-    y -= 0.45 * cm
-    c.drawString(x, y, "Verifique su autenticidad escaneando el QR o en:")
-    c.setFillColor(AZUL)
-    c.drawString(x, y - 0.3 * cm, url_verificacion(doc))
+    c.setFont("Courier", 6.5)
+    c.drawString(x + 2.0 * cm, y, doc.huella)
+    y -= 6.5 + 2.6
+    _linea(c, x, y, url_verificacion(doc), "Helvetica", 6.8, AZUL)
 
 
-def generar_pdf(doc) -> bytes:
-    """Dibuja el documento y devuelve los bytes del PDF."""
+def _componer(doc, qr, factor: float) -> bytes | None:
+    """Dibuja la hoja con el interlineado ``factor``; ``None`` si el texto no cabe."""
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=letter)
     c.setTitle(f"{doc.tipo.nombre} {doc.folio}")
     c.setAuthor(settings.DEPENDENCIA)
     _membrete(c)
     _pie(c)
-    _sello(c, doc)
+    _validacion(c, doc, qr)
     _folio(c, doc)
 
-    # Zona de texto: entre el membrete y el recuadro del sello.
-    y_inf = 7.6 * cm
+    # Zona de texto: entre el membrete y la caja de validación.
+    y_inf = 6.2 * cm
     marco = Frame(
         MARGEN_X,
         y_inf,
@@ -287,11 +353,25 @@ def generar_pdf(doc) -> bytes:
         topPadding=0,
         bottomPadding=0,
     )
-    elementos = _contenido(doc)
+    elementos = _contenido(doc, factor)
     marco.addFromList(elementos, c)
     if elementos:
-        msg = "El texto del documento no cabe en una página; acórtalo."
-        raise TextoMuyLargoError(msg)
+        return None
     c.showPage()
     c.save()
     return buf.getvalue()
+
+
+def generar_pdf(doc) -> bytes:
+    """Dibuja el documento y devuelve los bytes del PDF.
+
+    Usa el interlineado del Word y, solo si el texto no cabe en la hoja, lo va
+    apretando; si ni así cabe lanza ``TextoMuyLargoError``.
+    """
+    qr = qrcode.make(url_verificacion(doc)).convert("RGB")
+    for factor in FACTORES_RENGLON:
+        pdf = _componer(doc, qr, factor)
+        if pdf:
+            return pdf
+    msg = "El texto del documento no cabe en una página; acórtalo."
+    raise TextoMuyLargoError(msg)

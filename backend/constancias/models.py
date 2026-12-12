@@ -11,6 +11,7 @@ from django.utils import timezone
 # Variables que el sistema ya llena; un campo propio no puede usar estas claves.
 CLAVES_RESERVADAS = {
     "matricula", "nombre", "carrera", "plan", "duracion", "folio", "fecha",
+    "institucion", "dependencia",
 }  # fmt: skip
 
 
@@ -108,6 +109,15 @@ class CampoTipo(models.Model):
         blank=True, help_text="Solo para «Elegir de una lista»: una opción por línea."
     )
     requerido = models.BooleanField(default=True)
+    valor_inicial = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text=(
+            "Texto que aparece ya escrito al emitir; la secretaria puede cambiarlo o, "
+            "si el campo no es obligatorio, borrarlo para omitirlo. También se usa en "
+            "los documentos emitidos antes de que existiera este campo."
+        ),
+    )
     orden = models.PositiveSmallIntegerField(default=0)
 
     class Meta:

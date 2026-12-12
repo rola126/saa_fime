@@ -60,8 +60,16 @@ de `administrador`).
   año, lista de opciones, semestre), con clave, etiqueta y si es obligatorio. Constancia de Estudios:
   periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación: fecha de egreso,
   generación (año en que concluyó) y promedio.
-- **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio}` y la clave
-  de cada campo (`{semestre}`); un fragmento opcional se escribe `[si:clave] … {clave} … [/si]`.
+- **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio} {institucion}
+  {dependencia}` y la clave de cada campo (`{semestre}`); un fragmento opcional se escribe
+  `[si:clave] … {clave} … [/si]`. Un bloque (separado por una línea en blanco) que empieza con `# ` es un
+  subtítulo y uno cuyas líneas empiezan con `|` es un cuadro de datos (`| etiqueta | valor |`).
+- **Valor inicial de un campo**: sale ya escrito en el formulario; si el campo no es obligatorio la secretaria
+  puede borrarlo para omitirlo (p. ej. «A quien corresponda»). También se usa en los documentos emitidos antes
+  de que existiera el campo, que así no cambian.
+- **Ajuste a una hoja**: el texto se compone con el interlineado del Word y, solo si no cabe, se aprieta por
+  pasos; si ni así cabe, el documento no se emite.
+- **Validación**: el PDF no lleva firma visible; se valida con el QR, el folio y la huella SHA-256.
 - **Membrete y pie**: igual que el Word oficial (medidas tomadas del encabezado/pie del `.docx`): logo UAdeC
   y logo FIME, franja azul `#3251AC` bajo el encabezado y, en el pie, franja azul + franja dorada `#BF9B4C`
   con la dirección (`PIE_DIRECCION`) en Arial 10 pt.

@@ -27,6 +27,8 @@ export interface CampoTipo {
   tipo: TipoCampo
   opciones: string[]
   requerido: boolean
+  /** Texto ya escrito al abrir el formulario (se puede cambiar o, si es opcional, borrar). */
+  valor_inicial: string
 }
 
 export interface Detalle {

@@ -298,6 +298,67 @@ class ApiTest(TestCase):
         self.assertEqual(Documento.objects.count(), 0)
         self.assertTrue(Documento.siguiente_folio().endswith("000001"))
 
+    # --- campo con valor inicial («A quien corresponda») -------------
+    def tipo_con_destinatario(self, con_campo=True):
+        tipo = TipoDocumento.objects.create(
+            nombre="Con destinatario",
+            cuerpo="[si:dirigida_a]{dirigida_a}:\n\n[/si]Hola {nombre}.",
+        )
+        if con_campo:
+            self.agregar_campo_destinatario(tipo)
+        return tipo
+
+    def agregar_campo_destinatario(self, tipo):
+        CampoTipo.objects.create(
+            tipo_documento=tipo, clave="dirigida_a", etiqueta="Dirigida a",
+            tipo=T.TEXTO, requerido=False, valor_inicial="A quien corresponda",
+        )  # fmt: skip
+
+    def emitir_tipo(self, tipo, campos):
+        cuerpo = {
+            "alumno": ALUMNO, "tipo": tipo.pk, "campos": campos, "estado_pago": "beca"
+        }  # fmt: skip
+        return self.cliente(self.sec1).post("/api/documentos/", cuerpo, format="json")
+
+    def test_el_catalogo_expone_el_valor_inicial(self):
+        self.tipo_con_destinatario()
+        tipos = self.cliente(self.sec1).get("/api/tipos/").data
+        campos = next(t for t in tipos if t["nombre"] == "Con destinatario")["campos"]
+        self.assertEqual(campos[0]["valor_inicial"], "A quien corresponda")
+
+    def test_destinatario_por_defecto_se_imprime(self):
+        tipo = self.tipo_con_destinatario()
+        self.assertEqual(
+            self.emitir_tipo(tipo, {"dirigida_a": "A quien corresponda"}).status_code,
+            201,
+        )
+        self.assertTrue(
+            render_cuerpo(Documento.objects.get()).startswith("A quien corresponda:")
+        )
+
+    def test_destinatario_vacio_se_omite(self):
+        tipo = self.tipo_con_destinatario()
+        self.assertEqual(self.emitir_tipo(tipo, {"dirigida_a": ""}).status_code, 201)
+        doc = Documento.objects.get()
+        self.assertEqual(doc.datos["dirigida_a"], "")
+        self.assertEqual(render_cuerpo(doc), "Hola JUAN PEREZ.")
+
+    def test_destinatario_personalizado(self):
+        tipo = self.tipo_con_destinatario()
+        self.emitir_tipo(tipo, {"dirigida_a": "Lic. Ana Pérez"})
+        self.assertTrue(
+            render_cuerpo(Documento.objects.get()).startswith("Lic. Ana Pérez:")
+        )
+
+    def test_documento_anterior_al_campo_conserva_el_valor_inicial(self):
+        tipo = self.tipo_con_destinatario(con_campo=False)
+        self.emitir_tipo(tipo, {})
+        self.agregar_campo_destinatario(tipo)  # el campo se crea después
+        doc = Documento.objects.get()
+        self.assertNotIn("dirigida_a", doc.datos)
+        self.assertTrue(firma.verificar(doc))  # sus datos no cambiaron
+        self.assertTrue(render_cuerpo(doc).startswith("A quien corresponda:"))
+
     # --- integridad y permisos ---------------------------------------
     def test_alteracion_invalida_sello(self):
         self.emitir()

@@ -57,7 +57,7 @@ class CampoTipoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = CampoTipo
-        fields = ["clave", "etiqueta", "tipo", "opciones", "requerido"]
+        fields = ["clave", "etiqueta", "tipo", "opciones", "requerido", "valor_inicial"]
 
     def get_opciones(self, obj) -> list[str]:
         """Opciones de un campo de lista."""
@@ -257,6 +257,10 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
             if not valor:
                 if campo.requerido:
                     errores[clave] = "Este campo es obligatorio."
+                elif campo.valor_inicial:
+                    # Vacío a propósito: se guarda para distinguirlo de «sin capturar»
+                    # (que en el PDF equivale al valor inicial).
+                    limpios[clave] = ""
                 continue
             try:
                 limpios[clave] = _imprimible(_normalizar_campo(campo, valor, duracion))

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
+import { valoresIniciales } from '../api/campos'
 import type { Alumno, Carrera, DatosPago, Documento, TipoDocumento } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import CampoDinamico from '../components/CampoDinamico'
@@ -40,8 +41,9 @@ export default function Emitir() {
 
   function elegirTipo(id: string) {
     setTipoId(id)
-    setCampos({})
-    const costo = tipos.find((t) => String(t.id) === id)?.costo
+    const elegido = tipos.find((t) => String(t.id) === id)
+    setCampos(valoresIniciales(elegido?.campos ?? []))
+    const costo = elegido?.costo
     if (costo && !pago.monto) setPago({ ...pago, monto: costo })
   }
 

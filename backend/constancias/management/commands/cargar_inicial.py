@@ -24,23 +24,35 @@ CIERRE = (
 
 T = CampoTipo.Tipo
 
-# (nombre, cuerpo, costo, [(clave, etiqueta, tipo, opciones, requerido)])
+# (nombre, cuerpo, costo,
+#  [(clave, etiqueta, tipo, opciones, requerido[, valor inicial])])
 TIPOS = [
     (
         "Constancia de Estudios",
-        "A quien corresponda:\n\nPor medio de la presente se hace constar que "
-        "<b>{nombre}</b>, con matrícula <b>{matricula}</b>, es alumno(a) "
-        "<b>{situacion}</b> de la carrera de <b>{carrera}</b> (plan de estudios "
-        "<b>{plan}</b>), cursando el semestre <b>{semestre}</b> de "
-        "<b>{duracion}</b> en el periodo "
-        "<b>{periodo}</b>.[si:periodos_vacacionales] Periodos vacacionales: "
-        "<b>{periodos_vacacionales}</b>.[/si]\n\n" + CIERRE,
+        "[si:dirigida_a]{dirigida_a}:\n\n[/si]"
+        "La {institucion}, a través de la {dependencia}, hace constar que "
+        "el(la) estudiante:\n\n"
+        "<b>{nombre}</b>\nMatrícula: {matricula}\n\n"
+        "Se encuentra registrado(a) en esta institución de educación superior, "
+        "conforme a la siguiente información académica:\n\n"
+        "| Programa académico | {carrera} |\n"
+        "| Nivel educativo | Licenciatura |\n"
+        "| Plan curricular | {plan} |\n"
+        "| Semestre académico | {semestre}.º de {duracion} |\n"
+        "| Periodo académico de referencia | {periodo} |\n"
+        "| Situación académica | {situacion} |\n\n"
+        "[si:periodos_vacacionales]# Receso vacacional institucional\n\n"
+        "De acuerdo con el calendario escolar, el periodo vacacional comprende "
+        "<b>{periodos_vacacionales}</b>.\n\n[/si]"
+        "La presente constancia se expide a solicitud del(la) interesado(a), "
+        "para los fines que a su derecho convengan.",
         30,
         [
-            ("periodo", "Periodo escolar (ej. Ago-Dic 2026)", T.TEXTO, "", True),
+            ("dirigida_a", "Dirigida a (borra el texto para omitirlo)", T.TEXTO, "", False, "A quien corresponda"),  # noqa: E501
+            ("periodo", "Periodo escolar (ej. Agosto – diciembre 2026)", T.TEXTO, "", True),  # noqa: E501
             ("semestre", "Semestre que cursa", T.SEMESTRE, "", True),
-            ("situacion", "Situación del alumno", T.ELECCION, "regular\nirregular", True),  # noqa: E501
-            ("periodos_vacacionales", "Periodos vacacionales (si aplica)", T.TEXTO, "", False),  # noqa: E501
+            ("situacion", "Situación académica", T.ELECCION, "regular\nirregular", True),  # noqa: E501
+            ("periodos_vacacionales", "Periodo vacacional, si aplica (ej. del 20 de diciembre de 2026 al 4 de enero de 2027)", T.TEXTO, "", False),  # noqa: E501
         ],
     ),
     (
@@ -102,7 +114,9 @@ class Command(BaseCommand):
             tipo.cuerpo, tipo.costo = cuerpo, costo
             tipo.save()
             tipo.campos.all().delete()
-            for orden, (clave, etiqueta, tp, opciones, requerido) in enumerate(campos):
+            for orden, (clave, etiqueta, tp, opciones, requerido, *resto) in enumerate(
+                campos
+            ):
                 CampoTipo.objects.create(
                     tipo_documento=tipo,
                     clave=clave,
@@ -110,6 +124,7 @@ class Command(BaseCommand):
                     tipo=tp,
                     opciones=opciones,
                     requerido=requerido,
+                    valor_inicial=resto[0] if resto else "",
                     orden=orden,
                 )
         if options["admin_user"] and options["admin_password"]:
