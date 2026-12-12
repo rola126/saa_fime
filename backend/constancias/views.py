@@ -185,24 +185,3 @@ class VerificarView(APIView):
         return Response(
             VerificacionSerializer(services.verificacion(documento.first())).data
         )
-
-
-class VerificarPdfView(APIView):
-    """El PDF original de un documento vigente, para verlo junto al resultado."""
-
-    permission_classes = [AllowAny]
-    authentication_classes: list = []
-
-    def get(self, request, codigo):
-        """Devuelve el archivo emitido; los cancelados o alterados no se muestran."""
-        documento = _documentos_publicos().filter(codigo=normalizar_codigo(codigo))
-        documento = documento.first()
-        if documento is None or services.estado_de(documento) != "vigente":
-            return Response(
-                {"detail": "No disponible."}, status=status.HTTP_404_NOT_FOUND
-            )
-        respuesta = HttpResponse(
-            services.pdf_de(documento), content_type="application/pdf"
-        )
-        respuesta["Content-Disposition"] = f'inline; filename="{documento.folio}.pdf"'
-        return respuesta

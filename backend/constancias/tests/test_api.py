@@ -471,23 +471,15 @@ class ApiTest(TestCase):
             r = self.cliente().get(f"/api/verificar/{escrito}/")
             self.assertTrue(r.data["valido"], escrito)
 
-    def test_el_portal_muestra_el_pdf_original_solo_si_esta_vigente(self):
-        doc, pdf = self.emitido()
-        r = self.cliente().get(f"/api/verificar/{doc.codigo_visible}/pdf/")
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(r["Content-Type"], "application/pdf")
-        self.assertEqual(r.content, pdf)
+    def test_el_portal_no_permite_bajar_el_pdf(self):
+        doc, _ = self.emitido()
+        for ruta in (doc.codigo, doc.codigo_visible):
+            self.assertEqual(
+                self.cliente().get(f"/api/verificar/{ruta}/pdf/").status_code, 404
+            )
         datos = self.cliente().get(f"/api/verificar/{doc.codigo}/").data["documento"]
         self.assertIn("Unidad Norte", datos["emisor"])
-        self.cliente(self.admin).post(
-            f"/api/documentos/{doc.folio}/cancelar/", {"motivo": "error"}, format="json"
-        )
-        self.assertEqual(
-            self.cliente().get(f"/api/verificar/{doc.codigo}/pdf/").status_code, 404
-        )
-        self.assertEqual(
-            self.cliente().get("/api/verificar/NOEXISTE/pdf/").status_code, 404
-        )
+        self.assertNotIn("pdf", str(datos).lower())
 
     def test_el_folio_ya_no_sirve_para_verificar(self):
         doc, _ = self.emitido()

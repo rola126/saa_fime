@@ -51,7 +51,9 @@ describe('Verificar', () => {
     expect(screen.getByText('JUAN PEREZ')).toBeInTheDocument()
     expect(screen.getByText('1234567')).toBeInTheDocument()
     expect(screen.getByText('Periodo escolar')).toBeInTheDocument() // sin el ejemplo del formulario
-    expect(screen.getByLabelText('Documento original')).toBeInTheDocument()
+    // El portal muestra datos, no el archivo: ni enlace ni visor del PDF.
+    expect(screen.queryByLabelText('Documento original')).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
   })
 
   it('al escribir el código lo consulta aunque lleve guiones y minúsculas', async () => {
@@ -79,13 +81,12 @@ describe('Verificar', () => {
     expect(screen.queryByText('JUAN PEREZ')).toBeNull()
   })
 
-  it('un documento cancelado no es válido ni muestra el original', async () => {
+  it('un documento cancelado se muestra como no válido', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       respuesta({ estado: 'cancelado', valido: false }),
     )
     pagina()
     expect(await screen.findByText(/Documento cancelado/)).toBeInTheDocument()
-    expect(screen.queryByLabelText('Documento original')).toBeNull()
   })
 
   it('avisa si no se pudo consultar', async () => {

@@ -170,8 +170,7 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
 | `GET /api/documentos/{folio}/pdf/` | El PDF tal como se emitió (siempre el mismo archivo) |
 | `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración) |
 | `GET /salud/` | **Pública**: estado de la aplicación y la base de datos (la usa Docker) |
-| `GET /api/verificar/{código}/` | **Pública**: si el código corresponde a un documento emitido y vigente, con los datos de la hoja |
-| `GET /api/verificar/{código}/pdf/` | **Pública**: el PDF original (solo si está vigente) |
+| `GET /api/verificar/{código}/` | **Pública**: si el código corresponde a un documento emitido y vigente, con los datos de la hoja (nunca el archivo PDF) |
 
 ## Configuración (variables de entorno del backend)
 
@@ -202,8 +201,9 @@ cuidar:
    ≈59 bits: no se puede adivinar; no usa el folio, que es consecutivo).
 2. La hoja trae un **QR** que abre `VERIFY_BASE_URL/<código>`, el código escrito y la dirección del portal.
 3. En el portal, quien recibe el documento escanea el QR (o escribe el código, con o sin guiones y en
-   minúsculas) y ve los datos tal como se expidieron —nombre, matrícula, carrera, fecha, emisor— junto con el
-   **PDF original**. Debe comparar esos datos con los de su documento.
+   minúsculas) y ve los datos tal como se expidieron —nombre, matrícula, carrera, fecha, emisor—. Debe
+   compararlos con los de su documento. **El portal no permite bajar el PDF**: el archivo solo sale del sistema
+   interno, con inicio de sesión.
 4. Estados: **vigente**, **cancelado** (se cancela desde el sistema y el portal lo refleja de inmediato) y
    **alterado** (los datos o el PDF guardados ya no coinciden con su huella: alguien tocó la base de datos).
 

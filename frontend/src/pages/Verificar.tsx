@@ -1,35 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { api, urlApi } from '../api/client'
+import { api } from '../api/client'
 import { normalizarCodigo } from '../api/codigo'
 import type { Verificacion } from '../api/types'
 
 function Fecha({ valor }: { valor: string }) {
   return <>{new Date(valor).toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short' })}</>
-}
-
-/** El PDF original: incrustado en pantallas amplias; en celular solo el enlace (no lo incrustan). */
-function Original({ codigo }: { codigo: string }) {
-  const url = urlApi(`/verificar/${normalizarCodigo(codigo)}/pdf/`)
-  const amplia =
-    typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 760px)').matches
-  return (
-    <>
-      <p>
-        <a href={url} target="_blank" rel="noreferrer">
-          Abrir el documento original
-        </a>
-      </p>
-      {amplia && (
-        <object
-          className="vista-pdf"
-          data={url}
-          type="application/pdf"
-          aria-label="Documento original"
-        />
-      )}
-    </>
-  )
 }
 
 function Resultado({ r }: { r: Verificacion }) {
@@ -86,7 +62,6 @@ function Resultado({ r }: { r: Verificacion }) {
         <dt>Código</dt>
         <dd>{d.codigo}</dd>
       </dl>
-      {r.valido && <Original codigo={d.codigo} />}
     </div>
   )
 }

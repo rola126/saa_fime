@@ -103,8 +103,3 @@ export const api = {
     return leer<T>(await fetch(`${BASE}${ruta}`))
   },
 }
-
-/** URL completa de un recurso de la API (para incrustarlo, p. ej. el PDF original). */
-export function urlApi(ruta: string): string {
-  return `${BASE}${ruta}`
-}
