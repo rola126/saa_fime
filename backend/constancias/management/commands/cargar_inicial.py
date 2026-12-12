@@ -60,7 +60,6 @@ TIPOS = [
         "| Programa académico | {carrera} |\n"
         "| Nivel educativo | Licenciatura |\n"
         "| Plan curricular | {plan} ({duracion} semestres) |\n"
-        "| Generación | {generacion} |\n"
         "| Fecha de egreso | {fecha_egreso} |\n"
         "| Promedio general | {promedio} |\n\n"
         "La presente constancia se expide a solicitud del(la) interesado(a), "
@@ -68,7 +67,6 @@ TIPOS = [
         100,
         [
             ("fecha_egreso", "Mes y año de egreso", T.MES_ANIO, "", True),
-            ("generacion", "Generación (año en que concluyó)", T.ANIO, "", True),
             ("promedio", "Promedio general", T.NUMERO, "", True),
         ],
     ),

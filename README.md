@@ -123,7 +123,7 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
   año, lista de opciones, semestre), con clave, etiqueta y si es obligatorio. Ambas constancias
   tienen el mismo diseño. Constancia de Estudios: «Dirigida a» opcional (por defecto «A quien corresponda»),
   periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación: **sin destinatario**;
-  mes y año de egreso (solo mes y año, p. ej. «junio de 2026»), generación (año en que concluyó) y promedio.
+  mes y año de egreso (solo mes y año, p. ej. «junio de 2026») y promedio.
 - **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio} {institucion}
   {dependencia}` y la clave de cada campo (`{semestre}`); un fragmento opcional se escribe
   `[si:clave] … {clave} … [/si]`. Un bloque (separado por una línea en blanco) que empieza con `# ` es un

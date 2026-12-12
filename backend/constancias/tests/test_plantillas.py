@@ -43,7 +43,7 @@ class PlantillasInicialesTest(TestCase):
         )
 
     def terminacion(self, **campos):
-        base = {"fecha_egreso": "2026-06", "generacion": "2026", "promedio": "88.14"}
+        base = {"fecha_egreso": "2026-06", "promedio": "88.14"}
         return self.emitir(TERMINACION, {**base, **campos})
 
     def test_terminacion_no_lleva_destinatario(self):
@@ -62,6 +62,14 @@ class PlantillasInicialesTest(TestCase):
         self.assertIn("| Fecha de egreso | junio de 2026 |", texto)
         self.assertNotIn("30 de junio", texto)
 
+    def test_terminacion_no_pide_ni_imprime_la_generacion(self):
+        tipo = TipoDocumento.objects.get(nombre=TERMINACION)
+        self.assertEqual(
+            list(tipo.campos.values_list("clave", flat=True)),
+            ["fecha_egreso", "promedio"],
+        )
+        self.assertNotIn("Generación", render_cuerpo(self.terminacion()))
+
     def test_mecatronica_se_llama_ingenieria_mecatronica(self):
         carrera = Carrera.objects.get(siglas="IMTC")
         self.assertEqual(carrera.nombre, "Ingeniería Mecatrónica")
@@ -72,7 +80,6 @@ class PlantillasInicialesTest(TestCase):
         for esperado in (
             "Ingeniería Mecánica Electricista",
             "966 (10 semestres)",
-            "| Generación | 2026 |",
             "junio de 2026",
             "| Promedio general | 88.14 |",
             "Unidad Norte",
@@ -90,7 +97,6 @@ class PlantillasInicialesTest(TestCase):
             TERMINACION,
             {
                 "fecha_egreso": "2025-12",
-                "generacion": "2025",
                 "promedio": "95.5",
             },
             alumno,
