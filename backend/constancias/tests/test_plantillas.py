@@ -30,6 +30,7 @@ ALUMNO = {
 }
 TERMINACION = "Constancia de Terminación de Estudios"
 ESTUDIOS = "Constancia de Estudios"
+PROMEDIO = "Constancia de Promedio"
 
 
 def paginas(pdf: bytes) -> int:
@@ -125,6 +126,50 @@ class PlantillasInicialesTest(TestCase):
         )
         self.assertEqual(paginas(pdf_de(doc)), 1)
         self.assertEqual(Documento.objects.count(), 1)
+
+    def promedio(self, **campos):
+        base = {
+            "periodo": "Agosto – diciembre 2026",
+            "semestre": "7",
+            "promedio": "88.14",
+        }
+        return self.emitir(PROMEDIO, {**base, **campos})
+
+    def test_la_constancia_de_promedio_existe_y_tiene_su_numero(self):
+        tipo = TipoDocumento.objects.get(nombre=PROMEDIO)
+        self.assertEqual(tipo.clave, "03")  # 01 Estudios, 02 Terminación
+        self.assertEqual(
+            list(tipo.campos.values_list("clave", flat=True)),
+            ["periodo", "semestre", "promedio"],
+        )
+        self.assertEqual(tipo.campos.get(clave="promedio").tipo, "promedio")
+
+    def test_la_constancia_de_promedio_lleva_los_datos_academicos(self):
+        texto = render_cuerpo(self.promedio())
+        for esperado in (
+            "Ingeniería Mecánica Electricista",
+            "Licenciatura",
+            "966",
+            "7.º de 10",
+            "Agosto – diciembre 2026",
+            "88.14 (escala de 0 a 100)",
+            "Unidad Norte",
+        ):
+            self.assertIn(esperado, texto)
+        self.assertNotIn("corresponda", texto.lower())
+
+    def test_la_constancia_de_promedio_cabe_en_una_hoja_y_se_valida_por_codigo(self):
+        doc = self.promedio(promedio="9.00")
+        self.assertEqual(paginas(pdf_de(doc)), 1)
+        self.assertRegex(doc.codigo, r"^[A-Z0-9]{12}$")
+
+    def test_cargar_inicial_no_duplica_ni_pisa_la_constancia_de_promedio(self):
+        tipo = TipoDocumento.objects.get(nombre=PROMEDIO)
+        tipo.costo = 45  # ajustado por la secretaría en el panel
+        tipo.save()
+        call_command("cargar_inicial", stdout=io.StringIO())
+        self.assertEqual(TipoDocumento.objects.filter(nombre=PROMEDIO).count(), 1)
+        self.assertEqual(TipoDocumento.objects.get(nombre=PROMEDIO).costo, 45)
 
     def nombre_impreso(self, doc):
         """Párrafo del nombre tal como se compone en la hoja."""

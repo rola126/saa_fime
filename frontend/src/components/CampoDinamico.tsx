@@ -95,6 +95,19 @@ export default function CampoDinamico({ campo, valor, duracion, error, onChange 
         />
       )
       break
+    case 'promedio':
+      control = (
+        <input
+          type="number"
+          min={0}
+          max={100}
+          step="0.01"
+          inputMode="decimal"
+          {...comun}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )
+      break
     case 'anio':
       control = (
         <input

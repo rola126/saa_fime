@@ -188,6 +188,7 @@ class PagoSerializer(_PagoMixin, serializers.ModelSerializer):
 
 
 _MES_ANIO = re.compile(r"(\d{4})-(0[1-9]|1[0-2])")
+PROMEDIO_MAXIMO = 100  # escala de calificaciones de la Universidad
 
 
 def _normalizar_campo(campo: CampoTipo, valor: str, duracion: int) -> str:
@@ -206,6 +207,17 @@ def _normalizar_campo(campo: CampoTipo, valor: str, duracion: int) -> str:
             if not numero.is_finite():
                 raise InvalidOperation
             return format(numero, "f")
+        if campo.tipo == tipos.PROMEDIO:
+            promedio = Decimal(valor)
+            if not promedio.is_finite():
+                raise InvalidOperation
+            if not 0 <= promedio <= PROMEDIO_MAXIMO:
+                msg = f"El promedio debe estar entre 0 y {PROMEDIO_MAXIMO}."
+                raise serializers.ValidationError(msg)
+            if promedio != promedio.quantize(Decimal("0.01")):
+                msg = "El promedio lleva como máximo dos decimales."
+                raise serializers.ValidationError(msg)
+            return format(promedio.quantize(Decimal("0.01")), "f")
         if campo.tipo == tipos.ANIO:
             anio = int(valor)
             if not 1950 <= anio <= timezone.localdate().year + 1:  # noqa: PLR2004
@@ -222,6 +234,7 @@ def _normalizar_campo(campo: CampoTipo, valor: str, duracion: int) -> str:
             tipos.FECHA: "Fecha inválida (use AAAA-MM-DD).",
             tipos.MES_ANIO: "Elige un mes y un año válidos.",
             tipos.ANIO: "Año inválido (4 dígitos).",
+            tipos.PROMEDIO: "Promedio inválido (ej. 88.14).",
         }.get(campo.tipo, "Número inválido.")
         raise serializers.ValidationError(msg) from error
     if campo.tipo == tipos.ELECCION and valor not in campo.lista_opciones():

@@ -20,7 +20,15 @@ export interface Carrera {
 }
 
 export type TipoCampo =
-  'texto' | 'parrafo' | 'fecha' | 'mes_anio' | 'numero' | 'anio' | 'eleccion' | 'semestre'
+  | 'texto'
+  | 'parrafo'
+  | 'fecha'
+  | 'mes_anio'
+  | 'numero'
+  | 'promedio'
+  | 'anio'
+  | 'eleccion'
+  | 'semestre'
 
 export interface CampoTipo {
   clave: string

@@ -452,6 +452,55 @@ class ApiTest(TestCase):
             "JUAN PEREZ egresó en junio de 2026.",
         )
 
+    # --- campo «promedio» -----------------------------------------------
+    def tipo_con_promedio(self):
+        tipo = TipoDocumento.objects.create(
+            nombre="Con promedio", cuerpo="{nombre} tiene {promedio}."
+        )
+        CampoTipo.objects.create(
+            tipo_documento=tipo, clave="promedio", etiqueta="Promedio general",
+            tipo=T.PROMEDIO, requerido=True,
+        )  # fmt: skip
+        return tipo
+
+    def test_promedio_se_guarda_con_dos_decimales(self):
+        tipo = self.tipo_con_promedio()
+        for escrito, guardado in (
+            ("88.14", "88.14"),
+            ("88.1", "88.10"),
+            ("88", "88.00"),
+            ("88.140", "88.14"),
+            ("0", "0.00"),
+            ("100", "100.00"),
+            ("100.00", "100.00"),
+        ):
+            ArchivoPdf.objects.all().delete()  # el PDF emitido protege al documento
+            Documento.objects.all().delete()
+            r = self.emitir_tipo(tipo, {"promedio": escrito})
+            self.assertEqual(r.status_code, 201, (escrito, r.data))
+            self.assertEqual(Documento.objects.get().datos["promedio"], guardado)
+
+    def test_promedio_fuera_de_rango_o_mal_escrito_se_rechaza(self):
+        tipo = self.tipo_con_promedio()
+        for malo in (
+            "881.4",
+            "100.01",
+            "101",
+            "-1",
+            "-0.5",
+            "88.145",
+            "88.999",
+            "abc",
+            "NaN",
+            "Infinity",
+            "8,8",
+            "",
+        ):
+            r = self.emitir_tipo(tipo, {"promedio": malo})
+            self.assertEqual(r.status_code, 400, malo)
+            self.assertIn("promedio", r.data["campos"], malo)
+        self.assertEqual(Documento.objects.count(), 0)
+
     def test_el_catalogo_expone_el_valor_inicial(self):
         self.tipo_con_destinatario()
         tipos = self.cliente(self.sec1).get("/api/tipos/").data

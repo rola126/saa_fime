@@ -151,6 +151,7 @@ class CampoTipo(models.Model):
         FECHA = "fecha", "Fecha"
         MES_ANIO = "mes_anio", "Mes y año"
         NUMERO = "numero", "Número"
+        PROMEDIO = "promedio", "Promedio (de 0 a 100, hasta 2 decimales)"
         ANIO = "anio", "Año (4 dígitos)"
         ELECCION = "eleccion", "Elegir de una lista"
         SEMESTRE = "semestre", "Semestre (1 hasta la duración de la carrera)"

@@ -70,6 +70,29 @@ TIPOS = [
             ("promedio", "Promedio general", T.NUMERO, "", True),
         ],
     ),
+    (
+        "Constancia de Promedio",
+        "La {institucion}, a través de la {dependencia}, {unidad}, hace constar que "
+        "el(la) estudiante:\n\n"
+        "> {nombre}\n> Matrícula: {matricula}\n\n"
+        "Se encuentra registrado(a) en esta institución de educación superior y, "
+        "conforme a su historial académico, cuenta con el siguiente "
+        "aprovechamiento:\n\n"
+        "| Programa académico | {carrera} |\n"
+        "| Nivel educativo | Licenciatura |\n"
+        "| Plan curricular | {plan} |\n"
+        "| Semestre académico | {semestre}.º de {duracion} |\n"
+        "| Calificaciones registradas hasta | {periodo} |\n"
+        "| Promedio general | {promedio} (escala de 0 a 100) |\n\n"
+        "La presente constancia se expide a solicitud del(la) interesado(a), "
+        "para los fines que a su derecho convengan.",
+        30,
+        [
+            ("periodo", "Periodo escolar de las últimas calificaciones (ej. Agosto – diciembre 2026)", T.TEXTO, "", True),  # noqa: E501
+            ("semestre", "Semestre que cursa", T.SEMESTRE, "", True),
+            ("promedio", "Promedio general (de 0 a 100)", T.PROMEDIO, "", True),
+        ],
+    ),
 ]  # fmt: skip
 
 

@@ -120,12 +120,14 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
   deja de ofrecerse, pero los documentos ya emitidos no cambian. Si hay que expedir algo a un alumno de un
   plan inactivo (p. ej. una constancia de terminación años después), se reactiva temporalmente.
 - **Tipos de documento**: cada uno tiene su texto y sus **campos propios** (texto, párrafo, fecha, mes y año, número,
-  año, lista de opciones, semestre), con clave, etiqueta y si es obligatorio. Ambas constancias
+  promedio, año, lista de opciones, semestre), con clave, etiqueta y si es obligatorio. Las constancias
   tienen el mismo diseño. Constancia de Estudios: «Dirigida a» opcional (por defecto «A quien corresponda»),
   periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación: **sin destinatario**;
-  mes y año de egreso (solo mes y año, p. ej. «junio de 2026») y promedio.
+  mes y año de egreso (solo mes y año, p. ej. «junio de 2026») y promedio. Promedio (03): periodo de las
+  últimas calificaciones, semestre y promedio general. El campo **Promedio** solo acepta de 0 a 100 con
+  máximo dos decimales y siempre se imprime con dos (88.1 → 88.10).
 - **Número de tipo**: cada tipo de documento tiene un número de dos dígitos (01 Constancia de Estudios, 02
-  Constancia de Terminación…) que se asigna solo, se ve junto al nombre en la lista y el detalle y sirve para
+  Constancia de Terminación, 03 Constancia de Promedio…) que se asigna solo, se ve junto al nombre en la lista y el detalle y sirve para
   filtrar la lista por tipo. **No va en el folio** (que es un solo consecutivo por año). Una vez que hay
   documentos de ese tipo, su número ya no se puede cambiar.
 - **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio} {institucion}

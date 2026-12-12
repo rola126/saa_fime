@@ -110,6 +110,25 @@ describe('valoresIniciales', () => {
     expect(onChange).toHaveBeenLastCalledWith('2026-12')
   })
 
+  it('promedio: acepta de 0 a 100 con dos decimales y avisa el valor', () => {
+    const onChange = vi.fn()
+    const campo: CampoTipo = {
+      ...semestre,
+      clave: 'promedio',
+      etiqueta: 'Promedio',
+      tipo: 'promedio',
+    }
+    render(<CampoDinamico campo={campo} valor="" duracion={undefined} onChange={onChange} />)
+    const control = screen.getByLabelText('Promedio')
+    expect(control).toHaveAttribute('type', 'number')
+    expect(control).toHaveAttribute('min', '0')
+    expect(control).toHaveAttribute('max', '100')
+    expect(control).toHaveAttribute('step', '0.01')
+    expect(control).toBeRequired()
+    fireEvent.change(control, { target: { value: '88.14' } })
+    expect(onChange).toHaveBeenLastCalledWith('88.14')
+  })
+
   it('mes y año: sin valor no manda nada y ambos controles son obligatorios', () => {
     const campo: CampoTipo = { ...semestre, clave: 'egreso', etiqueta: 'Egreso', tipo: 'mes_anio' }
     render(<CampoDinamico campo={campo} valor="" duracion={undefined} onChange={() => {}} />)
