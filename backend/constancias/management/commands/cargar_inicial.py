@@ -24,7 +24,8 @@ CIERRE = (
 
 T = CampoTipo.Tipo
 
-# (nombre, cuerpo, costo, [(clave, etiqueta, tipo, opciones, requerido)])
+# (nombre, cuerpo, costo, acepta_planes_inactivos,
+#  [(clave, etiqueta, tipo, opciones, requerido)])
 TIPOS = [
     (
         "Constancia de Estudios",
@@ -36,6 +37,7 @@ TIPOS = [
         "<b>{periodo}</b>.[si:periodos_vacacionales] Periodos vacacionales: "
         "<b>{periodos_vacacionales}</b>.[/si]\n\n" + CIERRE,
         30,
+        False,
         [
             ("periodo", "Periodo escolar (ej. Ago-Dic 2026)", T.TEXTO, "", True),
             ("semestre", "Semestre que cursa", T.SEMESTRE, "", True),
@@ -52,6 +54,7 @@ TIPOS = [
         "fecha de egreso <b>{fecha_egreso}</b>, generación <b>{generacion}</b> y "
         "un promedio general de <b>{promedio}</b>.\n\n" + CIERRE,
         100,
+        True,  # egresados de planes ya cerrados también piden su constancia
         [
             ("fecha_egreso", "Fecha de egreso", T.FECHA, "", True),
             ("generacion", "Generación (año en que concluyó)", T.ANIO, "", True),
@@ -93,13 +96,14 @@ class Command(BaseCommand):
                     clave=clave,
                     defaults={"duracion_semestres": semestres},
                 )
-        for nombre, cuerpo, costo, campos in TIPOS:
+        for nombre, cuerpo, costo, acepta_inactivos, campos in TIPOS:
             tipo, creado = TipoDocumento.objects.get_or_create(
                 nombre=nombre, defaults={"cuerpo": cuerpo, "costo": costo}
             )
             if not (creado or options["actualizar"]):
                 continue
             tipo.cuerpo, tipo.costo = cuerpo, costo
+            tipo.acepta_planes_inactivos = acepta_inactivos
             tipo.save()
             tipo.campos.all().delete()
             for orden, (clave, etiqueta, tp, opciones, requerido) in enumerate(campos):

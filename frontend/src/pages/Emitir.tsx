@@ -6,6 +6,7 @@ import type { Alumno, Carrera, DatosPago, Documento, TipoDocumento } from '../ap
 import { useAuth } from '../auth/AuthContext'
 import CampoDinamico from '../components/CampoDinamico'
 import PagoCampos from '../components/PagoCampos'
+import { carrerasVisibles, normalizarSeleccion, planesVisibles } from '../utils/catalogo'
 
 const ALUMNO_VACIO: Alumno = { matricula: '', nombre: '', carrera: '', plan: '' }
 const PAGO_VACIO: DatosPago = { estado_pago: 'pendiente', monto: '', recibo: '', observaciones: '' }
@@ -34,38 +35,42 @@ export default function Emitir() {
   }, [])
 
   const tipo = tipos.find((t) => String(t.id) === tipoId)
+  // Algunos documentos (p. ej. terminación) aceptan carreras y planes ya cerrados.
+  const aceptaInactivos = tipo?.acepta_planes_inactivos ?? false
   const carrera = carreras.find((c) => c.nombre === alumno.carrera)
-  const plan = carrera?.planes.find((p) => p.clave === alumno.plan)
-  const duracion = plan?.duracion_semestres
+  const planes = planesVisibles(carrera, aceptaInactivos)
+  const duracion = planes.find((p) => p.clave === alumno.plan)?.duracion_semestres
+
+  /** Aplica una carrera/plan y limpia el semestre si ya no cabe en el plan. */
+  function aplicarSeleccion(nombreCarrera: string, clave: string, acepta = aceptaInactivos) {
+    const sel = normalizarSeleccion(carreras, nombreCarrera, clave, acepta)
+    setAlumno((a) => ({ ...a, ...sel }))
+    const total =
+      carreras.find((c) => c.nombre === sel.carrera)?.planes.find((p) => p.clave === sel.plan)
+        ?.duracion_semestres ?? 0
+    if (Number(campos.semestre) > total) setCampos((c) => ({ ...c, semestre: '' }))
+  }
 
   function elegirTipo(id: string) {
     setTipoId(id)
     setCampos({})
-    const costo = tipos.find((t) => String(t.id) === id)?.costo
-    if (costo && !pago.monto) setPago({ ...pago, monto: costo })
+    const nuevo = tipos.find((t) => String(t.id) === id)
+    // El monto sigue al costo del documento mientras la secretaria no lo haya cambiado a mano.
+    const costoAnterior = tipo?.costo
+    if (nuevo?.costo && (!pago.monto || pago.monto === costoAnterior)) {
+      setPago({ ...pago, monto: nuevo.costo })
+    }
+    // La lista de carreras/planes cambia según el documento: se revisa la selección.
+    aplicarSeleccion(alumno.carrera, alumno.plan, nuevo?.acepta_planes_inactivos ?? false)
   }
 
-  function elegirCarrera(nombre: string) {
-    // Con un solo plan activo se elige solo; con varios, la secretaria lo escoge.
-    const planes = carreras.find((c) => c.nombre === nombre)?.planes ?? []
-    elegirPlan(nombre, planes.length === 1 ? planes[0].clave : '')
-  }
-
-  function elegirPlan(nombreCarrera: string, clave: string) {
-    setAlumno({ ...alumno, carrera: nombreCarrera, plan: clave })
-    // Si el semestre elegido ya no cabe en el nuevo plan, se limpia.
-    const total =
-      carreras.find((c) => c.nombre === nombreCarrera)?.planes.find((p) => p.clave === clave)
-        ?.duracion_semestres ?? 0
-    if (Number(campos.semestre) > total) setCampos({ ...campos, semestre: '' })
-  }
-
-  /** Autocompleta nombre y carrera si la matrícula ya se había capturado antes. */
+  /** Autocompleta nombre, carrera y plan si la matrícula ya se había capturado antes. */
   async function buscarAlumno() {
     if (!alumno.matricula.trim() || alumno.nombre) return
     try {
       const a = await api.get<Alumno>(`/alumnos/${encodeURIComponent(alumno.matricula.trim())}/`)
-      setAlumno({ ...alumno, nombre: a.nombre, carrera: a.carrera, plan: a.plan })
+      setAlumno((x) => ({ ...x, nombre: a.nombre }))
+      aplicarSeleccion(a.carrera, a.plan)
     } catch {
       /* matrícula nueva: se captura a mano */
     }
@@ -98,6 +103,21 @@ export default function Emitir() {
       <h1>Nuevo documento</h1>
       <form onSubmit={enviar} className="formulario">
         <fieldset>
+          <legend>Documento</legend>
+          <label>
+            Tipo
+            <select value={tipoId} required onChange={(e) => elegirTipo(e.target.value)}>
+              <option value="">Selecciona…</option>
+              {tipos.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+        </fieldset>
+
+        <fieldset>
           <legend>Alumno</legend>
           <label>
             Matrícula
@@ -122,11 +142,16 @@ export default function Emitir() {
           </label>
           <label>
             Carrera
-            <select value={alumno.carrera} required onChange={(e) => elegirCarrera(e.target.value)}>
+            <select
+              value={alumno.carrera}
+              required
+              onChange={(e) => aplicarSeleccion(e.target.value, '')}
+            >
               <option value="">Selecciona…</option>
-              {carreras.map((c) => (
+              {carrerasVisibles(carreras, aceptaInactivos).map((c) => (
                 <option key={c.id} value={c.nombre}>
                   {c.siglas ? `${c.siglas} · ${c.nombre}` : c.nombre}
+                  {c.activa ? '' : ' (inactiva)'}
                 </option>
               ))}
             </select>
@@ -140,12 +165,13 @@ export default function Emitir() {
               value={alumno.plan}
               required
               disabled={!carrera}
-              onChange={(e) => elegirPlan(alumno.carrera, e.target.value)}
+              onChange={(e) => aplicarSeleccion(alumno.carrera, e.target.value)}
             >
               <option value="">{carrera ? 'Selecciona…' : 'Elige primero la carrera'}</option>
-              {carrera?.planes.map((p) => (
+              {planes.map((p) => (
                 <option key={p.clave} value={p.clave}>
                   Plan {p.clave} · {p.duracion_semestres} semestres
+                  {p.activo ? '' : ' (inactivo)'}
                 </option>
               ))}
             </select>
@@ -153,46 +179,37 @@ export default function Emitir() {
           </label>
         </fieldset>
 
-        <fieldset>
-          <legend>Documento</legend>
-          <label>
-            Tipo
-            <select value={tipoId} required onChange={(e) => elegirTipo(e.target.value)}>
-              <option value="">Selecciona…</option>
-              {tipos.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.nombre}
-                </option>
-              ))}
-            </select>
-          </label>
-          {tipo?.campos.map((c) => (
-            <CampoDinamico
-              key={`${tipo.id}-${c.clave}`}
-              campo={c}
-              valor={campos[c.clave] ?? ''}
-              duracion={duracion}
-              error={errores[`campos.${c.clave}`]}
-              onChange={(v) => setCampos({ ...campos, [c.clave]: v })}
-            />
-          ))}
-          {perfil?.es_admin && (
-            <label>
-              Fecha de expedición
-              <input
-                type="date"
-                max={hoy()}
-                value={fecha}
-                required
-                onChange={(e) => setFecha(e.target.value)}
+        {tipo && (
+          <fieldset>
+            <legend>Datos del documento</legend>
+            {tipo.campos.map((c) => (
+              <CampoDinamico
+                key={`${tipo.id}-${c.clave}`}
+                campo={c}
+                valor={campos[c.clave] ?? ''}
+                duracion={duracion}
+                error={errores[`campos.${c.clave}`]}
+                onChange={(v) => setCampos({ ...campos, [c.clave]: v })}
               />
-              <span className="ayuda">
-                Solo el administrador puede cambiarla; por defecto es hoy.
-              </span>
-              {errores.fecha && <span className="error">{errores.fecha}</span>}
-            </label>
-          )}
-        </fieldset>
+            ))}
+            {perfil?.es_admin && (
+              <label>
+                Fecha de expedición
+                <input
+                  type="date"
+                  max={hoy()}
+                  value={fecha}
+                  required
+                  onChange={(e) => setFecha(e.target.value)}
+                />
+                <span className="ayuda">
+                  Solo el administrador puede cambiarla; por defecto es hoy.
+                </span>
+                {errores.fecha && <span className="error">{errores.fecha}</span>}
+              </label>
+            )}
+          </fieldset>
+        )}
 
         <fieldset>
           <legend>Pago</legend>

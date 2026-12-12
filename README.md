@@ -54,8 +54,10 @@ de `administrador`).
   el campo de semestre ofrece «1 de N … N de N». Un plan que ya no recibe alumnos nuevos se deja
   **activo mientras haya alumnos en curso**; cuando ya no tenga, se marca **inactivo** en
   `/admin/` → Planes de estudios (casilla «Activo» o la acción «Marcar como inactivos»). Un plan inactivo
-  deja de ofrecerse, pero los documentos ya emitidos no cambian. Si hay que expedir algo a un alumno de un
-  plan inactivo (p. ej. una constancia de terminación años después), se reactiva temporalmente.
+  deja de ofrecerse, pero los documentos ya emitidos no cambian. **Excepción:** los tipos de documento con
+  la opción «Acepta planes inactivos» (la Constancia de Terminación la trae activada, para egresados de
+  planes ya cerrados) sí permiten elegir carreras y planes inactivos, que se muestran marcados como
+  «(inactivo)». Se configura por tipo en `/admin/` → Tipos de documento.
 - **Tipos de documento**: cada uno tiene su texto y sus **campos propios** (texto, párrafo, fecha, número,
   año, lista de opciones, semestre), con clave, etiqueta y si es obligatorio. Constancia de Estudios:
   periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación: fecha de egreso,

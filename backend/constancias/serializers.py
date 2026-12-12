@@ -22,22 +22,22 @@ class PlanSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PlanEstudios
-        fields = ["clave", "duracion_semestres"]
+        fields = ["clave", "duracion_semestres", "activo"]
 
 
 class CarreraSerializer(serializers.ModelSerializer):
-    """Carrera del catálogo, con sus planes de estudios activos."""
+    """Carrera del catálogo con todos sus planes y su estado (activo/inactivo).
 
-    planes = serializers.SerializerMethodField()
+    Se devuelven también los inactivos: algunos documentos (p. ej. la constancia
+    de terminación) aceptan egresados de planes ya cerrados. La API valida la
+    regla al emitir; el frontend solo decide qué mostrar.
+    """
+
+    planes = PlanSerializer(many=True, read_only=True)
 
     class Meta:
         model = Carrera
-        fields = ["id", "nombre", "siglas", "planes"]
-
-    def get_planes(self, obj) -> list[dict]:
-        """Solo los planes activos (los que aún tienen alumnos en curso)."""
-        activos = [p for p in obj.planes.all() if p.activo]
-        return PlanSerializer(activos, many=True).data
+        fields = ["id", "nombre", "siglas", "activa", "planes"]
 
 
 class CampoTipoSerializer(serializers.ModelSerializer):
@@ -61,7 +61,7 @@ class TipoDocumentoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TipoDocumento
-        fields = ["id", "nombre", "costo", "campos"]
+        fields = ["id", "nombre", "costo", "acepta_planes_inactivos", "campos"]
 
 
 class AlumnoSerializer(serializers.ModelSerializer):
@@ -74,21 +74,6 @@ class AlumnoSerializer(serializers.ModelSerializer):
             "matricula": {"validators": []},
             "plan": {"required": True, "allow_blank": False},
         }
-
-    def validate(self, attrs):
-        """La carrera y el plan deben existir, estar activos y corresponderse."""
-        carreras = Carrera.objects.filter(nombre=attrs["carrera"], activa=True)
-        if not carreras.exists():
-            raise serializers.ValidationError(
-                {"carrera": "Elige una carrera del catálogo."}
-            )
-        if not PlanEstudios.objects.filter(
-            carrera__in=carreras, clave=attrs["plan"], activo=True
-        ).exists():
-            raise serializers.ValidationError(
-                {"plan": "Ese plan no corresponde a la carrera elegida."}
-            )
-        return attrs
 
 
 def _mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:
@@ -227,12 +212,34 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
             raise serializers.ValidationError(msg)
         return valor
 
+    @staticmethod
+    def _validar_plan(alumno: dict, tipo: TipoDocumento) -> PlanEstudios:
+        """Valida carrera y plan: existen, se corresponden y están activos.
+
+        Se permiten inactivos cuando el tipo de documento acepta planes inactivos
+        (egresados de planes ya cerrados).
+        """
+        carreras = Carrera.objects.filter(nombre=alumno["carrera"])
+        if not tipo.acepta_planes_inactivos:
+            carreras = carreras.filter(activa=True)
+        if not carreras.exists():
+            raise serializers.ValidationError(
+                {"alumno": {"carrera": "Elige una carrera del catálogo."}}
+            )
+        planes = PlanEstudios.objects.filter(carrera__in=carreras, clave=alumno["plan"])
+        if not tipo.acepta_planes_inactivos:
+            planes = planes.filter(activo=True)
+        plan = planes.first()
+        if plan is None:
+            raise serializers.ValidationError(
+                {"alumno": {"plan": "Ese plan no corresponde a la carrera elegida."}}
+            )
+        return plan
+
     def validate(self, attrs):
         """Valida los campos propios según el tipo y la carrera elegidos."""
         attrs = super().validate(attrs)
-        duracion = PlanEstudios.objects.get(
-            carrera__nombre=attrs["alumno"]["carrera"], clave=attrs["alumno"]["plan"]
-        ).duracion_semestres
+        duracion = self._validar_plan(attrs["alumno"], attrs["tipo"]).duracion_semestres
         definidos = {c.clave: c for c in attrs["tipo"].campos.all()}
         recibidos = attrs.get("campos", {})
         errores, limpios = {}, {}

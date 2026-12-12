@@ -10,12 +10,14 @@ export interface Alumno {
 export interface Plan {
   clave: string
   duracion_semestres: number
+  activo: boolean
 }
 
 export interface Carrera {
   id: number
   nombre: string
   siglas: string
+  activa: boolean
   planes: Plan[]
 }
 
@@ -62,6 +64,8 @@ export interface TipoDocumento {
   id: number
   nombre: string
   costo: string
+  /** Permite emitir a alumnos de carreras o planes inactivos (p. ej. egresados). */
+  acepta_planes_inactivos: boolean
   campos: CampoTipo[]
 }
 

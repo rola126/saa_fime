@@ -198,30 +198,56 @@ class ApiTest(TestCase):
             "semestre", self.errores_campos(self.emitir(campos={"semestre": "10"}))
         )
 
-    def test_catalogo_de_carreras_con_planes_activos(self):
+    def test_catalogo_incluye_estado_de_carreras_y_planes(self):
         r = self.cliente(self.sec1).get("/api/carreras/")
-        self.assertEqual([c["nombre"] for c in r.data], ["IMTC", "OTRA"])
-        imtc = r.data[0]
-        self.assertEqual(imtc["siglas"], "IMTC")
-        self.assertEqual(
-            {p["clave"]: p["duracion_semestres"] for p in imtc["planes"]},
-            {"957": 10, "A34": 9},  # OLD (inactivo) no aparece
-        )
+        por_nombre = {c["nombre"]: c for c in r.data}
+        self.assertEqual(set(por_nombre), {"IMTC", "OTRA", "VIEJA"})
+        self.assertFalse(por_nombre["VIEJA"]["activa"])
+        self.assertTrue(por_nombre["IMTC"]["activa"])
+        planes = {p["clave"]: p for p in por_nombre["IMTC"]["planes"]}
+        self.assertEqual(planes["A34"]["duracion_semestres"], 9)
+        self.assertTrue(planes["A34"]["activo"])
+        self.assertFalse(planes["OLD"]["activo"])
 
-    def test_desactivar_un_plan_lo_oculta_pero_no_toca_documentos(self):
+    def test_tipo_expone_si_acepta_planes_inactivos(self):
+        r = self.cliente(self.sec1).get("/api/tipos/")
+        self.assertFalse(r.data[0]["acepta_planes_inactivos"])
+
+    def test_tipo_que_acepta_inactivos_permite_plan_y_carrera_inactivos(self):
+        TipoDocumento.objects.filter(pk=self.tipo.pk).update(
+            acepta_planes_inactivos=True
+        )
+        # plan inactivo de una carrera activa
+        r = self.emitir(alumno={**ALUMNO, "plan": "OLD"}, campos={"semestre": "8"})
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(Documento.objects.get().datos["duracion"], "8")
+        # carrera inactiva completa
+        Documento.objects.all().delete()
+        r = self.emitir(
+            alumno={**ALUMNO, "carrera": "VIEJA", "plan": "V1"},
+            campos={"semestre": "8"},
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+
+    def test_tipo_que_acepta_inactivos_sigue_validando_la_correspondencia(self):
+        TipoDocumento.objects.filter(pk=self.tipo.pk).update(
+            acepta_planes_inactivos=True
+        )
+        r = self.emitir(alumno={**ALUMNO, "plan": "X1"})  # plan de otra carrera
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("plan", r.data["alumno"])
+
+    def test_desactivar_un_plan_no_toca_documentos_ya_emitidos(self):
         self.emitir()
         PlanEstudios.objects.filter(clave="A34").update(activo=False)
-        claves = [
-            p["clave"]
-            for p in self.cliente(self.sec1).get("/api/carreras/").data[0]["planes"]
-        ]
-        self.assertEqual(claves, ["957"])
         doc = Documento.objects.get()
         self.assertTrue(firma.verificar(doc))
         self.assertEqual(
             self.cliente(self.sec1).get(f"/api/documentos/{doc.folio}/").status_code,
             200,
         )
+        # y ya no se puede emitir con ese plan (este tipo no acepta inactivos)
+        self.assertEqual(self.emitir().status_code, 400)
 
     def test_pagado_requiere_recibo(self):
         r = self.emitir(recibo="")

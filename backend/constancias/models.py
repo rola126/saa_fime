@@ -72,6 +72,11 @@ class TipoDocumento(models.Model):
     )
     costo = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     activo = models.BooleanField(default=True)
+    acepta_planes_inactivos = models.BooleanField(
+        default=False,
+        help_text="Permite emitir a alumnos de carreras o planes inactivos "
+        "(p. ej. la constancia de terminación para egresados).",
+    )
 
     class Meta:
         verbose_name = "tipo de documento"
