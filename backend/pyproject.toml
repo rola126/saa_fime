@@ -1,0 +1,20 @@
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+extend-exclude = ["migrations", ".venv"]
+
+[tool.ruff.lint]
+# E/W = pycodestyle (PEP 8), F = pyflakes, I = isort, N = pep8-naming,
+# D = docstrings (PEP 257), UP = pyupgrade, B = bugbear, S = seguridad, DJ = Django
+select = ["E", "W", "F", "I", "N", "D", "UP", "B", "S", "DJ", "C4", "SIM"]
+ignore = ["D203", "D213", "D107", "D105", "D106", "D401"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/*" = ["S101", "S105", "S106", "D"]
+"config/*" = ["D100"]
+"**/__init__.py" = ["D104"]
+"manage.py" = ["D"]
+
+[tool.coverage.run]
+source = ["constancias"]
+omit = ["*/tests/*", "*/migrations/*"]

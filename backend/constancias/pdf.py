@@ -1,3 +1,5 @@
+"""Generación del PDF firmado, con sello digital y código QR."""
+
 import io
 
 import qrcode
@@ -6,29 +8,41 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph
 
 
 class _Seguro(dict):
+    """Deja intactas las variables desconocidas de la plantilla."""
+
     def __missing__(self, k):
         return "{" + k + "}"
 
 
 def render_cuerpo(doc):
+    """Rellena la plantilla del tipo de documento con los datos del alumno."""
     d = doc.datos
-    return doc.tipo.cuerpo.format_map(_Seguro(
-        nombre=d.get("nombre", ""), matricula=d.get("matricula", ""),
-        carrera=d.get("carrera", ""), semestre=d.get("semestre", ""),
-        promedio=d.get("promedio", ""), periodo=doc.periodo, folio=doc.folio,
-        fecha=doc.fecha.strftime("%d/%m/%Y")))
+    return doc.tipo.cuerpo.format_map(
+        _Seguro(
+            nombre=d.get("nombre", ""),
+            matricula=d.get("matricula", ""),
+            carrera=d.get("carrera", ""),
+            semestre=d.get("semestre", ""),
+            promedio=d.get("promedio", ""),
+            periodo=doc.periodo,
+            folio=doc.folio,
+            fecha=doc.fecha.strftime("%d/%m/%Y"),
+        )
+    )
 
 
 def url_verificacion(doc):
+    """URL pública que abre el código QR del documento."""
     return f"{settings.VERIFY_BASE_URL.rstrip('/')}/{doc.folio}"
 
 
 def generar_pdf(doc) -> bytes:
-    from reportlab.pdfgen import canvas
+    """Dibuja el documento y devuelve los bytes del PDF."""
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=letter)
     w, h = letter
@@ -42,8 +56,9 @@ def generar_pdf(doc) -> bytes:
     c.setFont("Helvetica", 9)
     c.drawRightString(w - 2.5 * cm, h - 6 * cm, f"Folio: {doc.folio}")
 
-    estilo = ParagraphStyle("cuerpo", fontName="Helvetica", fontSize=12, leading=20,
-                            alignment=4)
+    estilo = ParagraphStyle(
+        "cuerpo", fontName="Helvetica", fontSize=12, leading=20, alignment=4
+    )
     texto = render_cuerpo(doc).replace("\n", "<br/>")
     p = Paragraph(texto, estilo)
     pw, ph = p.wrap(w - 5 * cm, h)
@@ -65,10 +80,12 @@ def generar_pdf(doc) -> bytes:
     c.setFont("Courier", 7)
     sello = doc.sello
     for i in range(0, min(len(sello), 240), 60):
-        c.drawString(6.1 * cm, 4.5 * cm - (i // 60) * 0.35 * cm, sello[i:i + 60])
+        c.drawString(6.1 * cm, 4.5 * cm - (i // 60) * 0.35 * cm, sello[i : i + 60])
     c.setFont("Helvetica", 7)
     c.drawString(6.1 * cm, 2.6 * cm, f"Huella SHA-256: {doc.huella[:32]}...")
-    c.drawString(6.1 * cm, 2.2 * cm, f"Verifique su autenticidad: {url_verificacion(doc)}")
+    c.drawString(
+        6.1 * cm, 2.2 * cm, f"Verifique su autenticidad: {url_verificacion(doc)}"
+    )
     c.showPage()
     c.save()
     return buf.getvalue()
