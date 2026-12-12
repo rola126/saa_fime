@@ -62,6 +62,9 @@ de `administrador`).
   generación (año en que concluyó) y promedio.
 - **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio}` y la clave
   de cada campo (`{semestre}`); un fragmento opcional se escribe `[si:clave] … {clave} … [/si]`.
+- **Membrete y pie**: igual que el Word oficial (medidas tomadas del encabezado/pie del `.docx`): logo UAdeC
+  y logo FIME, franja azul `#3251AC` bajo el encabezado y, en el pie, franja azul + franja dorada `#BF9B4C`
+  con la dirección (`PIE_DIRECCION`) en Arial 10 pt.
 - **Validación al emitir**: el nombre y los campos solo admiten caracteres que el PDF dibuja (letras con
   acentos, ñ, ü… pero no `Ł`, `Ő`, etc.; se avisa en lugar de imprimir un recuadro negro). Si el texto no cabe
   en una hoja, el documento **no se emite** ni gasta folio. El folio usa el año de la hora local.

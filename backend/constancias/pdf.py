@@ -19,7 +19,8 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Frame, Paragraph, Spacer
 
-AZUL = HexColor("#34479b")  # azul del escudo UAdeC
+AZUL = HexColor("#3251AC")  # azul de las franjas del Word oficial
+ORO = HexColor("#BF9B4C")  # franja dorada del pie
 GRIS = HexColor("#555555")
 FONDO = HexColor("#f1f3f6")
 NEGRO = HexColor("#000000")
@@ -124,37 +125,50 @@ def _dibujar(c, imagen, x, y_sup, max_ancho, max_alto, derecha=False):
     c.drawImage(imagen, x - w if derecha else x, y_sup - h, w, h, mask="auto")
 
 
+def _y(desde_arriba_cm: float) -> float:
+    """Convierte una medida desde el borde superior de la hoja a coordenada PDF."""
+    return ALTO - desde_arriba_cm * cm
+
+
+def _franja(c, arriba_cm: float, grosor_cm: float, color):
+    """Franja de color de lado a lado de la hoja (``arriba_cm`` desde el borde)."""
+    c.setFillColor(color)
+    c.rect(0, _y(arriba_cm + grosor_cm), ANCHO, grosor_cm * cm, stroke=0, fill=1)
+
+
 def _membrete(c):
-    """Logo UAdeC (izq.), logo FIME (der.) o su nombre en texto, y línea superior."""
+    """Membrete del Word oficial: logo UAdeC, logo FIME y franja azul gruesa.
+
+    Medidas tomadas del encabezado del Word (en cm desde la esquina superior
+    izquierda): logo UAdeC en (0.748, 0.506) de 5.5 x 2.519 y franja azul de
+    0.127 de grosor a 2.81 del borde superior.
+    """
     universidad = _imagen("LOGO_PATH")
     if universidad:
-        _dibujar(c, universidad, 0.7 * cm, ALTO - 0.5 * cm, 5.5 * cm, 2.5 * cm)
+        _dibujar(c, universidad, 0.748 * cm, _y(0.506), 5.5 * cm, 2.519 * cm)
     facultad = _imagen("LOGO_FACULTAD_PATH")
-    if facultad:
-        _dibujar(
-            c, facultad, ANCHO - 1.2 * cm, ALTO - 0.4 * cm, 2.7 * cm, 2.7 * cm, True
-        )
-    else:  # sin logo de la facultad se usa su nombre, como en el Word
-        c.setFillColor(AZUL)
-        c.setFont("Helvetica-Bold", 9)
-        c.drawRightString(
-            ANCHO - MARGEN_X + 0.5 * cm, ALTO - 1.9 * cm, settings.DEPENDENCIA.upper()
-        )
-    c.setStrokeColor(AZUL)
-    c.setLineWidth(1.2)
-    c.line(0, ALTO - 3.3 * cm, ANCHO, ALTO - 3.3 * cm)
+    if facultad:  # cabe sobre la franja: 0.4 + 2.3 = 2.7 < 2.81
+        _dibujar(c, facultad, ANCHO - 1.2 * cm, _y(0.4), 2.3 * cm, 2.3 * cm, True)
+    else:  # sin logo de la facultad: su nombre, como en el Word
+        c.setFillColor(NEGRO)
+        c.setFont("Helvetica-Bold", 12)
+        c.drawRightString(ANCHO - 1.27 * cm, _y(1.64), settings.DEPENDENCIA.upper())
+    _franja(c, 2.81, 0.127, AZUL)
 
 
 def _pie(c):
-    """Línea inferior y dirección de la facultad."""
-    c.setStrokeColor(AZUL)
-    c.setLineWidth(1.2)
-    c.line(0, 2.1 * cm, ANCHO, 2.1 * cm)
-    c.setFillColor(GRIS)
-    c.setFont("Helvetica", 8)
-    lineas = settings.PIE_DIRECCION.split("|")
-    for i, linea in enumerate(lineas):
-        c.drawCentredString(ANCHO / 2, 1.55 * cm - i * 0.38 * cm, linea.strip())
+    """Pie del Word oficial: franja azul, franja dorada y la dirección centrada.
+
+    Medidas del pie del Word (cm desde el borde superior): franja azul de 0.153
+    a 25.35, dorada de 0.125 a 25.57, y las líneas de texto (Arial 10 pt, con
+    interlineado de 11.5 pt) con su línea base a 26.206 y 26.61.
+    """
+    _franja(c, 25.35, 0.153, AZUL)
+    _franja(c, 25.57, 0.125, ORO)
+    c.setFillColor(NEGRO)
+    c.setFont("Helvetica", 10)
+    for i, linea in enumerate(settings.PIE_DIRECCION.split("|")):
+        c.drawCentredString(ANCHO / 2, _y(26.206 + i * 0.4064), linea.strip())
 
 
 def _estilos():
@@ -210,7 +224,7 @@ def _contenido(doc):
 
 def _sello(c, doc):
     """Recuadro con QR, sello digital, huella y URL de verificación."""
-    base, alto_caja = 2.5 * cm, 4.3 * cm
+    base, alto_caja = 3.0 * cm, 4.3 * cm  # sobre las franjas del pie
     ancho_caja = ANCHO - 2 * MARGEN_X
     c.setFillColor(FONDO)
     c.setStrokeColor(HexColor("#c9ced6"))
@@ -258,7 +272,7 @@ def generar_pdf(doc) -> bytes:
     _sello(c, doc)
 
     # Zona de texto: entre el membrete y el recuadro del sello.
-    y_inf = 7.1 * cm
+    y_inf = 7.6 * cm
     marco = Frame(
         MARGEN_X,
         y_inf,
