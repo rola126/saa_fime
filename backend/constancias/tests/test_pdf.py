@@ -2,6 +2,7 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -85,6 +86,22 @@ class PdfTest(TestCase):
         nombre, folio = titulo._cellvalues[0]  # noqa: SLF001
         self.assertEqual(nombre.text, "Constancia")
         self.assertEqual([p.text for p in folio], ["FOLIO", "FIME-2026-000001"])
+
+    def test_la_universidad_va_despues_del_director_y_del_mismo_tamano_que_el_cargo(
+        self,
+    ):
+        piezas = {getattr(p, "text", ""): p for p in _contenido(self.doc)}
+        orden = [getattr(p, "text", "") for p in _contenido(self.doc)]
+        nombre, universidad, cargo = (
+            settings.FIRMANTE_NOMBRE,
+            settings.INSTITUCION,
+            settings.FIRMANTE_CARGO,
+        )
+        i = orden.index(nombre)
+        self.assertEqual(orden[i : i + 3], [nombre, universidad, cargo])
+        self.assertEqual(
+            piezas[universidad].style.fontSize, piezas[cargo].style.fontSize
+        )
 
     def test_el_lema_va_justo_despues_de_atentamente(self):
         textos = self._textos()
