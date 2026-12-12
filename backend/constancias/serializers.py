@@ -120,6 +120,17 @@ def _mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:
     return valor
 
 
+_INSTRUCCION = re.compile(r"\s*\([^)]*\)\s*$")
+
+
+def etiqueta_corta(etiqueta: str) -> str:
+    """Etiqueta sin la instrucción entre paréntesis que solo sirve en el formulario.
+
+    «Último día (déjalo vacío si fue un solo día)» se muestra como «Último día».
+    """
+    return _INSTRUCCION.sub("", etiqueta) or etiqueta
+
+
 def detalles_de(obj, *, con_plan=True) -> list[dict[str, str]]:
     """Datos del documento con su etiqueta, en el orden de los campos del tipo."""
     filas = [
@@ -134,7 +145,10 @@ def detalles_de(obj, *, con_plan=True) -> list[dict[str, str]]:
         valor = obj.datos.get(campo.clave)
         if valor:
             filas.append(
-                {"etiqueta": campo.etiqueta, "valor": _mostrar(campo, valor, obj.datos)}
+                {
+                    "etiqueta": etiqueta_corta(campo.etiqueta),
+                    "valor": _mostrar(campo, valor, obj.datos),
+                }
             )
     return filas
 
@@ -189,6 +203,9 @@ class PagoSerializer(_PagoMixin, serializers.ModelSerializer):
 
 
 _MES_ANIO = re.compile(r"(\d{4})-(0[1-9]|1[0-2])")
+# (primer día, último día): si el tipo tiene ambos campos de fecha, el último no puede
+# ser anterior al primero (p. ej. el justificante de faltas).
+RANGOS_DE_FECHAS = (("fecha_inicio", "fecha_fin"),)
 PROMEDIO_MAXIMO = 100  # escala de calificaciones de la Universidad
 
 
@@ -316,6 +333,13 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
                 limpios[clave] = _imprimible(_normalizar_campo(campo, valor, duracion))
             except serializers.ValidationError as error:
                 errores[clave] = error.detail[0]
+        for inicio, fin in RANGOS_DE_FECHAS:
+            if (
+                limpios.get(inicio)
+                and limpios.get(fin)
+                and limpios[fin] < limpios[inicio]
+            ):
+                errores.setdefault(fin, "No puede ser anterior al primer día.")
         if errores:
             raise serializers.ValidationError({"campos": errores})
         attrs["campos"] = limpios

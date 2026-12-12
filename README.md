@@ -126,6 +126,14 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
   mes y año de egreso (solo mes y año, p. ej. «junio de 2026») y promedio. Promedio (03): periodo de las
   últimas calificaciones, semestre y promedio general. El campo **Promedio** solo acepta de 0 a 100 con
   máximo dos decimales y siempre se imprime con dos (88.1 → 88.10).
+- **Justificante de Faltas (04)**, sin costo: destinatario opcional («A los docentes que correspondan»),
+  primer día, último día (opcional: vacío = un solo día), motivo de una lista cerrada (Salud, Familiar,
+  Actividad académica o institucional, Trámite oficial, Causa de fuerza mayor) y documento presentado
+  (opcional). Solo imprime la **categoría** del motivo, no detalles médicos ni personales. El periodo sale
+  como se escribe en español (`10 de diciembre de 2026`, `del 7 al 11 de diciembre de 2026`) con la variable
+  `{rango_fechas}`, que existe en cualquier tipo que tenga un campo `fecha_inicio` (y, opcional, `fecha_fin`);
+  el sistema exige que `fecha_fin` no sea anterior a `fecha_inicio`. Las fechas no pueden ser futuras.
+  En el detalle y en el portal las etiquetas salen sin la instrucción entre paréntesis del formulario.
 - **Fotografía del alumno (opcional, en cualquier constancia)**: la secretaria elige o toma la foto al emitir
   (en el celular abre la cámara). El navegador la reduce y el servidor la valida (solo JPG/PNG, mínimo
   240 px por lado, máximo 2 MB), la recorta a **tamaño infantil 5:6 (2.5 × 3 cm)**, la recodifica a JPEG y le
@@ -135,7 +143,7 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
   portal público, quien verifica el código ve esa foto para compararla con quien presenta el documento (solo
   si el documento está vigente e intacto); la web de la FIME que recibe `sincronizar_web` **no** la recibe.
 - **Número de tipo**: cada tipo de documento tiene un número de dos dígitos (01 Constancia de Estudios, 02
-  Constancia de Terminación, 03 Constancia de Promedio…) que se asigna solo, se ve junto al nombre en la lista y el detalle y sirve para
+  Constancia de Terminación, 03 Constancia de Promedio, 04 Justificante de Faltas…) que se asigna solo, se ve junto al nombre en la lista y el detalle y sirve para
   filtrar la lista por tipo. **No va en el folio** (que es un solo consecutivo por año). Una vez que hay
   documentos de ese tipo, su número ya no se puede cambiar.
 - **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio} {institucion}

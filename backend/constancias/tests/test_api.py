@@ -452,6 +452,55 @@ class ApiTest(TestCase):
             "JUAN PEREZ egresó en junio de 2026.",
         )
 
+    # --- periodo de fechas (justificante de faltas) -----------------------
+    def tipo_con_periodo(self):
+        tipo = TipoDocumento.objects.create(
+            nombre="Con periodo", cuerpo="{nombre}: {rango_fechas}."
+        )
+        for orden, (clave, requerido) in enumerate(
+            [("fecha_inicio", True), ("fecha_fin", False)]
+        ):
+            CampoTipo.objects.create(
+                tipo_documento=tipo, clave=clave, etiqueta=clave, tipo=T.FECHA,
+                requerido=requerido, orden=orden,
+            )  # fmt: skip
+        return tipo
+
+    def test_el_periodo_se_escribe_con_rango(self):
+        tipo = self.tipo_con_periodo()
+        r = self.emitir_tipo(
+            tipo, {"fecha_inicio": "2026-12-07", "fecha_fin": "2026-12-11"}
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(
+            render_cuerpo(Documento.objects.get()),
+            "JUAN PEREZ: del 7 al 11 de diciembre de 2026.",
+        )
+
+    def test_sin_ultimo_dia_o_con_el_mismo_dia_es_un_solo_dia(self):
+        tipo = self.tipo_con_periodo()
+        for campos in (
+            {"fecha_inicio": "2026-12-10"},
+            {"fecha_inicio": "2026-12-10", "fecha_fin": ""},
+            {"fecha_inicio": "2026-12-10", "fecha_fin": "2026-12-10"},
+        ):
+            ArchivoPdf.objects.all().delete()
+            Documento.objects.all().delete()
+            self.assertEqual(self.emitir_tipo(tipo, campos).status_code, 201, campos)
+            self.assertEqual(
+                render_cuerpo(Documento.objects.get()),
+                "JUAN PEREZ: 10 de diciembre de 2026.",
+            )
+
+    def test_el_ultimo_dia_no_puede_ser_anterior_al_primero(self):
+        tipo = self.tipo_con_periodo()
+        r = self.emitir_tipo(
+            tipo, {"fecha_inicio": "2026-12-11", "fecha_fin": "2026-12-07"}
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("fecha_fin", r.data["campos"])
+        self.assertEqual(Documento.objects.count(), 0)
+
     # --- campo «promedio» -----------------------------------------------
     def tipo_con_promedio(self):
         tipo = TipoDocumento.objects.create(

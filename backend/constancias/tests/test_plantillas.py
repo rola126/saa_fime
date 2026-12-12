@@ -20,6 +20,7 @@ from constancias.pdf import (
     _titulo_en_un_renglon,
     render_cuerpo,
 )
+from constancias.serializers import detalles_de, etiqueta_corta
 from constancias.services import emitir_documento, pdf_de
 
 ALUMNO = {
@@ -31,6 +32,7 @@ ALUMNO = {
 TERMINACION = "Constancia de Terminación de Estudios"
 ESTUDIOS = "Constancia de Estudios"
 PROMEDIO = "Constancia de Promedio"
+JUSTIFICANTE = "Justificante de Faltas"
 
 
 def paginas(pdf: bytes) -> int:
@@ -170,6 +172,88 @@ class PlantillasInicialesTest(TestCase):
         call_command("cargar_inicial", stdout=io.StringIO())
         self.assertEqual(TipoDocumento.objects.filter(nombre=PROMEDIO).count(), 1)
         self.assertEqual(TipoDocumento.objects.get(nombre=PROMEDIO).costo, 45)
+
+    def justificante(self, **campos):
+        base = {"fecha_inicio": "2026-12-10", "motivo": "Salud"}
+        return self.emitir(JUSTIFICANTE, {**base, **campos})
+
+    def test_el_justificante_existe_con_su_numero_y_sin_costo(self):
+        tipo = TipoDocumento.objects.get(nombre=JUSTIFICANTE)
+        self.assertEqual(tipo.clave, "04")
+        self.assertEqual(tipo.costo, 0)
+        campos = {c.clave: c for c in tipo.campos.all()}
+        self.assertEqual(
+            list(campos),
+            ["dirigida_a", "fecha_inicio", "fecha_fin", "motivo", "comprobante"],
+        )
+        obligatorios = {k for k, c in campos.items() if c.requerido}
+        self.assertEqual(obligatorios, {"fecha_inicio", "motivo"})
+        self.assertEqual(
+            campos["motivo"].lista_opciones(),
+            [
+                "Salud",
+                "Familiar",
+                "Actividad académica o institucional",
+                "Trámite oficial",
+                "Causa de fuerza mayor",
+            ],
+        )
+
+    def test_el_justificante_de_un_dia(self):
+        texto = render_cuerpo(self.justificante(comprobante="Constancia médica"))
+        for esperado in (
+            "A los docentes que correspondan:",
+            "| Inasistencia | 10 de diciembre de 2026 |",
+            "| Motivo | Salud |",
+            "| Documento presentado | Constancia médica |",
+            "Unidad Norte",
+        ):
+            self.assertIn(esperado, texto)
+
+    def test_el_justificante_de_varios_dias_y_sin_documento(self):
+        texto = render_cuerpo(
+            self.justificante(fecha_inicio="2026-12-07", fecha_fin="2026-12-11")
+        )
+        self.assertIn("| Inasistencia | del 7 al 11 de diciembre de 2026 |", texto)
+        self.assertNotIn("Documento presentado", texto)
+        self.assertNotIn("{", texto)  # ninguna variable quedó sin llenar
+
+    def test_el_detalle_muestra_las_etiquetas_sin_las_instrucciones_del_formulario(
+        self,
+    ):
+        doc = self.justificante(fecha_fin="2026-12-11", comprobante="Receta")
+        etiquetas = [f["etiqueta"] for f in detalles_de(doc)]
+        self.assertIn("Último día", etiquetas)
+        self.assertIn("Documento que presentó, si aplica", etiquetas)
+        self.assertFalse([e for e in etiquetas if "(" in e])
+
+    def test_etiqueta_corta_no_deja_vacia_una_etiqueta_que_es_solo_parentesis(self):
+        self.assertEqual(
+            etiqueta_corta("Promedio general (de 0 a 100)"), "Promedio general"
+        )
+        self.assertEqual(etiqueta_corta("(solo esto)"), "(solo esto)")
+        self.assertEqual(etiqueta_corta("Sin paréntesis"), "Sin paréntesis")
+
+    def test_el_justificante_sin_destinatario(self):
+        # La secretaria puede borrar «A los docentes que correspondan».
+        doc = self.justificante(dirigida_a="")
+        self.assertTrue(render_cuerpo(doc).startswith("La Universidad"))
+
+    def test_el_justificante_cabe_en_una_hoja_con_todos_los_datos_y_foto(self):
+        largo = " ".join(["FERNÁNDEZ"] * 12)
+        alumno = {**ALUMNO, "nombre": largo}
+        doc = self.emitir(
+            JUSTIFICANTE,
+            {
+                "fecha_inicio": "2026-12-30",
+                "fecha_fin": "2027-01-02",
+                "motivo": "Actividad académica o institucional",
+                "comprobante": "Oficio de comisión de la Dirección de la Facultad",
+                "dirigida_a": "A los docentes que impartan clase al(la) estudiante",
+            },
+            alumno,
+        )
+        self.assertEqual(paginas(pdf_de(doc)), 1)
 
     def nombre_impreso(self, doc):
         """Párrafo del nombre tal como se compone en la hoja."""

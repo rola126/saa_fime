@@ -1,5 +1,5 @@
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from django.conf import settings
@@ -17,6 +17,7 @@ from constancias.pdf import (
     caracteres_no_imprimibles,
     fecha_larga,
     generar_pdf,
+    rango_de_fechas,
     render_cuerpo,
 )
 
@@ -112,3 +113,33 @@ class PdfTest(TestCase):
         textos = self._textos()
         self.assertNotIn("\u00abEn el bien fincamos el saber\u00bb", textos)
         self.assertEqual(textos[textos.index("ATENTAMENTE") + 1], "")
+
+
+class RangoDeFechasTest(TestCase):
+    def test_un_solo_dia(self):
+        dia = date(2026, 12, 10)
+        self.assertEqual(rango_de_fechas(dia), "10 de diciembre de 2026")
+        self.assertEqual(rango_de_fechas(dia, None), "10 de diciembre de 2026")
+        self.assertEqual(rango_de_fechas(dia, dia), "10 de diciembre de 2026")
+
+    def test_no_repite_el_mes_ni_el_anio_si_son_los_mismos(self):
+        self.assertEqual(
+            rango_de_fechas(date(2026, 12, 7), date(2026, 12, 11)),
+            "del 7 al 11 de diciembre de 2026",
+        )
+        self.assertEqual(
+            rango_de_fechas(date(2026, 11, 28), date(2026, 12, 2)),
+            "del 28 de noviembre al 2 de diciembre de 2026",
+        )
+
+    def test_si_cambia_el_anio_los_escribe_completos(self):
+        self.assertEqual(
+            rango_de_fechas(date(2026, 12, 30), date(2027, 1, 2)),
+            "del 30 de diciembre de 2026 al 2 de enero de 2027",
+        )
+
+    def test_el_mismo_mes_de_otro_anio_no_se_confunde(self):
+        self.assertEqual(
+            rango_de_fechas(date(2026, 12, 30), date(2027, 12, 2)),
+            "del 30 de diciembre de 2026 al 2 de diciembre de 2027",
+        )

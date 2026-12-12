@@ -91,6 +91,22 @@ def fecha_larga(fecha) -> str:
     return f"{fecha.day} de {MESES[fecha.month - 1]} de {fecha.year}"
 
 
+def rango_de_fechas(inicio: date, fin: date | None = None) -> str:
+    """Un día o un periodo, como se escribe en español, sin repetir lo común.
+
+    ``10 de diciembre de 2026``, ``del 7 al 11 de diciembre de 2026``,
+    ``del 28 de noviembre al 2 de diciembre de 2026`` o, si cambia el año,
+    ``del 30 de diciembre de 2026 al 2 de enero de 2027``.
+    """
+    if fin is None or fin == inicio:
+        return fecha_larga(inicio)
+    if (inicio.year, inicio.month) == (fin.year, fin.month):
+        return f"del {inicio.day} al {fecha_larga(fin)}"
+    if inicio.year == fin.year:
+        return f"del {inicio.day} de {MESES[inicio.month - 1]} al {fecha_larga(fin)}"
+    return f"del {fecha_larga(inicio)} al {fecha_larga(fin)}"
+
+
 def mes_anio_largo(valor: str) -> str:
     """``2026-06`` -> ``junio de 2026`` (acepta también ``2026-06-30``)."""
     anio, mes = valor[:7].split("-")
@@ -107,6 +123,13 @@ def _valores(doc) -> dict[str, str]:
             valores[campo.clave] = fecha_larga(date.fromisoformat(valores[campo.clave]))
         if campo.tipo == "mes_anio" and valores.get(campo.clave):
             valores[campo.clave] = mes_anio_largo(valores[campo.clave])
+    if valores.get("fecha_inicio"):  # justificante: «del 7 al 11 de diciembre de 2026»
+        valores["rango_fechas"] = rango_de_fechas(
+            date.fromisoformat(doc.datos["fecha_inicio"]),
+            date.fromisoformat(doc.datos["fecha_fin"])
+            if doc.datos.get("fecha_fin")
+            else None,
+        )
     valores.update(
         folio=doc.folio,
         fecha=fecha_larga(doc.fecha),
