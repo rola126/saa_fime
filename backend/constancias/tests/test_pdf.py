@@ -7,12 +7,15 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from PIL import Image
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import Table
 
 from constancias import integridad
 from constancias.models import Alumno, Documento, TipoDocumento
 from constancias.pdf import (
+    _cargo_en_renglones,
     _contenido,
+    _lineas_parejas,
     _sin_huerfana,
     caracteres_no_imprimibles,
     fecha_larga,
@@ -89,7 +92,9 @@ class PdfTest(TestCase):
 
     def test_el_cierre_es_solo_nombre_y_cargo_como_en_el_word(self):
         textos = self._textos()
-        cierre = [t for t in textos[textos.index("ATENTAMENTE") :] if t]
+        cierre = [
+            t.replace("<br/>", " ") for t in textos[textos.index("ATENTAMENTE") :] if t
+        ]
         self.assertEqual(
             cierre,
             [
@@ -112,3 +117,46 @@ class PdfTest(TestCase):
         textos = self._textos()
         self.assertNotIn("\u00abEn el bien fincamos el saber\u00bb", textos)
         self.assertEqual(textos[textos.index("ATENTAMENTE") + 1], "")
+
+
+class CargoTest(TestCase):
+    cargo = "Director de la Facultad de Ingeniería Mecánica y Eléctrica, Unidad Norte"
+    nombre = "Dr. Jesús Rolando Rodríguez Silva"
+
+    def ancho_nombre(self):
+        return stringWidth(self.nombre, "Helvetica-Bold", 11)
+
+    def test_un_cargo_largo_se_parte_en_renglones_parejos(self):
+        ancho = self.ancho_nombre()
+        lineas = _lineas_parejas(self.cargo, "Helvetica", 11, ancho)
+        self.assertEqual(len(lineas), 2)
+        self.assertEqual(" ".join(lineas), self.cargo)
+        anchos = [stringWidth(x, "Helvetica", 11) for x in lineas]
+        self.assertTrue(all(a <= ancho for a in anchos))
+        self.assertLess(abs(anchos[0] - anchos[1]), 0.1 * ancho)  # casi iguales
+        self.assertGreater(max(anchos), 0.95 * ancho)  # casi del ancho del nombre
+
+    def test_un_cargo_corto_se_queda_en_un_renglon(self):
+        self.assertEqual(
+            _lineas_parejas("Director", "Helvetica", 11, self.ancho_nombre()),
+            ["Director"],
+        )
+
+    def test_un_cargo_larguisimo_usa_los_renglones_que_necesite(self):
+        ancho = self.ancho_nombre()
+        lineas = _lineas_parejas(self.cargo * 3, "Helvetica", 11, ancho)
+        self.assertGreaterEqual(len(lineas), 5)
+        self.assertTrue(all(stringWidth(x, "Helvetica", 11) <= ancho for x in lineas))
+
+    def test_el_cargo_sale_en_dos_renglones_en_el_pdf(self):
+        self.assertEqual(
+            _cargo_en_renglones(),
+            "Director de la Facultad de Ingeniería<br/>"
+            "Mecánica y Eléctrica, Unidad Norte",
+        )
+
+    def test_el_cargo_se_escapa(self):
+        with override_settings(FIRMANTE_CARGO="Dirección & <Coordinación>"):
+            self.assertEqual(
+                _cargo_en_renglones(), "Dirección &amp; &lt;Coordinación&gt;"
+            )

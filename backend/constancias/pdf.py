@@ -138,6 +138,7 @@ def url_verificacion(doc):
     return f"{settings.VERIFY_BASE_URL.rstrip('/')}/{doc.codigo}"
 
 
+TAMANO_FIRMANTE = 11  # pt: nombre de quien firma
 TITULO_MINIMO = 17  # pt: límite al que se achica un título largo
 DPI_LOGOS = 300  # calidad de impresión; el archivo pesa mucho menos que el original
 
@@ -253,6 +254,53 @@ class _Rotulo(Flowable):
         self.canv.restoreState()
 
 
+def _lineas_parejas(texto, fuente, tamano, ancho):
+    """Parte ``texto`` en el menor número de renglones de a lo más ``ancho``.
+
+    Después los equilibra (renglones de largo parecido) buscando el ancho más
+    angosto que sigue dando el mismo número de renglones.
+    """
+    palabras = texto.split()
+
+    def voraz(tope):
+        lineas, actual = [], ""
+        for palabra in palabras:
+            prueba = f"{actual} {palabra}".strip()
+            if actual and stringWidth(prueba, fuente, tamano) > tope:
+                lineas.append(actual)
+                actual = palabra
+            else:
+                actual = prueba
+        return [*lineas, actual]
+
+    n = len(voraz(ancho))
+    if n == 1:
+        return [" ".join(palabras)]
+    bajo = max(stringWidth(p, fuente, tamano) for p in palabras)
+    alto = ancho
+    for _ in range(30):
+        medio = (bajo + alto) / 2
+        if len(voraz(medio)) <= n:
+            alto = medio
+        else:
+            bajo = medio
+    return voraz(alto)
+
+
+def _cargo_en_renglones() -> str:
+    """Cargo del firmante partido en renglones parejos que caben en el ancho del nombre.
+
+    Un cargo largo en un solo renglón sobresale por los lados del nombre; así queda
+    un bloque ordenado (nombre y cargo casi del mismo ancho). Si cabe en un
+    renglón, se deja tal cual.
+    """
+    ancho = stringWidth(settings.FIRMANTE_NOMBRE, "Helvetica-Bold", TAMANO_FIRMANTE)
+    lineas = _lineas_parejas(
+        settings.FIRMANTE_CARGO, "Helvetica", TAMANO_FIRMANTE, ancho
+    )
+    return "<br/>".join(escape(linea) for linea in lineas)
+
+
 def _estilos(factor: float = 1.0):
     """Estilos de párrafo del cuerpo."""
     renglon = RENGLON * factor
@@ -318,9 +366,12 @@ def _estilos(factor: float = 1.0):
             "lema", **{**centro, "fontName": "Times-Italic", "fontSize": 12.5}
         ),
         "firmante": ParagraphStyle(
-            "firmante", **{**centro, "fontName": "Helvetica-Bold", "fontSize": 11}
+            "firmante",
+            **{**centro, "fontName": "Helvetica-Bold", "fontSize": TAMANO_FIRMANTE},
         ),
-        "cargo": ParagraphStyle("cargo", **{**centro, "fontSize": 9.5, "leading": 13}),
+        "cargo": ParagraphStyle(
+            "cargo", **{**centro, "fontSize": TAMANO_FIRMANTE, "leading": 14.5}
+        ),
     }
 
 
@@ -473,7 +524,7 @@ def _contenido(doc, factor: float = 1.0):
     piezas += [
         Spacer(1, 0.55 * cm),  # documento digital: sin renglón ni espacio de firma
         Paragraph(escape(settings.FIRMANTE_NOMBRE), e["firmante"]),
-        Paragraph(escape(settings.FIRMANTE_CARGO), e["cargo"]),
+        Paragraph(_cargo_en_renglones(), e["cargo"]),
     ]
     return piezas
 
