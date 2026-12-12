@@ -1,26 +1,70 @@
 """Serializadores de la API."""
 
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+from django.utils import timezone
 from rest_framework import serializers
 
 from . import services
-from .models import Alumno, Documento, TipoDocumento
+from .models import Alumno, CampoTipo, Carrera, Documento, TipoDocumento
+
+
+class CarreraSerializer(serializers.ModelSerializer):
+    """Carrera del catálogo, con su duración."""
+
+    class Meta:
+        model = Carrera
+        fields = ["id", "nombre", "duracion_semestres"]
+
+
+class CampoTipoSerializer(serializers.ModelSerializer):
+    """Campo propio de un tipo de documento."""
+
+    opciones = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CampoTipo
+        fields = ["clave", "etiqueta", "tipo", "opciones", "requerido"]
+
+    def get_opciones(self, obj) -> list[str]:
+        """Opciones de un campo de lista."""
+        return obj.lista_opciones()
 
 
 class TipoDocumentoSerializer(serializers.ModelSerializer):
-    """Tipo de documento disponible para emitir."""
+    """Tipo de documento disponible para emitir, con sus campos."""
+
+    campos = CampoTipoSerializer(many=True, read_only=True)
 
     class Meta:
         model = TipoDocumento
-        fields = ["id", "nombre", "costo"]
+        fields = ["id", "nombre", "costo", "campos"]
 
 
 class AlumnoSerializer(serializers.ModelSerializer):
-    """Datos del alumno."""
+    """Datos persistentes del alumno."""
 
     class Meta:
         model = Alumno
-        fields = ["matricula", "nombre", "carrera", "semestre", "promedio"]
+        fields = ["matricula", "nombre", "carrera"]
         extra_kwargs = {"matricula": {"validators": []}}
+
+    def validate_carrera(self, valor: str) -> str:
+        """La carrera debe existir y estar activa en el catálogo."""
+        if not Carrera.objects.filter(nombre=valor, activa=True).exists():
+            msg = "Elige una carrera del catálogo."
+            raise serializers.ValidationError(msg)
+        return valor
+
+
+def _mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:
+    """Texto legible de un valor capturado."""
+    if campo.tipo == CampoTipo.Tipo.FECHA:
+        return date.fromisoformat(valor).strftime("%d/%m/%Y")
+    if campo.tipo == CampoTipo.Tipo.SEMESTRE:
+        return f"{valor} de {datos.get('duracion', '?')}"
+    return valor
 
 
 class DocumentoSerializer(serializers.ModelSerializer):
@@ -29,14 +73,37 @@ class DocumentoSerializer(serializers.ModelSerializer):
     tipo = serializers.StringRelatedField()
     alumno = AlumnoSerializer(read_only=True)
     emitido_por = serializers.StringRelatedField()
+    destinatario = serializers.SerializerMethodField()
+    detalles = serializers.SerializerMethodField()
 
     class Meta:
         model = Documento
         fields = [
-            "folio", "tipo", "alumno", "periodo", "fecha", "emitido_por",
-            "estado_pago", "monto", "recibo", "observaciones",
+            "folio", "tipo", "destinatario", "alumno", "detalles", "fecha",
+            "emitido_por", "estado_pago", "monto", "recibo", "observaciones",
             "cancelado", "motivo_cancelacion",
         ]  # fmt: skip
+
+    def get_destinatario(self, obj) -> str:
+        """Nombre de quien recibe el documento."""
+        return obj.datos.get("nombre", "")
+
+    def get_detalles(self, obj) -> list[dict[str, str]]:
+        """Datos capturados con su etiqueta, en el orden de los campos del tipo."""
+        filas = [
+            {"etiqueta": "Matrícula", "valor": obj.datos.get("matricula", "")},
+            {"etiqueta": "Carrera", "valor": obj.datos.get("carrera", "")},
+        ]
+        for campo in obj.tipo.campos.all():
+            valor = obj.datos.get(campo.clave)
+            if valor:
+                filas.append(
+                    {
+                        "etiqueta": campo.etiqueta,
+                        "valor": _mostrar(campo, valor, obj.datos),
+                    }
+                )
+        return filas
 
 
 class _PagoMixin:
@@ -61,6 +128,40 @@ class PagoSerializer(_PagoMixin, serializers.ModelSerializer):
         fields = ["estado_pago", "monto", "recibo", "observaciones"]
 
 
+def _normalizar_campo(campo: CampoTipo, valor: str, duracion: int) -> str:
+    """Valida un valor según el tipo del campo y lo devuelve normalizado."""
+    tipos = CampoTipo.Tipo
+    try:
+        if campo.tipo == tipos.FECHA:
+            return date.fromisoformat(valor).isoformat()
+        if campo.tipo == tipos.NUMERO:
+            numero = Decimal(valor)
+            if not numero.is_finite():
+                raise InvalidOperation
+            return format(numero, "f")
+        if campo.tipo == tipos.ANIO:
+            anio = int(valor)
+            if not 1950 <= anio <= timezone.localdate().year + 1:  # noqa: PLR2004
+                raise ValueError
+            return str(anio)
+        if campo.tipo == tipos.SEMESTRE:
+            semestre = int(valor)
+            if not 1 <= semestre <= duracion:
+                msg = f"El semestre debe estar entre 1 y {duracion}."
+                raise serializers.ValidationError(msg)
+            return str(semestre)
+    except (ValueError, InvalidOperation) as error:
+        msg = {
+            tipos.FECHA: "Fecha inválida (use AAAA-MM-DD).",
+            tipos.ANIO: "Año inválido (4 dígitos).",
+        }.get(campo.tipo, "Número inválido.")
+        raise serializers.ValidationError(msg) from error
+    if campo.tipo == tipos.ELECCION and valor not in campo.lista_opciones():
+        msg = "Elige una de las opciones."
+        raise serializers.ValidationError(msg)
+    return valor
+
+
 class EmitirSerializer(_PagoMixin, serializers.Serializer):
     """Entrada para emitir un documento nuevo."""
 
@@ -68,7 +169,12 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
     tipo = serializers.PrimaryKeyRelatedField(
         queryset=TipoDocumento.objects.filter(activo=True)
     )
-    periodo = serializers.CharField(max_length=60, required=False, allow_blank=True)
+    campos = serializers.DictField(
+        child=serializers.CharField(allow_blank=True, max_length=2000),
+        required=False,
+        default=dict,
+    )
+    fecha = serializers.DateField(required=False)
     estado_pago = serializers.ChoiceField(choices=Documento.Pago.choices)
     monto = serializers.DecimalField(
         max_digits=8, decimal_places=2, min_value=0, required=False, default=0
@@ -76,14 +182,51 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
     recibo = serializers.CharField(max_length=60, required=False, allow_blank=True)
     observaciones = serializers.CharField(required=False, allow_blank=True)
 
+    def validate_fecha(self, valor: date) -> date:
+        """Solo el administrador cambia la fecha de expedición; nunca a futuro."""
+        hoy = timezone.localdate()
+        if valor > hoy:
+            msg = "La fecha no puede ser futura."
+            raise serializers.ValidationError(msg)
+        if valor != hoy and not self.context["request"].user.is_staff:
+            msg = "Solo el administrador puede cambiar la fecha de expedición."
+            raise serializers.ValidationError(msg)
+        return valor
+
+    def validate(self, attrs):
+        """Valida los campos propios según el tipo y la carrera elegidos."""
+        attrs = super().validate(attrs)
+        duracion = Carrera.objects.get(
+            nombre=attrs["alumno"]["carrera"]
+        ).duracion_semestres
+        definidos = {c.clave: c for c in attrs["tipo"].campos.all()}
+        recibidos = attrs.get("campos", {})
+        errores, limpios = {}, {}
+        for clave in recibidos.keys() - definidos.keys():
+            errores[clave] = "Campo no permitido para este documento."
+        for clave, campo in definidos.items():
+            valor = (recibidos.get(clave) or "").strip()
+            if not valor:
+                if campo.requerido:
+                    errores[clave] = "Este campo es obligatorio."
+                continue
+            try:
+                limpios[clave] = _normalizar_campo(campo, valor, duracion)
+            except serializers.ValidationError as error:
+                errores[clave] = error.detail[0]
+        if errores:
+            raise serializers.ValidationError({"campos": errores})
+        attrs["campos"] = limpios
+        return attrs
+
     def create(self, validated_data):
         """Delega la emisión a la capa de servicios."""
-        alumno = validated_data.pop("alumno")
-        tipo = validated_data.pop("tipo")
         return services.emitir_documento(
             usuario=self.context["request"].user,
-            tipo=tipo,
-            datos_alumno=alumno,
+            tipo=validated_data.pop("tipo"),
+            datos_alumno=validated_data.pop("alumno"),
+            campos=validated_data.pop("campos"),
+            fecha=validated_data.pop("fecha", None),
             **validated_data,
         )
 

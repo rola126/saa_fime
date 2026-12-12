@@ -2,7 +2,22 @@
 
 from django.contrib import admin
 
-from .models import Alumno, Documento, TipoDocumento
+from .models import Alumno, CampoTipo, Carrera, Documento, TipoDocumento
+
+
+@admin.register(Carrera)
+class CarreraAdmin(admin.ModelAdmin):
+    """Catálogo de carreras y su duración en semestres."""
+
+    list_display = ("nombre", "duracion_semestres", "activa")
+    list_filter = ("activa",)
+
+
+class CampoInline(admin.TabularInline):
+    """Campos propios que se piden al emitir este tipo de documento."""
+
+    model = CampoTipo
+    extra = 1
 
 
 @admin.register(TipoDocumento)
@@ -10,6 +25,7 @@ class TipoAdmin(admin.ModelAdmin):
     """Alta y edición de plantillas de documento."""
 
     list_display = ("nombre", "costo", "activo")
+    inlines = [CampoInline]
 
 
 @admin.register(Alumno)

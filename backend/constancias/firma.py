@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+from datetime import UTC
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
@@ -55,10 +56,8 @@ def payload_canonico(doc) -> bytes:
     data = {
         "folio": doc.folio,
         "tipo": doc.tipo.nombre,
-        "matricula": doc.alumno.matricula,
-        "nombre": doc.datos.get("nombre"),
-        "periodo": doc.periodo,
-        "fecha": doc.fecha.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "fecha": doc.fecha.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "datos": doc.datos,
     }
     return json.dumps(
         data, sort_keys=True, ensure_ascii=False, separators=(",", ":")

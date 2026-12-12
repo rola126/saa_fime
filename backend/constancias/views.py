@@ -11,12 +11,13 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from . import firma, services
-from .models import Alumno, Documento, TipoDocumento
+from .models import Alumno, Carrera, Documento, TipoDocumento
 from .pdf import generar_pdf
 from .permissions import EsAdministrador
 from .serializers import (
     AlumnoSerializer,
     CancelarSerializer,
+    CarreraSerializer,
     DocumentoSerializer,
     EmitirSerializer,
     PagoSerializer,
@@ -54,8 +55,16 @@ class PerfilView(APIView):
 class TipoDocumentoViewSet(viewsets.ReadOnlyModelViewSet):
     """Tipos de documento activos."""
 
-    queryset = TipoDocumento.objects.filter(activo=True)
+    queryset = TipoDocumento.objects.filter(activo=True).prefetch_related("campos")
     serializer_class = TipoDocumentoSerializer
+    pagination_class = None
+
+
+class CarreraViewSet(viewsets.ReadOnlyModelViewSet):
+    """Catálogo de carreras activas."""
+
+    queryset = Carrera.objects.filter(activa=True)
+    serializer_class = CarreraSerializer
     pagination_class = None
 
 
@@ -82,7 +91,9 @@ class DocumentoViewSet(
 
     def get_queryset(self):
         """Admin ve todo; una secretaria solo lo que ella emitió."""
-        qs = Documento.objects.select_related("alumno", "tipo", "emitido_por")
+        qs = Documento.objects.select_related(
+            "alumno", "tipo", "emitido_por"
+        ).prefetch_related("tipo__campos")
         user = self.request.user
         if not user.is_staff:
             qs = qs.filter(emitido_por=user)

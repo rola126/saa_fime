@@ -1,4 +1,5 @@
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 from django.contrib.auth.models import User
@@ -8,7 +9,7 @@ from PIL import Image
 
 from constancias import firma
 from constancias.models import Alumno, Documento, TipoDocumento
-from constancias.pdf import generar_pdf, render_cuerpo
+from constancias.pdf import fecha_larga, generar_pdf, render_cuerpo
 
 _KEYS = Path(tempfile.mkdtemp())
 
@@ -38,15 +39,20 @@ class PdfTest(TestCase):
         self.assertIn("&lt;i&gt;PEREZ&lt;/i&gt; &amp; HIJOS", texto)
         self.assertIn("<b>", texto)  # el marcado de la plantilla se conserva
 
-    def test_genera_pdf_sin_logo(self):
-        self.assertTrue(generar_pdf(self.doc).startswith(b"%PDF"))
+    def test_fecha_larga_usa_la_hora_local(self):
+        # 00:52 UTC del día 12 = 18:52 del día 11 en Monterrey (UTC-6).
+        fecha = datetime(2026, 12, 12, 0, 52, tzinfo=UTC)
+        self.assertEqual(fecha_larga(fecha), "11 de diciembre de 2026")
 
-    def test_genera_pdf_con_logo(self):
+    def test_genera_pdf_sin_logo(self):
+        with override_settings(LOGO_PATH="", LOGO_FACULTAD_PATH=""):
+            self.assertTrue(generar_pdf(self.doc).startswith(b"%PDF"))
+
+    def test_genera_pdf_con_logos(self):
         ruta = Path(tempfile.mkdtemp()) / "logo.png"
         Image.new("RGBA", (300, 200), (11, 61, 107, 255)).save(ruta)
-        with override_settings(LOGO_PATH=str(ruta)):
-            sin = len(generar_pdf(self.doc))
-        self.assertGreater(sin, 1000)
+        with override_settings(LOGO_PATH=str(ruta), LOGO_FACULTAD_PATH=str(ruta)):
+            self.assertGreater(len(generar_pdf(self.doc)), 1000)
 
     def test_logo_inexistente_se_ignora(self):
         with override_settings(LOGO_PATH="C:/no/existe.png"):

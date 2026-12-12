@@ -2,33 +2,56 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Any
 
 from django.db import transaction
+from django.utils import timezone
 
 from . import firma
-from .models import Alumno, Documento
+from .models import Alumno, Carrera, Documento
+
+
+def _fecha_de_expedicion(dia: date | None) -> datetime:
+    """Fecha del documento: hoy, o el día elegido (con la hora actual)."""
+    ahora = timezone.now()
+    if dia is None:
+        return ahora
+    hora = timezone.localtime(ahora).time()
+    return timezone.make_aware(datetime.combine(dia, hora))
 
 
 @transaction.atomic
 def emitir_documento(
-    *, usuario, tipo, datos_alumno: dict[str, Any], **pago
+    *,
+    usuario,
+    tipo,
+    datos_alumno: dict[str, Any],
+    campos: dict[str, str] | None = None,
+    fecha: date | None = None,
+    **pago,
 ) -> Documento:
-    """Crea (o actualiza) al alumno, emite el documento y lo firma.
+    """Crea o actualiza al alumno, emite el documento y lo firma.
 
-    ``pago`` acepta ``estado_pago``, ``monto``, ``recibo``, ``observaciones`` y
-    ``periodo``.
+    ``campos`` son los valores ya validados de los campos propios del tipo.
+    ``fecha`` es el día de expedición (si falta, hoy). ``pago`` acepta
+    ``estado_pago``, ``monto``, ``recibo`` y ``observaciones``.
     """
-    matricula = datos_alumno["matricula"].strip()
+    carrera = Carrera.objects.get(nombre=datos_alumno["carrera"])
     alumno, _ = Alumno.objects.update_or_create(
-        matricula=matricula,
+        matricula=datos_alumno["matricula"].strip(),
         defaults={
             "nombre": datos_alumno["nombre"].strip().upper(),
-            "carrera": datos_alumno["carrera"].strip(),
-            "semestre": datos_alumno.get("semestre", ""),
-            "promedio": datos_alumno.get("promedio"),
+            "carrera": carrera.nombre,
         },
     )
+    datos = {
+        "nombre": alumno.nombre,
+        "matricula": alumno.matricula,
+        "carrera": alumno.carrera,
+        "duracion": str(carrera.duracion_semestres),
+        **(campos or {}),
+    }
     if pago.get("estado_pago") == Documento.Pago.BECA:
         pago["monto"] = 0
 
@@ -37,13 +60,8 @@ def emitir_documento(
         tipo=tipo,
         alumno=alumno,
         emitido_por=usuario,
-        datos={
-            "nombre": alumno.nombre,
-            "matricula": alumno.matricula,
-            "carrera": alumno.carrera,
-            "semestre": alumno.semestre,
-            "promedio": str(alumno.promedio or ""),
-        },
+        fecha=_fecha_de_expedicion(fecha),
+        datos=datos,
         **pago,
     )
     firma.firmar(documento)

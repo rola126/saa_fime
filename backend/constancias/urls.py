@@ -8,6 +8,7 @@ from . import views
 
 router = DefaultRouter()
 router.register("documentos", views.DocumentoViewSet, basename="documento")
+router.register("carreras", views.CarreraViewSet, basename="carrera")
 router.register("tipos", views.TipoDocumentoViewSet, basename="tipo")
 router.register("alumnos", views.AlumnoViewSet, basename="alumno")
 

@@ -302,3 +302,26 @@ a:focus-visible {
     text-align: left;
   }
 }
+
+/* --- Datos del documento --- */
+.detalles {
+  display: grid;
+  gap: 0.4rem 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  margin: 0 0 1rem;
+}
+
+.detalles dt {
+  font-size: 0.8rem;
+  color: #555;
+}
+
+.detalles dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.ayuda {
+  font-size: 0.8rem;
+  color: #555;
+}

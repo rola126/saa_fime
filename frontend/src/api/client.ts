@@ -17,12 +17,20 @@ export class ApiError extends Error {
     this.detalle = detalle
   }
 
-  /** Mensajes de validación por campo, p. ej. { recibo: "Obligatorio" }. */
+  /**
+   * Mensajes de validación por campo, p. ej. { recibo: "Obligatorio" }. Los errores
+   * anidados llevan la ruta con punto: { "campos.semestre": "…", "alumno.carrera": "…" }.
+   */
   campos(): Record<string, string> {
+    const texto = (v: unknown): string => (Array.isArray(v) ? String(v[0]) : String(v))
     const salida: Record<string, string> = {}
     for (const [clave, valor] of Object.entries(this.detalle)) {
       if (clave === 'detail') continue
-      salida[clave] = Array.isArray(valor) ? String(valor[0]) : JSON.stringify(valor)
+      if (valor && typeof valor === 'object' && !Array.isArray(valor)) {
+        for (const [sub, v] of Object.entries(valor)) salida[`${clave}.${sub}`] = texto(v)
+      } else {
+        salida[clave] = texto(valor)
+      }
     }
     return salida
   }

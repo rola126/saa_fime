@@ -4,15 +4,35 @@ export interface Alumno {
   matricula: string
   nombre: string
   carrera: string
-  semestre: string
-  promedio: string | null
+}
+
+export interface Carrera {
+  id: number
+  nombre: string
+  duracion_semestres: number
+}
+
+export type TipoCampo = 'texto' | 'parrafo' | 'fecha' | 'numero' | 'anio' | 'eleccion' | 'semestre'
+
+export interface CampoTipo {
+  clave: string
+  etiqueta: string
+  tipo: TipoCampo
+  opciones: string[]
+  requerido: boolean
+}
+
+export interface Detalle {
+  etiqueta: string
+  valor: string
 }
 
 export interface Documento {
   folio: string
   tipo: string
+  destinatario: string
   alumno: Alumno
-  periodo: string
+  detalles: Detalle[]
   fecha: string
   emitido_por: string
   estado_pago: EstadoPago
@@ -35,6 +55,7 @@ export interface TipoDocumento {
   id: number
   nombre: string
   costo: string
+  campos: CampoTipo[]
 }
 
 export interface Perfil {
@@ -58,12 +79,6 @@ export interface DatosPago {
   monto: string
   recibo: string
   observaciones: string
-}
-
-export interface NuevoDocumento extends DatosPago {
-  alumno: Omit<Alumno, 'promedio'> & { promedio?: string | null }
-  tipo: number
-  periodo: string
 }
 
 export const ETIQUETA_PAGO: Record<EstadoPago, string> = {

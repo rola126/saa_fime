@@ -1,8 +1,34 @@
-"""Modelos del dominio: tipos de documento, alumnos y documentos emitidos."""
+"""Modelos del dominio: carreras, tipos de documento, alumnos y documentos."""
+
+import re
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.utils import timezone
+
+# Variables que el sistema ya llena; un campo propio no puede usar estas claves.
+CLAVES_RESERVADAS = {
+    "matricula", "nombre", "carrera", "duracion", "folio", "fecha",
+}  # fmt: skip
+
+
+class Carrera(models.Model):
+    """Carrera del catálogo (lista precargada que elige la secretaria)."""
+
+    nombre = models.CharField(max_length=200, unique=True)
+    duracion_semestres = models.PositiveSmallIntegerField(
+        "duración (semestres)",
+        validators=[MinValueValidator(1), MaxValueValidator(20)],
+    )
+    activa = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return f"{self.nombre} ({self.duracion_semestres} semestres)"
 
 
 class TipoDocumento(models.Model):
@@ -11,7 +37,10 @@ class TipoDocumento(models.Model):
     nombre = models.CharField(max_length=120, unique=True)
     cuerpo = models.TextField(
         help_text="Texto del documento. Variables: {nombre} {matricula} {carrera} "
-        "{semestre} {periodo} {promedio} {fecha} {folio}"
+        "{duracion} {fecha} {folio} y la clave de cada campo propio, p. ej. "
+        "{semestre}. Separa párrafos con una línea en blanco. Admite <b>negritas</b>. "
+        "Un fragmento que solo debe salir si el campo se llenó se escribe así: "
+        "[si:clave] texto con {clave} [/si]"
     )
     costo = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     activo = models.BooleanField(default=True)
@@ -25,16 +54,67 @@ class TipoDocumento(models.Model):
         return self.nombre
 
 
+class CampoTipo(models.Model):
+    """Campo extra que la secretaria captura al emitir un tipo de documento."""
+
+    class Tipo(models.TextChoices):
+        """Tipos de dato soportados."""
+
+        TEXTO = "texto", "Texto corto"
+        PARRAFO = "parrafo", "Párrafo"
+        FECHA = "fecha", "Fecha"
+        NUMERO = "numero", "Número"
+        ANIO = "anio", "Año (4 dígitos)"
+        ELECCION = "eleccion", "Elegir de una lista"
+        SEMESTRE = "semestre", "Semestre (1 hasta la duración de la carrera)"
+
+    tipo_documento = models.ForeignKey(
+        TipoDocumento, on_delete=models.CASCADE, related_name="campos"
+    )
+    clave = models.CharField(
+        max_length=40, help_text="Nombre de la variable en el texto: {clave}."
+    )
+    etiqueta = models.CharField(max_length=120)
+    tipo = models.CharField(max_length=10, choices=Tipo.choices, default=Tipo.TEXTO)
+    opciones = models.TextField(
+        blank=True, help_text="Solo para «Elegir de una lista»: una opción por línea."
+    )
+    requerido = models.BooleanField(default=True)
+    orden = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["orden", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tipo_documento", "clave"], name="clave_unica_por_tipo"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.tipo_documento}: {self.clave}"
+
+    def lista_opciones(self) -> list[str]:
+        """Opciones de un campo de tipo lista, sin líneas vacías."""
+        return [o.strip() for o in self.opciones.splitlines() if o.strip()]
+
+    def clean(self):
+        """Valida la clave, que no choque con las del sistema, y las opciones."""
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", self.clave or ""):
+            raise ValidationError(
+                {"clave": "Usa minúsculas, números y guion bajo; empieza con letra."}
+            )
+        if self.clave in CLAVES_RESERVADAS:
+            raise ValidationError({"clave": "Esa clave la usa el sistema."})
+        if self.tipo == self.Tipo.ELECCION and len(self.lista_opciones()) < 2:  # noqa: PLR2004
+            raise ValidationError({"opciones": "Escribe al menos dos opciones."})
+
+
 class Alumno(models.Model):
     """Alumno al que se le expiden documentos."""
 
     matricula = models.CharField(max_length=20, unique=True)
     nombre = models.CharField(max_length=200)
-    carrera = models.CharField(max_length=200)
-    semestre = models.CharField(max_length=30, blank=True)
-    promedio = models.DecimalField(
-        max_digits=5, decimal_places=2, null=True, blank=True
-    )
+    carrera = models.CharField(max_length=200)  # nombre de una Carrera del catálogo
 
     class Meta:
         ordering = ["nombre"]
@@ -56,8 +136,7 @@ class Documento(models.Model):
     folio = models.CharField(max_length=30, unique=True, editable=False)
     tipo = models.ForeignKey(TipoDocumento, on_delete=models.PROTECT)
     alumno = models.ForeignKey(Alumno, on_delete=models.PROTECT)
-    periodo = models.CharField(max_length=60, blank=True)
-    # Instantánea de los datos al momento de emitir (no cambia si el alumno cambia).
+    # Instantánea de todos los datos al emitir (no cambia si el alumno cambia).
     datos = models.JSONField(default=dict, editable=False)
     emitido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     fecha = models.DateTimeField(default=timezone.now, editable=False)

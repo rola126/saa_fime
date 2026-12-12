@@ -71,12 +71,19 @@ export default function Detalle() {
         {doc.folio} {doc.cancelado && <span className="etiqueta cancelado">CANCELADO</span>}
       </h1>
       <p>
-        <strong>{doc.tipo}</strong> — {doc.alumno.matricula} {doc.alumno.nombre} —{' '}
-        {doc.alumno.carrera}
+        <strong>{doc.tipo}</strong> — {doc.destinatario}
         <br />
         Emitido por {doc.emitido_por} el {new Date(doc.fecha).toLocaleString('es-MX')} ·{' '}
         <PagoBadge estado={doc.estado_pago} />
       </p>
+      <dl className="detalles">
+        {doc.detalles.map((d) => (
+          <div key={d.etiqueta}>
+            <dt>{d.etiqueta}</dt>
+            <dd>{d.valor}</dd>
+          </div>
+        ))}
+      </dl>
       {!doc.cancelado && (
         <button
           className="btn"

@@ -47,6 +47,20 @@ siguen pidiendo credenciales. El usuario `administrador` se crea solo y no tiene
 activar el login real basta con no definir `AUTH_DISABLED` (los documentos ya emitidos quedan a nombre
 de `administrador`).
 
+## Carreras, documentos y campos (se administran en `/admin/`)
+
+- **Carreras**: catálogo precargado con su duración en semestres. La secretaria **elige** la carrera
+  de una lista, y el campo de semestre ofrece «1 de N … N de N» según la carrera elegida.
+  **Las duraciones sembradas son provisionales: confírmalas en `/admin/` → Carreras.**
+- **Tipos de documento**: cada uno tiene su texto y sus **campos propios** (texto, párrafo, fecha, número,
+  año, lista de opciones, semestre), con clave, etiqueta y si es obligatorio. Constancia de Estudios:
+  periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación: fecha de egreso,
+  generación (año en que concluyó) y promedio.
+- **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio}` y la clave
+  de cada campo (`{semestre}`); un fragmento opcional se escribe `[si:clave] … {clave} … [/si]`.
+- **Fecha de expedición**: es la de hoy; solo el administrador puede cambiarla (nunca a una fecha futura).
+- `python manage.py cargar_inicial --actualizar` restaura las plantillas iniciales (pierde ediciones).
+
 ## Roles
 
 - **Administrador** (`is_staff`): ve todos los documentos, cancela, y crea usuarios y plantillas en
@@ -64,7 +78,7 @@ de `administrador`).
 | `GET/PATCH /api/documentos/{folio}/` | Detalle / actualizar pago |
 | `POST /api/documentos/{folio}/cancelar/` | Cancelar (solo admin) |
 | `GET /api/documentos/{folio}/pdf/` | PDF firmado |
-| `GET /api/tipos/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo |
+| `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración) |
 | `GET /api/verificar/{folio}/` | **Pública**: validez del documento, sin datos sensibles |
 
 ## Configuración (variables de entorno del backend)

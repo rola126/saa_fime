@@ -1,12 +1,15 @@
 """Generación del PDF firmado con el membrete de la FIME, sello digital y QR."""
 
 import io
+import re
 import textwrap
+from datetime import date, datetime
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 import qrcode
 from django.conf import settings
+from django.utils import timezone
 from reportlab.lib.colors import HexColor
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_RIGHT
 from reportlab.lib.pagesizes import letter
@@ -46,30 +49,37 @@ class _Seguro(dict):
 
 
 def fecha_larga(fecha) -> str:
-    """Formatea una fecha como ``11 de diciembre de 2026``."""
+    """Formatea una fecha como ``11 de diciembre de 2026`` (en hora local)."""
+    if isinstance(fecha, datetime):
+        fecha = timezone.localtime(fecha)
     return f"{fecha.day} de {MESES[fecha.month - 1]} de {fecha.year}"
 
 
-def render_cuerpo(doc):
-    """Rellena la plantilla del tipo de documento con los datos del alumno.
+def _valores(doc) -> dict[str, str]:
+    """Valores sin escapar disponibles para la plantilla."""
+    valores = {k: str(v) for k, v in doc.datos.items()}
+    for campo in doc.tipo.campos.all():
+        if campo.tipo == "fecha" and valores.get(campo.clave):
+            valores[campo.clave] = fecha_larga(date.fromisoformat(valores[campo.clave]))
+    valores.update(folio=doc.folio, fecha=fecha_larga(doc.fecha))
+    return valores
 
-    Los datos del alumno se escapan: la plantilla admite marcas (``<b>``) pero
-    un nombre con ``<`` o ``&`` nunca debe interpretarse como marcado.
+
+_BLOQUE_OPCIONAL = re.compile(r"\[si:(\w+)\](.*?)\[/si\]", re.DOTALL)
+
+
+def render_cuerpo(doc):
+    """Rellena la plantilla del tipo de documento con los datos capturados.
+
+    Un fragmento ``[si:clave]...[/si]`` solo sale si ese campo se llenó. Los
+    valores capturados se escapan: la plantilla admite marcas (``<b>``) pero un
+    valor con ``<`` o ``&`` nunca debe interpretarse como marcado.
     """
-    d = doc.datos
-    valores = {
-        "nombre": d.get("nombre", ""),
-        "matricula": d.get("matricula", ""),
-        "carrera": d.get("carrera", ""),
-        "semestre": d.get("semestre", ""),
-        "promedio": d.get("promedio", ""),
-        "periodo": doc.periodo,
-        "folio": doc.folio,
-        "fecha": fecha_larga(doc.fecha),
-    }
-    return doc.tipo.cuerpo.format_map(
-        _Seguro({k: escape(str(v)) for k, v in valores.items()})
+    valores = _valores(doc)
+    texto = _BLOQUE_OPCIONAL.sub(
+        lambda m: m.group(2) if valores.get(m.group(1)) else "", doc.tipo.cuerpo
     )
+    return texto.format_map(_Seguro({k: escape(v) for k, v in valores.items()}))
 
 
 def url_verificacion(doc):

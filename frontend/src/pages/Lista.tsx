@@ -87,7 +87,7 @@ export default function Lista() {
                     <Link to={`/documento/${d.folio}`}>{d.folio}</Link>
                   </td>
                   <td data-label="Alumno">
-                    {d.alumno.matricula} {d.alumno.nombre}
+                    {d.alumno.matricula} {d.destinatario}
                   </td>
                   <td data-label="Documento">{d.tipo}</td>
                   <td data-label="Fecha">{new Date(d.fecha).toLocaleDateString('es-MX')}</td>

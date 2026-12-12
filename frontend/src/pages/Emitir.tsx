@@ -2,41 +2,60 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
-import type { Alumno, DatosPago, Documento, TipoDocumento } from '../api/types'
+import type { Alumno, Carrera, DatosPago, Documento, TipoDocumento } from '../api/types'
+import { useAuth } from '../auth/AuthContext'
+import CampoDinamico from '../components/CampoDinamico'
 import PagoCampos from '../components/PagoCampos'
 
-const ALUMNO_VACIO = { matricula: '', nombre: '', carrera: '', semestre: '', promedio: '' }
+const ALUMNO_VACIO: Alumno = { matricula: '', nombre: '', carrera: '' }
 const PAGO_VACIO: DatosPago = { estado_pago: 'pendiente', monto: '', recibo: '', observaciones: '' }
+const hoy = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD en hora local
 
 export default function Emitir() {
   const navegar = useNavigate()
+  const { perfil } = useAuth()
   const [tipos, setTipos] = useState<TipoDocumento[]>([])
+  const [carreras, setCarreras] = useState<Carrera[]>([])
   const [alumno, setAlumno] = useState(ALUMNO_VACIO)
-  const [tipo, setTipo] = useState('')
-  const [periodo, setPeriodo] = useState('')
+  const [tipoId, setTipoId] = useState('')
+  const [campos, setCampos] = useState<Record<string, string>>({})
+  const [fecha, setFecha] = useState(hoy())
   const [pago, setPago] = useState(PAGO_VACIO)
   const [errores, setErrores] = useState<Record<string, string>>({})
   const [enviando, setEnviando] = useState(false)
 
   useEffect(() => {
-    api
-      .get<TipoDocumento[]>('/tipos/')
-      .then(setTipos)
-      .catch(() => setErrores({ general: 'No se pudieron cargar los tipos.' }))
+    Promise.all([api.get<TipoDocumento[]>('/tipos/'), api.get<Carrera[]>('/carreras/')])
+      .then(([t, c]) => {
+        setTipos(t)
+        setCarreras(c)
+      })
+      .catch(() => setErrores({ general: 'No se pudieron cargar los catálogos.' }))
   }, [])
 
+  const tipo = tipos.find((t) => String(t.id) === tipoId)
+  const carrera = carreras.find((c) => c.nombre === alumno.carrera)
+
   function elegirTipo(id: string) {
-    setTipo(id)
+    setTipoId(id)
+    setCampos({})
     const costo = tipos.find((t) => String(t.id) === id)?.costo
     if (costo && !pago.monto) setPago({ ...pago, monto: costo })
   }
 
-  /** Autocompleta los datos si la matrícula ya existe. */
+  function elegirCarrera(nombre: string) {
+    setAlumno({ ...alumno, carrera: nombre })
+    // Si el semestre elegido ya no cabe en la nueva carrera, se limpia.
+    const total = carreras.find((c) => c.nombre === nombre)?.duracion_semestres ?? 0
+    if (Number(campos.semestre) > total) setCampos({ ...campos, semestre: '' })
+  }
+
+  /** Autocompleta nombre y carrera si la matrícula ya se había capturado antes. */
   async function buscarAlumno() {
-    if (!alumno.matricula.trim()) return
+    if (!alumno.matricula.trim() || alumno.nombre) return
     try {
       const a = await api.get<Alumno>(`/alumnos/${encodeURIComponent(alumno.matricula.trim())}/`)
-      setAlumno({ ...a, promedio: a.promedio ?? '' })
+      setAlumno({ ...alumno, nombre: a.nombre, carrera: a.carrera })
     } catch {
       /* matrícula nueva: se captura a mano */
     }
@@ -48,35 +67,21 @@ export default function Emitir() {
     setEnviando(true)
     try {
       const doc = await api.post<Documento>('/documentos/', {
-        alumno: { ...alumno, promedio: alumno.promedio || null },
-        tipo: Number(tipo),
-        periodo,
+        alumno,
+        tipo: Number(tipoId),
+        campos,
+        // Solo el administrador puede cambiar la fecha de expedición.
+        ...(perfil?.es_admin ? { fecha } : {}),
         ...pago,
         monto: pago.monto || '0',
       })
       navegar(`/documento/${doc.folio}`)
     } catch (err) {
-      if (err instanceof ApiError) {
-        const c = err.campos()
-        // Los errores anidados del alumno llegan como texto JSON; se muestran juntos.
-        setErrores(c.alumno ? { ...c, general: 'Revisa los datos del alumno.' } : c)
-      } else setErrores({ general: 'Error de conexión.' })
+      setErrores(err instanceof ApiError ? err.campos() : { general: 'Error de conexión.' })
     } finally {
       setEnviando(false)
     }
   }
-
-  const campoAlumno = (clave: keyof typeof ALUMNO_VACIO, etiqueta: string, requerido = true) => (
-    <label>
-      {etiqueta}
-      <input
-        value={alumno[clave]}
-        required={requerido}
-        onChange={(e) => setAlumno({ ...alumno, [clave]: e.target.value })}
-        onBlur={clave === 'matricula' ? buscarAlumno : undefined}
-      />
-    </label>
-  )
 
   return (
     <>
@@ -84,28 +89,51 @@ export default function Emitir() {
       <form onSubmit={enviar} className="formulario">
         <fieldset>
           <legend>Alumno</legend>
-          {campoAlumno('matricula', 'Matrícula')}
-          {campoAlumno('nombre', 'Nombre completo')}
-          {campoAlumno('carrera', 'Carrera')}
-          {campoAlumno('semestre', 'Semestre', false)}
           <label>
-            Promedio
+            Matrícula
             <input
-              type="number"
-              step="0.01"
-              min="0"
-              max="100"
-              inputMode="decimal"
-              value={alumno.promedio}
-              onChange={(e) => setAlumno({ ...alumno, promedio: e.target.value })}
+              value={alumno.matricula}
+              required
+              onChange={(e) => setAlumno({ ...alumno, matricula: e.target.value })}
+              onBlur={buscarAlumno}
             />
+            {errores['alumno.matricula'] && (
+              <span className="error">{errores['alumno.matricula']}</span>
+            )}
+          </label>
+          <label>
+            Nombre completo
+            <input
+              value={alumno.nombre}
+              required
+              onChange={(e) => setAlumno({ ...alumno, nombre: e.target.value })}
+            />
+            {errores['alumno.nombre'] && <span className="error">{errores['alumno.nombre']}</span>}
+          </label>
+          <label>
+            Carrera
+            <select value={alumno.carrera} required onChange={(e) => elegirCarrera(e.target.value)}>
+              <option value="">Selecciona…</option>
+              {carreras.map((c) => (
+                <option key={c.id} value={c.nombre}>
+                  {c.nombre}
+                </option>
+              ))}
+            </select>
+            {carrera && (
+              <span className="ayuda">Duración: {carrera.duracion_semestres} semestres</span>
+            )}
+            {errores['alumno.carrera'] && (
+              <span className="error">{errores['alumno.carrera']}</span>
+            )}
           </label>
         </fieldset>
+
         <fieldset>
           <legend>Documento</legend>
           <label>
             Tipo
-            <select value={tipo} required onChange={(e) => elegirTipo(e.target.value)}>
+            <select value={tipoId} required onChange={(e) => elegirTipo(e.target.value)}>
               <option value="">Selecciona…</option>
               {tipos.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -114,22 +142,42 @@ export default function Emitir() {
               ))}
             </select>
           </label>
-          <label>
-            Periodo
-            <input
-              value={periodo}
-              placeholder="Ej. Ago-Dic 2026"
-              onChange={(e) => setPeriodo(e.target.value)}
+          {tipo?.campos.map((c) => (
+            <CampoDinamico
+              key={`${tipo.id}-${c.clave}`}
+              campo={c}
+              valor={campos[c.clave] ?? ''}
+              carrera={carrera}
+              error={errores[`campos.${c.clave}`]}
+              onChange={(v) => setCampos({ ...campos, [c.clave]: v })}
             />
-          </label>
+          ))}
+          {perfil?.es_admin && (
+            <label>
+              Fecha de expedición
+              <input
+                type="date"
+                max={hoy()}
+                value={fecha}
+                required
+                onChange={(e) => setFecha(e.target.value)}
+              />
+              <span className="ayuda">
+                Solo el administrador puede cambiarla; por defecto es hoy.
+              </span>
+              {errores.fecha && <span className="error">{errores.fecha}</span>}
+            </label>
+          )}
         </fieldset>
+
         <fieldset>
           <legend>Pago</legend>
           <PagoCampos valor={pago} errores={errores} onChange={(c) => setPago({ ...pago, ...c })} />
         </fieldset>
-        {(errores.general || errores.alumno) && (
+
+        {(errores.general || errores.campos || errores.alumno) && (
           <p className="error" role="alert">
-            {errores.general ?? errores.alumno}
+            {errores.general ?? 'Revisa los datos marcados.'}
           </p>
         )}
         <button className="btn" disabled={enviando}>
