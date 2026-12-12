@@ -1,0 +1,22 @@
+# Servidor de la facultad: `docker compose up -d --build`. Configuración en .env (ver .env.example).
+name: constancias-fime
+
+services:
+  web:
+    build: .
+    image: constancias-fime
+    container_name: constancias-fime
+    restart: unless-stopped
+    ports:
+      - "${PUERTO:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DJANGO_DEBUG: "0"
+      DJANGO_HTTPS: "${DJANGO_HTTPS:-0}"
+    volumes:
+      - datos:/data
+
+volumes:
+  datos:

@@ -7,7 +7,11 @@ la FIME.
 ```
 backend/    API REST (Django + Django REST Framework + JWT)
 frontend/   SPA responsiva (React + TypeScript + Vite)
+Dockerfile, docker-compose*.yml, docker/   Instalación en el servidor de la facultad
 ```
+
+**Para instalar en el servidor de la facultad ve a [Instalación en el servidor (Docker)](#instalación-en-el-servidor-docker).**
+Lo siguiente es para desarrollar en una computadora Windows.
 
 ## Puesta en marcha (desarrollo, Windows)
 
@@ -43,9 +47,72 @@ login (ni para `/admin/`). Se arranca todo con:
 
 Salvaguardas: solo funciona con `DJANGO_DEBUG=1` (con `DEBUG=0` el sistema **se niega a arrancar** si
 `AUTH_DISABLED=1`) y solo para conexiones desde la misma computadora; desde otra máquina de la red se
-siguen pidiendo credenciales. El usuario `administrador` se crea solo y no tiene contraseña. Para
+siguen pidiendo credenciales (las redes permitidas se configuran con `AUTH_DISABLED_REDES`; el contenedor de prueba
+las amplía a las redes internas de Docker). El usuario `administrador` se crea solo y no tiene contraseña. Para
 activar el login real basta con no definir `AUTH_DISABLED` (los documentos ya emitidos quedan a nombre
 de `administrador`).
+
+## Instalación en el servidor (Docker)
+
+Una sola instancia compartida en un servidor de la facultad; las secretarias entran con el navegador por la
+red local. La imagen incluye la API y el frontend (un solo puerto) y guarda la base de datos y las llaves en
+un volumen (`datos`), así que se puede recrear el contenedor sin perder nada.
+
+Requisitos: Docker Engine con Docker Compose **2.24 o más nuevo**.
+
+```bash
+cp .env.example .env        # en Windows: copy .env.example .env
+# Edita .env: DJANGO_SECRET_KEY (obligatoria), DJANGO_ALLOWED_HOSTS (nombre/IP del servidor) y VERIFY_BASE_URL.
+docker run --rm python:3.13-slim python -c "import secrets; print(secrets.token_urlsafe(50))"   # para la clave
+
+docker compose up -d --build
+docker compose exec web python manage.py createsuperuser     # primer administrador
+```
+
+Abre `http://<servidor>:8000`. Las secretarias y demás usuarios se crean en `/admin/` (Usuarios; las
+secretarias **sin** «Es staff»). El contenedor arranca solo con el servidor (`restart: unless-stopped`) y
+Docker lo vigila con `GET /salud/`. En el primer arranque se crean las llaves y se muestra la llave pública
+(`docker compose logs web`).
+
+**Modo de prueba sin login (temporal)**, solo para probar desde el propio servidor:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prueba.yml up -d --build
+```
+
+Entra como «administrador» sin contraseña. Es seguro únicamente porque el puerto se publica **solo en
+127.0.0.1** (nadie más en la red puede conectarse); no lo expongas en la red. Para volver al modo normal:
+`docker compose up -d` (sin el archivo de prueba).
+
+| Tarea | Comando |
+|---|---|
+| Estado / bitácora | `docker compose ps` · `docker compose logs -f web` |
+| Actualizar a una versión nueva | `git pull && docker compose up -d --build` (las migraciones corren al arrancar) |
+| Restaurar el texto de las plantillas | poner `ACTUALIZAR_PLANTILLAS=1` en `.env` y `docker compose up -d` (pierde ediciones; quítalo después) |
+| Detener / volver a arrancar | `docker compose stop` · `docker compose start` |
+
+**Respaldo** (hazlo a diario; sin las llaves los sellos de los documentos dejarían de verificarse):
+
+```bash
+docker compose exec -T web python -c "import sqlite3; o=sqlite3.connect('/data/db.sqlite3'); d=sqlite3.connect('/data/respaldo.sqlite3'); o.backup(d); d.close()"
+docker compose cp web:/data/respaldo.sqlite3 ./respaldo/db.sqlite3
+docker compose cp web:/data/keys ./respaldo/keys
+docker compose exec -T web rm /data/respaldo.sqlite3
+```
+
+**Restauración** en un servidor nuevo o tras perder el volumen:
+
+```bash
+docker compose up -d --no-start
+docker compose cp ./respaldo/db.sqlite3 web:/data/db.sqlite3
+docker compose cp ./respaldo/keys web:/data/
+docker compose run --rm --no-deps -u root --entrypoint sh web -c "chown -R app:app /data"
+docker compose start
+```
+
+Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy con HTTPS delante, define
+`DJANGO_HTTPS=1` y `CSRF_TRUSTED_ORIGINS=https://<servidor>` en `.env`. Si el nombre con que se entra no está en
+`DJANGO_ALLOWED_HOSTS`, Django responde «400 Bad Request».
 
 ## Carreras, documentos y campos (se administran en `/admin/`)
 
@@ -106,6 +173,7 @@ de `administrador`).
 | `POST /api/documentos/{folio}/cancelar/` | Cancelar (solo admin) |
 | `GET /api/documentos/{folio}/pdf/` | PDF firmado |
 | `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración) |
+| `GET /salud/` | **Pública**: estado de la aplicación y la base de datos (la usa Docker) |
 | `GET /api/verificar/{folio}/` | **Pública**: validez del documento, sin datos sensibles |
 
 ## Configuración (variables de entorno del backend)
@@ -114,8 +182,10 @@ de `administrador`).
 |---|---|
 | `DJANGO_SECRET_KEY` | **Obligatoria** si `DJANGO_DEBUG` no es `1` |
 | `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_HTTPS` | Modo y red |
-| `AUTH_DISABLED` | `1` = modo sin login (solo con `DJANGO_DEBUG=1`; ver arriba) |
+| `AUTH_DISABLED`, `AUTH_DISABLED_REDES` | `1` = modo sin login (solo con `DJANGO_DEBUG=1`; ver arriba) y las redes (CIDR) desde las que aplica; por defecto solo `127.0.0.1` |
 | `CORS_ALLOWED_ORIGINS` | Origen(es) del frontend, si se sirve desde otro dominio |
+| `CSRF_TRUSTED_ORIGINS` | Orígenes `https://…` de formularios cuando hay un proxy con HTTPS delante |
+| `FRONTEND_DIST` | Carpeta del frontend compilado; si se define, Django lo sirve junto con la API (así corre la imagen de Docker) |
 | `DJANGO_DB_PATH`, `KEYS_DIR` | Ubicación de la base de datos y de las llaves |
 | `UNIDAD`, `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |

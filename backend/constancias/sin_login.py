@@ -2,16 +2,31 @@
 
 Es TEMPORAL y solo para desarrollo. Se activa con ``AUTH_DISABLED=1`` y exige
 ``DJANGO_DEBUG=1`` (``config.settings`` se niega a arrancar si no). Además solo
-atiende conexiones que vienen de esta misma computadora (loopback): desde otra
-máquina de la red la petición sigue necesitando credenciales.
+atiende conexiones de las redes de ``AUTH_DISABLED_REDES`` (por defecto, solo esta
+misma computadora): desde otra máquina de la red la petición sigue necesitando
+credenciales. En Docker las conexiones llegan con la IP del puente de Docker; ahí
+la seguridad la da publicar el puerto únicamente en 127.0.0.1 (ver README).
 """
+
+import ipaddress
 
 from django.conf import settings
 from django.contrib.auth import get_user_model, login
 from rest_framework.authentication import BaseAuthentication
 
 NOMBRE_ADMIN = "administrador"
-LOOPBACK = {"127.0.0.1", "::1"}
+
+
+def _desde_red_permitida(direccion: str) -> bool:
+    """Indica si la IP del cliente pertenece a ``AUTH_DISABLED_REDES``."""
+    try:
+        ip = ipaddress.ip_address(direccion)
+    except ValueError:
+        return False
+    return any(
+        ip in ipaddress.ip_network(red, strict=False)
+        for red in settings.AUTH_DISABLED_REDES
+    )
 
 
 def activo_para(request) -> bool:
@@ -19,7 +34,7 @@ def activo_para(request) -> bool:
     return bool(
         settings.AUTH_DISABLED
         and settings.DEBUG
-        and request.META.get("REMOTE_ADDR") in LOOPBACK
+        and _desde_red_permitida(request.META.get("REMOTE_ADDR", ""))
     )
 
 
