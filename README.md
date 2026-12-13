@@ -303,7 +303,13 @@ X-FIME-Signature: HMAC-SHA256(cuerpo, FIME_SYNC_SECRET) en hex
 {"documentos":[{"folio","codigo","tipo","tipo_clave","fecha","nombre_parcial","huella","huella_pdf","cancelado"}]}
 ```
 
-No se envían calificaciones, montos ni estado de pago.
+No se envían calificaciones, promedio, matrícula, carrera, motivos, montos, estado de pago, fotografía ni el PDF.
+
+**Para quien administra la web:** la guía completa (qué debe construir, formato del mensaje, firma, página de
+verificación, datos de configuración y cómo probar) está en
+[`docs/integracion_con_la_web.md`](docs/integracion_con_la_web.md). Hay receptores de ejemplo, ya probados contra
+este comando, en [`docs/receptor_ejemplo.py`](docs/receptor_ejemplo.py) y
+[`docs/receptor_ejemplo.php`](docs/receptor_ejemplo.php).
 
 ## Calidad de código
 
