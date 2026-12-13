@@ -110,6 +110,37 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
 `DJANGO_HTTPS=1` y `CSRF_TRUSTED_ORIGINS=https://<servidor>` en `.env`. Si el nombre con que se entra no está en
 `DJANGO_ALLOWED_HOSTS`, Django responde «400 Bad Request».
 
+## Dejar la base en cero (pasar de las pruebas al uso real)
+
+`python manage.py vaciar_documentos` borra **lo emitido** y conserva **la configuración**:
+
+| Se borra | Se conserva |
+|---|---|
+| Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio |
+| Alumnos capturados (se crean solos al emitir) | Tipos de documento: texto, campos, costos, prefijo de folio, firmante |
+| Los folios vuelven a empezar en `00001` (se cuentan con los documentos que existen) | Usuarios y contraseñas (también el administrador) |
+
+Sin `--confirmar` solo **muestra** lo que borraría; con `--confirmar` lo borra en una sola operación (todo o nada),
+reinicia los id y compacta el archivo. Antes de borrar: haz un respaldo y recuerda que **los códigos QR de esos
+documentos dejan de validar** y que, si ya corriste `sincronizar_web`, la web de la FIME conservará su copia.
+
+```powershell
+# Desarrollo (Windows), desde la carpeta del proyecto:
+$env:DJANGO_DEBUG = "1"
+.\backend\.venv\Scripts\python.exe backend\manage.py vaciar_documentos              # solo muestra
+.\backend\.venv\Scripts\python.exe backend\manage.py vaciar_documentos --confirmar   # borra
+```
+
+```bash
+# Docker (servidor):
+docker compose exec web python manage.py vaciar_documentos --confirmar
+```
+
+Empezar **totalmente** de cero (borrar también usuarios y lo editado en el panel) es borrar el archivo
+`backend/db.sqlite3` (desarrollo) o el volumen `/data` (`docker compose down -v`); al arrancar se recrean las
+carreras y plantillas iniciales, pero hay que volver a crear al administrador y reescribir cualquier cambio
+hecho en `/admin/` (costos, firmante, prefijos). Para casi todos los casos conviene `vaciar_documentos`.
+
 ## Carreras, documentos y campos (se administran en `/admin/`)
 
 - **Carreras y planes de estudios**: la secretaria elige la carrera (se muestra con sus siglas) y su
