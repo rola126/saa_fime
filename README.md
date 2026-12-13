@@ -300,10 +300,10 @@ programarlo con el Programador de tareas de Windows (p. ej. cada 10 min). Si fal
 ```
 POST <FIME_SYNC_URL>
 X-FIME-Signature: HMAC-SHA256(cuerpo, FIME_SYNC_SECRET) en hex
-{"documentos":[{"folio","codigo","tipo","tipo_clave","fecha","nombre_parcial","huella","huella_pdf","cancelado"}]}
+{"documentos":[{"folio","codigo","tipo","tipo_clave","fecha","nombre","carrera","huella","huella_pdf","cancelado"}]}
 ```
 
-No se envían calificaciones, promedio, matrícula, carrera, motivos, montos, estado de pago, fotografía ni el PDF.
+Se envían el tipo de documento y el nombre completo y la carrera del alumno (la web los muestra al verificar). No se envían calificaciones, promedio, matrícula, motivos, montos, estado de pago, fotografía ni el PDF.
 
 **Para quien administra la web:** la guía completa (qué debe construir, formato del mensaje, firma, página de
 verificación, datos de configuración y cómo probar) está en

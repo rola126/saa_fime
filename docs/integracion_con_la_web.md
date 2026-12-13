@@ -53,7 +53,8 @@ Ejemplo real de un documento:
       "tipo": "Constancia de Estudios",
       "tipo_clave": "01",
       "fecha": "2026-12-13T03:32:33.288385+00:00",
-      "nombre_parcial": "A** S**** T****** G****",
+      "nombre": "ANA SOFÍA TREVIÑO GARZA",
+      "carrera": "Ingeniería en Sistemas Computacionales",
       "huella": "93036c8c5059a62580cee1b4626203e155f3a3ede5b0cebde66d905c6181dfb8",
       "huella_pdf": "bb25e3fc59db4b71161f0483f32a9f00f50aba7199fc2a5918b76e3909476e3c",
       "cancelado": false
@@ -68,13 +69,17 @@ Ejemplo real de un documento:
 | `codigo` | Código de verificación: 12 caracteres, **es la llave única** del documento. Es lo que va en el QR. |
 | `tipo`, `tipo_clave` | Nombre del documento y su número de tipo: `01` Estudios, `02` Terminación, `03` Promedio, `04` Justificante. |
 | `fecha` | Fecha y hora de emisión, en **UTC** (ISO 8601). Conviértela a hora de Coahuila al mostrarla. |
-| `nombre_parcial` | Nombre con las letras ocultas (`A** S**** T****** G****`): primera letra de cada palabra. |
+| `nombre` | **Nombre completo** de la persona a quien se expidió el documento, en mayúsculas, tal como está impreso en la hoja. |
+| `carrera` | Carrera del alumno, tal como está impresa en la hoja. |
 | `huella`, `huella_pdf` | Huellas SHA-256 del contenido y del PDF. Se guardan; por ahora no se usan para mostrar nada. |
 | `cancelado` | `true` si el documento fue cancelado (no tiene validez). |
 
-**Lo que la web NO recibe**: la fotografía, el PDF, la matrícula, la carrera, el promedio, el motivo de las faltas,
-el nombre completo ni nada de cobro. El sistema de la Facultad tiene su propio portal con más detalle; la web solo
-confirma que el documento existe y sigue vigente.
+**Lo que la web recibe y debe mostrar**: el **tipo de documento** (`tipo`), el **nombre del alumno** (`nombre`)
+y su **carrera** (`carrera`), junto con el folio, la fecha y si sigue vigente. Con eso quien verifica compara
+contra la hoja que tiene en la mano.
+
+**Lo que la web NO recibe**: la fotografía, el PDF, la matrícula, el promedio, el motivo de las faltas
+ni nada de cobro. El sistema de la Facultad tiene su propio portal con más detalle.
 
 Un mismo mensaje puede traer hasta **100 documentos**. Cuando un documento se cancela, **se vuelve a enviar el mismo
 `codigo` con `cancelado: true`**.
@@ -120,12 +125,15 @@ if (!hash_equals($esperada, $_SERVER['HTTP_X_FIME_SIGNATURE'] ?? '')) { http_res
 
 | Caso | Qué mostrar |
 |---|---|
-| Existe y `cancelado` es `false` | "Documento emitido y vigente": tipo, folio, fecha de emisión y nombre parcial. |
-| Existe y `cancelado` es `true` | "Documento cancelado: fue emitido, pero ya no tiene validez". |
+| Existe y `cancelado` es `false` | "Documento emitido y vigente": **tipo de documento**, **nombre del alumno**, **carrera**, folio y fecha de emisión. |
+| Existe y `cancelado` es `true` | "Documento cancelado: fue emitido, pero ya no tiene validez". Puede mostrar tipo, nombre y carrera, pero **sin** la leyenda de vigente. |
 | No existe | "Código no encontrado". Añade: *"Si el documento se emitió hace menos de 15 minutos, intente de nuevo"* (el envío no es instantáneo, ver abajo). |
 
 - **No** muestres una lista de documentos ni permitas recorrer códigos; busca solo por código exacto y limita los
   intentos por dirección IP (por ejemplo, 30 por minuto).
+- Como la página muestra el nombre completo, **el código es lo único que protege esos datos**: nunca permitas buscar
+  por nombre, usa HTTPS, y evita que los buscadores indexen la página (`<meta name="robots" content="noindex">` y
+  `Disallow: /verificar` en `robots.txt`).
 - **No** se ofrece descargar el documento desde la web.
 
 ### Retraso normal

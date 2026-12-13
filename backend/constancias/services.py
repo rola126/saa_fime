@@ -125,11 +125,6 @@ def cancelar_documento(documento: Documento, motivo: str) -> Documento:
     return documento
 
 
-def nombre_parcial(nombre: str) -> str:
-    """Oculta parte del nombre para exposición pública: ``JUAN`` -> ``J***``."""
-    return " ".join(p[0] + "*" * (len(p) - 1) for p in nombre.split())
-
-
 def estado_de(documento: Documento) -> str:
     """``vigente``, ``cancelado`` o ``alterado`` (datos o PDF ya no coinciden)."""
     if not integridad.datos_integros(documento):
