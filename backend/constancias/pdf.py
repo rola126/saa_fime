@@ -172,6 +172,10 @@ FOTO_ANCHO, FOTO_ALTO = 2.5 * cm, 3.0 * cm  # tamaño infantil, junto al nombre
 SEPARACION_FOTO = 0.45 * cm  # entre el texto del interesado y su fotografía
 TITULO_MINIMO = 17  # pt: límite al que se achica un título largo
 DPI_LOGOS = 300  # calidad de impresión; el archivo pesa mucho menos que el original
+# Caja del logo de la facultad (horizontal: FIME y «Unidad Norte UAdeC» debajo). Con el
+# alto disponible sobre la franja del membrete, un logo de 1.62:1 mide ~3.7 cm de ancho.
+LOGO_FACULTAD_ALTO_CM = 2.3
+LOGO_FACULTAD_ANCHO_CM = 4.0
 
 
 @lru_cache(maxsize=8)
@@ -231,9 +235,17 @@ def _membrete(c):
     universidad = _imagen("LOGO_PATH", 5.5)
     if universidad:
         _dibujar(c, universidad, 0.748 * cm, _y(0.506), 5.5 * cm, 2.519 * cm)
-    facultad = _imagen("LOGO_FACULTAD_PATH", 2.3)
+    facultad = _imagen("LOGO_FACULTAD_PATH", LOGO_FACULTAD_ANCHO_CM)
     if facultad:  # cabe sobre la franja: 0.4 + 2.3 = 2.7 < 2.81
-        _dibujar(c, facultad, ANCHO - 1.2 * cm, _y(0.4), 2.3 * cm, 2.3 * cm, True)
+        _dibujar(
+            c,
+            facultad,
+            ANCHO - 1.2 * cm,
+            _y(0.4),
+            LOGO_FACULTAD_ANCHO_CM * cm,
+            LOGO_FACULTAD_ALTO_CM * cm,
+            True,
+        )
     else:  # sin logo de la facultad: su nombre, como en el Word
         c.setFillColor(NEGRO)
         c.setFont("Helvetica-Bold", 12)

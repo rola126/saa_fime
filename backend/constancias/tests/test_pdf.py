@@ -7,21 +7,38 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from PIL import Image
+from reportlab.lib.units import cm
 from reportlab.platypus import Table
 
 from constancias import integridad
 from constancias.models import Alumno, Documento, TipoDocumento
 from constancias.pdf import (
+    ANCHO,
+    LOGO_FACULTAD_ALTO_CM,
+    LOGO_FACULTAD_ANCHO_CM,
     _contenido,
     _destacados,
+    _dibujar,
     _estilos,
+    _imagen,
     _sin_huerfana,
+    _y,
     caracteres_no_imprimibles,
     fecha_larga,
     generar_pdf,
     rango_de_fechas,
     render_cuerpo,
 )
+
+
+class _Lienzo:
+    """Lienzo de mentiras: solo anota dónde y de qué tamaño se dibuja cada imagen."""
+
+    def __init__(self):
+        self.imagenes = []
+
+    def drawImage(self, imagen, x, y, w, h, mask=None):  # noqa: N802
+        self.imagenes.append((x, y, w, h))
 
 
 class PdfTest(TestCase):
@@ -62,6 +79,28 @@ class PdfTest(TestCase):
         Image.new("RGBA", (300, 200), (11, 61, 107, 255)).save(ruta)
         with override_settings(LOGO_PATH=str(ruta), LOGO_FACULTAD_PATH=str(ruta)):
             self.assertGreater(len(generar_pdf(self.doc)), 1000)
+
+    def test_el_logo_horizontal_de_la_facultad_ocupa_el_alto_del_membrete(self):
+        ruta = Path(tempfile.mkdtemp()) / "logo.png"
+        Image.new("RGBA", (1921, 1184)).save(ruta)  # mismas medidas que el logo real
+        with override_settings(LOGO_FACULTAD_PATH=str(ruta)):
+            imagen = _imagen("LOGO_FACULTAD_PATH", LOGO_FACULTAD_ANCHO_CM)
+        lienzo = _Lienzo()
+        _dibujar(
+            lienzo,
+            imagen,
+            ANCHO - 1.2 * cm,
+            _y(0.4),
+            LOGO_FACULTAD_ANCHO_CM * cm,
+            LOGO_FACULTAD_ALTO_CM * cm,
+            True,
+        )
+        x, y, w, h = lienzo.imagenes[0]
+        self.assertAlmostEqual(h, LOGO_FACULTAD_ALTO_CM * cm, places=3)  # no se achica
+        self.assertAlmostEqual(w / h, 1921 / 1184, places=2)  # sin deformarse
+        self.assertLessEqual(w, LOGO_FACULTAD_ANCHO_CM * cm)
+        self.assertGreater(y, _y(2.81))  # termina antes de la franja azul
+        self.assertAlmostEqual(x + w, ANCHO - 1.2 * cm, places=3)  # pegado al margen
 
     def test_logo_inexistente_se_ignora(self):
         with override_settings(LOGO_PATH="C:/no/existe.png"):
