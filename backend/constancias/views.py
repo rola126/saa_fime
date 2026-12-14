@@ -31,12 +31,13 @@ from .serializers import (
     VerificacionSerializer,
 )
 from .sin_login import SinLoginAdmin
+from .throttles import LoginPorUsuarioThrottle
 
 
 class LoginView(TokenObtainPairView):
     """Inicio de sesión con límite de intentos contra fuerza bruta."""
 
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [ScopedRateThrottle, LoginPorUsuarioThrottle]
     throttle_scope = "login"
 
 

@@ -1,0 +1,4 @@
+# Para desarrollar: lo de produccion mas las herramientas de calidad (no van en la imagen).
+-r requirements.txt
+coverage==7.18.0
+ruff==0.17.7

@@ -5,7 +5,6 @@ import re
 from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
-from xml.sax.saxutils import escape
 
 import qrcode
 from django.conf import settings
@@ -176,6 +175,21 @@ DPI_LOGOS = 300  # calidad de impresión; el archivo pesa mucho menos que el ori
 # alto disponible sobre la franja del membrete, un logo de 1.62:1 mide ~3.7 cm de ancho.
 LOGO_FACULTAD_ALTO_CM = 2.3
 LOGO_FACULTAD_ANCHO_CM = 4.0
+LOGO_FACULTAD_ARRIBA_CM = 0.4
+# Logo de la universidad: la caja es la del Word, pero se sube 0.3 cm (en el Word está
+# a 0.506) porque su imagen trae un margen transparente y lo visible tocaba la franja.
+LOGO_UNIVERSIDAD_ANCHO_CM = 5.5
+LOGO_UNIVERSIDAD_ALTO_CM = 2.519
+LOGO_UNIVERSIDAD_ARRIBA_CM = 0.2
+FRANJA_MEMBRETE_CM = 2.81  # distancia de la franja azul al borde superior de la hoja
+
+
+def escape(texto: str) -> str:
+    """Escapa ``& < >`` para el marcado de los párrafos de ReportLab.
+
+    Solo transforma texto; no se analiza XML en ninguna parte del sistema.
+    """
+    return texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 @lru_cache(maxsize=8)
@@ -229,19 +243,26 @@ def _membrete(c):
     """Membrete del Word oficial: logo UAdeC, logo FIME y franja azul gruesa.
 
     Medidas tomadas del encabezado del Word (en cm desde la esquina superior
-    izquierda): logo UAdeC en (0.748, 0.506) de 5.5 x 2.519 y franja azul de
-    0.127 de grosor a 2.81 del borde superior.
+    izquierda): logo UAdeC en (0.748, 0.506; aquí se sube a 0.2) de 5.5 x 2.519 y
+    franja azul de 0.127 de grosor a 2.81 del borde superior.
     """
-    universidad = _imagen("LOGO_PATH", 5.5)
+    universidad = _imagen("LOGO_PATH", LOGO_UNIVERSIDAD_ANCHO_CM)
     if universidad:
-        _dibujar(c, universidad, 0.748 * cm, _y(0.506), 5.5 * cm, 2.519 * cm)
+        _dibujar(
+            c,
+            universidad,
+            0.748 * cm,
+            _y(LOGO_UNIVERSIDAD_ARRIBA_CM),
+            LOGO_UNIVERSIDAD_ANCHO_CM * cm,
+            LOGO_UNIVERSIDAD_ALTO_CM * cm,
+        )
     facultad = _imagen("LOGO_FACULTAD_PATH", LOGO_FACULTAD_ANCHO_CM)
     if facultad:  # cabe sobre la franja: 0.4 + 2.3 = 2.7 < 2.81
         _dibujar(
             c,
             facultad,
             ANCHO - 1.2 * cm,
-            _y(0.4),
+            _y(LOGO_FACULTAD_ARRIBA_CM),
             LOGO_FACULTAD_ANCHO_CM * cm,
             LOGO_FACULTAD_ALTO_CM * cm,
             True,
@@ -250,7 +271,7 @@ def _membrete(c):
         c.setFillColor(NEGRO)
         c.setFont("Helvetica-Bold", 12)
         c.drawRightString(ANCHO - 1.27 * cm, _y(1.64), settings.DEPENDENCIA.upper())
-    _franja(c, 2.81, 0.127, AZUL)
+    _franja(c, FRANJA_MEMBRETE_CM, 0.127, AZUL)
 
 
 def _pie(c):

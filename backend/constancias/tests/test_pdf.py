@@ -14,8 +14,13 @@ from constancias import integridad
 from constancias.models import Alumno, Documento, TipoDocumento
 from constancias.pdf import (
     ANCHO,
+    FRANJA_MEMBRETE_CM,
     LOGO_FACULTAD_ALTO_CM,
     LOGO_FACULTAD_ANCHO_CM,
+    LOGO_FACULTAD_ARRIBA_CM,
+    LOGO_UNIVERSIDAD_ALTO_CM,
+    LOGO_UNIVERSIDAD_ANCHO_CM,
+    LOGO_UNIVERSIDAD_ARRIBA_CM,
     _contenido,
     _destacados,
     _dibujar,
@@ -29,6 +34,15 @@ from constancias.pdf import (
     rango_de_fechas,
     render_cuerpo,
 )
+
+
+def _extremos_visibles_cm(ruta, arriba_cm, ancho_caja_cm, alto_caja_cm):
+    """Dónde empieza y termina lo visible de un logo (cm desde el borde superior)."""
+    with Image.open(ruta) as original:
+        logo = original.convert("RGBA")
+    visible = logo.getchannel("A").point(lambda v: 255 if v > 10 else 0).getbbox()
+    escala = min(ancho_caja_cm / logo.width, alto_caja_cm / logo.height)
+    return arriba_cm + visible[1] * escala, arriba_cm + visible[3] * escala
 
 
 class _Lienzo:
@@ -101,6 +115,30 @@ class PdfTest(TestCase):
         self.assertLessEqual(w, LOGO_FACULTAD_ANCHO_CM * cm)
         self.assertGreater(y, _y(2.81))  # termina antes de la franja azul
         self.assertAlmostEqual(x + w, ANCHO - 1.2 * cm, places=3)  # pegado al margen
+
+    def test_los_logos_reales_no_tocan_la_franja_azul_del_membrete(self):
+        logos = (
+            (
+                settings.LOGO_PATH,
+                LOGO_UNIVERSIDAD_ARRIBA_CM,
+                LOGO_UNIVERSIDAD_ANCHO_CM,
+                LOGO_UNIVERSIDAD_ALTO_CM,
+            ),
+            (
+                settings.LOGO_FACULTAD_PATH,
+                LOGO_FACULTAD_ARRIBA_CM,
+                LOGO_FACULTAD_ANCHO_CM,
+                LOGO_FACULTAD_ALTO_CM,
+            ),
+        )
+        for ruta, arriba, ancho, alto in logos:
+            inicio, fin = _extremos_visibles_cm(ruta, arriba, ancho, alto)
+            self.assertLessEqual(
+                fin, FRANJA_MEMBRETE_CM - 0.2, ruta
+            )  # aire sobre la franja
+            self.assertGreaterEqual(
+                inicio, 0.3, ruta
+            )  # y no pegado al borde de la hoja
 
     def test_logo_inexistente_se_ignora(self):
         with override_settings(LOGO_PATH="C:/no/existe.png"):

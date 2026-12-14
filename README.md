@@ -20,7 +20,7 @@ Lo siguiente es para desarrollar en una computadora Windows.
 ```powershell
 cd backend
 python -m venv .venv
-.\.venv\Scripts\pip install -r requirements.txt
+.\.venv\Scripts\pip install -r requirements-dev.txt
 $env:DJANGO_DEBUG = "1"
 .\.venv\Scripts\python manage.py migrate
 .\.venv\Scripts\python manage.py cargar_inicial --admin-user admin --admin-password <CONTRASEÑA-LARGA>
@@ -251,6 +251,8 @@ hecho en `/admin/` (costos, firmante, prefijos). Para casi todos los casos convi
 |---|---|
 | `DJANGO_SECRET_KEY` | **Obligatoria** si `DJANGO_DEBUG` no es `1` |
 | `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_HTTPS` | Modo y red |
+| `NUM_PROXIES` | Cuántos proxies hay delante (por defecto `0`: se ignora `X-Forwarded-For`). Con un proxy inverso, `1` |
+| `DJANGO_HSTS_SECONDS`, `DJANGO_CSP` | HSTS (`0` = apagado; actívalo ya con HTTPS funcionando) y política de contenido (`0` = apagarla si estorba) |
 | `AUTH_DISABLED`, `AUTH_DISABLED_REDES` | `1` = modo sin login (solo con `DJANGO_DEBUG=1`; ver arriba) y las redes (CIDR) desde las que aplica; por defecto solo `127.0.0.1` |
 | `CORS_ALLOWED_ORIGINS` | Origen(es) del frontend, si se sirve desde otro dominio |
 | `CSRF_TRUSTED_ORIGINS` | Orígenes `https://…` de formularios cuando hay un proxy con HTTPS delante |
@@ -312,6 +314,65 @@ verificación, datos de configuración y cómo probar) está en
 [`docs/integracion_con_la_web.md`](docs/integracion_con_la_web.md). Hay receptores de ejemplo, ya probados contra
 este comando, en [`docs/receptor_ejemplo.py`](docs/receptor_ejemplo.py) y
 [`docs/receptor_ejemplo.php`](docs/receptor_ejemplo.php).
+
+## Seguridad
+
+**Revisión del 14 de diciembre de 2026.** Se analizó el código con *Semgrep* (77 archivos: Python, Django, OWASP,
+secretos, React/TypeScript, Docker), *Bandit*, *pip-audit* y *npm audit*, y se atacó el sistema en modo
+producción con más de 50 pruebas (acceso sin sesión, tokens JWT falsos, acceso cruzado entre secretarias,
+inyección SQL, fotos maliciosas, recorrido de rutas, texto con marcado malicioso en el PDF, fuerza bruta).
+No hay secretos en el historial de git ni vulnerabilidades conocidas en las dependencias. La revisión
+encontró y corrigió: límites de intentos que se esquivaban cambiando la cabecera `X-Forwarded-For`, y el
+sistema podía incrustarse en un marco ajeno (no había `X-Frame-Options` ni CSP en el frontend).
+
+**Defensas que trae:**
+
+- Todo exige sesión, salvo el portal de verificación (código de 12 caracteres no adivinable, con límite de
+  consultas). Una secretaria solo ve lo que emitió; solo el administrador cancela o cambia la fecha.
+- Tokens de 15 min (renovables 8 h); los sin firma o firmados con otra clave se rechazan. Límite de intentos de
+  inicio de sesión **por IP y por usuario**; `X-Forwarded-For` se ignora salvo que declares `NUM_PROXIES`.
+- La única subida de archivos es la foto: se valida, se recodifica a JPEG (sin metadatos ni código) y se rechazan
+  archivos que no sean imagen, enormes o "bombas" de descompresión. No se ejecuta nada con datos del usuario.
+- El texto del alumno se escapa en el PDF, que no hace conexiones salientes.
+- Cabeceras: `X-Frame-Options: DENY`, `Content-Security-Policy` (solo scripts propios; `DJANGO_CSP=0` la apaga si
+  estorbara en algún navegador), `nosniff` y HSTS opcional (`DJANGO_HSTS_SECONDS`).
+- Contenedor sin privilegios, dependencias fijadas, la imagen no lleva las herramientas de desarrollo y sin
+  `SECRET_KEY` el servidor se niega a arrancar.
+
+**Antes de usarlo de verdad:**
+
+1. Quitar `AUTH_DISABLED` y crear el administrador con una contraseña larga (`cargar_inicial --admin-user …`).
+2. **HTTPS**: sin él, contraseñas y tokens viajan en claro por la red. Pon delante un proxy inverso con
+   certificado y define `DJANGO_HTTPS=1`, `CSRF_TRUSTED_ORIGINS` y `NUM_PROXIES=1`; cuando funcione bien, `DJANGO_HSTS_SECONDS`.
+3. No exponer el puerto a Internet. `docker-compose.yml` publica el puerto en **todas** las interfaces; si el proxy
+   está en la misma máquina, cámbialo a `"127.0.0.1:8000:8000"`.
+4. Mantener actualizados Windows/Linux, Docker y las dependencias (repite la revisión de abajo de vez en cuando).
+
+**Contra ransomware.** El sistema no es la puerta de entrada típica (no sube ni ejecuta archivos); el riesgo
+está en el equipo que lo aloja: Escritorio remoto expuesto, contraseñas débiles, phishing, sistema sin parches.
+Lo que realmente te salva es el **respaldo**: copia diaria de la base de datos (ver Respaldos) a un disco o USB
+que **no quede conectado ni como unidad de red** (3 copias, 2 medios, 1 fuera de línea), y probar de vez en
+cuando que se puede restaurar. Además: que el servicio corra con un usuario sin privilegios, activar el
+antivirus y el «Acceso controlado a carpetas» de Windows, y no navegar ni leer correo en el servidor.
+
+**Límites conocidos:**
+
+- El sello de integridad es un SHA-256 sin llave: detecta cambios accidentales, pero quien pueda escribir en la
+  base podría recalcularlo. Mejora recomendada: HMAC con una llave guardada fuera de la base.
+- Los límites de intentos se cuentan por proceso (con 2 *workers*, casi el doble) y se reinician al reiniciar.
+- No hay segundo factor de autenticación ni bitácora de cambios del pago.
+- La CSP no se pudo probar con el visor de PDF de todos los navegadores: si el PDF no abre, `DJANGO_CSP=0`.
+
+**Repetir la revisión** (las herramientas se instalan aparte, no forman parte del proyecto):
+
+```powershell
+python -m venv $env:TEMP\seguridad; & $env:TEMP\seguridad\Scripts\pip install semgrep bandit pip-audit
+$env:PYTHONUTF8 = "1"
+& $env:TEMP\seguridad\Scripts\semgrep scan --metrics=off --config p/python --config p/django --config p/security-audit --config p/owasp-top-ten --config p/secrets --config p/react --config p/typescript --config p/dockerfile backend frontend/src Dockerfile docker
+& $env:TEMP\seguridad\Scripts\bandit -r backend/constancias backend/config -x backend/constancias/tests
+& $env:TEMP\seguridad\Scripts\pip-audit -r backend/requirements.txt --no-deps --disable-pip
+cd frontend; npm audit
+```
 
 ## Calidad de código
 

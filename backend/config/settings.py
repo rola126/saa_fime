@@ -17,7 +17,7 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
     if not DEBUG:
         raise RuntimeError("Define DJANGO_SECRET_KEY (o DJANGO_DEBUG=1 en desarrollo).")
-    SECRET_KEY = "solo-para-desarrollo-local"  # noqa: S105
+    SECRET_KEY = "solo-para-desarrollo-local"  # noqa: S105  # nosec B105
 
 # Modo TEMPORAL sin login (entra como administrador). Solo en desarrollo local.
 AUTH_DISABLED = os.environ.get("AUTH_DISABLED", "0") == "1"
@@ -50,6 +50,8 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    # La primera: también ve las respuestas que WhiteNoise da por su cuenta.
+    "constancias.seguridad.CabecerasSeguridadMiddleware",
     "django.middleware.security.SecurityMiddleware",
     # Tras SecurityMiddleware se inserta WhiteNoise (ver STATIC_ROOT, más abajo).
     "corsheaders.middleware.CorsMiddleware",
@@ -136,7 +138,16 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
     ],
-    "DEFAULT_THROTTLE_RATES": {"anon": "60/min", "user": "300/min", "login": "10/min"},
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "60/min",
+        "user": "300/min",
+        "login": "10/min",
+        "login_usuario": "10/min",
+    },
+    # Cuántos proxies hay delante. Con 0 (sin proxy) la IP del cliente es la de la
+    # conexión y la cabecera X-Forwarded-For se ignora: si no, cualquiera esquivaría
+    # los límites de intentos cambiándola en cada petición. Con un proxy inverso: 1.
+    "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "0")),
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
 }
 
@@ -148,12 +159,21 @@ SIMPLE_JWT = {
 # Origen(es) del frontend autorizados a llamar la API.
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
 
-# El portal de verificación muestra el PDF original en un marco de la misma página.
-X_FRAME_OPTIONS = "SAMEORIGIN"
+# Ninguna página puede incrustar el sistema en un marco (clickjacking).
+X_FRAME_OPTIONS = "DENY"
+
+# Política de contenido (CSP) en las páginas del sistema; DJANGO_CSP=0 la apaga.
+CSP_ACTIVA = os.environ.get("DJANGO_CSP", "1") == "1"
+
+# La sesión del panel /admin/ dura una jornada (como el token de la API), no 2 semanas.
+SESSION_COOKIE_AGE = 8 * 60 * 60
 
 # --- Seguridad en producción -------------------------------------------------
 if not DEBUG:
     SECURE_CONTENT_TYPE_NOSNIFF = True
+    # HSTS (el navegador exige HTTPS en adelante): 0 = apagado. Actívalo solo cuando
+    # el servidor ya responda bien por HTTPS, p. ej. DJANGO_HSTS_SECONDS=31536000.
+    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "0"))
     SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = (
         os.environ.get("DJANGO_HTTPS", "1") == "1"
     )
