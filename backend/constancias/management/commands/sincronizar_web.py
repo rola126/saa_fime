@@ -3,8 +3,10 @@
 Ejecutar periódicamente con el Programador de tareas de Windows, p. ej. cada 10 min:
     python manage.py sincronizar_web
 
-Seguridad: el cuerpo JSON va firmado con HMAC-SHA256 (cabecera X-FIME-Signature) usando
-FIME_SYNC_SECRET, y solo se envían datos mínimos (sin calificaciones ni estado de pago).
+Seguridad: el cuerpo JSON va firmado con HMAC-SHA256 (cabecera X-FIME-Signature)
+usando FIME_SYNC_SECRET. Se envían los datos que la web muestra al verificar (tipo de
+documento, nombre y carrera del alumno) y las huellas; nunca calificaciones, matrícula,
+foto ni cobro.
 """
 
 import hashlib
@@ -17,21 +19,22 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from constancias.models import Documento
-from constancias.services import nombre_parcial
 
 LOTE = 100
 
 
 def registro(d):
     """Serializa un documento con los datos mínimos que se publican en la web."""
-    nombre = d.datos.get("nombre", "")
     return {
         "folio": d.folio,
+        "codigo": d.codigo,
         "tipo": d.tipo.nombre,
+        "tipo_clave": d.tipo.clave,
         "fecha": d.fecha.isoformat(),
-        "nombre_parcial": nombre_parcial(nombre),
+        "nombre": d.datos.get("nombre", ""),
+        "carrera": d.datos.get("carrera", ""),
         "huella": d.huella,
-        "sello": d.sello,
+        "huella_pdf": d.huella_pdf,
         "cancelado": d.cancelado,
     }
 

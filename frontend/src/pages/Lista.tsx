@@ -3,20 +3,30 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { abrirPdf } from '../api/pdf'
 import { ETIQUETA_PAGO } from '../api/types'
-import type { Documento, Pagina } from '../api/types'
+import type { Documento, Pagina, TipoDocumento } from '../api/types'
 import PagoBadge from '../components/PagoBadge'
 
 export default function Lista() {
   const [q, setQ] = useState('')
   const [estado, setEstado] = useState('')
+  const [tipo, setTipo] = useState('')
+  const [tipos, setTipos] = useState<TipoDocumento[]>([])
   const [pagina, setPagina] = useState(1)
   const [datos, setDatos] = useState<Pagina<Documento> | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
+    api
+      .get<TipoDocumento[]>('/tipos/')
+      .then(setTipos)
+      .catch(() => setTipos([])) // sin tipos solo se pierde el filtro
+  }, [])
+
+  useEffect(() => {
     const params = new URLSearchParams({ page: String(pagina) })
     if (q.trim()) params.set('q', q.trim())
     if (estado) params.set('estado_pago', estado)
+    if (tipo) params.set('tipo', tipo)
     // Pequeña espera para no consultar en cada tecla.
     const espera = setTimeout(() => {
       api
@@ -28,7 +38,7 @@ export default function Lista() {
         .catch(() => setError('No se pudo cargar la lista.'))
     }, 250)
     return () => clearTimeout(espera)
-  }, [q, estado, pagina])
+  }, [q, estado, tipo, pagina])
 
   const totalPaginas = datos ? Math.max(1, Math.ceil(datos.count / 25)) : 1
 
@@ -46,6 +56,21 @@ export default function Lista() {
             setPagina(1)
           }}
         />
+        <select
+          aria-label="Filtrar por tipo de documento"
+          value={tipo}
+          onChange={(e) => {
+            setTipo(e.target.value)
+            setPagina(1)
+          }}
+        >
+          <option value="">Todos los documentos</option>
+          {tipos.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.clave} · {t.nombre}
+            </option>
+          ))}
+        </select>
         <select
           aria-label="Filtrar por pago"
           value={estado}
@@ -89,7 +114,9 @@ export default function Lista() {
                   <td data-label="Alumno">
                     {d.alumno.matricula} {d.destinatario}
                   </td>
-                  <td data-label="Documento">{d.tipo}</td>
+                  <td data-label="Documento">
+                    <span className="clave">{d.tipo_clave}</span> {d.tipo}
+                  </td>
                   <td data-label="Fecha">{new Date(d.fecha).toLocaleDateString('es-MX')}</td>
                   <td data-label="Pago">
                     <PagoBadge estado={d.estado_pago} />

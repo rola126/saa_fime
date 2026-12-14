@@ -1,17 +1,43 @@
 """Modelos del dominio: carreras, tipos de documento, alumnos y documentos."""
 
 import re
+import secrets
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import (
+    MaxValueValidator,
+    MinValueValidator,
+    RegexValidator,
+)
 from django.db import models, transaction
 from django.utils import timezone
 
 # Variables que el sistema ya llena; un campo propio no puede usar estas claves.
 CLAVES_RESERVADAS = {
     "matricula", "nombre", "carrera", "plan", "duracion", "folio", "fecha",
+    "institucion", "dependencia", "unidad",
 }  # fmt: skip
+
+
+ALFABETO_CODIGO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # sin 0/O ni 1/I/L (se confunden)
+LARGO_CODIGO = 12
+MAX_TIPOS = 99  # el número de tipo tiene dos dígitos
+
+
+def nuevo_codigo():
+    """Código aleatorio de verificación (≈59 bits: no se puede adivinar)."""
+    return "".join(secrets.choice(ALFABETO_CODIGO) for _ in range(LARGO_CODIGO))
+
+
+def formatear_codigo(codigo):
+    """``ABCDEFGHJKMN`` -> ``ABCD-EFGH-JKMN``."""
+    return "-".join(codigo[i : i + 4] for i in range(0, len(codigo), 4))
+
+
+def normalizar_codigo(texto):
+    """Acepta el código con guiones, espacios o minúsculas: ``abcd-efgh-jkmn``."""
+    return "".join(c for c in texto.upper() if c.isalnum())
 
 
 class Carrera(models.Model):
@@ -62,7 +88,50 @@ class PlanEstudios(models.Model):
 class TipoDocumento(models.Model):
     """Plantilla de documento. El administrador puede crear nuevos tipos."""
 
+    class Formato(models.TextChoices):
+        """Aspecto de la hoja."""
+
+        OFICIAL = "oficial", "Oficial: texto formal, con la validación al pie"
+        SENCILLO = (
+            "sencillo",
+            "Sencillo: texto corto y letra grande, con la validación debajo",
+        )
+
     nombre = models.CharField(max_length=120, unique=True)
+    formato = models.CharField(
+        max_length=10,
+        choices=Formato.choices,
+        default=Formato.OFICIAL,
+        help_text="Cómo se ve la hoja. Los documentos ya emitidos no cambian.",
+    )
+    folio_prefijo = models.CharField(
+        "prefijo del folio",
+        max_length=15,
+        blank=True,
+        validators=[
+            RegexValidator(
+                r"^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$",
+                "Solo letras, números y guiones, sin espacios (ej. CE).",
+            )
+        ],
+        help_text="Clave del área que expide, p. ej. CE (Control Escolar): el folio "
+        "queda CE-2026-00001, con su propio consecutivo. Vacío = el general (SACAD). "
+        "Los tipos con el mismo prefijo comparten consecutivo.",
+    )
+    firmante_cargo = models.CharField(
+        "cargo del firmante",
+        max_length=200,
+        blank=True,
+        help_text="Vacío = firma el Director de la Facultad (de la configuración). Si "
+        "escribes un cargo, el documento lo imprime con el nombre de abajo.",
+    )
+    firmante_nombre = models.CharField(
+        "nombre del firmante",
+        max_length=120,
+        blank=True,
+        help_text="Solo con un cargo propio. Si lo dejas vacío se imprime únicamente "
+        "el cargo.",
+    )
     cuerpo = models.TextField(
         help_text="Texto del documento. Variables: {nombre} {matricula} {carrera} "
         "{duracion} {fecha} {folio} y la clave de cada campo propio, p. ej. "
@@ -77,14 +146,63 @@ class TipoDocumento(models.Model):
         help_text="Permite emitir a alumnos de carreras o planes inactivos "
         "(p. ej. la constancia de terminación para egresados).",
     )
+    numero = models.PositiveSmallIntegerField(
+        "número de tipo",
+        unique=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(99)],
+        help_text=(
+            "Número que identifica este tipo de documento (01, 02…). Se asigna solo "
+            "(déjalo en blanco); no se puede cambiar si ya hay documentos de este tipo."
+        ),
+    )
 
     class Meta:
         verbose_name = "tipo de documento"
         verbose_name_plural = "tipos de documento"
-        ordering = ["nombre"]
+        ordering = ["numero"]
 
     def __str__(self):
         return self.nombre
+
+    def save(self, *args, **kwargs):
+        """Asigna el siguiente número libre y no deja cambiarlo si ya hay documentos."""
+        self.folio_prefijo = self.folio_prefijo.strip().upper()
+        if self.numero is None:
+            ultimo = TipoDocumento.objects.aggregate(m=models.Max("numero"))["m"]
+            self.numero = (ultimo or 0) + 1
+            if self.numero > MAX_TIPOS:
+                msg = f"Ya existen {MAX_TIPOS} tipos de documento."
+                raise ValidationError(msg)
+        elif self.pk:
+            antes = (
+                TipoDocumento.objects.filter(pk=self.pk)
+                .values_list("numero", flat=True)
+                .first()
+            )
+            if antes not in (None, self.numero) and self.documento_set.exists():
+                msg = (
+                    "El número de un tipo con documentos emitidos no se puede cambiar."
+                )
+                raise ValidationError(msg)
+        super().save(*args, **kwargs)
+
+    @property
+    def clave(self):
+        """El número de tipo con dos dígitos: ``01``."""
+        return f"{self.numero:02d}"
+
+    @property
+    def prefijo_de_folio(self) -> str:
+        """Prefijo con el que se numeran sus documentos: el propio o el general."""
+        return self.folio_prefijo or settings.FOLIO_PREFIJO
+
+    @property
+    def firmante(self) -> tuple[str, str]:
+        """(nombre, cargo) que cierra el documento: el del tipo o el del Director."""
+        if self.firmante_cargo:
+            return self.firmante_nombre, self.firmante_cargo
+        return settings.FIRMANTE_NOMBRE, settings.FIRMANTE_CARGO
 
 
 class CampoTipo(models.Model):
@@ -96,7 +214,9 @@ class CampoTipo(models.Model):
         TEXTO = "texto", "Texto corto"
         PARRAFO = "parrafo", "Párrafo"
         FECHA = "fecha", "Fecha"
+        MES_ANIO = "mes_anio", "Mes y año"
         NUMERO = "numero", "Número"
+        PROMEDIO = "promedio", "Promedio (de 0 a 100, hasta 2 decimales)"
         ANIO = "anio", "Año (4 dígitos)"
         ELECCION = "eleccion", "Elegir de una lista"
         SEMESTRE = "semestre", "Semestre (1 hasta la duración de la carrera)"
@@ -113,6 +233,15 @@ class CampoTipo(models.Model):
         blank=True, help_text="Solo para «Elegir de una lista»: una opción por línea."
     )
     requerido = models.BooleanField(default=True)
+    valor_inicial = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text=(
+            "Texto que aparece ya escrito al emitir; la secretaria puede cambiarlo o, "
+            "si el campo no es obligatorio, borrarlo para omitirlo. También se usa en "
+            "los documentos emitidos antes de que existiera este campo."
+        ),
+    )
     orden = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
@@ -158,7 +287,7 @@ class Alumno(models.Model):
 
 
 class Documento(models.Model):
-    """Documento emitido y firmado, con su control de pago."""
+    """Documento emitido, con su huella digital y su control de pago."""
 
     class Pago(models.TextChoices):
         """Estados posibles del pago."""
@@ -182,8 +311,15 @@ class Documento(models.Model):
     recibo = models.CharField("folio de recibo", max_length=60, blank=True)
     observaciones = models.TextField(blank=True)
 
-    huella = models.CharField(max_length=64, editable=False)  # SHA-256
-    sello = models.TextField(editable=False)  # firma Ed25519 (base64)
+    # Código no adivinable que va en el QR y se escribe en la hoja (12 caracteres).
+    codigo = models.CharField(max_length=12, unique=True, editable=False)
+    huella = models.CharField(max_length=64, editable=False)  # SHA-256 de los datos
+    # SHA-256 del PDF exacto que se entregó: detecta si el PDF guardado fue tocado.
+    huella_pdf = models.CharField(
+        max_length=64, blank=True, db_index=True, editable=False
+    )
+    # SHA-256 de la fotografía con que se emitió; vacío si el documento no lleva foto.
+    huella_foto = models.CharField(max_length=64, blank=True, editable=False)
     cancelado = models.BooleanField(default=False)
     motivo_cancelacion = models.CharField(max_length=200, blank=True)
     sincronizado = models.DateTimeField(null=True, blank=True, editable=False)
@@ -194,15 +330,65 @@ class Documento(models.Model):
     def __str__(self):
         return self.folio
 
+    @property
+    def tiene_foto(self) -> bool:
+        """Indica si el documento se emitió con la fotografía del interesado."""
+        return bool(self.huella_foto)
+
     @staticmethod
-    def siguiente_folio():
-        """Calcula el siguiente folio del año, p. ej. ``FIME-2026-000001``."""
-        anio = timezone.now().year
+    def siguiente_folio(tipo=None):
+        """Siguiente folio del año, p. ej. ``SACAD-2026-00001`` o ``CE-2026-00001``.
+
+        El prefijo es el del tipo de documento (su área: Secretaría Académica,
+        Control Escolar…) o, si no tiene, ``FOLIO_PREFIJO``. Cada prefijo lleva su
+        propio consecutivo, que reinicia cada año; los tipos que comparten prefijo
+        comparten consecutivo.
+        """
+        prefijo = tipo.prefijo_de_folio if tipo else settings.FOLIO_PREFIJO
+        anio = timezone.localdate().year  # coherente con la fecha impresa
+        base = f"{prefijo}-{anio}-"
         with transaction.atomic():
             n = (
                 Documento.objects.select_for_update()
-                .filter(folio__startswith=f"FIME-{anio}-")
+                .filter(folio__startswith=base)
                 .count()
                 + 1
             )
-        return f"FIME-{anio}-{n:06d}"
+        return f"{base}{n:05d}"
+
+    @property
+    def codigo_visible(self):
+        """El código en grupos de cuatro para leerlo y teclearlo: ``ABCD-EFGH-JKMN``."""
+        return formatear_codigo(self.codigo)
+
+
+class ArchivoPdf(models.Model):
+    """PDF exacto que se entregó al emitir el documento.
+
+    Se guarda aparte para que las consultas de documentos nunca carguen los bytes.
+    Editar después la plantilla no cambia lo ya emitido: el archivo es este.
+    """
+
+    documento = models.OneToOneField(
+        Documento, on_delete=models.PROTECT, related_name="archivo", editable=False
+    )
+    contenido = models.BinaryField(editable=False)
+
+    def __str__(self):
+        return f"PDF de {self.documento_id}"
+
+
+class FotoDocumento(models.Model):
+    """Fotografía (JPEG ya recortada) con la que se emitió un documento.
+
+    Va aparte, como el PDF, para que las consultas de documentos no carguen los
+    bytes. Solo existe ligada a su documento: no es un expediente del alumno.
+    """
+
+    documento = models.OneToOneField(
+        Documento, on_delete=models.PROTECT, related_name="foto", editable=False
+    )
+    imagen = models.BinaryField(editable=False)
+
+    def __str__(self):
+        return f"Foto de {self.documento_id}"

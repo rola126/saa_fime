@@ -1,13 +1,17 @@
 # Generador de Constancias FIME
 
-Sistema local para que las secretarias emitan constancias y otros documentos en PDF con sello
-digital verificable, control de pago (pagado / no pagado / beca) y sincronización con la web de
-la FIME.
+Sistema local para que las secretarias emitan constancias y otros documentos **100 % digitales** (PDF sin
+firma ni impresión) que cualquiera puede verificar en un portal público, con control de pago
+(pagado / no pagado / beca) y sincronización con la web de la FIME.
 
 ```
 backend/    API REST (Django + Django REST Framework + JWT)
 frontend/   SPA responsiva (React + TypeScript + Vite)
+Dockerfile, docker-compose*.yml, docker/   Instalación en el servidor de la facultad
 ```
+
+**Para instalar en el servidor de la facultad ve a [Instalación en el servidor (Docker)](#instalación-en-el-servidor-docker).**
+Lo siguiente es para desarrollar en una computadora Windows.
 
 ## Puesta en marcha (desarrollo, Windows)
 
@@ -19,7 +23,6 @@ python -m venv .venv
 .\.venv\Scripts\pip install -r requirements.txt
 $env:DJANGO_DEBUG = "1"
 .\.venv\Scripts\python manage.py migrate
-.\.venv\Scripts\python manage.py generar_llaves
 .\.venv\Scripts\python manage.py cargar_inicial --admin-user admin --admin-password <CONTRASEÑA-LARGA>
 .\.venv\Scripts\python manage.py runserver 8000
 ```
@@ -43,9 +46,100 @@ login (ni para `/admin/`). Se arranca todo con:
 
 Salvaguardas: solo funciona con `DJANGO_DEBUG=1` (con `DEBUG=0` el sistema **se niega a arrancar** si
 `AUTH_DISABLED=1`) y solo para conexiones desde la misma computadora; desde otra máquina de la red se
-siguen pidiendo credenciales. El usuario `administrador` se crea solo y no tiene contraseña. Para
+siguen pidiendo credenciales (las redes permitidas se configuran con `AUTH_DISABLED_REDES`; el contenedor de prueba
+las amplía a las redes internas de Docker). El usuario `administrador` se crea solo y no tiene contraseña. Para
 activar el login real basta con no definir `AUTH_DISABLED` (los documentos ya emitidos quedan a nombre
 de `administrador`).
+
+## Instalación en el servidor (Docker)
+
+Una sola instancia compartida en un servidor de la facultad; las secretarias entran con el navegador por la
+red local. La imagen incluye la API y el frontend (un solo puerto) y guarda la base de datos (con todos los PDF emitidos) en
+un volumen (`datos`), así que se puede recrear el contenedor sin perder nada.
+
+Requisitos: Docker Engine con Docker Compose **2.24 o más nuevo**.
+
+```bash
+cp .env.example .env        # en Windows: copy .env.example .env
+# Edita .env: DJANGO_SECRET_KEY (obligatoria), DJANGO_ALLOWED_HOSTS (nombre/IP del servidor) y VERIFY_BASE_URL.
+docker run --rm python:3.13-slim python -c "import secrets; print(secrets.token_urlsafe(50))"   # para la clave
+
+docker compose up -d --build
+docker compose exec web python manage.py createsuperuser     # primer administrador
+```
+
+Abre `http://<servidor>:8000`. Las secretarias y demás usuarios se crean en `/admin/` (Usuarios; las
+secretarias **sin** «Es staff»). El contenedor arranca solo con el servidor (`restart: unless-stopped`) y
+Docker lo vigila con `GET /salud/`.
+
+**Modo de prueba sin login (temporal)**, solo para probar desde el propio servidor:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prueba.yml up -d --build
+```
+
+Entra como «administrador» sin contraseña. Es seguro únicamente porque el puerto se publica **solo en
+127.0.0.1** (nadie más en la red puede conectarse); no lo expongas en la red. Para volver al modo normal:
+`docker compose up -d` (sin el archivo de prueba).
+
+| Tarea | Comando |
+|---|---|
+| Estado / bitácora | `docker compose ps` · `docker compose logs -f web` |
+| Actualizar a una versión nueva | `git pull && docker compose up -d --build` (las migraciones corren al arrancar) |
+| Restaurar el texto de las plantillas | poner `ACTUALIZAR_PLANTILLAS=1` en `.env` y `docker compose up -d` (pierde ediciones; quítalo después) |
+| Detener / volver a arrancar | `docker compose stop` · `docker compose start` |
+
+**Respaldo** (hazlo a diario; todo —documentos, PDF emitidos y usuarios— está en un solo archivo, la base de datos):
+
+```bash
+docker compose exec -T web python -c "import sqlite3; o=sqlite3.connect('/data/db.sqlite3'); d=sqlite3.connect('/data/respaldo.sqlite3'); o.backup(d); d.close()"
+docker compose cp web:/data/respaldo.sqlite3 ./respaldo/db.sqlite3
+docker compose exec -T web rm /data/respaldo.sqlite3
+```
+
+**Restauración** en un servidor nuevo o tras perder el volumen:
+
+```bash
+docker compose up -d --no-start
+docker compose cp ./respaldo/db.sqlite3 web:/data/db.sqlite3
+docker compose run --rm --no-deps -u root --entrypoint sh web -c "chown -R app:app /data"
+docker compose start
+```
+
+Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy con HTTPS delante, define
+`DJANGO_HTTPS=1` y `CSRF_TRUSTED_ORIGINS=https://<servidor>` en `.env`. Si el nombre con que se entra no está en
+`DJANGO_ALLOWED_HOSTS`, Django responde «400 Bad Request».
+
+## Dejar la base en cero (pasar de las pruebas al uso real)
+
+`python manage.py vaciar_documentos` borra **lo emitido** y conserva **la configuración**:
+
+| Se borra | Se conserva |
+|---|---|
+| Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio |
+| Alumnos capturados (se crean solos al emitir) | Tipos de documento: texto, campos, costos, prefijo de folio, firmante |
+| Los folios vuelven a empezar en `00001` (se cuentan con los documentos que existen) | Usuarios y contraseñas (también el administrador) |
+
+Sin `--confirmar` solo **muestra** lo que borraría; con `--confirmar` lo borra en una sola operación (todo o nada),
+reinicia los id y compacta el archivo. Antes de borrar: haz un respaldo y recuerda que **los códigos QR de esos
+documentos dejan de validar** y que, si ya corriste `sincronizar_web`, la web de la FIME conservará su copia.
+
+```powershell
+# Desarrollo (Windows), desde la carpeta del proyecto:
+$env:DJANGO_DEBUG = "1"
+.\backend\.venv\Scripts\python.exe backend\manage.py vaciar_documentos              # solo muestra
+.\backend\.venv\Scripts\python.exe backend\manage.py vaciar_documentos --confirmar   # borra
+```
+
+```bash
+# Docker (servidor):
+docker compose exec web python manage.py vaciar_documentos --confirmar
+```
+
+Empezar **totalmente** de cero (borrar también usuarios y lo editado en el panel) es borrar el archivo
+`backend/db.sqlite3` (desarrollo) o el volumen `/data` (`docker compose down -v`); al arrancar se recrean las
+carreras y plantillas iniciales, pero hay que volver a crear al administrador y reescribir cualquier cambio
+hecho en `/admin/` (costos, firmante, prefijos). Para casi todos los casos conviene `vaciar_documentos`.
 
 ## Carreras, documentos y campos (se administran en `/admin/`)
 
@@ -58,14 +152,77 @@ de `administrador`).
   la opción «Acepta planes inactivos» (la Constancia de Terminación la trae activada, para egresados de
   planes ya cerrados) sí permiten elegir carreras y planes inactivos, que se muestran marcados como
   «(inactivo)». Se configura por tipo en `/admin/` → Tipos de documento.
-- **Tipos de documento**: cada uno tiene su texto y sus **campos propios** (texto, párrafo, fecha, número,
-  año, lista de opciones, semestre), con clave, etiqueta y si es obligatorio. Constancia de Estudios:
-  periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación: mes de egreso
-  (solo junio o diciembre), año de egreso y promedio.
-- **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio}` y la clave
-  de cada campo (`{semestre}`); un fragmento opcional se escribe `[si:clave] … {clave} … [/si]`.
+- **Tipos de documento**: cada uno tiene su texto y sus **campos propios** (texto, párrafo, fecha, mes y año, número,
+  promedio, año, lista de opciones, semestre), con clave, etiqueta y si es obligatorio. Las constancias
+  tienen el mismo diseño. Constancia de Estudios: «Dirigida a» opcional (por defecto «A quien corresponda»),
+  periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación: **sin destinatario**;
+  mes y año de egreso (solo mes y año, p. ej. «junio de 2026») y promedio. Promedio (03): periodo de las
+  últimas calificaciones, semestre y promedio general. El campo **Promedio** solo acepta de 0 a 100 con
+  máximo dos decimales y siempre se imprime con dos (88.1 → 88.10).
+- **Justificante de Faltas (04)**, sin costo y en **formato sencillo** (pensado para mandarse por correo y
+  validarse desde el celular): letra más grande, sin «A quien corresponda», un recuadro con las fechas y el
+  motivo, el cierre «ATENTAMENTE · En el bien fincamos el saber» con **Control Escolar** como firmante (no el
+  Director) y, justo debajo, la tarjeta «Valida este documento» con el QR grande y el código. Campos: primer día, último día (opcional: vacío = un solo día), motivo de una lista cerrada (Salud,
+  Familiar, Actividad académica o institucional, Trámite oficial, Causa de fuerza mayor) y documento
+  presentado (opcional). Solo imprime la **categoría** del motivo, no detalles médicos ni personales. El
+  periodo sale como se escribe en español (`10 de diciembre de 2026`, `del 7 al 11 de diciembre de 2026`) con
+  la variable `{rango_fechas}`, que existe en cualquier tipo que tenga un campo `fecha_inicio` (y, opcional,
+  `fecha_fin`); el sistema exige que `fecha_fin` no sea anterior a `fecha_inicio`. Las fechas no pueden ser
+  futuras. En el detalle y en el portal las etiquetas salen sin la instrucción entre paréntesis del formulario.
+- **Folio por área**: el prefijo del folio puede ser propio de cada tipo de documento (`/admin/` → Tipos de
+  documento → «Prefijo del folio»; solo letras, números y guiones, se guarda en mayúsculas). Cada prefijo lleva
+  **su propio consecutivo** que reinicia cada año: las constancias siguen en `SACAD-2026-00001, 00002…` y el
+  Justificante de Faltas (Control Escolar) lleva `CE-2026-00001, 00002…` aparte. Los tipos con el mismo prefijo
+  comparten consecutivo; un tipo sin prefijo usa el general. Cambiar el prefijo de un tipo solo afecta a los
+  documentos que se emitan después. `cargar_inicial --actualizar` restaura `CE` en el justificante.
+- **Firmante por tipo** (`/admin/` → Tipos de documento → «Cargo del firmante» y «Nombre del firmante»): si un
+  tipo define un cargo propio, el documento cierra con ese cargo (y el nombre, si se escribe; sin nombre solo
+  sale el cargo). Si el cargo está vacío firma el Director, como las constancias. Un nombre sin cargo se
+  ignora. Para el Justificante el cargo es «Control Escolar de la Facultad…» y **falta capturar el nombre**.
+  `cargar_inicial --actualizar` restaura el cargo pero no borra el nombre capturado en el panel.
+- **Formato de la hoja** (campo «Formato» de cada tipo, en `/admin/`): *Oficial* (las constancias) o
+  *Sencillo*. Solo cambia el aspecto de los documentos que se emitan después; los ya emitidos conservan su
+  PDF. En la plantilla, un bloque cuyas líneas empiezan con `! Etiqueta | valor` dibuja el recuadro de datos
+  grandes (el primero es el principal).
+- **Fotografía del alumno (opcional, en cualquier constancia)**: la secretaria elige o toma la foto al emitir
+  (en el celular abre la cámara). El navegador la reduce y el servidor la valida (solo JPG/PNG, mínimo
+  240 px por lado, máximo 2 MB), la recorta a **tamaño infantil 5:6 (2.5 × 3 cm)**, la recodifica a JPEG y le
+  quita los metadatos (p. ej. ubicación GPS). Va en la hoja junto al nombre y queda **sellada** con el
+  documento (su huella entra en la del documento: si alguien cambia la foto guardada, el portal lo marca
+  «alterado»). **No se guarda como expediente del alumno**: solo existe ligada a cada documento. En el
+  portal público, quien verifica el código ve esa foto para compararla con quien presenta el documento (solo
+  si el documento está vigente e intacto); la web de la FIME que recibe `sincronizar_web` **no** la recibe.
+- **Número de tipo**: cada tipo de documento tiene un número de dos dígitos (01 Constancia de Estudios, 02
+  Constancia de Terminación, 03 Constancia de Promedio, 04 Justificante de Faltas…) que se asigna solo, se ve junto al nombre en la lista y el detalle y sirve para
+  filtrar la lista por tipo. **No va en el folio** (que es un solo consecutivo por año). Una vez que hay
+  documentos de ese tipo, su número ya no se puede cambiar.
+- **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio} {institucion}
+  {dependencia}` y la clave de cada campo (`{semestre}`); un fragmento opcional se escribe
+  `[si:clave] … {clave} … [/si]`. Un bloque (separado por una línea en blanco) que empieza con `# ` es un
+  subtítulo, uno cuyas líneas empiezan con `>` es el destacado del interesado (primera línea = nombre) y uno
+  cuyas líneas empiezan con `|` es la ficha de datos (`| etiqueta | valor |`).
+- **Valor inicial de un campo**: sale ya escrito en el formulario; si el campo no es obligatorio la secretaria
+  puede borrarlo para omitirlo (p. ej. «A quien corresponda»). También se usa en los documentos emitidos antes
+  de que existiera el campo, que así no cambian.
+- **Ajuste a una hoja**: el texto se compone con el interlineado del Word y, solo si no cabe, se aprieta por
+  pasos; si ni así cabe, el documento no se emite.
+- **Validación documental** (ver [Validación digital](#validación-digital)): el PDF no lleva firma; una tarjeta con
+  QR, código de verificación, folio y portal permite comprobar su autenticidad.
+- **Membrete y pie**: igual que el Word oficial (medidas tomadas del encabezado/pie del `.docx`): logo UAdeC
+  y logo FIME, franja azul `#3251AC` bajo el encabezado y, en el pie, franja azul + franja dorada `#BF9B4C`
+  con la dirección (`PIE_DIRECCION`) en Arial 10 pt.
+- **Cuerpo (diseño premium)**: fecha a la derecha, título en Times con el folio al costado y filete dorado,
+  nombre del interesado destacado, ficha de datos académicos, receso vacacional opcional y, tras
+  «ATENTAMENTE», el lema «En el bien fincamos el saber» (variable `LEMA`; vacía = sin lema). Los documentos son
+  **digitales: no llevan renglón ni espacio de firma**; bajo el lema solo van el nombre y cargo de quien expide
+  (`FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, que incluye la **Unidad Norte**, variable `UNIDAD`).
+- **Validación al emitir**: el nombre y los campos solo admiten caracteres que el PDF dibuja (letras con
+  acentos, ñ, ü… pero no `Ł`, `Ő`, etc.; se avisa en lugar de imprimir un recuadro negro). Si el texto no cabe
+  en una hoja, el documento **no se emite** ni gasta folio. El folio usa el año de la hora local.
 - **Fecha de expedición**: es la de hoy; solo el administrador puede cambiarla (nunca a una fecha futura).
-- `python manage.py cargar_inicial --actualizar` restaura las plantillas iniciales (pierde ediciones).
+- `python manage.py cargar_inicial --actualizar` restaura las plantillas iniciales (pierde ediciones); con
+  `.\dev.ps1 -ActualizarPlantillas` se hace al arrancar. El PDF se dibuja **una sola vez, al emitir**, y
+  se guarda; editar una plantilla después no cambia los documentos ya emitidos.
 
 ## Roles
 
@@ -80,12 +237,13 @@ de `administrador`).
 |---|---|
 | `POST /api/auth/login/`, `/api/auth/refresh/` | JWT (acceso 15 min, renovación 8 h) |
 | `GET /api/auth/yo/` | Usuario actual y rol |
-| `GET/POST /api/documentos/` | Listar (filtros `q`, `estado_pago`, paginado) / emitir |
+| `GET/POST /api/documentos/` | Listar (filtros `q`, `estado_pago`, `tipo`, paginado) / emitir |
 | `GET/PATCH /api/documentos/{folio}/` | Detalle / actualizar pago |
 | `POST /api/documentos/{folio}/cancelar/` | Cancelar (solo admin) |
-| `GET /api/documentos/{folio}/pdf/` | PDF firmado |
+| `GET /api/documentos/{folio}/pdf/` | El PDF tal como se emitió (siempre el mismo archivo) |
 | `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración) |
-| `GET /api/verificar/{folio}/` | **Pública**: validez del documento, sin datos sensibles |
+| `GET /salud/` | **Pública**: estado de la aplicación y la base de datos (la usa Docker) |
+| `GET /api/verificar/{código}/` | **Pública**: si el código corresponde a un documento emitido y vigente, con los datos de la hoja (nunca el archivo PDF) |
 
 ## Configuración (variables de entorno del backend)
 
@@ -93,22 +251,48 @@ de `administrador`).
 |---|---|
 | `DJANGO_SECRET_KEY` | **Obligatoria** si `DJANGO_DEBUG` no es `1` |
 | `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_HTTPS` | Modo y red |
-| `AUTH_DISABLED` | `1` = modo sin login (solo con `DJANGO_DEBUG=1`; ver arriba) |
+| `AUTH_DISABLED`, `AUTH_DISABLED_REDES` | `1` = modo sin login (solo con `DJANGO_DEBUG=1`; ver arriba) y las redes (CIDR) desde las que aplica; por defecto solo `127.0.0.1` |
 | `CORS_ALLOWED_ORIGINS` | Origen(es) del frontend, si se sirve desde otro dominio |
-| `DJANGO_DB_PATH`, `KEYS_DIR` | Ubicación de la base de datos y de las llaves |
-| `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
+| `CSRF_TRUSTED_ORIGINS` | Orígenes `https://…` de formularios cuando hay un proxy con HTTPS delante |
+| `FRONTEND_DIST` | Carpeta del frontend compilado; si se define, Django lo sirve junto con la API (así corre la imagen de Docker) |
+| `DJANGO_DB_PATH` | Ubicación de la base de datos |
+| `FOLIO_PREFIJO` | Prefijo general del folio (por defecto `SACAD`: Secretaría Académica). El folio queda `SACAD-2026-00001`: prefijo, año y consecutivo de 5 dígitos que reinicia cada año. Un tipo de documento puede tener su propio prefijo (p. ej. el Justificante usa `CE`: Control Escolar). Con `FOLIO_PREFIJO=FIME-SACAD` sería `FIME-SACAD-2026-00001` |
+| `UNIDAD`, `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |
-| `VERIFY_BASE_URL` | URL base que lleva el QR (p. ej. `https://www.uadec.mx/fime-un/verificar`) |
+| `VERIFY_BASE_URL` | URL del portal de verificación que lleva el QR (p. ej. `https://constancias.uadec.mx/verificar`); el código se agrega al final |
 | `FIME_SYNC_URL`, `FIME_SYNC_SECRET` | Endpoint receptor en la web de la FIME y secreto HMAC |
 
 Frontend: `VITE_API_URL` (opcional; por defecto `/api`).
 
-## Firma electrónica
+## Validación digital
 
-Cada documento guarda una huella SHA-256 y una firma **Ed25519** de sus datos inmutables (folio,
-tipo, matrícula, nombre, periodo, fecha). La llave privada está en `backend/keys/private.pem`
-(**respáldala; no se sube a git**). Si cambia cualquier dato, la verificación falla. El QR del PDF
-abre `VERIFY_BASE_URL/<folio>`.
+Los documentos son solo digitales: no se imprimen ni llevan firma. Su autenticidad se comprueba en el
+**portal de verificación** (`/verificar`) con el **QR** o el **código** de la hoja, sin llaves ni certificados que
+cuidar:
+
+1. **Al emitir**, el sistema dibuja el PDF una vez y lo **guarda** (en la base de datos) con su huella SHA-256.
+   Cada documento recibe además un **código de verificación** aleatorio de 12 caracteres (`ABCD-EFGH-JKMN`,
+   ≈59 bits: no se puede adivinar; no usa el folio, que es consecutivo).
+2. La hoja trae un **QR** que abre `VERIFY_BASE_URL/<código>`, el código escrito y la dirección del portal.
+3. En el portal, quien recibe el documento escanea el QR (o escribe el código, con o sin guiones y en
+   minúsculas) y ve los datos tal como se expidieron —nombre, matrícula, carrera, fecha, emisor—. Debe
+   compararlos con los de su documento. **El portal no permite bajar el PDF**: el archivo solo sale del sistema
+   interno, con inicio de sesión.
+4. Estados: **vigente**, **cancelado** (se cancela desde el sistema y el portal lo refleja de inmediato) y
+   **alterado** (los datos o el PDF guardados ya no coinciden con su huella: alguien tocó la base de datos).
+
+Límites que conviene conocer: el portal confirma que **el código existe y qué datos tiene**; la persona que
+verifica debe compararlos con su hoja (un PDF retocado que conserve un código real se descubre porque los datos
+ya no coinciden con los del portal). No hay firma criptográfica del PDF (exigiría un certificado emitido por una
+autoridad): la garantía descansa en que el servidor de la facultad sea de confianza. El código y el QR dan acceso
+a los datos que ya trae la hoja (nombre, matrícula, carrera…); quien tenga el PDF tiene el código. El portal
+limita las consultas por IP (60 por minuto).
+El QR debe apuntar a una dirección a la que pueda llegar quien recibe el documento (el servidor de la facultad
+suele ser solo de la red interna): para verificar desde fuera hay que **publicar el portal** (`/verificar`,
+`/api/verificar…`) o sincronizarlo con la web de la FIME (siguiente sección).
+
+Un documento emitido antes de este mecanismo (solo existe en bases de prueba) guarda su PDF la primera vez que
+se descarga.
 
 ## Sincronización con la web de la FIME (push)
 
@@ -118,10 +302,16 @@ programarlo con el Programador de tareas de Windows (p. ej. cada 10 min). Si fal
 ```
 POST <FIME_SYNC_URL>
 X-FIME-Signature: HMAC-SHA256(cuerpo, FIME_SYNC_SECRET) en hex
-{"documentos":[{"folio","tipo","fecha","nombre_parcial","huella","sello","cancelado"}]}
+{"documentos":[{"folio","codigo","tipo","tipo_clave","fecha","nombre","carrera","huella","huella_pdf","cancelado"}]}
 ```
 
-No se envían calificaciones, montos ni estado de pago.
+Se envían el tipo de documento y el nombre completo y la carrera del alumno (la web los muestra al verificar). No se envían calificaciones, promedio, matrícula, motivos, montos, estado de pago, fotografía ni el PDF.
+
+**Para quien administra la web:** la guía completa (qué debe construir, formato del mensaje, firma, página de
+verificación, datos de configuración y cómo probar) está en
+[`docs/integracion_con_la_web.md`](docs/integracion_con_la_web.md). Hay receptores de ejemplo, ya probados contra
+este comando, en [`docs/receptor_ejemplo.py`](docs/receptor_ejemplo.py) y
+[`docs/receptor_ejemplo.php`](docs/receptor_ejemplo.php).
 
 ## Calidad de código
 
@@ -133,4 +323,4 @@ cd frontend; npm run lint; npm run format:check; npm test; npm run build
 
 ## Respaldos
 
-Programar copias periódicas de `backend/db.sqlite3` y `backend/keys/`.
+Programar copias periódicas de `backend/db.sqlite3`.

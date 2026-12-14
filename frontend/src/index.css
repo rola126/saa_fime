@@ -222,7 +222,7 @@ a:focus-visible {
 
 @media (min-width: 760px) {
   .filtros {
-    grid-template-columns: 1fr 220px;
+    grid-template-columns: 1fr 260px 160px;
   }
 }
 
@@ -324,4 +324,146 @@ a:focus-visible {
 .ayuda {
   font-size: 0.8rem;
   color: #555;
+}
+
+/* --- Fotografía del alumno (5:6, tamaño infantil, como en la hoja) --- */
+.foto-campo {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.foto-marco,
+.foto-miniatura,
+.foto-verificacion img {
+  aspect-ratio: 5 / 6;
+  object-fit: cover;
+  object-position: 50% 35%; /* igual que el recorte del servidor */
+  border: 1px solid var(--borde);
+  background: #f3f4f6;
+}
+
+.foto-marco {
+  flex: none;
+  width: 110px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: 0.8rem;
+  color: #555;
+}
+
+.foto-marco img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 35%;
+}
+
+.foto-controles {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.foto-controles .btn {
+  justify-self: start;
+}
+
+.foto-miniatura {
+  width: 96px;
+  margin: 0 0 1rem;
+  display: block;
+}
+
+.foto-verificacion {
+  margin: 0.6rem 0 1rem;
+  display: grid;
+  gap: 0.3rem;
+  justify-items: start;
+}
+
+.foto-verificacion img {
+  width: 130px;
+}
+
+.foto-verificacion figcaption {
+  font-size: 0.85rem;
+  color: #555;
+}
+
+/* --- Portal de verificación --- */
+.contenido.medio {
+  max-width: 760px;
+}
+
+.buscar {
+  display: grid;
+  gap: 0.6rem;
+  margin: 1rem 0;
+}
+
+.tarjeta.invalido {
+  border-left: 5px solid #a11;
+  background: #fdf2f2;
+  padding: 0.5rem 1rem;
+}
+
+.datos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.1rem;
+  margin: 0.6rem 0;
+}
+
+.datos dt {
+  font-weight: 600;
+  margin-top: 0.5rem;
+}
+
+.datos dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.datos .fila {
+  display: contents;
+}
+
+@media (min-width: 640px) {
+  .datos {
+    grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr);
+    gap: 0.3rem 1rem;
+  }
+
+  .datos dt {
+    margin-top: 0;
+  }
+}
+
+/* --- Campo «mes y año» --- */
+.mes-anio {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.92rem;
+}
+
+.mes-anio-controles {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 0.5rem;
+}
+
+/* Número de tipo de documento (01, 02…) */
+.clave {
+  display: inline-block;
+  min-width: 1.9em;
+  padding: 0 0.35em;
+  border-radius: 4px;
+  background: #e7edf5;
+  color: var(--azul);
+  font-weight: 600;
+  font-size: 0.85em;
+  text-align: center;
 }

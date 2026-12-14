@@ -1,11 +1,14 @@
 """Serializadores de la API."""
 
+import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers
 
+from . import foto as fotografia
 from . import services
 from .models import (
     Alumno,
@@ -15,6 +18,16 @@ from .models import (
     PlanEstudios,
     TipoDocumento,
 )
+from .pdf import TextoMuyLargoError, caracteres_no_imprimibles, mes_anio_largo
+
+
+def _imprimible(valor: str) -> str:
+    """Rechaza texto con caracteres que el PDF no puede dibujar (saldrían como ▮)."""
+    raros = caracteres_no_imprimibles(valor)
+    if raros:
+        msg = f"Caracteres que no se pueden imprimir en el PDF: {raros}"
+        raise serializers.ValidationError(msg)
+    return valor
 
 
 class PlanSerializer(serializers.ModelSerializer):
@@ -47,7 +60,7 @@ class CampoTipoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = CampoTipo
-        fields = ["clave", "etiqueta", "tipo", "opciones", "requerido"]
+        fields = ["clave", "etiqueta", "tipo", "opciones", "requerido", "valor_inicial"]
 
     def get_opciones(self, obj) -> list[str]:
         """Opciones de un campo de lista."""
@@ -55,13 +68,14 @@ class CampoTipoSerializer(serializers.ModelSerializer):
 
 
 class TipoDocumentoSerializer(serializers.ModelSerializer):
-    """Tipo de documento disponible para emitir, con sus campos."""
+    """Tipo de documento disponible para emitir, con su clave y sus campos."""
 
+    clave = serializers.CharField(read_only=True)
     campos = CampoTipoSerializer(many=True, read_only=True)
 
     class Meta:
         model = TipoDocumento
-        fields = ["id", "nombre", "costo", "acepta_planes_inactivos", "campos"]
+        fields = ["id", "clave", "nombre", "costo", "acepta_planes_inactivos", "campos"]
 
 
 class AlumnoSerializer(serializers.ModelSerializer):
@@ -75,20 +89,60 @@ class AlumnoSerializer(serializers.ModelSerializer):
             "plan": {"required": True, "allow_blank": False},
         }
 
+    def validate_nombre(self, valor: str) -> str:
+        """El nombre se imprime tal cual: solo caracteres que el PDF dibuja."""
+        return _imprimible(valor)
+
 
 def _mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:
     """Texto legible de un valor capturado."""
     if campo.tipo == CampoTipo.Tipo.FECHA:
         return date.fromisoformat(valor).strftime("%d/%m/%Y")
+    if campo.tipo == CampoTipo.Tipo.MES_ANIO:
+        return mes_anio_largo(valor)
     if campo.tipo == CampoTipo.Tipo.SEMESTRE:
         return f"{valor} de {datos.get('duracion', '?')}"
     return valor
+
+
+_INSTRUCCION = re.compile(r"\s*\([^)]*\)\s*$")
+
+
+def etiqueta_corta(etiqueta: str) -> str:
+    """Etiqueta sin la instrucción entre paréntesis que solo sirve en el formulario.
+
+    «Último día (déjalo vacío si fue un solo día)» se muestra como «Último día».
+    """
+    return _INSTRUCCION.sub("", etiqueta) or etiqueta
+
+
+def detalles_de(obj, *, con_plan=True) -> list[dict[str, str]]:
+    """Datos del documento con su etiqueta, en el orden de los campos del tipo."""
+    filas = [
+        {"etiqueta": "Matrícula", "valor": obj.datos.get("matricula", "")},
+        {"etiqueta": "Carrera", "valor": obj.datos.get("carrera", "")},
+    ]
+    if con_plan:
+        filas.append(
+            {"etiqueta": "Plan de estudios", "valor": obj.datos.get("plan", "")}
+        )
+    for campo in obj.tipo.campos.all():
+        valor = obj.datos.get(campo.clave)
+        if valor:
+            filas.append(
+                {
+                    "etiqueta": etiqueta_corta(campo.etiqueta),
+                    "valor": _mostrar(campo, valor, obj.datos),
+                }
+            )
+    return filas
 
 
 class DocumentoSerializer(serializers.ModelSerializer):
     """Lectura de un documento emitido."""
 
     tipo = serializers.StringRelatedField()
+    tipo_clave = serializers.CharField(source="tipo.clave", read_only=True)
     alumno = AlumnoSerializer(read_only=True)
     emitido_por = serializers.StringRelatedField()
     destinatario = serializers.SerializerMethodField()
@@ -97,9 +151,9 @@ class DocumentoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Documento
         fields = [
-            "folio", "tipo", "destinatario", "alumno", "detalles", "fecha",
-            "emitido_por", "estado_pago", "monto", "recibo", "observaciones",
-            "cancelado", "motivo_cancelacion",
+            "folio", "codigo", "tipo", "tipo_clave", "destinatario", "alumno",
+            "detalles", "fecha", "emitido_por", "estado_pago", "monto", "recibo",
+            "observaciones", "cancelado", "motivo_cancelacion", "tiene_foto",
         ]  # fmt: skip
 
     def get_destinatario(self, obj) -> str:
@@ -108,21 +162,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
 
     def get_detalles(self, obj) -> list[dict[str, str]]:
         """Datos capturados con su etiqueta, en el orden de los campos del tipo."""
-        filas = [
-            {"etiqueta": "Matrícula", "valor": obj.datos.get("matricula", "")},
-            {"etiqueta": "Carrera", "valor": obj.datos.get("carrera", "")},
-            {"etiqueta": "Plan de estudios", "valor": obj.datos.get("plan", "")},
-        ]
-        for campo in obj.tipo.campos.all():
-            valor = obj.datos.get(campo.clave)
-            if valor:
-                filas.append(
-                    {
-                        "etiqueta": campo.etiqueta,
-                        "valor": _mostrar(campo, valor, obj.datos),
-                    }
-                )
-        return filas
+        return detalles_de(obj)
 
 
 class _PagoMixin:
@@ -147,17 +187,40 @@ class PagoSerializer(_PagoMixin, serializers.ModelSerializer):
         fields = ["estado_pago", "monto", "recibo", "observaciones"]
 
 
+_MES_ANIO = re.compile(r"(\d{4})-(0[1-9]|1[0-2])")
+# (primer día, último día): si el tipo tiene ambos campos de fecha, el último no puede
+# ser anterior al primero (p. ej. el justificante de faltas).
+RANGOS_DE_FECHAS = (("fecha_inicio", "fecha_fin"),)
+PROMEDIO_MAXIMO = 100  # escala de calificaciones de la Universidad
+
+
 def _normalizar_campo(campo: CampoTipo, valor: str, duracion: int) -> str:
     """Valida un valor según el tipo del campo y lo devuelve normalizado."""
     tipos = CampoTipo.Tipo
     try:
         if campo.tipo == tipos.FECHA:
             return date.fromisoformat(valor).isoformat()
+        if campo.tipo == tipos.MES_ANIO:
+            anio, mes = _MES_ANIO.fullmatch(valor).groups()  # AttributeError si no
+            if not 1950 <= int(anio) <= timezone.localdate().year + 1:  # noqa: PLR2004
+                raise ValueError
+            return f"{anio}-{mes}"
         if campo.tipo == tipos.NUMERO:
             numero = Decimal(valor)
             if not numero.is_finite():
                 raise InvalidOperation
             return format(numero, "f")
+        if campo.tipo == tipos.PROMEDIO:
+            promedio = Decimal(valor)
+            if not promedio.is_finite():
+                raise InvalidOperation
+            if not 0 <= promedio <= PROMEDIO_MAXIMO:
+                msg = f"El promedio debe estar entre 0 y {PROMEDIO_MAXIMO}."
+                raise serializers.ValidationError(msg)
+            if promedio != promedio.quantize(Decimal("0.01")):
+                msg = "El promedio lleva como máximo dos decimales."
+                raise serializers.ValidationError(msg)
+            return format(promedio.quantize(Decimal("0.01")), "f")
         if campo.tipo == tipos.ANIO:
             anio = int(valor)
             if not 1950 <= anio <= timezone.localdate().year + 1:  # noqa: PLR2004
@@ -169,10 +232,12 @@ def _normalizar_campo(campo: CampoTipo, valor: str, duracion: int) -> str:
                 msg = f"El semestre debe estar entre 1 y {duracion}."
                 raise serializers.ValidationError(msg)
             return str(semestre)
-    except (ValueError, InvalidOperation) as error:
+    except (ValueError, AttributeError, InvalidOperation) as error:
         msg = {
             tipos.FECHA: "Fecha inválida (use AAAA-MM-DD).",
+            tipos.MES_ANIO: "Elige un mes y un año válidos.",
             tipos.ANIO: "Año inválido (4 dígitos).",
+            tipos.PROMEDIO: "Promedio inválido (ej. 88.14).",
         }.get(campo.tipo, "Número inválido.")
         raise serializers.ValidationError(msg) from error
     if campo.tipo == tipos.ELECCION and valor not in campo.lista_opciones():
@@ -200,6 +265,22 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
     )
     recibo = serializers.CharField(max_length=60, required=False, allow_blank=True)
     observaciones = serializers.CharField(required=False, allow_blank=True)
+    foto = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        write_only=True,
+        max_length=fotografia.FOTO_MAX_TEXTO,
+        help_text="Fotografía del interesado en base64 (data URL); opcional.",
+    )
+
+    def validate_foto(self, valor: str) -> bytes | None:
+        """Imagen ya recortada y recodificada, o ``None`` si no se envió foto."""
+        if not valor:
+            return None
+        try:
+            return fotografia.desde_texto(valor)
+        except fotografia.FotoInvalidaError as error:
+            raise serializers.ValidationError(str(error)) from error
 
     def validate_fecha(self, valor: date) -> date:
         """Solo el administrador cambia la fecha de expedición; nunca a futuro."""
@@ -250,11 +331,22 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
             if not valor:
                 if campo.requerido:
                     errores[clave] = "Este campo es obligatorio."
+                elif campo.valor_inicial:
+                    # Vacío a propósito: se guarda para distinguirlo de «sin capturar»
+                    # (que en el PDF equivale al valor inicial).
+                    limpios[clave] = ""
                 continue
             try:
-                limpios[clave] = _normalizar_campo(campo, valor, duracion)
+                limpios[clave] = _imprimible(_normalizar_campo(campo, valor, duracion))
             except serializers.ValidationError as error:
                 errores[clave] = error.detail[0]
+        for inicio, fin in RANGOS_DE_FECHAS:
+            if (
+                limpios.get(inicio)
+                and limpios.get(fin)
+                and limpios[fin] < limpios[inicio]
+            ):
+                errores.setdefault(fin, "No puede ser anterior al primer día.")
         if errores:
             raise serializers.ValidationError({"campos": errores})
         attrs["campos"] = limpios
@@ -262,14 +354,18 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
 
     def create(self, validated_data):
         """Delega la emisión a la capa de servicios."""
-        return services.emitir_documento(
-            usuario=self.context["request"].user,
-            tipo=validated_data.pop("tipo"),
-            datos_alumno=validated_data.pop("alumno"),
-            campos=validated_data.pop("campos"),
-            fecha=validated_data.pop("fecha", None),
-            **validated_data,
-        )
+        try:
+            return services.emitir_documento(
+                usuario=self.context["request"].user,
+                tipo=validated_data.pop("tipo"),
+                datos_alumno=validated_data.pop("alumno"),
+                campos=validated_data.pop("campos"),
+                fecha=validated_data.pop("fecha", None),
+                foto=validated_data.pop("foto", None),
+                **validated_data,
+            )
+        except TextoMuyLargoError as error:
+            raise serializers.ValidationError({"general": str(error)}) from error
 
 
 class CancelarSerializer(serializers.Serializer):
@@ -278,12 +374,41 @@ class CancelarSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=200)
 
 
-class VerificacionSerializer(serializers.Serializer):
-    """Respuesta pública de verificación (sin datos sensibles)."""
+class DocumentoPublicoSerializer(serializers.ModelSerializer):
+    """Lo que ve quien verifica: lo mismo que dice la hoja, sin datos de cobro."""
 
-    folio = serializers.CharField()
+    tipo = serializers.StringRelatedField()
+    codigo = serializers.CharField(source="codigo_visible")
+    nombre = serializers.SerializerMethodField()
+    emisor = serializers.SerializerMethodField()
+    detalles = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Documento
+        fields = [
+            "tipo", "folio", "codigo", "nombre", "emisor", "fecha", "detalles",
+            "tiene_foto",
+        ]  # fmt: skip
+
+    def get_emisor(self, obj) -> str:
+        """Quién expide el documento (facultad y unidad)."""
+        return f"{settings.DEPENDENCIA}, {settings.UNIDAD}"
+
+    def get_nombre(self, obj) -> str:
+        """Nombre completo de quien recibió el documento."""
+        return obj.datos.get("nombre", "")
+
+    def get_detalles(self, obj) -> list[dict[str, str]]:
+        """Datos de la hoja (sin el plan de estudios, que no sirve para comparar)."""
+        return detalles_de(obj, con_plan=False)
+
+
+class VerificacionSerializer(serializers.Serializer):
+    """Respuesta pública de verificación por código."""
+
     encontrado = serializers.BooleanField()
+    estado = serializers.ChoiceField(
+        choices=["vigente", "cancelado", "alterado", "no_encontrado"]
+    )
     valido = serializers.BooleanField()
-    tipo = serializers.CharField(allow_null=True)
-    nombre_parcial = serializers.CharField(allow_null=True)
-    fecha = serializers.DateTimeField(allow_null=True)
+    documento = DocumentoPublicoSerializer(allow_null=True)

@@ -1,7 +1,7 @@
 """Vistas de la API REST."""
 
 from django.db.models import Q, Sum
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -10,9 +10,15 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from . import firma, services
-from .models import Alumno, Carrera, Documento, TipoDocumento
-from .pdf import generar_pdf
+from . import services
+from .models import (
+    Alumno,
+    Carrera,
+    Documento,
+    FotoDocumento,
+    TipoDocumento,
+    normalizar_codigo,
+)
 from .permissions import EsAdministrador
 from .serializers import (
     AlumnoSerializer,
@@ -106,6 +112,8 @@ class DocumentoViewSet(
             )
         if estado := params.get("estado_pago"):
             qs = qs.filter(estado_pago=estado)
+        if (tipo := params.get("tipo", "")).isdigit():
+            qs = qs.filter(tipo_id=int(tipo))
         return qs
 
     def get_serializer_class(self):
@@ -155,42 +163,63 @@ class DocumentoViewSet(
 
     @action(detail=True, methods=["get"])
     def pdf(self, request, folio=None):
-        """Descarga el PDF firmado."""
+        """Descarga el PDF tal como se emitió (siempre el mismo archivo)."""
         documento = self.get_object()
         if documento.cancelado:
             return Response(
                 {"detail": "El documento está cancelado."},
                 status=status.HTTP_409_CONFLICT,
             )
-        respuesta = HttpResponse(generar_pdf(documento), content_type="application/pdf")
+        respuesta = HttpResponse(
+            services.pdf_de(documento), content_type="application/pdf"
+        )
         respuesta["Content-Disposition"] = f'inline; filename="{documento.folio}.pdf"'
         return respuesta
 
 
+def _documentos_publicos():
+    """Consulta de documentos para el portal de verificación."""
+    return Documento.objects.select_related("tipo").prefetch_related("tipo__campos")
+
+
 class VerificarView(APIView):
-    """Verificación pública de autenticidad por folio (sin datos sensibles)."""
+    """Verificación pública por código: lo que está en el QR y al pie de la hoja."""
 
     permission_classes = [AllowAny]
     authentication_classes: list = []
 
-    def get(self, request, folio):
-        """Responde si el folio existe y su sello es válido y vigente."""
-        documento = Documento.objects.filter(folio=folio).select_related("tipo").first()
-        datos = {
-            "folio": folio,
-            "encontrado": documento is not None,
-            "valido": False,
-            "tipo": None,
-            "nombre_parcial": None,
-            "fecha": None,
-        }
-        if documento:
-            datos.update(
-                valido=firma.verificar(documento) and not documento.cancelado,
-                tipo=documento.tipo.nombre,
-                nombre_parcial=services.nombre_parcial(
-                    documento.datos.get("nombre", "")
-                ),
-                fecha=documento.fecha,
-            )
-        return Response(VerificacionSerializer(datos).data)
+    def get(self, request, codigo):
+        """Responde si el código corresponde a un documento emitido y vigente."""
+        documento = _documentos_publicos().filter(codigo=normalizar_codigo(codigo))
+        return Response(
+            VerificacionSerializer(services.verificacion(documento.first())).data
+        )
+
+
+class VerificarFotoView(APIView):
+    """Fotografía del documento, para quien verifica el código en el portal.
+
+    Es la única imagen que se muestra: sirve para comparar a quien presenta el
+    documento con quien se le expidió. Solo se entrega si el documento sigue
+    vigente e intacto; en cualquier otro caso responde como si no existiera.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes: list = []
+
+    def get(self, request, codigo):
+        """Devuelve el JPEG de la foto de un documento vigente."""
+        documento = (
+            _documentos_publicos()
+            .filter(codigo=normalizar_codigo(codigo))
+            .exclude(huella_foto="")
+            .first()
+        )
+        if documento is None or services.estado_de(documento) != "vigente":
+            raise Http404
+        foto = FotoDocumento.objects.filter(documento=documento).first()
+        if foto is None:
+            raise Http404
+        respuesta = HttpResponse(bytes(foto.imagen), content_type="image/jpeg")
+        respuesta["Cache-Control"] = "private, no-store"
+        return respuesta

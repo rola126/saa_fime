@@ -10,10 +10,69 @@ interface Props {
 }
 
 const ANIO_MAX = new Date().getFullYear() + 1
+const MESES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+]
 const HOY = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD en hora local
+
+/** Mes (lista) y año (número) en dos controles, que funcionan igual en todos los navegadores. */
+function MesAnio({ campo, valor, error, onChange }: Omit<Props, 'duracion'>) {
+  const [anio = '', mes = ''] = valor.split('-')
+  const juntar = (a: string, m: string) => (a || m ? `${a}-${m}` : '')
+  return (
+    <div role="group" aria-label={campo.etiqueta} className="mes-anio">
+      <span>
+        {campo.etiqueta}
+        {!campo.requerido && <span className="ayuda"> (opcional)</span>}
+      </span>
+      <div className="mes-anio-controles">
+        <select
+          aria-label={`${campo.etiqueta}: mes`}
+          required={campo.requerido}
+          value={mes}
+          onChange={(e) => onChange(juntar(anio, e.target.value))}
+        >
+          <option value="">Mes…</option>
+          {MESES.map((nombre, i) => (
+            <option key={nombre} value={String(i + 1).padStart(2, '0')}>
+              {nombre}
+            </option>
+          ))}
+        </select>
+        <input
+          type="number"
+          aria-label={`${campo.etiqueta}: año`}
+          placeholder="Año"
+          min={1950}
+          max={ANIO_MAX}
+          step={1}
+          inputMode="numeric"
+          required={campo.requerido}
+          value={anio}
+          onChange={(e) => onChange(juntar(e.target.value, mes))}
+        />
+      </div>
+      {error && <span className="error">{error}</span>}
+    </div>
+  )
+}
 
 /** Dibuja el control adecuado para un campo propio del tipo de documento. */
 export default function CampoDinamico({ campo, valor, duracion, error, onChange }: Props) {
+  if (campo.tipo === 'mes_anio') {
+    return <MesAnio campo={campo} valor={valor} error={error} onChange={onChange} />
+  }
   const comun = { required: campo.requerido, value: valor }
   let control
   switch (campo.tipo) {
@@ -30,6 +89,19 @@ export default function CampoDinamico({ campo, valor, duracion, error, onChange 
         <input
           type="number"
           step="any"
+          inputMode="decimal"
+          {...comun}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )
+      break
+    case 'promedio':
+      control = (
+        <input
+          type="number"
+          min={0}
+          max={100}
+          step="0.01"
           inputMode="decimal"
           {...comun}
           onChange={(e) => onChange(e.target.value)}

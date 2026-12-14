@@ -24,7 +24,18 @@ AUTH_DISABLED = os.environ.get("AUTH_DISABLED", "0") == "1"
 if AUTH_DISABLED and not DEBUG:
     raise RuntimeError("AUTH_DISABLED=1 solo se permite con DJANGO_DEBUG=1.")
 
+# Redes desde las que aplica el modo sin login (por defecto, solo esta computadora).
+# En Docker las conexiones llegan con la IP del puente de Docker, así que el
+# contenedor de prueba amplía este valor y publica su puerto solo en 127.0.0.1.
+AUTH_DISABLED_REDES = env_list("AUTH_DISABLED_REDES", "127.0.0.1/32,::1/128")
+
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+# Orígenes (https://servidor) que pueden enviar formularios si hay un proxy con HTTPS.
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
+
+# Carpeta con el frontend compilado (``npm run build``). Si se define, Django lo sirve
+# junto con la API (una sola aplicación, un solo puerto): así corre en Docker.
+FRONTEND_DIST = os.environ.get("FRONTEND_DIST", "")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -40,6 +51,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Tras SecurityMiddleware se inserta WhiteNoise (ver STATIC_ROOT, más abajo).
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -72,6 +84,12 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": os.environ.get("DJANGO_DB_PATH", BASE_DIR / "db.sqlite3"),
+        "OPTIONS": {
+            # Varias secretarias emitiendo a la vez: las escrituras se serializan
+            # (así dos peticiones nunca calculan el mismo folio) y esperan su turno.
+            "transaction_mode": "IMMEDIATE",
+            "timeout": 20,
+        },
     }
 }
 
@@ -93,6 +111,16 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# WhiteNoise sirve los estáticos de Django (panel /admin/) y, si hay, el frontend.
+if FRONTEND_DIST or STATIC_ROOT.exists():
+    MIDDLEWARE.insert(
+        MIDDLEWARE.index("django.middleware.security.SecurityMiddleware") + 1,
+        "whitenoise.middleware.WhiteNoiseMiddleware",
+    )
+if FRONTEND_DIST:
+    WHITENOISE_ROOT = FRONTEND_DIST  # /, /assets/..., /favicon.svg
+    WHITENOISE_INDEX_FILE = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- API REST ---------------------------------------------------------------
@@ -120,6 +148,9 @@ SIMPLE_JWT = {
 # Origen(es) del frontend autorizados a llamar la API.
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
 
+# El portal de verificación muestra el PDF original en un marco de la misma página.
+X_FRAME_OPTIONS = "SAMEORIGIN"
+
 # --- Seguridad en producción -------------------------------------------------
 if not DEBUG:
     SECURE_CONTENT_TYPE_NOSNIFF = True
@@ -128,11 +159,12 @@ if not DEBUG:
     )
 
 # --- Sistema de constancias --------------------------------------------------
-KEYS_DIR = Path(os.environ.get("KEYS_DIR", BASE_DIR / "keys"))
 INSTITUCION = os.environ.get("INSTITUCION", "Universidad Autónoma de Coahuila")
 DEPENDENCIA = os.environ.get(
     "DEPENDENCIA", "Facultad de Ingeniería Mecánica y Eléctrica"
 )
+# La FIME tiene dos unidades; esta distingue a la Unidad Norte de la Unidad Laguna.
+UNIDAD = os.environ.get("UNIDAD", "Unidad Norte")
 CIUDAD = os.environ.get("CIUDAD", "Monclova, Coahuila")
 PIE_DIRECCION = os.environ.get(
     "PIE_DIRECCION",
@@ -143,9 +175,13 @@ LOGO_PATH = os.environ.get("LOGO_PATH", str(BASE_DIR / "assets" / "logo_uadec.pn
 LOGO_FACULTAD_PATH = os.environ.get(
     "LOGO_FACULTAD_PATH", str(BASE_DIR / "assets" / "logo_fime.png")
 )
+# Prefijo del folio: clave del área que expide (SACAD = Secretaría Académica).
+FOLIO_PREFIJO = os.environ.get("FOLIO_PREFIJO", "SACAD")
+LEMA = os.environ.get("LEMA", "En el bien fincamos el saber")  # vacío = sin lema
 FIRMANTE_NOMBRE = os.environ.get("FIRMANTE_NOMBRE", "Dr. Jesús Rolando Rodríguez Silva")
 FIRMANTE_CARGO = os.environ.get(
-    "FIRMANTE_CARGO", "Director de la Facultad de Ingeniería Mecánica y Eléctrica"
+    "FIRMANTE_CARGO",
+    "Director de la Facultad de Ingeniería Mecánica y Eléctrica, Unidad Norte",
 )
 
 # URL pública de verificación (la que lleva el QR): la página del frontend/FIME.

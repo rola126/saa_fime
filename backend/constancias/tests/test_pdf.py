@@ -1,24 +1,32 @@
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from PIL import Image
+from reportlab.platypus import Table
 
-from constancias import firma
+from constancias import integridad
 from constancias.models import Alumno, Documento, TipoDocumento
-from constancias.pdf import fecha_larga, generar_pdf, render_cuerpo
+from constancias.pdf import (
+    _contenido,
+    _destacados,
+    _estilos,
+    _sin_huerfana,
+    caracteres_no_imprimibles,
+    fecha_larga,
+    generar_pdf,
+    rango_de_fechas,
+    render_cuerpo,
+)
 
-_KEYS = Path(tempfile.mkdtemp())
 
-
-@override_settings(KEYS_DIR=_KEYS)
 class PdfTest(TestCase):
     @classmethod
     def setUpTestData(cls):
-        firma.generar_llaves(forzar=True)
         tipo = TipoDocumento.objects.create(
             nombre="Constancia", cuerpo="Se hace constar que <b>{nombre}</b> ({folio})."
         )
@@ -26,13 +34,14 @@ class PdfTest(TestCase):
         alumno = Alumno.objects.create(matricula="1", nombre="X", carrera="C")
         cls.doc = Documento(
             folio="FIME-2026-000001",
+            codigo="ABCDEFGHJKMN",
             tipo=tipo,
             alumno=alumno,
             emitido_por=usuario,
             fecha=timezone.now(),
             datos={"nombre": "<i>PEREZ</i> & HIJOS", "matricula": "1"},
         )
-        firma.firmar(cls.doc)
+        integridad.sellar_datos(cls.doc)
 
     def test_escapa_datos_del_alumno(self):
         texto = render_cuerpo(self.doc)
@@ -57,3 +66,110 @@ class PdfTest(TestCase):
     def test_logo_inexistente_se_ignora(self):
         with override_settings(LOGO_PATH="C:/no/existe.png"):
             self.assertTrue(generar_pdf(self.doc).startswith(b"%PDF"))
+
+    def test_caracteres_no_imprimibles(self):
+        self.assertEqual(caracteres_no_imprimibles("Muñoz Güemes Ç Ø Ž €"), "")
+        self.assertEqual(caracteres_no_imprimibles("Łukasz Žolik Ł Ő"), "ŁŐ")
+
+    def test_la_ultima_palabra_no_queda_sola(self):
+        self.assertEqual(
+            _sin_huerfana("para los fines a que haya lugar."),
+            "para los fines a que haya\u00a0lugar.",
+        )
+        self.assertEqual(_sin_huerfana("<b>uno dos</b>"), "<b>uno\u00a0dos</b>")
+        self.assertEqual(_sin_huerfana("sola"), "sola")
+
+    def _textos(self):
+        return [
+            getattr(p, "text", getattr(p, "texto", "")) for p in _contenido(self.doc)
+        ]
+
+    def test_el_folio_va_con_su_etiqueta_junto_al_titulo(self):
+        titulo = next(p for p in _contenido(self.doc) if isinstance(p, Table))
+        nombre, folio = titulo._cellvalues[0]  # noqa: SLF001
+        self.assertEqual(nombre.text, "Constancia")
+        self.assertEqual([p.text for p in folio], ["FOLIO", "FIME-2026-000001"])
+
+    def test_el_cierre_es_solo_nombre_y_cargo_como_en_el_word(self):
+        textos = self._textos()
+        cierre = [t for t in textos[textos.index("ATENTAMENTE") :] if t]
+        self.assertEqual(
+            cierre,
+            [
+                "ATENTAMENTE",
+                "\u00abEn el bien fincamos el saber\u00bb",
+                settings.FIRMANTE_NOMBRE,
+                settings.FIRMANTE_CARGO,
+            ],
+        )
+        # La universidad ya está en el logo y en la primera frase del texto.
+        self.assertNotIn(settings.INSTITUCION, cierre)
+
+    def test_el_lema_va_justo_despues_de_atentamente(self):
+        textos = self._textos()
+        i = textos.index("ATENTAMENTE")
+        self.assertEqual(textos[i + 1], "\u00abEn el bien fincamos el saber\u00bb")
+
+    @override_settings(LEMA="")
+    def test_sin_lema_no_se_imprime(self):
+        textos = self._textos()
+        self.assertNotIn("\u00abEn el bien fincamos el saber\u00bb", textos)
+        self.assertEqual(textos[textos.index("ATENTAMENTE") + 1], "")
+
+
+class RangoDeFechasTest(TestCase):
+    def test_un_solo_dia(self):
+        dia = date(2026, 12, 10)
+        self.assertEqual(rango_de_fechas(dia), "10 de diciembre de 2026")
+        self.assertEqual(rango_de_fechas(dia, None), "10 de diciembre de 2026")
+        self.assertEqual(rango_de_fechas(dia, dia), "10 de diciembre de 2026")
+
+    def test_no_repite_el_mes_ni_el_anio_si_son_los_mismos(self):
+        self.assertEqual(
+            rango_de_fechas(date(2026, 12, 7), date(2026, 12, 11)),
+            "del 7 al 11 de diciembre de 2026",
+        )
+        self.assertEqual(
+            rango_de_fechas(date(2026, 11, 28), date(2026, 12, 2)),
+            "del 28 de noviembre al 2 de diciembre de 2026",
+        )
+
+    def test_si_cambia_el_anio_los_escribe_completos(self):
+        self.assertEqual(
+            rango_de_fechas(date(2026, 12, 30), date(2027, 1, 2)),
+            "del 30 de diciembre de 2026 al 2 de enero de 2027",
+        )
+
+    def test_el_mismo_mes_de_otro_anio_no_se_confunde(self):
+        self.assertEqual(
+            rango_de_fechas(date(2026, 12, 30), date(2027, 12, 2)),
+            "del 30 de diciembre de 2026 al 2 de diciembre de 2027",
+        )
+
+
+class DestacadosTest(TestCase):
+    def test_cada_linea_es_un_dato_con_su_etiqueta(self):
+        tabla = _destacados(
+            "! Faltas justificadas | del 7 al 11 de diciembre de 2026\n"
+            "! Motivo | salud",
+            _estilos(),
+        )
+        filas = tabla._cellvalues  # noqa: SLF001
+        self.assertEqual(len(filas), 2)
+        etiqueta, valor = filas[0][0]
+        self.assertEqual(etiqueta.text, "FALTAS JUSTIFICADAS")
+        self.assertEqual(valor.text, "Del 7 al 11 de diciembre de 2026")
+        self.assertEqual(filas[1][0][1].text, "Salud")  # primera letra en mayúscula
+
+    def test_el_primer_dato_es_el_principal_y_mas_grande(self):
+        estilos = _estilos()
+        tabla = _destacados("! A | uno\n! B | dos", estilos)
+        principal = tabla._cellvalues[0][0][1]  # noqa: SLF001
+        otro = tabla._cellvalues[1][0][1]  # noqa: SLF001
+        self.assertGreater(principal.style.fontSize, otro.style.fontSize)
+
+    def test_el_formato_sencillo_usa_letra_mas_grande_y_sin_justificar(self):
+        oficial, sencillo = _estilos(), _estilos(sencillo=True)
+        self.assertGreater(sencillo["cuerpo"].fontSize, oficial["cuerpo"].fontSize)
+        self.assertEqual(sencillo["cuerpo"].alignment, 0)  # a la izquierda
+        self.assertEqual(oficial["cuerpo"].alignment, 4)  # justificado

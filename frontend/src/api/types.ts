@@ -21,7 +21,16 @@ export interface Carrera {
   planes: Plan[]
 }
 
-export type TipoCampo = 'texto' | 'parrafo' | 'fecha' | 'numero' | 'anio' | 'eleccion' | 'semestre'
+export type TipoCampo =
+  | 'texto'
+  | 'parrafo'
+  | 'fecha'
+  | 'mes_anio'
+  | 'numero'
+  | 'promedio'
+  | 'anio'
+  | 'eleccion'
+  | 'semestre'
 
 export interface CampoTipo {
   clave: string
@@ -29,6 +38,8 @@ export interface CampoTipo {
   tipo: TipoCampo
   opciones: string[]
   requerido: boolean
+  /** Texto ya escrito al abrir el formulario (se puede cambiar o, si es opcional, borrar). */
+  valor_inicial: string
 }
 
 export interface Detalle {
@@ -38,7 +49,10 @@ export interface Detalle {
 
 export interface Documento {
   folio: string
+  codigo: string
   tipo: string
+  /** Número de tipo con dos dígitos: «01». */
+  tipo_clave: string
   destinatario: string
   alumno: Alumno
   detalles: Detalle[]
@@ -50,6 +64,8 @@ export interface Documento {
   observaciones: string
   cancelado: boolean
   motivo_cancelacion: string
+  /** El documento se emitió con la fotografía del interesado. */
+  tiene_foto: boolean
 }
 
 export interface Pagina<T> {
@@ -62,6 +78,7 @@ export interface Pagina<T> {
 
 export interface TipoDocumento {
   id: number
+  clave: string
   nombre: string
   costo: string
   /** Permite emitir a alumnos de carreras o planes inactivos (p. ej. egresados). */
@@ -76,13 +93,26 @@ export interface Perfil {
   sin_login: boolean
 }
 
-export interface Verificacion {
+/** Lo que ve quien verifica: lo mismo que dice la hoja, sin datos de cobro. */
+export interface DocumentoPublico {
+  tipo: string
   folio: string
+  /** Código de verificación en grupos: ABCD-EFGH-JKMN. */
+  codigo: string
+  nombre: string
+  emisor: string
+  fecha: string
+  detalles: Detalle[]
+  tiene_foto: boolean
+}
+
+export type EstadoVerificacion = 'vigente' | 'cancelado' | 'alterado' | 'no_encontrado'
+
+export interface Verificacion {
   encontrado: boolean
+  estado: EstadoVerificacion
   valido: boolean
-  tipo: string | null
-  nombre_parcial: string | null
-  fecha: string | null
+  documento: DocumentoPublico | null
 }
 
 export interface DatosPago {

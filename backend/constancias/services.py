@@ -8,8 +8,16 @@ from typing import Any
 from django.db import transaction
 from django.utils import timezone
 
-from . import firma
-from .models import Alumno, Documento, PlanEstudios
+from . import integridad
+from .models import (
+    Alumno,
+    ArchivoPdf,
+    Documento,
+    FotoDocumento,
+    PlanEstudios,
+    nuevo_codigo,
+)
+from .pdf import generar_pdf
 
 
 def _fecha_de_expedicion(dia: date | None) -> datetime:
@@ -29,13 +37,18 @@ def emitir_documento(
     datos_alumno: dict[str, Any],
     campos: dict[str, str] | None = None,
     fecha: date | None = None,
+    foto: bytes | None = None,
     **pago,
 ) -> Documento:
-    """Crea o actualiza al alumno, emite el documento y lo firma.
+    """Crea o actualiza al alumno y emite el documento, guardando su PDF exacto.
 
     ``campos`` son los valores ya validados de los campos propios del tipo.
-    ``fecha`` es el día de expedición (si falta, hoy). ``pago`` acepta
+    ``fecha`` es el día de expedición (si falta, hoy). ``foto`` es la fotografía ya
+    procesada con ``foto.procesar``; queda sellada con el documento. ``pago`` acepta
     ``estado_pago``, ``monto``, ``recibo`` y ``observaciones``.
+
+    Lanza ``pdf.TextoMuyLargoError`` (y no emite nada, ni consume folio) si el texto no
+    cabe en la hoja: un documento que no se puede generar no debe existir.
     """
     plan = PlanEstudios.objects.select_related("carrera").get(
         carrera__nombre=datos_alumno["carrera"], clave=datos_alumno["plan"]
@@ -60,17 +73,47 @@ def emitir_documento(
         pago["monto"] = 0
 
     documento = Documento(
-        folio=Documento.siguiente_folio(),
+        folio=Documento.siguiente_folio(tipo),
+        codigo=_codigo_libre(),
         tipo=tipo,
         alumno=alumno,
         emitido_por=usuario,
         fecha=_fecha_de_expedicion(fecha),
         datos=datos,
+        huella_foto=integridad.sha256(foto) if foto else "",
         **pago,
     )
-    firma.firmar(documento)
+    integridad.sellar_datos(documento)
     documento.save()
+    if foto:
+        FotoDocumento.objects.create(documento=documento, imagen=foto)
+    pdf_de(documento)  # si no cabe en la hoja, la transacción se revierte
     return documento
+
+
+def _codigo_libre() -> str:
+    """Código de verificación que ningún documento usa todavía."""
+    while True:
+        codigo = nuevo_codigo()
+        if not Documento.objects.filter(codigo=codigo).exists():
+            return codigo
+
+
+def pdf_de(documento: Documento) -> bytes:
+    """PDF del documento: el que se entregó al emitirlo, siempre el mismo.
+
+    Al emitir se dibuja una sola vez y se guarda con su huella; después solo se
+    devuelve lo guardado, así que editar la plantilla no altera lo ya emitido.
+    Un documento anterior a esta mecánica se congela la primera vez que se pide.
+    """
+    guardado = ArchivoPdf.objects.filter(documento=documento).first()
+    if guardado:
+        return bytes(guardado.contenido)
+    contenido = generar_pdf(documento)
+    ArchivoPdf.objects.create(documento=documento, contenido=contenido)
+    documento.huella_pdf = integridad.sha256(contenido)
+    documento.save(update_fields=["huella_pdf"])
+    return contenido
 
 
 def cancelar_documento(documento: Documento, motivo: str) -> Documento:
@@ -82,6 +125,26 @@ def cancelar_documento(documento: Documento, motivo: str) -> Documento:
     return documento
 
 
-def nombre_parcial(nombre: str) -> str:
-    """Oculta parte del nombre para exposición pública: ``JUAN`` -> ``J***``."""
-    return " ".join(p[0] + "*" * (len(p) - 1) for p in nombre.split())
+def estado_de(documento: Documento) -> str:
+    """``vigente``, ``cancelado`` o ``alterado`` (datos o PDF ya no coinciden)."""
+    if not integridad.datos_integros(documento):
+        return "alterado"
+    archivo = ArchivoPdf.objects.filter(documento=documento).first()
+    if archivo and integridad.sha256(bytes(archivo.contenido)) != documento.huella_pdf:
+        return "alterado"
+    if documento.huella_foto:
+        foto = FotoDocumento.objects.filter(documento=documento).first()
+        if not foto or integridad.sha256(bytes(foto.imagen)) != documento.huella_foto:
+            return "alterado"
+    return "cancelado" if documento.cancelado else "vigente"
+
+
+def verificacion(documento: Documento | None) -> dict:
+    """Resultado de verificación para el portal público (``None`` = no se encontró)."""
+    estado = "no_encontrado" if documento is None else estado_de(documento)
+    return {
+        "encontrado": documento is not None,
+        "estado": estado,
+        "valido": estado == "vigente",
+        "documento": documento,
+    }

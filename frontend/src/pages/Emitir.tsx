@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
+import { valoresIniciales } from '../api/campos'
 import type { Alumno, Carrera, DatosPago, Documento, TipoDocumento } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import CampoDinamico from '../components/CampoDinamico'
+import FotoCampo from '../components/FotoCampo'
 import PagoCampos from '../components/PagoCampos'
 import { carrerasVisibles, normalizarSeleccion, planesVisibles } from '../utils/catalogo'
 
@@ -21,6 +23,7 @@ export default function Emitir() {
   const [tipoId, setTipoId] = useState('')
   const [campos, setCampos] = useState<Record<string, string>>({})
   const [fecha, setFecha] = useState(hoy())
+  const [foto, setFoto] = useState('')
   const [pago, setPago] = useState(PAGO_VACIO)
   const [errores, setErrores] = useState<Record<string, string>>({})
   const [enviando, setEnviando] = useState(false)
@@ -53,8 +56,8 @@ export default function Emitir() {
 
   function elegirTipo(id: string) {
     setTipoId(id)
-    setCampos({})
     const nuevo = tipos.find((t) => String(t.id) === id)
+    setCampos(valoresIniciales(nuevo?.campos ?? []))
     // El monto sigue al costo del documento mientras la secretaria no lo haya cambiado a mano.
     const costoAnterior = tipo?.costo
     if (nuevo?.costo && (!pago.monto || pago.monto === costoAnterior)) {
@@ -85,8 +88,10 @@ export default function Emitir() {
         alumno,
         tipo: Number(tipoId),
         campos,
-        // Solo el administrador puede cambiar la fecha de expedición.
-        ...(perfil?.es_admin ? { fecha } : {}),
+        ...(foto ? { foto } : {}),
+        // Solo el administrador puede cambiar la fecha de expedición, y solo se envía si
+        // la cambió: si no, el servidor usa su propio «hoy» (evita choques de zona horaria).
+        ...(perfil?.es_admin && fecha !== hoy() ? { fecha } : {}),
         ...pago,
         monto: pago.monto || '0',
       })
@@ -212,6 +217,11 @@ export default function Emitir() {
         )}
 
         <fieldset>
+          <legend>Fotografía</legend>
+          <FotoCampo valor={foto} error={errores.foto} onChange={setFoto} />
+        </fieldset>
+
+        <fieldset>
           <legend>Pago</legend>
           <PagoCampos valor={pago} errores={errores} onChange={(c) => setPago({ ...pago, ...c })} />
         </fieldset>
@@ -222,7 +232,7 @@ export default function Emitir() {
           </p>
         )}
         <button className="btn" disabled={enviando}>
-          {enviando ? 'Generando…' : 'Generar y firmar'}
+          {enviando ? 'Generando…' : 'Generar documento'}
         </button>
       </form>
     </>

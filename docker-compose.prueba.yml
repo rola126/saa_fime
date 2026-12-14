@@ -1,0 +1,14 @@
+# MODO DE PRUEBA SIN LOGIN (temporal). Úsalo SOLO para probar desde el mismo servidor:
+#   docker compose -f docker-compose.yml -f docker-compose.prueba.yml up -d --build
+# Entra como «administrador» sin contraseña. Por eso el puerto se publica únicamente en
+# 127.0.0.1 (nadie más en la red puede conectarse) y el sistema acepta sin login solo las
+# conexiones que llegan desde la red interna de Docker. Nunca lo publiques en la red.
+services:
+  web:
+    ports: !override
+      - "127.0.0.1:${PUERTO:-8000}:8000"
+    environment:
+      DJANGO_DEBUG: "1"
+      DJANGO_HTTPS: "0"
+      AUTH_DISABLED: "1"
+      AUTH_DISABLED_REDES: "172.16.0.0/12,192.168.0.0/16,10.0.0.0/8"

@@ -1,14 +1,18 @@
-import tempfile
-from datetime import timedelta
-from pathlib import Path
+from datetime import date, timedelta
+from unittest.mock import patch
 
+from django.contrib.admin.sites import AdminSite
 from django.contrib.auth.models import User
-from django.test import TestCase, override_settings
+from django.core.exceptions import ValidationError
+from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from constancias import firma
+from constancias import integridad, services
+from constancias.admin import TipoAdmin
 from constancias.models import (
+    ALFABETO_CODIGO,
+    ArchivoPdf,
     CampoTipo,
     Carrera,
     Documento,
@@ -17,7 +21,6 @@ from constancias.models import (
 )
 from constancias.pdf import render_cuerpo
 
-_KEYS = Path(tempfile.mkdtemp())
 T = CampoTipo.Tipo
 
 ALUMNO = {
@@ -28,11 +31,9 @@ ALUMNO = {
 }
 
 
-@override_settings(KEYS_DIR=_KEYS)
 class ApiTest(TestCase):
     @classmethod
     def setUpTestData(cls):
-        firma.generar_llaves(forzar=True)
         imtc = Carrera.objects.create(nombre="IMTC", siglas="IMTC")
         PlanEstudios.objects.create(carrera=imtc, clave="A34", duracion_semestres=9)
         PlanEstudios.objects.create(carrera=imtc, clave="957", duracion_semestres=10)
@@ -106,11 +107,11 @@ class ApiTest(TestCase):
         self.assertIn("access", r.data)
 
     # --- emisión ------------------------------------------------------
-    def test_emitir_firma_y_pdf(self):
+    def test_emitir_guarda_el_pdf_y_su_huella(self):
         r = self.emitir()
         self.assertEqual(r.status_code, 201, r.data)
         doc = Documento.objects.get()
-        self.assertTrue(firma.verificar(doc))
+        self.assertTrue(integridad.datos_integros(doc))
         self.assertEqual(doc.datos["nombre"], "JUAN PEREZ")
         self.assertEqual(doc.datos["duracion"], "9")
         self.assertEqual(doc.datos["semestre"], "3")
@@ -222,9 +223,13 @@ class ApiTest(TestCase):
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual(Documento.objects.get().datos["duracion"], "8")
         # carrera inactiva completa
-        Documento.objects.all().delete()
         r = self.emitir(
-            alumno={**ALUMNO, "carrera": "VIEJA", "plan": "V1"},
+            alumno={
+                **ALUMNO,
+                "matricula": "2200002",
+                "carrera": "VIEJA",
+                "plan": "V1",
+            },
             campos={"semestre": "8"},
         )
         self.assertEqual(r.status_code, 201, r.data)
@@ -241,7 +246,7 @@ class ApiTest(TestCase):
         self.emitir()
         PlanEstudios.objects.filter(clave="A34").update(activo=False)
         doc = Documento.objects.get()
-        self.assertTrue(firma.verificar(doc))
+        self.assertTrue(integridad.datos_integros(doc))
         self.assertEqual(
             self.cliente(self.sec1).get(f"/api/documentos/{doc.folio}/").status_code,
             200,
@@ -281,7 +286,7 @@ class ApiTest(TestCase):
         self.assertEqual(r.status_code, 201, r.data)
         doc = Documento.objects.get()
         self.assertEqual(timezone.localdate(doc.fecha), ayer)
-        self.assertTrue(firma.verificar(doc))
+        self.assertTrue(integridad.datos_integros(doc))
 
     def test_fecha_futura_rechazada_incluso_para_admin(self):
         manana = (timezone.localdate() + timedelta(days=1)).isoformat()
@@ -292,7 +297,8 @@ class ApiTest(TestCase):
         self.emitir()
         sin = render_cuerpo(Documento.objects.get())
         self.assertNotIn("Vacaciones", sin)
-        Documento.objects.all().delete()
+        ArchivoPdf.objects.all().delete()
+        Documento.objects.all().delete()  # solo en pruebas: en la app nunca se borran
         self.emitir(campos={"vacaciones": "Verano 2026"})
         con = render_cuerpo(Documento.objects.get())
         self.assertIn("Vacaciones: Verano 2026.", con)
@@ -301,12 +307,324 @@ class ApiTest(TestCase):
         self.emitir(campos={"egreso": "2026-06-30"})
         self.assertIn("30 de junio de 2026", render_cuerpo(Documento.objects.get()))
 
+    def test_nombre_con_caracteres_que_el_pdf_no_dibuja(self):
+        r = self.emitir(alumno={**ALUMNO, "nombre": "Łukasz Pérez"})
+        self.assertEqual(r.status_code, 400, r.data)
+        self.assertIn("Ł", r.data["alumno"]["nombre"][0])
+        self.assertEqual(Documento.objects.count(), 0)
+
+    def test_campo_con_caracteres_que_el_pdf_no_dibuja(self):
+        errores = self.errores_campos(self.emitir(campos={"vacaciones": "Verano Ő"}))
+        self.assertIn("Ő", errores["vacaciones"])
+
+    def test_acentos_y_enes_si_se_aceptan(self):
+        r = self.emitir(alumno={**ALUMNO, "nombre": "Muñoz Güemes Núñez"})
+        self.assertEqual(r.status_code, 201, r.data)
+
+    # --- número de tipo -----------------------------------------------
+    def test_cada_tipo_lleva_su_numero_de_dos_digitos(self):
+        otro = TipoDocumento.objects.create(nombre="Otro", cuerpo="x")
+        self.assertEqual((self.tipo.clave, otro.clave), ("01", "02"))
+        tipos = self.cliente(self.sec1).get("/api/tipos/").data
+        self.assertEqual([t["clave"] for t in tipos], ["01", "02"])
+
+    def test_el_documento_y_la_lista_muestran_la_clave_del_tipo(self):
+        r = self.emitir()
+        self.assertEqual(r.data["tipo_clave"], "01")
+        lista = self.cliente(self.sec1).get("/api/documentos/").data["results"]
+        self.assertEqual(lista[0]["tipo_clave"], "01")
+
+    def test_filtrar_la_lista_por_tipo(self):
+        otro = TipoDocumento.objects.create(nombre="Otro", cuerpo="Hola {nombre}.")
+        self.emitir()
+        self.emitir_tipo(otro, {})
+        api = self.cliente(self.admin)
+        self.assertEqual(api.get("/api/documentos/").data["count"], 2)
+        solo = api.get(f"/api/documentos/?tipo={otro.pk}").data
+        self.assertEqual(solo["count"], 1)
+        self.assertEqual(solo["results"][0]["tipo_clave"], "02")
+        self.assertEqual(api.get("/api/documentos/?tipo=abc").data["count"], 2)
+
+    def test_el_numero_de_un_tipo_con_documentos_no_se_puede_cambiar(self):
+        self.emitir()
+        self.tipo.numero = 7
+        with self.assertRaises(ValidationError):
+            self.tipo.save()
+        self.tipo.refresh_from_db()
+        self.assertEqual(self.tipo.numero, 1)
+
+    def test_el_numero_de_un_tipo_sin_documentos_si_se_puede_cambiar(self):
+        otro = TipoDocumento.objects.create(nombre="Otro", cuerpo="x")
+        otro.numero = 7
+        otro.save()
+        self.assertEqual(TipoDocumento.objects.get(pk=otro.pk).clave, "07")
+        siguiente = TipoDocumento.objects.create(nombre="Siguiente", cuerpo="x")
+        self.assertEqual(siguiente.clave, "08")
+
+    def test_el_panel_bloquea_el_numero_si_hay_documentos(self):
+        admin_tipo = TipoAdmin(TipoDocumento, AdminSite())
+        otro = TipoDocumento.objects.create(nombre="Otro", cuerpo="x")
+        self.emitir()
+        self.assertEqual(admin_tipo.get_readonly_fields(None, self.tipo), ("numero",))
+        self.assertEqual(admin_tipo.get_readonly_fields(None, otro), ())
+        self.assertEqual(admin_tipo.get_readonly_fields(None, None), ())
+
+    # --- formato del folio --------------------------------------------
+    def test_folio_con_prefijo_de_secretaria_academica_y_consecutivo(self):
+        anio = timezone.localdate().year
+        self.emitir()
+        self.emitir()
+        folios = list(Documento.objects.order_by("id").values_list("folio", flat=True))
+        self.assertEqual(folios, [f"SACAD-{anio}-00001", f"SACAD-{anio}-00002"])
+
+    def test_el_consecutivo_reinicia_cada_anio(self):
+        self.emitir()
+        del_proximo = date(timezone.localdate().year + 1, 1, 15)
+        anio = del_proximo.year
+        with patch("constancias.models.timezone.localdate", return_value=del_proximo):
+            self.assertEqual(Documento.siguiente_folio(), f"SACAD-{anio}-00001")
+
+    def test_los_folios_con_el_formato_anterior_no_cuentan(self):
+        self.emitir()
+        Documento.objects.update(folio="FIME-2026-000001")  # emitido antes del cambio
+        self.assertTrue(Documento.siguiente_folio().endswith("-00001"))
+
+    def test_el_prefijo_se_configura(self):
+        with self.settings(FOLIO_PREFIJO="FIME-SACAD"):
+            self.assertTrue(Documento.siguiente_folio().startswith("FIME-SACAD-"))
+
+    def test_texto_que_no_cabe_en_la_hoja_no_emite_ni_gasta_folio(self):
+        self.tipo.cuerpo = "{vacaciones}\n\n" * 4
+        self.tipo.save()
+        r = self.emitir(campos={"vacaciones": "palabra " * 240})
+        self.assertEqual(r.status_code, 400, r.data)
+        self.assertIn("no cabe", r.data["general"])
+        self.assertEqual(Documento.objects.count(), 0)
+        self.assertEqual(ArchivoPdf.objects.count(), 0)
+        self.assertEqual(
+            Documento.siguiente_folio(), f"SACAD-{timezone.localdate().year}-00001"
+        )
+
+    # --- campo con valor inicial («A quien corresponda») -------------
+    def tipo_con_destinatario(self, con_campo=True):
+        tipo = TipoDocumento.objects.create(
+            nombre="Con destinatario",
+            cuerpo="[si:dirigida_a]{dirigida_a}:\n\n[/si]Hola {nombre}.",
+        )
+        if con_campo:
+            self.agregar_campo_destinatario(tipo)
+        return tipo
+
+    def agregar_campo_destinatario(self, tipo):
+        CampoTipo.objects.create(
+            tipo_documento=tipo, clave="dirigida_a", etiqueta="Dirigida a",
+            tipo=T.TEXTO, requerido=False, valor_inicial="A quien corresponda",
+        )  # fmt: skip
+
+    def emitir_tipo(self, tipo, campos):
+        cuerpo = {
+            "alumno": ALUMNO, "tipo": tipo.pk, "campos": campos, "estado_pago": "beca"
+        }  # fmt: skip
+        return self.cliente(self.sec1).post("/api/documentos/", cuerpo, format="json")
+
+    # --- campo «mes y año» ---------------------------------------------
+    def tipo_con_mes(self):
+        tipo = TipoDocumento.objects.create(
+            nombre="Con mes", cuerpo="{nombre} egresó en {egreso}."
+        )
+        CampoTipo.objects.create(
+            tipo_documento=tipo, clave="egreso", etiqueta="Mes y año de egreso",
+            tipo=T.MES_ANIO, requerido=True,
+        )  # fmt: skip
+        return tipo
+
+    def test_mes_y_anio_se_imprime_con_letra(self):
+        tipo = self.tipo_con_mes()
+        r = self.emitir_tipo(tipo, {"egreso": "2026-06"})
+        self.assertEqual(r.status_code, 201, r.data)
+        doc = Documento.objects.get()
+        self.assertEqual(doc.datos["egreso"], "2026-06")
+        self.assertEqual(render_cuerpo(doc), "JUAN PEREZ egresó en junio de 2026.")
+        filas = {f["etiqueta"]: f["valor"] for f in r.data["detalles"]}
+        self.assertEqual(filas["Mes y año de egreso"], "junio de 2026")
+
+    def test_mes_y_anio_invalidos_se_rechazan(self):
+        tipo = self.tipo_con_mes()
+        for malo in (
+            "2026-13",
+            "2026-00",
+            "2026-6",
+            "2026-06-30",
+            "1900-01",
+            "2099-01",
+            "junio",
+            "-06",
+            "2026-",
+        ):
+            r = self.emitir_tipo(tipo, {"egreso": malo})
+            self.assertEqual(r.status_code, 400, malo)
+            self.assertIn("egreso", r.data["campos"], malo)
+        self.assertEqual(Documento.objects.count(), 0)
+
+    def test_mes_y_anio_es_obligatorio_si_el_campo_lo_es(self):
+        tipo = self.tipo_con_mes()
+        self.assertEqual(self.emitir_tipo(tipo, {}).status_code, 400)
+
+    def test_documento_con_fecha_completa_en_un_campo_mes_y_anio_se_lee_bien(self):
+        # Documentos emitidos cuando el campo era una fecha completa.
+        tipo = self.tipo_con_mes()
+        self.emitir_tipo(tipo, {"egreso": "2026-06"})
+        Documento.objects.update(
+            datos={**Documento.objects.get().datos, "egreso": "2026-06-30"}
+        )
+        self.assertEqual(
+            render_cuerpo(Documento.objects.get()),
+            "JUAN PEREZ egresó en junio de 2026.",
+        )
+
+    # --- periodo de fechas (justificante de faltas) -----------------------
+    def tipo_con_periodo(self):
+        tipo = TipoDocumento.objects.create(
+            nombre="Con periodo", cuerpo="{nombre}: {rango_fechas}."
+        )
+        for orden, (clave, requerido) in enumerate(
+            [("fecha_inicio", True), ("fecha_fin", False)]
+        ):
+            CampoTipo.objects.create(
+                tipo_documento=tipo, clave=clave, etiqueta=clave, tipo=T.FECHA,
+                requerido=requerido, orden=orden,
+            )  # fmt: skip
+        return tipo
+
+    def test_el_periodo_se_escribe_con_rango(self):
+        tipo = self.tipo_con_periodo()
+        r = self.emitir_tipo(
+            tipo, {"fecha_inicio": "2026-12-07", "fecha_fin": "2026-12-11"}
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(
+            render_cuerpo(Documento.objects.get()),
+            "JUAN PEREZ: del 7 al 11 de diciembre de 2026.",
+        )
+
+    def test_sin_ultimo_dia_o_con_el_mismo_dia_es_un_solo_dia(self):
+        tipo = self.tipo_con_periodo()
+        for campos in (
+            {"fecha_inicio": "2026-12-10"},
+            {"fecha_inicio": "2026-12-10", "fecha_fin": ""},
+            {"fecha_inicio": "2026-12-10", "fecha_fin": "2026-12-10"},
+        ):
+            ArchivoPdf.objects.all().delete()
+            Documento.objects.all().delete()
+            self.assertEqual(self.emitir_tipo(tipo, campos).status_code, 201, campos)
+            self.assertEqual(
+                render_cuerpo(Documento.objects.get()),
+                "JUAN PEREZ: 10 de diciembre de 2026.",
+            )
+
+    def test_el_ultimo_dia_no_puede_ser_anterior_al_primero(self):
+        tipo = self.tipo_con_periodo()
+        r = self.emitir_tipo(
+            tipo, {"fecha_inicio": "2026-12-11", "fecha_fin": "2026-12-07"}
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("fecha_fin", r.data["campos"])
+        self.assertEqual(Documento.objects.count(), 0)
+
+    # --- campo «promedio» -----------------------------------------------
+    def tipo_con_promedio(self):
+        tipo = TipoDocumento.objects.create(
+            nombre="Con promedio", cuerpo="{nombre} tiene {promedio}."
+        )
+        CampoTipo.objects.create(
+            tipo_documento=tipo, clave="promedio", etiqueta="Promedio general",
+            tipo=T.PROMEDIO, requerido=True,
+        )  # fmt: skip
+        return tipo
+
+    def test_promedio_se_guarda_con_dos_decimales(self):
+        tipo = self.tipo_con_promedio()
+        for escrito, guardado in (
+            ("88.14", "88.14"),
+            ("88.1", "88.10"),
+            ("88", "88.00"),
+            ("88.140", "88.14"),
+            ("0", "0.00"),
+            ("100", "100.00"),
+            ("100.00", "100.00"),
+        ):
+            ArchivoPdf.objects.all().delete()  # el PDF emitido protege al documento
+            Documento.objects.all().delete()
+            r = self.emitir_tipo(tipo, {"promedio": escrito})
+            self.assertEqual(r.status_code, 201, (escrito, r.data))
+            self.assertEqual(Documento.objects.get().datos["promedio"], guardado)
+
+    def test_promedio_fuera_de_rango_o_mal_escrito_se_rechaza(self):
+        tipo = self.tipo_con_promedio()
+        for malo in (
+            "881.4",
+            "100.01",
+            "101",
+            "-1",
+            "-0.5",
+            "88.145",
+            "88.999",
+            "abc",
+            "NaN",
+            "Infinity",
+            "8,8",
+            "",
+        ):
+            r = self.emitir_tipo(tipo, {"promedio": malo})
+            self.assertEqual(r.status_code, 400, malo)
+            self.assertIn("promedio", r.data["campos"], malo)
+        self.assertEqual(Documento.objects.count(), 0)
+
+    def test_el_catalogo_expone_el_valor_inicial(self):
+        self.tipo_con_destinatario()
+        tipos = self.cliente(self.sec1).get("/api/tipos/").data
+        campos = next(t for t in tipos if t["nombre"] == "Con destinatario")["campos"]
+        self.assertEqual(campos[0]["valor_inicial"], "A quien corresponda")
+
+    def test_destinatario_por_defecto_se_imprime(self):
+        tipo = self.tipo_con_destinatario()
+        self.assertEqual(
+            self.emitir_tipo(tipo, {"dirigida_a": "A quien corresponda"}).status_code,
+            201,
+        )
+        self.assertTrue(
+            render_cuerpo(Documento.objects.get()).startswith("A quien corresponda:")
+        )
+
+    def test_destinatario_vacio_se_omite(self):
+        tipo = self.tipo_con_destinatario()
+        self.assertEqual(self.emitir_tipo(tipo, {"dirigida_a": ""}).status_code, 201)
+        doc = Documento.objects.get()
+        self.assertEqual(doc.datos["dirigida_a"], "")
+        self.assertEqual(render_cuerpo(doc), "Hola JUAN PEREZ.")
+
+    def test_destinatario_personalizado(self):
+        tipo = self.tipo_con_destinatario()
+        self.emitir_tipo(tipo, {"dirigida_a": "Lic. Ana Pérez"})
+        self.assertTrue(
+            render_cuerpo(Documento.objects.get()).startswith("Lic. Ana Pérez:")
+        )
+
+    def test_documento_anterior_al_campo_conserva_el_valor_inicial(self):
+        tipo = self.tipo_con_destinatario(con_campo=False)
+        self.emitir_tipo(tipo, {})
+        self.agregar_campo_destinatario(tipo)  # el campo se crea después
+        doc = Documento.objects.get()
+        self.assertNotIn("dirigida_a", doc.datos)
+        self.assertTrue(integridad.datos_integros(doc))  # sus datos no cambiaron
+        self.assertTrue(render_cuerpo(doc).startswith("A quien corresponda:"))
+
     # --- integridad y permisos ---------------------------------------
-    def test_alteracion_invalida_sello(self):
+    def test_alterar_los_datos_se_detecta(self):
         self.emitir()
         doc = Documento.objects.get()
         doc.datos = {**doc.datos, "semestre": "9"}
-        self.assertFalse(firma.verificar(doc))
+        self.assertFalse(integridad.datos_integros(doc))
 
     def test_secretaria_solo_ve_los_suyos(self):
         self.emitir(self.sec1)
@@ -333,32 +651,148 @@ class ApiTest(TestCase):
         doc.refresh_from_db()
         self.assertEqual(doc.estado_pago, "pendiente")
         self.assertEqual(doc.datos["nombre"], "JUAN PEREZ")
-        self.assertTrue(firma.verificar(doc))
+        self.assertTrue(integridad.datos_integros(doc))
 
-    def test_cancelar_solo_admin_y_verificacion_publica(self):
+    def test_cancelar_es_solo_del_administrador(self):
         self.emitir()
         folio = Documento.objects.get().folio
-        publico = self.cliente().get(f"/api/verificar/{folio}/")
-        self.assertTrue(publico.data["valido"])
-        self.assertNotIn("1234567", str(publico.data))
+        url = f"/api/documentos/{folio}/cancelar/"
         self.assertEqual(
             self.cliente(self.sec1)
-            .post(f"/api/documentos/{folio}/cancelar/", {"motivo": "x"}, format="json")
+            .post(url, {"motivo": "x"}, format="json")
             .status_code,
             403,
         )
-        self.cliente(self.admin).post(
-            f"/api/documentos/{folio}/cancelar/", {"motivo": "error"}, format="json"
-        )
-        self.assertFalse(self.cliente().get(f"/api/verificar/{folio}/").data["valido"])
+        self.cliente(self.admin).post(url, {"motivo": "error"}, format="json")
         self.assertEqual(
             self.cliente(self.sec1).get(f"/api/documentos/{folio}/pdf/").status_code,
             409,
         )
 
-    def test_verificar_folio_inexistente(self):
-        r = self.cliente().get("/api/verificar/FIME-0000-000000/")
+    # --- validación digital -------------------------------------------
+    def emitido(self, **kwargs):
+        """Emite un documento y devuelve (documento, bytes del PDF entregado)."""
+        self.assertEqual(self.emitir(**kwargs).status_code, 201)
+        doc = Documento.objects.get()
+        pdf = self.cliente(self.sec1).get(f"/api/documentos/{doc.folio}/pdf/").content
+        return doc, pdf
+
+    def test_se_guarda_el_pdf_exacto_y_su_huella(self):
+        doc, pdf = self.emitido()
+        guardado = ArchivoPdf.objects.get(documento=doc)
+        self.assertEqual(bytes(guardado.contenido), pdf)
+        self.assertEqual(doc.huella_pdf, integridad.sha256(pdf))
+        self.assertEqual(len(doc.huella_pdf), 64)
+
+    def test_el_pdf_no_cambia_si_se_edita_la_plantilla(self):
+        doc, antes = self.emitido()
+        TipoDocumento.objects.update(cuerpo="Otro texto completamente distinto.")
+        despues = self.cliente(self.sec1).get(f"/api/documentos/{doc.folio}/pdf/")
+        self.assertEqual(despues.content, antes)
+
+    def test_el_codigo_es_largo_no_adivinable_y_va_en_el_pdf(self):
+        doc, pdf = self.emitido()
+        self.assertEqual(len(doc.codigo), 12)
+        self.assertTrue(set(doc.codigo) <= set(ALFABETO_CODIGO))
+        self.assertNotIn(doc.codigo, doc.folio)
+        self.assertRegex(doc.codigo_visible, r"^\w{4}-\w{4}-\w{4}$")
+        self.assertIn(f"/{doc.codigo}".encode(), pdf)  # el QR enlaza con el código
+
+    def test_los_codigos_no_se_repiten(self):
+        self.emitir()
+        self.emitir()
+        codigos = set(Documento.objects.values_list("codigo", flat=True))
+        self.assertEqual(len(codigos), 2)
+
+    def test_verificar_por_codigo_muestra_lo_que_dice_la_hoja(self):
+        doc, _ = self.emitido()
+        r = self.cliente().get(f"/api/verificar/{doc.codigo}/")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.data["valido"])
+        self.assertEqual(r.data["estado"], "vigente")
+        d = r.data["documento"]
+        self.assertEqual(d["nombre"], "JUAN PEREZ")
+        self.assertEqual(d["folio"], doc.folio)
+        self.assertEqual(d["codigo"], doc.codigo_visible)
+        filas = {f["etiqueta"]: f["valor"] for f in d["detalles"]}
+        self.assertEqual(filas["Matrícula"], "1234567")
+        self.assertEqual(filas["Semestre"], "3 de 9")
+        self.assertNotIn("Plan de estudios", filas)
+        # Nada de cobro ni de quién la emitió.
+        for ajeno in ("monto", "recibo", "estado_pago", "emitido_por", "sec1"):
+            self.assertNotIn(ajeno, str(r.data))
+
+    def test_el_codigo_se_acepta_con_guiones_y_minusculas(self):
+        doc, _ = self.emitido()
+        for escrito in (
+            doc.codigo_visible,
+            doc.codigo.lower(),
+            f" {doc.codigo_visible.lower()} ",
+        ):
+            r = self.cliente().get(f"/api/verificar/{escrito}/")
+            self.assertTrue(r.data["valido"], escrito)
+
+    def test_el_portal_no_permite_bajar_el_pdf(self):
+        doc, _ = self.emitido()
+        for ruta in (doc.codigo, doc.codigo_visible):
+            self.assertEqual(
+                self.cliente().get(f"/api/verificar/{ruta}/pdf/").status_code, 404
+            )
+        datos = self.cliente().get(f"/api/verificar/{doc.codigo}/").data["documento"]
+        self.assertIn("Unidad Norte", datos["emisor"])
+        self.assertNotIn("pdf", str(datos).lower())
+
+    def test_el_folio_ya_no_sirve_para_verificar(self):
+        doc, _ = self.emitido()
+        r = self.cliente().get(f"/api/verificar/{doc.folio}/")
         self.assertFalse(r.data["encontrado"])
+        self.assertEqual(r.data["estado"], "no_encontrado")
+        self.assertIsNone(r.data["documento"])
+
+    def test_codigo_inexistente(self):
+        r = self.cliente().get("/api/verificar/AAAA-BBBB-CCCC/")
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.data["encontrado"])
+        self.assertFalse(r.data["valido"])
+
+    def test_no_se_verifica_subiendo_archivos(self):
+        r = self.cliente().post("/api/verificar-archivo/", {}, format="multipart")
+        self.assertEqual(r.status_code, 404)
+
+    def test_documento_cancelado_se_reconoce_pero_no_es_valido(self):
+        doc, _ = self.emitido()
+        self.cliente(self.admin).post(
+            f"/api/documentos/{doc.folio}/cancelar/", {"motivo": "error"}, format="json"
+        )
+        r = self.cliente().get(f"/api/verificar/{doc.codigo}/")
+        self.assertTrue(r.data["encontrado"])
+        self.assertFalse(r.data["valido"])
+        self.assertEqual(r.data["estado"], "cancelado")
+
+    def test_datos_alterados_en_la_base_se_detectan(self):
+        doc, _ = self.emitido()
+        Documento.objects.filter(pk=doc.pk).update(datos={**doc.datos, "semestre": "9"})
+        r = self.cliente().get(f"/api/verificar/{doc.codigo}/")
+        self.assertEqual(r.data["estado"], "alterado")
+        self.assertFalse(r.data["valido"])
+
+    def test_pdf_guardado_alterado_en_la_base_se_detecta(self):
+        doc, pdf = self.emitido()
+        ArchivoPdf.objects.filter(documento=doc).update(contenido=pdf + b"x")
+        r = self.cliente().get(f"/api/verificar/{doc.codigo}/")
+        self.assertEqual(r.data["estado"], "alterado")
+        self.assertFalse(r.data["valido"])
+
+    def test_documento_anterior_se_congela_al_pedir_su_pdf(self):
+        doc, _ = self.emitido()
+        ArchivoPdf.objects.all().delete()
+        Documento.objects.filter(pk=doc.pk).update(huella_pdf="")
+        doc.refresh_from_db()
+        primero = services.pdf_de(doc)
+        doc.refresh_from_db()
+        self.assertEqual(doc.huella_pdf, integridad.sha256(primero))
+        TipoDocumento.objects.update(cuerpo="Texto nuevo.")
+        self.assertEqual(services.pdf_de(doc), primero)  # ya no cambia
 
     def test_filtros_y_total(self):
         self.emitir()

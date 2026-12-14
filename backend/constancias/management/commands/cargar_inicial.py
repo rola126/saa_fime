@@ -1,5 +1,6 @@
 """Comando: carga carreras, plantillas iniciales y, opcionalmente, el admin."""
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -13,53 +14,115 @@ CARRERAS = [
     ("Ingeniería Mecánica Electricista", "IME", [("966", 10), ("A05", 9)]),
     ("Ingeniería Biomédica", "IB", [("937", 10), ("A33", 9)]),
     ("Ingeniería en Sistemas Computacionales", "ISC", [("682", 10), ("A14", 9)]),
-    ("Ingeniería en Mecatrónica", "IMTC", [("A34", 9)]),
+    ("Ingeniería Mecatrónica", "IMTC", [("A34", 9)]),
     ("Ingeniería en Electrónica Industrial", "IEI", [("957", 10)]),
 ]
 
-CIERRE = (
-    "Se extiende la presente a petición del interesado, "
-    "para los fines legales a que haya lugar."
-)
-
 T = CampoTipo.Tipo
 
-# (nombre, cuerpo, costo, acepta_planes_inactivos,
-#  [(clave, etiqueta, tipo, opciones, requerido)])
+# (nombre, cuerpo, costo,
+#  [(clave, etiqueta, tipo, opciones, requerido[, valor inicial])][, extras])
+# extras: valores opcionales del tipo (formato, folio_prefijo, firmante_cargo,
+# firmante_nombre, acepta_planes_inactivos). Solo lo que se declara se escribe: un
+# nombre capturado en el panel no se pierde al actualizar las plantillas.
 TIPOS = [
     (
         "Constancia de Estudios",
-        "A quien corresponda:\n\nPor medio de la presente se hace constar que "
-        "<b>{nombre}</b>, con matrícula <b>{matricula}</b>, es alumno(a) "
-        "<b>{situacion}</b> de la carrera de <b>{carrera}</b> (plan de estudios "
-        "<b>{plan}</b>), cursando el semestre <b>{semestre}</b> de "
-        "<b>{duracion}</b> en el periodo "
-        "<b>{periodo}</b>.[si:periodos_vacacionales] Periodos vacacionales: "
-        "<b>{periodos_vacacionales}</b>.[/si]\n\n" + CIERRE,
+        "[si:dirigida_a]<b>{dirigida_a}:</b>\n\n[/si]"
+        "La {institucion}, a través de la {dependencia}, {unidad}, hace constar que "
+        "el(la) estudiante:\n\n"
+        "> {nombre}\n> Matrícula: {matricula}\n\n"
+        "Se encuentra registrado(a) en esta institución de educación superior, "
+        "conforme a la siguiente información académica:\n\n"
+        "| Programa académico | {carrera} |\n"
+        "| Nivel educativo | Licenciatura |\n"
+        "| Plan curricular | {plan} |\n"
+        "| Semestre académico | {semestre}.º de {duracion} |\n"
+        "| Periodo académico de referencia | {periodo} |\n"
+        "| Situación académica | {situacion} |\n\n"
+        "[si:periodos_vacacionales]# Receso vacacional institucional\n\n"
+        "De acuerdo con el calendario escolar, el periodo vacacional comprende "
+        "<b>{periodos_vacacionales}</b>.\n\n[/si]"
+        "La presente constancia se expide a solicitud del(la) interesado(a), "
+        "para los fines que a su derecho convengan.",
         30,
-        False,
         [
-            ("periodo", "Periodo escolar (ej. Ago-Dic 2026)", T.TEXTO, "", True),
+            ("dirigida_a", "Dirigida a (borra el texto para omitirlo)", T.TEXTO, "", False, "A quien corresponda"),  # noqa: E501
+            ("periodo", "Periodo escolar (ej. Agosto – diciembre 2026)", T.TEXTO, "", True),  # noqa: E501
             ("semestre", "Semestre que cursa", T.SEMESTRE, "", True),
-            ("situacion", "Situación del alumno", T.ELECCION, "regular\nirregular", True),  # noqa: E501
-            ("periodos_vacacionales", "Periodos vacacionales (si aplica)", T.TEXTO, "", False),  # noqa: E501
+            ("situacion", "Situación académica", T.ELECCION, "regular\nirregular", True),  # noqa: E501
+            ("periodos_vacacionales", "Periodo vacacional, si aplica (ej. del 20 de diciembre de 2026 al 4 de enero de 2027)", T.TEXTO, "", False),  # noqa: E501
         ],
     ),
     (
         "Constancia de Terminación de Estudios",
-        "A quien corresponda:\n\nSe hace constar que <b>{nombre}</b>, con matrícula "
-        "<b>{matricula}</b>, concluyó satisfactoriamente la totalidad de los "
-        "créditos de la carrera de <b>{carrera}</b>, plan de estudios <b>{plan}</b> "
-        "({duracion} semestres), con "
-        "egreso en <b>{egreso_mes} de {egreso_anio}</b> y un promedio general de "
-        "<b>{promedio}</b>.\n\n" + CIERRE,
+        "La {institucion}, a través de la {dependencia}, {unidad}, hace constar que "
+        "el(la) estudiante:\n\n"
+        "> {nombre}\n> Matrícula: {matricula}\n\n"
+        "Concluyó satisfactoriamente la totalidad de los créditos de su plan de "
+        "estudios, conforme a la siguiente información académica:\n\n"
+        "| Programa académico | {carrera} |\n"
+        "| Nivel educativo | Licenciatura |\n"
+        "| Plan curricular | {plan} ({duracion} semestres) |\n"
+        "| Fecha de egreso | {fecha_egreso} |\n"
+        "| Promedio general | {promedio} |\n\n"
+        "La presente constancia se expide a solicitud del(la) interesado(a), "
+        "para los fines que a su derecho convengan.",
         100,
-        True,  # egresados de planes ya cerrados también piden su constancia
         [
-            ("egreso_mes", "Mes de egreso", T.ELECCION, "junio\ndiciembre", True),
-            ("egreso_anio", "Año de egreso", T.ANIO, "", True),
+            ("fecha_egreso", "Mes y año de egreso", T.MES_ANIO, "", True),
             ("promedio", "Promedio general", T.NUMERO, "", True),
         ],
+        # Los egresados de planes ya cerrados también piden su constancia.
+        {"acepta_planes_inactivos": True},
+    ),
+    (
+        "Constancia de Promedio",
+        "La {institucion}, a través de la {dependencia}, {unidad}, hace constar que "
+        "el(la) estudiante:\n\n"
+        "> {nombre}\n> Matrícula: {matricula}\n\n"
+        "Se encuentra registrado(a) en esta institución de educación superior y, "
+        "conforme a su historial académico, cuenta con el siguiente "
+        "aprovechamiento:\n\n"
+        "| Programa académico | {carrera} |\n"
+        "| Nivel educativo | Licenciatura |\n"
+        "| Plan curricular | {plan} |\n"
+        "| Semestre académico | {semestre}.º de {duracion} |\n"
+        "| Calificaciones registradas hasta | {periodo} |\n"
+        "| Promedio general | {promedio} (escala de 0 a 100) |\n\n"
+        "La presente constancia se expide a solicitud del(la) interesado(a), "
+        "para los fines que a su derecho convengan.",
+        30,
+        [
+            ("periodo", "Periodo escolar de las últimas calificaciones (ej. Agosto – diciembre 2026)", T.TEXTO, "", True),  # noqa: E501
+            ("semestre", "Semestre que cursa", T.SEMESTRE, "", True),
+            ("promedio", "Promedio general (de 0 a 100)", T.PROMEDIO, "", True),
+        ],
+    ),
+    (
+        "Justificante de Faltas",
+        "La {dependencia}, {unidad}, justifica las faltas del(la) estudiante:\n\n"
+        "> {nombre}\n> Matrícula: {matricula} · {carrera}\n\n"
+        "! Faltas justificadas | {rango_fechas}\n"
+        "! Motivo | {motivo}"
+        "[si:comprobante]\n! Documento presentado | {comprobante}[/si]\n\n"
+        "Se expide a solicitud del(la) interesado(a).",
+        0,
+        [
+            ("fecha_inicio", "Primer día de inasistencia", T.FECHA, "", True),
+            ("fecha_fin", "Último día (déjalo vacío si fue un solo día)", T.FECHA, "", False),  # noqa: E501
+            ("motivo", "Motivo", T.ELECCION, "Salud\nFamiliar\nActividad académica o institucional\nTrámite oficial\nCausa de fuerza mayor", True),  # noqa: E501
+            ("comprobante", "Documento que presentó, si aplica (ej. constancia médica)", T.TEXTO, "", False),  # noqa: E501
+        ],
+        {
+            "formato": TipoDocumento.Formato.SENCILLO,
+            # Consecutivo propio, independiente del de Secretaría Académica (SACAD).
+            "folio_prefijo": "CE",
+            # Firma Control Escolar, no el Director. Falta el nombre de la persona:
+            # mientras no se declare aquí (o en /admin/) la hoja imprime solo el cargo.
+            "firmante_cargo": f"Control Escolar de la {settings.DEPENDENCIA}, "
+            f"{settings.UNIDAD}",
+        },
     ),
 ]  # fmt: skip
 
@@ -96,17 +159,21 @@ class Command(BaseCommand):
                     clave=clave,
                     defaults={"duracion_semestres": semestres},
                 )
-        for nombre, cuerpo, costo, acepta_inactivos, campos in TIPOS:
+        for nombre, cuerpo, costo, campos, *resto in TIPOS:
+            extras = resto[0] if resto else {}
             tipo, creado = TipoDocumento.objects.get_or_create(
-                nombre=nombre, defaults={"cuerpo": cuerpo, "costo": costo}
+                nombre=nombre, defaults={"cuerpo": cuerpo, "costo": costo, **extras}
             )
             if not (creado or options["actualizar"]):
                 continue
             tipo.cuerpo, tipo.costo = cuerpo, costo
-            tipo.acepta_planes_inactivos = acepta_inactivos
+            for atributo, valor in extras.items():
+                setattr(tipo, atributo, valor)
             tipo.save()
             tipo.campos.all().delete()
-            for orden, (clave, etiqueta, tp, opciones, requerido) in enumerate(campos):
+            for orden, (clave, etiqueta, tp, opciones, requerido, *resto) in enumerate(
+                campos
+            ):
                 CampoTipo.objects.create(
                     tipo_documento=tipo,
                     clave=clave,
@@ -114,6 +181,7 @@ class Command(BaseCommand):
                     tipo=tp,
                     opciones=opciones,
                     requerido=requerido,
+                    valor_inicial=resto[0] if resto else "",
                     orden=orden,
                 )
         if options["admin_user"] and options["admin_password"]:
