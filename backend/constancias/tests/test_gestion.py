@@ -446,13 +446,11 @@ class TiposTest(GestionBase):
         self.assertEqual([t["documentos"] for t in r.data], [1, 0])
         self.assertEqual([t["activo"] for t in r.data], [True, False])
 
-    def test_el_nombre_y_el_numero_no_se_editan_aqui(self):
-        r = self.api(
-            "patch", f"/tipos/{self.tipo.pk}/", {"nombre": "Otro", "numero": 7}
-        )
+    def test_el_numero_de_tipo_no_se_edita_aqui(self):
+        r = self.api("patch", f"/tipos/{self.tipo.pk}/", {"numero": 7})
         self.assertEqual(r.status_code, 200)
         self.tipo.refresh_from_db()
-        self.assertEqual((self.tipo.nombre, self.tipo.numero), ("Constancia", 1))
+        self.assertEqual(self.tipo.numero, 1)
 
     def test_el_prefijo_se_guarda_en_mayusculas_y_se_usa_en_el_folio(self):
         r = self.api("patch", f"/tipos/{self.tipo.pk}/", {"folio_prefijo": " ce "})

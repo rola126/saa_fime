@@ -94,9 +94,17 @@ export const api = {
     peticion(ruta, { method: 'POST', body: JSON.stringify(cuerpo) }).then((r) => leer<T>(r)),
   patch: <T>(ruta: string, cuerpo: unknown) =>
     peticion(ruta, { method: 'PATCH', body: JSON.stringify(cuerpo) }).then((r) => leer<T>(r)),
-  /** Descarga un archivo binario (PDF) respetando la autenticación. */
-  async blob(ruta: string): Promise<Blob> {
-    const r = await peticion(ruta, {})
+  delete: async (ruta: string): Promise<void> => {
+    const r = await peticion(ruta, { method: 'DELETE' })
+    if (!r.ok)
+      throw new ApiError(r.status, (await r.json().catch(() => ({}))) as Record<string, unknown>)
+  },
+  /** Descarga un archivo binario (PDF) respetando la autenticación; con `cuerpo`, por POST. */
+  async blob(ruta: string, cuerpo?: unknown): Promise<Blob> {
+    const r = await peticion(
+      ruta,
+      cuerpo === undefined ? {} : { method: 'POST', body: JSON.stringify(cuerpo) },
+    )
     if (!r.ok)
       throw new ApiError(r.status, (await r.json().catch(() => ({}))) as Record<string, unknown>)
     return r.blob()

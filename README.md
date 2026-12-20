@@ -222,7 +222,7 @@ hecho en `/admin/` (firmante, prefijos). Para casi todos los casos conviene `vac
   acentos, ñ, ü… pero no `Ł`, `Ő`, etc.; se avisa en lugar de imprimir un recuadro negro). Si el texto no cabe
   en una hoja, el documento **no se emite** ni gasta folio. El folio usa el año de la hora local.
 - **Fecha de expedición**: es la de hoy; solo el administrador puede cambiarla (nunca a una fecha futura).
-- `python manage.py cargar_inicial --actualizar` restaura las plantillas iniciales (pierde ediciones); con
+- `python manage.py cargar_inicial --actualizar` restaura las plantillas iniciales (**pierde las ediciones**, también las hechas en Administración → Tipos de documento); con
   `.\dev.ps1 -ActualizarPlantillas` se hace al arrancar. El PDF se dibuja **una sola vez, al emitir**, y
   se guarda; editar una plantilla después no cambia los documentos ya emitidos.
 
@@ -279,11 +279,23 @@ El administrador ve en la barra el enlace **Administración**, con cuatro seccio
   plan (ya no se ofrece al emitir, salvo en los tipos que aceptan egresados); duración del plan. La clave de
   un plan no cambia; renombrar una carrera actualiza a los alumnos ya registrados.
 - **Tipos de documento**: interruptores de «Disponible para emitir», «Lleva control de pago» y «Acepta
-  egresados» (no deja quitar el pago si hay documentos de ese tipo sin pagar); «Configurar» abre el prefijo del
-  folio, el firmante y el formato de la hoja.
+  egresados» (no deja quitar el pago si hay documentos de ese tipo sin pagar); «Configurar» abre el nombre,
+  el prefijo del folio, el firmante y el formato de la hoja. **«Texto y campos»** abre el editor del
+  documento:
+  - **Texto de la hoja** con las variables como botones (tocar una la escribe donde está el cursor),
+    Negrita/Cursiva, una guía de la sintaxis y **vista previa en vivo** (con datos de ejemplo) más «Ver PDF de
+    ejemplo», que dibuja el PDF real sin crear ningún documento ni gastar folio. Si el texto tiene un
+    problema (variable que no existe, llave sin cerrar, `[si:…]` mal cerrado, caracteres que el PDF no dibuja,
+    no cabe en una hoja…) se listan todos y no deja guardar: lo que se guarda siempre se puede imprimir.
+  - **Campos que se capturan al emitir**: agregar, editar, reordenar (↑/↓) y quitar. La clave de un campo no
+    cambia, y mientras haya documentos emitidos de ese tipo tampoco su tipo de dato ni se puede quitar el
+    campo; tampoco se quita un campo que el texto todavía usa.
+  - **Nuevo documento**: en blanco o copiando otro (texto, campos y reglas). Nace **apagado**: las
+    secretarias no lo ven hasta que se enciende «Disponible para emitir». Los documentos de fábrica
+    conservan su nombre (el arranque los busca por él); los propios sí se pueden renombrar.
+  - Los cambios solo aplican a los documentos que se emitan después: el PDF ya emitido no se toca.
 
-El enlace **Panel avanzado** lleva a `/admin/` para lo que aún no tiene pantalla propia: el texto de las
-plantillas y sus campos, y consultar alumnos.
+El enlace **Panel avanzado** lleva a `/admin/` para lo que aún no tiene pantalla propia, como consultar alumnos.
 
 ## API (resumen)
 
@@ -298,6 +310,10 @@ plantillas y sus campos, y consultar alumnos.
 | `GET /api/documentos/{folio}/pdf/` | El PDF tal como se emitió (siempre el mismo archivo). **No se entrega** si el documento está «No pagado» (402) o cancelado (409); con Pagado, Beca o Sin costo sí. Al registrar el pago se habilita |
 | `GET /api/reportes/resumen/` | **Solo admin**: conteos del periodo (`desde`, `hasta` = `AAAA-MM-DD`, inclusivos; `tipo` = id; todo opcional). Fechas al revés o inválidas: 400 |
 | `GET /api/reportes/documentos.xlsx` | **Solo admin**: el mismo periodo en Excel (hojas «Resumen» y «Documentos») |
+| `POST /api/gestion/tipos/` | **Solo admin**: crea un documento (`nombre`, opcional `copiar_de` = id de otro tipo); nace con `activo=false` |
+| `POST /api/gestion/tipos/{id}/vista-previa/`, `…/vista-previa-pdf/` | **Solo admin**: con `{"cuerpo": "…"}` devuelve la hoja con datos de ejemplo (JSON) o su PDF; no crea documentos ni gasta folio. 400 con la lista de problemas del texto |
+| `POST /api/gestion/tipos/{id}/orden-campos/` | **Solo admin**: `{"ids": [...]}` con todos los campos del tipo, en el orden nuevo |
+| `POST/PATCH/DELETE /api/gestion/campos/` | **Solo admin**: campos de un documento (`tipo_documento`, `clave`, `etiqueta`, `tipo`, `opciones`, `requerido`, `valor_inicial`). 409 si no se puede quitar (documentos emitidos o texto que lo usa) |
 | `/api/gestion/usuarios/`, `/carreras/`, `/planes/`, `/tipos/` | **Solo admin**: la gestión de la pantalla Administración (listar, crear y `PATCH`; no hay `DELETE`: se desactiva). Usuario: `username`, `first_name`, `last_name`, `email`, `es_admin`, `is_active`, `password`. 400 con el motivo por campo |
 | `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración) |
 | `GET /salud/` | **Pública**: estado de la aplicación y la base de datos (la usa Docker) |

@@ -20,3 +20,12 @@ export function iniciales(nombre: string, usuario: string): string {
     .join('')
     .toUpperCase()
 }
+
+/** Clave para un campo a partir de su etiqueta: «Fecha de salida» → «fecha_de_salida». */
+export function claveDesdeEtiqueta(etiqueta: string): string {
+  const base = sinAcentos(etiqueta)
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40)
+  return /^[0-9]/.test(base) ? `c_${base}`.slice(0, 40) : base
+}

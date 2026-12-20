@@ -7,6 +7,7 @@ import { useDatos } from '../../api/useDatos'
 import { useAvisar } from '../../components/administracion/contextoAvisos'
 import { Campo, MarcoDeFormulario } from '../../components/administracion/Formulario'
 import Interruptor from '../../components/administracion/Interruptor'
+import EditorDocumento from './EditorDocumento'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
 
@@ -38,6 +39,8 @@ export default function TiposDocumento() {
     60_000,
   )
   const [editando, setEditando] = useState<TipoGestion | null>(null)
+  const [editorId, setEditorId] = useState<number | null>(null)
+  const [creando, setCreando] = useState(false)
 
   async function cambiar(t: TipoGestion, campo: Regla, valor: boolean, mensaje: string) {
     const poner = (nuevo: TipoGestion) =>
@@ -58,14 +61,33 @@ export default function TiposDocumento() {
     recargar()
   }
 
+  /** Deja en la lista lo que devolvió el servidor, sin esperar otra consulta. */
+  function reemplazar(nuevo: TipoGestion) {
+    modificar((lista) => lista.map((x) => (x.id === nuevo.id ? nuevo : x)))
+  }
+
+  function creado(nuevo: TipoGestion) {
+    setCreando(false)
+    modificar((lista) => [...lista, nuevo])
+    avisar(`Se creó «${nuevo.nombre}». Está apagado hasta que lo actives.`)
+    recargar()
+    setEditorId(nuevo.id)
+  }
+
+  const enEditor = datos?.find((t) => t.id === editorId) ?? null
+
   return (
     <>
       <div className="encabezado-seccion">
         <h2>Tipos de documento</h2>
+        <button className="btn" onClick={() => setCreando(true)}>
+          Nuevo documento
+        </button>
       </div>
       <p className="ayuda">
-        Los interruptores se guardan al instante. El texto de la hoja y los campos que se capturan
-        se editan en el <a href="/admin/constancias/tipodocumento/">Panel avanzado</a>.
+        Los interruptores se guardan al instante. «Texto y campos» edita lo que dice la hoja y los
+        datos que se piden al emitir, con vista previa; los cambios valen para los documentos que se
+        emitan después (los ya emitidos no cambian).
       </p>
       {error && <p className="error">{error}</p>}
       <div className="tarjetas">
@@ -74,7 +96,22 @@ export default function TiposDocumento() {
             <header>
               <h3>
                 <span className="clave">{t.clave}</span> {t.nombre}
+                {!t.activo && <span className="etiqueta cancelado">Apagado</span>}
               </h3>
+            </header>
+            <p className="ayuda">
+              Folio: {t.folio_prefijo || 'general'} · Firma: {t.firmante_cargo || 'Director'} ·{' '}
+              {t.campos.length} {t.campos.length === 1 ? 'campo' : 'campos'} · {t.documentos}{' '}
+              {t.documentos === 1 ? 'emitido' : 'emitidos'}
+            </p>
+            <div className="acciones-tarjeta">
+              <button
+                className="btn pequeno"
+                aria-label={`Editar el texto y los campos de ${t.nombre}`}
+                onClick={() => setEditorId(t.id)}
+              >
+                Texto y campos
+              </button>
               <button
                 className="btn pequeno secundario"
                 aria-label={`Configurar ${t.nombre}`}
@@ -82,11 +119,7 @@ export default function TiposDocumento() {
               >
                 Configurar
               </button>
-            </header>
-            <p className="ayuda">
-              Folio: {t.folio_prefijo || 'general'} · Firma: {t.firmante_cargo || 'Director'} ·{' '}
-              {t.documentos} {t.documentos === 1 ? 'emitido' : 'emitidos'}
-            </p>
+            </div>
             <ul className="reglas">
               {REGLAS.map((r) => (
                 <li key={r.campo}>
@@ -112,6 +145,9 @@ export default function TiposDocumento() {
           </article>
         ))}
       </div>
+      {enEditor && (
+        <EditorDocumento tipo={enEditor} onTipo={reemplazar} onCerrar={() => setEditorId(null)} />
+      )}
       {editando && (
         <FormTipo
           key={editando.id}
@@ -120,7 +156,77 @@ export default function TiposDocumento() {
           onCancelar={() => setEditando(null)}
         />
       )}
+      {creando && (
+        <FormTipoNuevo tipos={datos ?? []} onCreado={creado} onCancelar={() => setCreando(false)} />
+      )}
     </>
+  )
+}
+
+interface FormTipoNuevoProps {
+  tipos: TipoGestion[]
+  onCreado: (tipo: TipoGestion) => void
+  onCancelar: () => void
+}
+
+/** Alta de un documento nuevo: en blanco o partiendo de otro (copia su texto y campos). */
+function FormTipoNuevo({ tipos, onCreado, onCancelar }: FormTipoNuevoProps) {
+  const [nombre, setNombre] = useState('')
+  const [copiarDe, setCopiarDe] = useState('')
+  const [errores, setErrores] = useState(SIN_ERRORES)
+  const [guardando, setGuardando] = useState(false)
+
+  async function crear() {
+    setGuardando(true)
+    setErrores(SIN_ERRORES)
+    try {
+      onCreado(
+        await api.post<TipoGestion>('/gestion/tipos/', {
+          nombre: nombre.trim(),
+          copiar_de: copiarDe ? Number(copiarDe) : null,
+        }),
+      )
+    } catch (e) {
+      setErrores(erroresDeFormulario(e))
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <MarcoDeFormulario
+      titulo="Nuevo documento"
+      onSubmit={() => void crear()}
+      onCancelar={onCancelar}
+      guardando={guardando}
+      general={errores.general}
+    >
+      <Campo etiqueta="Nombre del documento" error={errores.campos.nombre}>
+        <input
+          value={nombre}
+          maxLength={120}
+          onChange={(e) => setNombre(e.target.value)}
+          required
+        />
+      </Campo>
+      <Campo
+        etiqueta="Empezar desde"
+        error={errores.campos.copiar_de}
+        ayuda="Copiar uno existente ahorra trabajo: se llevan su texto, sus campos y sus reglas."
+      >
+        <select value={copiarDe} onChange={(e) => setCopiarDe(e.target.value)}>
+          <option value="">Un texto en blanco</option>
+          {tipos.map((t) => (
+            <option key={t.id} value={t.id}>
+              Copia de «{t.nombre}»
+            </option>
+          ))}
+        </select>
+      </Campo>
+      <p className="ayuda">
+        El documento nuevo queda <strong>apagado</strong>: las secretarias no lo ven hasta que
+        termines de editarlo y enciendas «Disponible para emitir».
+      </p>
+    </MarcoDeFormulario>
   )
 }
 
@@ -131,6 +237,7 @@ interface FormTipoProps {
 }
 
 function FormTipo({ tipo, onGuardado, onCancelar }: FormTipoProps) {
+  const [nombre, setNombre] = useState(tipo.nombre)
   const [formato, setFormato] = useState<FormatoHoja>(tipo.formato)
   const [prefijo, setPrefijo] = useState(tipo.folio_prefijo)
   const [cargo, setCargo] = useState(tipo.firmante_cargo)
@@ -143,6 +250,8 @@ function FormTipo({ tipo, onGuardado, onCancelar }: FormTipoProps) {
     setErrores(SIN_ERRORES)
     try {
       await api.patch(`/gestion/tipos/${tipo.id}/`, {
+        // Los documentos de fábrica conservan su nombre: el arranque los busca por él.
+        ...(tipo.de_fabrica || nombre.trim() === tipo.nombre ? {} : { nombre: nombre.trim() }),
         formato,
         folio_prefijo: prefijo.trim(),
         firmante_cargo: cargo.trim(),
@@ -164,6 +273,23 @@ function FormTipo({ tipo, onGuardado, onCancelar }: FormTipoProps) {
       guardando={guardando}
       general={errores.general}
     >
+      <Campo
+        etiqueta="Nombre del documento"
+        error={campo.nombre}
+        ayuda={
+          tipo.de_fabrica
+            ? 'Este documento viene con el sistema y conserva su nombre.'
+            : 'Es el que ven las secretarias y el que aparece en la hoja.'
+        }
+      >
+        <input
+          value={nombre}
+          maxLength={120}
+          disabled={tipo.de_fabrica}
+          onChange={(e) => setNombre(e.target.value)}
+          required
+        />
+      </Campo>
       <Campo etiqueta="Formato de la hoja" error={campo.formato}>
         <select value={formato} onChange={(e) => setFormato(e.target.value as FormatoHoja)}>
           <option value="oficial">Oficial: texto formal, con la validación al pie</option>

@@ -29,3 +29,12 @@ export function primerMensaje(e: unknown): string {
   const { general, campos } = erroresDeFormulario(e)
   return general || Object.values(campos)[0] || 'No se pudo guardar.'
 }
+
+/** Los mensajes de un campo, uno por uno (p. ej. cada problema del texto de la hoja). */
+export function listaDeErrores(e: unknown, campo: string): string[] {
+  if (!(e instanceof ApiError)) return ['No se pudo comprobar el texto. Revisa la conexión.']
+  const valor = e.detalle[campo]
+  if (Array.isArray(valor)) return valor.map(String)
+  if (typeof valor === 'string') return [valor]
+  return [primerMensaje(e)]
+}

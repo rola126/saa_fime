@@ -4,21 +4,29 @@ import type { ReactNode } from 'react'
 interface Props {
   titulo: string
   onCerrar: () => void
+  /** Más ancho, para editores con vista previa al lado. */
+  ancho?: boolean
   children: ReactNode
 }
 
 /** Panel lateral para editar sin salir de la lista; se cierra con Esc o tocando el fondo. */
-export default function Panel({ titulo, onCerrar, children }: Props) {
+export default function Panel({ titulo, onCerrar, ancho, children }: Props) {
   const panel = useRef<HTMLElement>(null)
+  // `onCerrar` suele cambiar en cada render: se guarda en una referencia para que el
+  // foco inicial y el listener de Esc no se repitan (robarían el foco al que escribe).
+  const alCerrar = useRef(onCerrar)
+  useEffect(() => {
+    alCerrar.current = onCerrar
+  })
 
   useEffect(() => {
     panel.current?.focus()
     const alTeclear = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCerrar()
+      if (e.key === 'Escape') alCerrar.current()
     }
     document.addEventListener('keydown', alTeclear)
     return () => document.removeEventListener('keydown', alTeclear)
-  }, [onCerrar])
+  }, [])
 
   return (
     <div
@@ -28,7 +36,7 @@ export default function Panel({ titulo, onCerrar, children }: Props) {
       }}
     >
       <aside
-        className="panel"
+        className={ancho ? 'panel ancho' : 'panel'}
         role="dialog"
         aria-modal="true"
         aria-label={titulo}

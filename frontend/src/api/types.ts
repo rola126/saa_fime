@@ -184,11 +184,46 @@ export interface CarreraGestion {
 
 export type FormatoHoja = 'oficial' | 'sencillo'
 
+export const ETIQUETA_TIPO_CAMPO: Record<TipoCampo, string> = {
+  texto: 'Texto corto',
+  parrafo: 'Párrafo',
+  fecha: 'Fecha',
+  mes_anio: 'Mes y año',
+  numero: 'Número',
+  promedio: 'Promedio (de 0 a 100, hasta 2 decimales)',
+  anio: 'Año (4 dígitos)',
+  eleccion: 'Elegir de una lista',
+  semestre: 'Semestre (1 hasta la duración de la carrera)',
+}
+
+/** Campo que se captura al emitir un documento. */
+export interface CampoGestion {
+  id: number
+  tipo_documento: number
+  clave: string
+  etiqueta: string
+  tipo: TipoCampo
+  /** Solo para «Elegir de una lista»: una opción por línea. */
+  opciones: string
+  requerido: boolean
+  valor_inicial: string
+  orden: number
+}
+
+/** Algo que se puede escribir entre llaves en el texto de la hoja. */
+export interface VariablePlantilla {
+  clave: string
+  descripcion: string
+  /** true si es un campo de este documento; false si es un dato del sistema. */
+  campo: boolean
+}
+
 export interface TipoGestion {
   id: number
   clave: string
   nombre: string
   formato: FormatoHoja
+  cuerpo: string
   folio_prefijo: string
   firmante_cargo: string
   firmante_nombre: string
@@ -196,4 +231,15 @@ export interface TipoGestion {
   lleva_pago: boolean
   acepta_planes_inactivos: boolean
   documentos: number
+  campos: CampoGestion[]
+  variables: VariablePlantilla[]
+  /** Los documentos de fábrica no cambian de nombre. */
+  de_fabrica: boolean
+}
+
+/** El texto de la hoja ya con datos de muestra, tal como lo calcula el servidor. */
+export interface VistaPrevia {
+  titulo: string
+  texto: string
+  firmante: { nombre: string; cargo: string }
 }

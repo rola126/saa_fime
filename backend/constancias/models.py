@@ -16,7 +16,7 @@ from django.utils import timezone
 # Variables que el sistema ya llena; un campo propio no puede usar estas claves.
 CLAVES_RESERVADAS = {
     "matricula", "nombre", "carrera", "plan", "duracion", "folio", "fecha",
-    "institucion", "dependencia", "unidad",
+    "institucion", "dependencia", "unidad", "rango_fechas",
 }  # fmt: skip
 
 

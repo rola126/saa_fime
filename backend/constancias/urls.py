@@ -18,6 +18,7 @@ gestion_router.register("usuarios", gestion.UsuarioViewSet, basename="gestion-us
 gestion_router.register("carreras", gestion.CarreraViewSet, basename="gestion-carrera")
 gestion_router.register("planes", gestion.PlanViewSet, basename="gestion-plan")
 gestion_router.register("tipos", gestion.TipoViewSet, basename="gestion-tipo")
+gestion_router.register("campos", gestion.CampoViewSet, basename="gestion-campo")
 
 urlpatterns = [
     path("auth/login/", views.LoginView.as_view(), name="login"),
