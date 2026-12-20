@@ -140,6 +140,12 @@ class TipoDocumento(models.Model):
         "[si:clave] texto con {clave} [/si]"
     )
     activo = models.BooleanField(default=True)
+    lleva_pago = models.BooleanField(
+        "lleva control de pago",
+        default=True,
+        help_text="Si se desmarca, al emitir no se pide el pago y el documento queda "
+        "como «Sin costo» (p. ej. el justificante de faltas, que siempre es gratis).",
+    )
     acepta_planes_inactivos = models.BooleanField(
         default=False,
         help_text="Permite emitir a alumnos de carreras o planes inactivos "
@@ -294,6 +300,7 @@ class Documento(models.Model):
         PAGADO = "pagado", "Pagado"
         PENDIENTE = "pendiente", "No pagado"
         BECA = "beca", "Beca"
+        GRATIS = "gratis", "Sin costo"  # solo para tipos que no llevan pago
 
     folio = models.CharField(max_length=30, unique=True, editable=False)
     tipo = models.ForeignKey(TipoDocumento, on_delete=models.PROTECT)

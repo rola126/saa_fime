@@ -203,6 +203,9 @@ class PlantillasInicialesTest(TestCase):
     def test_el_justificante_existe_con_su_numero_y_formato_sencillo(self):
         tipo = TipoDocumento.objects.get(nombre=JUSTIFICANTE)
         self.assertEqual(tipo.clave, "04")
+        self.assertFalse(tipo.lleva_pago)  # siempre es gratis
+        # Los demás documentos sí llevan control de pago.
+        self.assertEqual(TipoDocumento.objects.filter(lleva_pago=False).count(), 1)
         self.assertEqual(tipo.formato, TipoDocumento.Formato.SENCILLO)
         campos = {c.clave: c for c in tipo.campos.all()}
         self.assertEqual(

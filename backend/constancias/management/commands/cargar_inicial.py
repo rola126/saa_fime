@@ -23,8 +23,8 @@ T = CampoTipo.Tipo
 # (nombre, cuerpo,
 #  [(clave, etiqueta, tipo, opciones, requerido[, valor inicial])][, extras])
 # extras: valores opcionales del tipo (formato, folio_prefijo, firmante_cargo,
-# firmante_nombre, acepta_planes_inactivos). Solo lo que se declara se escribe: un
-# nombre capturado en el panel no se pierde al actualizar las plantillas.
+# firmante_nombre, acepta_planes_inactivos, lleva_pago). Solo lo que se declara se
+# escribe: un nombre capturado en el panel no se pierde al actualizar las plantillas.
 TIPOS = [
     (
         "Constancia de Estudios",
@@ -112,6 +112,7 @@ TIPOS = [
         ],
         {
             "formato": TipoDocumento.Formato.SENCILLO,
+            "lleva_pago": False,  # siempre es gratis: no se pide el pago al emitir
             # Consecutivo propio, independiente del de Secretaría Académica (SACAD).
             "folio_prefijo": "CE",
             # Firma Control Escolar, no el Director. Falta el nombre de la persona:

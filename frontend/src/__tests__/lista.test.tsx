@@ -18,6 +18,7 @@ const documento = {
   detalles: [],
   fecha: '2026-12-12T18:00:00Z',
   emitido_por: 'sec1',
+  lleva_pago: true,
   estado_pago: 'pagado',
   recibo: 'R-1',
   observaciones: '',

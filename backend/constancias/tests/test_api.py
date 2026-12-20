@@ -262,6 +262,66 @@ class ApiTest(TestCase):
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual(Documento.objects.get().estado_pago, "beca")
 
+    def emitir_sin_pago(self, **extra):
+        # Se crea aquí (y no para todas las pruebas) para no quitarle el número 02
+        # al «otro» tipo que algunas pruebas dan de alta.
+        libre, _ = TipoDocumento.objects.get_or_create(
+            nombre="Justificante", defaults={"cuerpo": "{nombre}.", "lleva_pago": False}
+        )
+        cuerpo = {"alumno": ALUMNO, "tipo": libre.pk, **extra}
+        return self.cliente(self.sec1).post("/api/documentos/", cuerpo, format="json")
+
+    def test_tipo_sin_pago_se_emite_sin_pedir_pago(self):
+        r = self.emitir_sin_pago()
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data["estado_pago"], "gratis")
+        self.assertFalse(r.data["lleva_pago"])
+        self.assertEqual(Documento.objects.get().recibo, "")
+
+    def test_tipo_sin_pago_ignora_el_pago_que_se_envie(self):
+        r = self.emitir_sin_pago(estado_pago="pagado", recibo="R-9")
+        self.assertEqual(r.status_code, 201, r.data)
+        doc = Documento.objects.get()
+        self.assertEqual((doc.estado_pago, doc.recibo), ("gratis", ""))
+
+    def test_tipo_con_pago_exige_el_estado_de_pago(self):
+        r = self.emitir(estado_pago="")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("estado_pago", r.data)
+        cuerpo = {"alumno": ALUMNO, "tipo": self.tipo.pk, "campos": {"semestre": "3"}}
+        r = self.cliente(self.sec1).post("/api/documentos/", cuerpo, format="json")
+        self.assertIn("estado_pago", r.data)
+
+    def test_tipo_con_pago_no_acepta_sin_costo(self):
+        r = self.emitir(estado_pago="gratis", recibo="")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("estado_pago", r.data)
+
+    def test_no_se_edita_el_pago_de_un_documento_sin_pago(self):
+        self.emitir_sin_pago()
+        folio = Documento.objects.get().folio
+        r = self.cliente(self.sec1).patch(
+            f"/api/documentos/{folio}/", {"estado_pago": "pagado", "recibo": "R-1"}
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(Documento.objects.get().estado_pago, "gratis")
+
+    def test_sin_costo_no_se_elige_al_editar_un_documento_con_pago(self):
+        self.emitir()
+        folio = Documento.objects.get().folio
+        r = self.cliente(self.sec1).patch(
+            f"/api/documentos/{folio}/", {"estado_pago": "gratis"}
+        )
+        self.assertEqual(r.status_code, 400)
+
+    def test_los_tipos_dicen_si_llevan_pago(self):
+        TipoDocumento.objects.create(
+            nombre="Justificante", cuerpo="{nombre}.", lleva_pago=False
+        )
+        r = self.cliente(self.sec1).get("/api/tipos/")
+        lleva = {t["nombre"]: t["lleva_pago"] for t in r.data}
+        self.assertEqual(lleva, {"Constancia": True, "Justificante": False})
+
     def test_la_api_no_maneja_costos_ni_montos(self):
         r = self.emitir()
         self.assertEqual(r.status_code, 201, r.data)

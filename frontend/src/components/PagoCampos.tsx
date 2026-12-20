@@ -17,11 +17,13 @@ export default function PagoCampos({ valor, errores, onChange }: Props) {
           value={valor.estado_pago}
           onChange={(e) => onChange({ estado_pago: e.target.value as EstadoPago })}
         >
-          {Object.entries(ETIQUETA_PAGO).map(([v, etiqueta]) => (
-            <option key={v} value={v}>
-              {etiqueta}
-            </option>
-          ))}
+          {Object.entries(ETIQUETA_PAGO)
+            .filter(([v]) => v !== 'gratis')
+            .map(([v, etiqueta]) => (
+              <option key={v} value={v}>
+                {etiqueta}
+              </option>
+            ))}
         </select>
         {errores.estado_pago && <span className="error">{errores.estado_pago}</span>}
       </label>

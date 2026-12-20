@@ -8,8 +8,15 @@ vi.mock('../auth/AuthContext', () => ({
 }))
 
 const tipos = [
-  { id: 1, clave: '01', nombre: 'Constancia de Estudios', campos: [] },
-  { id: 2, clave: '02', nombre: 'Constancia de Terminación de Estudios', campos: [] },
+  { id: 1, clave: '01', nombre: 'Constancia de Estudios', lleva_pago: true, campos: [] },
+  {
+    id: 2,
+    clave: '02',
+    nombre: 'Constancia de Terminación de Estudios',
+    lleva_pago: true,
+    campos: [],
+  },
+  { id: 3, clave: '04', nombre: 'Justificante de Faltas', lleva_pago: false, campos: [] },
 ]
 
 const carreras = [
@@ -55,6 +62,40 @@ describe('Emitir', () => {
     fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '2' } })
     expect(screen.getByLabelText('Estado de pago')).toBeInTheDocument()
     expect(screen.queryByLabelText('Monto')).not.toBeInTheDocument()
+    // «Sin costo» lo pone el sistema: no es una opción para elegir.
+    expect(screen.queryByRole('option', { name: 'Sin costo' })).not.toBeInTheDocument()
+  })
+
+  it('el justificante de faltas no muestra el recuadro de pago', async () => {
+    simular()
+    await abrirFormulario()
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '2' } })
+    expect(screen.getByText('Pago')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '3' } })
+    expect(screen.queryByText('Pago')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Estado de pago')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Folio de recibo')).not.toBeInTheDocument()
+  })
+
+  it('el justificante de faltas se envía sin datos de pago', async () => {
+    const fetchMock = simular()
+    await abrirFormulario()
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '3' } })
+    fireEvent.change(screen.getByLabelText('Matrícula'), { target: { value: '1234567' } })
+    fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Juan Perez' } })
+    fireEvent.change(screen.getByLabelText('Carrera'), {
+      target: { value: 'Ingeniería Mecánica Eléctrica' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Generar documento' }))
+
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true),
+    )
+    const envio = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
+    const cuerpo = JSON.parse(String(envio?.[1]?.body))
+    expect(cuerpo.tipo).toBe(3)
+    expect(cuerpo).not.toHaveProperty('estado_pago')
+    expect(cuerpo).not.toHaveProperty('recibo')
   })
 
   it('envía el estado de pago y ningún monto', async () => {

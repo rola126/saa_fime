@@ -75,7 +75,9 @@ class TipoDocumentoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TipoDocumento
-        fields = ["id", "clave", "nombre", "acepta_planes_inactivos", "campos"]
+        fields = [
+            "id", "clave", "nombre", "lleva_pago", "acepta_planes_inactivos", "campos",
+        ]  # fmt: skip
 
 
 class AlumnoSerializer(serializers.ModelSerializer):
@@ -145,6 +147,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
     tipo_clave = serializers.CharField(source="tipo.clave", read_only=True)
     alumno = AlumnoSerializer(read_only=True)
     emitido_por = serializers.StringRelatedField()
+    lleva_pago = serializers.BooleanField(source="tipo.lleva_pago", read_only=True)
     destinatario = serializers.SerializerMethodField()
     detalles = serializers.SerializerMethodField()
 
@@ -152,7 +155,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
         model = Documento
         fields = [
             "folio", "codigo", "tipo", "tipo_clave", "destinatario", "alumno",
-            "detalles", "fecha", "emitido_por", "estado_pago", "recibo",
+            "detalles", "fecha", "emitido_por", "lleva_pago", "estado_pago", "recibo",
             "observaciones", "cancelado", "motivo_cancelacion", "tiene_foto",
         ]  # fmt: skip
 
@@ -185,6 +188,18 @@ class PagoSerializer(_PagoMixin, serializers.ModelSerializer):
     class Meta:
         model = Documento
         fields = ["estado_pago", "recibo", "observaciones"]
+
+    def validate(self, attrs):
+        """Un documento que no lleva pago no se edita; «Sin costo» no se elige."""
+        if not self.instance.tipo.lleva_pago:
+            raise serializers.ValidationError(
+                {"estado_pago": "Este documento no lleva control de pago."}
+            )
+        if attrs.get("estado_pago") == Documento.Pago.GRATIS:
+            raise serializers.ValidationError(
+                {"estado_pago": "Elige Pagado, No pagado o Beca."}
+            )
+        return super().validate(attrs)
 
 
 _MES_ANIO = re.compile(r"(\d{4})-(0[1-9]|1[0-2])")
@@ -259,7 +274,9 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
         default=dict,
     )
     fecha = serializers.DateField(required=False)
-    estado_pago = serializers.ChoiceField(choices=Documento.Pago.choices)
+    estado_pago = serializers.ChoiceField(
+        choices=Documento.Pago.choices, required=False
+    )
     recibo = serializers.CharField(max_length=60, required=False, allow_blank=True)
     observaciones = serializers.CharField(required=False, allow_blank=True)
     foto = serializers.CharField(
@@ -291,6 +308,24 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
         return valor
 
     @staticmethod
+    def _normalizar_pago(attrs: dict) -> dict:
+        """Un tipo sin pago queda «Sin costo»; uno con pago exige su estado."""
+        if not attrs["tipo"].lleva_pago:
+            attrs["estado_pago"] = Documento.Pago.GRATIS
+            attrs["recibo"] = ""
+            return attrs
+        estado = attrs.get("estado_pago")
+        if not estado:
+            raise serializers.ValidationError(
+                {"estado_pago": "Indica si está pagado, no pagado o con beca."}
+            )
+        if estado == Documento.Pago.GRATIS:
+            raise serializers.ValidationError(
+                {"estado_pago": "Este documento sí lleva pago: elige otro estado."}
+            )
+        return attrs
+
+    @staticmethod
     def _validar_plan(alumno: dict, tipo: TipoDocumento) -> PlanEstudios:
         """Valida carrera y plan: existen, se corresponden y están activos.
 
@@ -315,7 +350,8 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
         return plan
 
     def validate(self, attrs):
-        """Valida los campos propios según el tipo y la carrera elegidos."""
+        """Valida el pago y los campos propios según el tipo y la carrera elegidos."""
+        attrs = self._normalizar_pago(attrs)
         attrs = super().validate(attrs)
         duracion = self._validar_plan(attrs["alumno"], attrs["tipo"]).duracion_semestres
         definidos = {c.clave: c for c in attrs["tipo"].campos.all()}

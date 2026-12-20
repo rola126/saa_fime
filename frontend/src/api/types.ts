@@ -1,4 +1,4 @@
-export type EstadoPago = 'pagado' | 'pendiente' | 'beca'
+export type EstadoPago = 'pagado' | 'pendiente' | 'beca' | 'gratis'
 
 export interface Alumno {
   matricula: string
@@ -58,6 +58,8 @@ export interface Documento {
   detalles: Detalle[]
   fecha: string
   emitido_por: string
+  /** false en los documentos que siempre son gratis (no se captura su pago). */
+  lleva_pago: boolean
   estado_pago: EstadoPago
   recibo: string
   observaciones: string
@@ -78,6 +80,8 @@ export interface TipoDocumento {
   id: number
   clave: string
   nombre: string
+  /** false si el documento siempre es gratis: no se pide el pago al emitirlo. */
+  lleva_pago: boolean
   /** Permite emitir a alumnos de carreras o planes inactivos (p. ej. egresados). */
   acepta_planes_inactivos: boolean
   campos: CampoTipo[]
@@ -122,4 +126,5 @@ export const ETIQUETA_PAGO: Record<EstadoPago, string> = {
   pagado: 'Pagado',
   pendiente: 'No pagado',
   beca: 'Beca',
+  gratis: 'Sin costo',
 }

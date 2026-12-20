@@ -116,11 +116,19 @@ export default function Detalle() {
         </p>
       )}
 
-      <h2>Control de pago</h2>
-      <form onSubmit={guardar} className="formulario">
-        <PagoCampos valor={pago} errores={errores} onChange={(c) => setPago({ ...pago, ...c })} />
-        <button className="btn">Guardar</button>
-      </form>
+      {doc.lleva_pago && (
+        <>
+          <h2>Control de pago</h2>
+          <form onSubmit={guardar} className="formulario">
+            <PagoCampos
+              valor={pago}
+              errores={errores}
+              onChange={(c) => setPago({ ...pago, ...c })}
+            />
+            <button className="btn">Guardar</button>
+          </form>
+        </>
+      )}
 
       {perfil?.es_admin && !doc.cancelado && (
         <>

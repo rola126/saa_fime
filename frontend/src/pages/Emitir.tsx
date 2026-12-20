@@ -38,6 +38,8 @@ export default function Emitir() {
   }, [])
 
   const tipo = tipos.find((t) => String(t.id) === tipoId)
+  // Los documentos siempre gratis (p. ej. el justificante de faltas) no llevan recuadro de pago.
+  const llevaPago = tipo?.lleva_pago ?? true
   // Algunos documentos (p. ej. terminación) aceptan carreras y planes ya cerrados.
   const aceptaInactivos = tipo?.acepta_planes_inactivos ?? false
   const carrera = carreras.find((c) => c.nombre === alumno.carrera)
@@ -87,7 +89,7 @@ export default function Emitir() {
         // Solo el administrador puede cambiar la fecha de expedición, y solo se envía si
         // la cambió: si no, el servidor usa su propio «hoy» (evita choques de zona horaria).
         ...(perfil?.es_admin && fecha !== hoy() ? { fecha } : {}),
-        ...pago,
+        ...(llevaPago ? pago : {}),
       })
       navegar(`/documento/${doc.folio}`)
     } catch (err) {
@@ -215,10 +217,16 @@ export default function Emitir() {
           <FotoCampo valor={foto} error={errores.foto} onChange={setFoto} />
         </fieldset>
 
-        <fieldset>
-          <legend>Pago</legend>
-          <PagoCampos valor={pago} errores={errores} onChange={(c) => setPago({ ...pago, ...c })} />
-        </fieldset>
+        {llevaPago && (
+          <fieldset>
+            <legend>Pago</legend>
+            <PagoCampos
+              valor={pago}
+              errores={errores}
+              onChange={(c) => setPago({ ...pago, ...c })}
+            />
+          </fieldset>
+        )}
 
         {(errores.general || errores.campos || errores.alumno) && (
           <p className="error" role="alert">
