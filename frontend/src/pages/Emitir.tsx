@@ -58,11 +58,6 @@ export default function Emitir() {
     setTipoId(id)
     const nuevo = tipos.find((t) => String(t.id) === id)
     setCampos(valoresIniciales(nuevo?.campos ?? []))
-    // El monto sigue al costo del documento mientras la secretaria no lo haya cambiado a mano.
-    const costoAnterior = tipo?.costo
-    if (nuevo?.costo && (!pago.monto || pago.monto === costoAnterior)) {
-      setPago({ ...pago, monto: nuevo.costo })
-    }
     // La lista de carreras/planes cambia según el documento: se revisa la selección.
     aplicarSeleccion(alumno.carrera, alumno.plan, nuevo?.acepta_planes_inactivos ?? false)
   }
@@ -93,7 +88,8 @@ export default function Emitir() {
         // la cambió: si no, el servidor usa su propio «hoy» (evita choques de zona horaria).
         ...(perfil?.es_admin && fecha !== hoy() ? { fecha } : {}),
         ...pago,
-        monto: pago.monto || '0',
+        // El monto ya no se captura: es el costo del documento (la beca lo pone en 0 el servidor).
+        monto: tipo?.costo || '0',
       })
       navegar(`/documento/${doc.folio}`)
     } catch (err) {
@@ -223,7 +219,12 @@ export default function Emitir() {
 
         <fieldset>
           <legend>Pago</legend>
-          <PagoCampos valor={pago} errores={errores} onChange={(c) => setPago({ ...pago, ...c })} />
+          <PagoCampos
+            valor={pago}
+            errores={errores}
+            mostrarMonto={false}
+            onChange={(c) => setPago({ ...pago, ...c })}
+          />
         </fieldset>
 
         {(errores.general || errores.campos || errores.alumno) && (
