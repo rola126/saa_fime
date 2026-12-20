@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
+import Avisos from '../../components/administracion/Avisos'
 
 /** Marco de las pantallas de administración: solo para el administrador. */
 export default function Administracion() {
@@ -19,11 +20,19 @@ export default function Administracion() {
       <h1>Administración</h1>
       <nav className="subnav" aria-label="Secciones de administración">
         <NavLink to="/administracion/reportes">Reportes</NavLink>
-        <a href="/admin/" title="Edición completa de datos: plantillas, campos, alumnos…">
+        <NavLink to="/administracion/usuarios">Usuarios</NavLink>
+        <NavLink to="/administracion/carreras">Carreras y planes</NavLink>
+        <NavLink to="/administracion/tipos">Tipos de documento</NavLink>
+        <a
+          href="/admin/"
+          title="Edición completa de datos: texto de las plantillas, campos, alumnos…"
+        >
           Panel avanzado ↗
         </a>
       </nav>
-      <Outlet />
+      <Avisos>
+        <Outlet />
+      </Avisos>
     </>
   )
 }

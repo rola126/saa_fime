@@ -1,46 +1,29 @@
-import { useEffect, useState } from 'react'
-import { ApiError, api } from '../../api/client'
+import { useState } from 'react'
+import { ApiError } from '../../api/client'
 import { ATAJOS, consultaReporte, descargarExcel, periodoDe } from '../../api/reportes'
 import type { AtajoPeriodo } from '../../api/reportes'
 import type { ResumenReporte, TipoDocumento } from '../../api/types'
+import { useDatos } from '../../api/useDatos'
+import { BarraApilada, Barras, Tendencia } from '../../components/administracion/Graficas'
 
 const inicial = periodoDe('mes')
+const CADA_30_SEGUNDOS = 30_000
 
 export default function Reportes() {
   const [desde, setDesde] = useState(inicial.desde)
   const [hasta, setHasta] = useState(inicial.hasta)
   const [tipo, setTipo] = useState('')
-  const [tipos, setTipos] = useState<TipoDocumento[]>([])
-  const [datos, setDatos] = useState<ResumenReporte | null>(null)
-  const [error, setError] = useState('')
+  const [errorDescarga, setErrorDescarga] = useState('')
   const [descargando, setDescargando] = useState(false)
 
   const alReves = desde !== '' && hasta !== '' && desde > hasta
-
-  useEffect(() => {
-    api
-      .get<TipoDocumento[]>('/tipos/')
-      .then(setTipos)
-      .catch(() => setTipos([])) // sin tipos solo se pierde el filtro
-  }, [])
-
-  useEffect(() => {
-    if (alReves) return
-    let vigente = true // una respuesta tardía no debe pisar a la más reciente
-    api
-      .get<ResumenReporte>(`/reportes/resumen/${consultaReporte(desde, hasta, tipo)}`)
-      .then((d) => {
-        if (!vigente) return
-        setDatos(d)
-        setError('')
-      })
-      .catch(() => {
-        if (vigente) setError('No se pudo cargar el reporte.')
-      })
-    return () => {
-      vigente = false
-    }
-  }, [desde, hasta, tipo, alReves])
+  const { datos: tipos } = useDatos<TipoDocumento[]>('/tipos/', '')
+  // Con un periodo al revés no se consulta: se avisa y se conservan los números anteriores.
+  const { datos, error, enCurso, actualizado, recargar } = useDatos<ResumenReporte>(
+    alReves ? null : `/reportes/resumen/${consultaReporte(desde, hasta, tipo)}`,
+    'No se pudo cargar el reporte.',
+    CADA_30_SEGUNDOS,
+  )
 
   function aplicar(atajo: AtajoPeriodo) {
     const p = periodoDe(atajo)
@@ -50,12 +33,12 @@ export default function Reportes() {
 
   async function bajarExcel() {
     setDescargando(true)
-    setError('')
+    setErrorDescarga('')
     try {
       await descargarExcel(desde, hasta, tipo)
     } catch (e) {
       const motivo = e instanceof ApiError ? e.detalle.detail : undefined
-      setError(typeof motivo === 'string' ? motivo : 'No se pudo descargar el reporte.')
+      setErrorDescarga(typeof motivo === 'string' ? motivo : 'No se pudo descargar el reporte.')
     } finally {
       setDescargando(false)
     }
@@ -63,7 +46,16 @@ export default function Reportes() {
 
   return (
     <>
-      <h2>Reportes</h2>
+      <div className="encabezado-seccion">
+        <h2>Reportes</h2>
+        <span className="actualizado" aria-live="off">
+          {actualizado &&
+            `Actualizado a las ${actualizado.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })} · se refresca solo `}
+          <button className="btn pequeno secundario" onClick={recargar}>
+            Actualizar
+          </button>
+        </span>
+      </div>
       <p className="ayuda">
         Cuántos documentos se emitieron y cómo están de pago. Las fechas incluyen el primer y el
         último día.
@@ -88,7 +80,7 @@ export default function Reportes() {
           Tipo de documento
           <select value={tipo} onChange={(e) => setTipo(e.target.value)}>
             <option value="">Todos los documentos</option>
-            {tipos.map((t) => (
+            {tipos?.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.clave} · {t.nombre}
               </option>
@@ -97,10 +89,10 @@ export default function Reportes() {
         </label>
       </div>
       {alReves && <p className="error">La fecha final es anterior a la inicial.</p>}
-      {error && <p className="error">{error}</p>}
+      {(error || errorDescarga) && <p className="error">{error || errorDescarga}</p>}
 
       {datos && !alReves && (
-        <>
+        <div className={enCurso ? 'resultado cargando' : 'resultado'}>
           <div className="cifras">
             <Cifra valor={datos.total} texto="Emitidos" />
             <Cifra valor={datos.vigentes} texto="Vigentes" />
@@ -111,7 +103,11 @@ export default function Reportes() {
             <p>No hay documentos en este periodo.</p>
           ) : (
             <>
+              <h3>Documentos emitidos {datos.serie.agrupar === 'mes' ? 'por mes' : 'por día'}</h3>
+              <Tendencia puntos={datos.serie.puntos} agrupar={datos.serie.agrupar} />
+
               <h3>Pago de los documentos vigentes</h3>
+              <BarraApilada partes={datos.por_pago} />
               <div className="cifras">
                 {datos.por_pago.map((p) => (
                   <Cifra
@@ -123,26 +119,20 @@ export default function Reportes() {
                 ))}
               </div>
 
-              <h3>Por tipo de documento</h3>
-              <Tabla
-                titulo="Tipo"
-                columnas={['Emitidos', 'Cancelados']}
-                filas={datos.por_tipo.map((t) => [t.nombre, t.total, t.cancelados])}
-              />
-
-              <h3>Por quien emitió</h3>
-              <Tabla
-                titulo="Usuario"
-                columnas={['Emitidos', 'Cancelados']}
-                filas={datos.por_emisor.map((e) => [e.nombre, e.total, e.cancelados])}
-              />
-
-              <h3>Por carrera (vigentes)</h3>
-              <Tabla
-                titulo="Carrera"
-                columnas={['Documentos']}
-                filas={datos.por_carrera.map((c) => [c.nombre, c.total])}
-              />
+              <div className="reparto">
+                <section>
+                  <h3>Por tipo de documento</h3>
+                  <Barras filas={datos.por_tipo} />
+                </section>
+                <section>
+                  <h3>Por quien emitió</h3>
+                  <Barras filas={datos.por_emisor} />
+                </section>
+                <section>
+                  <h3>Por carrera (vigentes)</h3>
+                  <Barras filas={datos.por_carrera} />
+                </section>
+              </div>
             </>
           )}
 
@@ -159,7 +149,7 @@ export default function Reportes() {
             El Excel trae la hoja «Resumen» con estos conteos y la hoja «Documentos» con una fila
             por documento del periodo.
           </p>
-        </>
+        </div>
       )}
     </>
   )
@@ -179,40 +169,5 @@ function Cifra({
       <strong>{valor}</strong>
       <span>{texto}</span>
     </div>
-  )
-}
-
-function Tabla({
-  titulo,
-  columnas,
-  filas,
-}: {
-  titulo: string
-  columnas: string[]
-  filas: (string | number)[][]
-}) {
-  return (
-    <table className="tabla-responsiva">
-      <thead>
-        <tr>
-          <th>{titulo}</th>
-          {columnas.map((c) => (
-            <th key={c}>{c}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {filas.map((fila) => (
-          <tr key={String(fila[0])}>
-            <td data-label={titulo}>{fila[0]}</td>
-            {columnas.map((c, i) => (
-              <td key={c} data-label={c}>
-                {fila[i + 1]}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
   )
 }

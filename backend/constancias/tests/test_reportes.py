@@ -139,6 +139,43 @@ class ResumenTest(ReportesBase):
         self.assertEqual(total(desde=hoy.isoformat(), hasta=hoy.isoformat()), 1)
         self.assertEqual(total(desde=(hoy + timedelta(days=1)).isoformat()), 0)
 
+    def test_la_serie_va_por_dia_con_ceros_en_los_dias_sin_documentos(self):
+        hoy = timezone.localdate()
+        doc = self.emitir(self.sec1)
+        self.emitir(self.sec1)
+        hora = timezone.now().replace(hour=12)
+        Documento.objects.filter(pk=doc.pk).update(fecha=hora - timedelta(days=2))
+        desde = (hoy - timedelta(days=3)).isoformat()
+        serie = self.resumen(desde=desde, hasta=hoy.isoformat()).data["serie"]
+        self.assertEqual(serie["agrupar"], "dia")
+        self.assertEqual([p["total"] for p in serie["puntos"]], [0, 1, 0, 1])
+        self.assertEqual(serie["puntos"][0]["fecha"], desde)
+        self.assertEqual(serie["puntos"][-1]["fecha"], hoy.isoformat())
+
+    def test_sin_fechas_la_serie_empieza_en_el_primer_documento(self):
+        doc = self.emitir(self.sec1)
+        hora = timezone.now().replace(hour=12)
+        Documento.objects.filter(pk=doc.pk).update(fecha=hora - timedelta(days=4))
+        serie = self.resumen().data["serie"]
+        self.assertEqual(serie["agrupar"], "dia")
+        self.assertEqual(len(serie["puntos"]), 5)
+        self.assertEqual(serie["puntos"][0]["total"], 1)
+
+    def test_un_periodo_largo_se_agrupa_por_mes(self):
+        doc = self.emitir(self.sec1)
+        self.emitir(self.sec1)
+        Documento.objects.filter(pk=doc.pk).update(
+            fecha=timezone.now() - timedelta(days=200)
+        )
+        serie = self.resumen().data["serie"]
+        self.assertEqual(serie["agrupar"], "mes")
+        self.assertTrue(all(p["fecha"].endswith("-01") for p in serie["puntos"]))
+        self.assertEqual(sum(p["total"] for p in serie["puntos"]), 2)
+        self.assertGreaterEqual(len(serie["puntos"]), 6)
+
+    def test_la_serie_sin_documentos_ni_fechas_viene_vacia(self):
+        self.assertEqual(self.resumen().data["serie"], {"agrupar": "dia", "puntos": []})
+
     def test_el_resumen_repite_el_periodo_pedido(self):
         r = self.resumen(desde="2026-01-01", hasta="2026-01-31", tipo=self.tipo.pk)
         self.assertEqual(r.data["desde"], "2026-01-01")

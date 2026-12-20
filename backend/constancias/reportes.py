@@ -4,9 +4,11 @@ No hay montos en ningún lado: el sistema solo registra si el documento está
 pagado, no pagado, becado o sin costo.
 """
 
+from datetime import date, timedelta
 from io import BytesIO
 
-from django.db.models import Count, Q
+from django.db.models import Count, DateField, Q
+from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
@@ -36,7 +38,57 @@ def _nombre_persona(usuario: str, nombre: str, apellido: str) -> str:
     return f"{nombre} {apellido}".strip() or usuario
 
 
-def resumen(docs) -> dict:
+MAX_DIAS_POR_DIA = 92  # periodos más largos se agrupan por mes
+
+
+def _meses(inicio: date, fin: date):
+    """Primer día de cada mes entre ``inicio`` y ``fin``."""
+    mes = inicio.replace(day=1)
+    while mes <= fin:
+        yield mes
+        mes = (mes + timedelta(days=32)).replace(day=1)
+
+
+def serie(docs, desde=None, hasta=None) -> dict:
+    """Documentos emitidos a lo largo del tiempo, con ceros donde no hubo.
+
+    Por día si el periodo es de hasta ``MAX_DIAS_POR_DIA`` días; si no, por mes.
+    Sin ``desde`` empieza el día del primer documento; sin ``hasta`` termina hoy.
+    """
+    fin = hasta or timezone.localdate()
+    if desde:
+        inicio = desde
+    else:
+        primero = docs.order_by("fecha").values_list("fecha", flat=True).first()
+        if primero is None:
+            return {"agrupar": "dia", "puntos": []}
+        inicio = timezone.localtime(primero).date()
+    if inicio > fin:
+        return {"agrupar": "dia", "puntos": []}
+    por_mes = (fin - inicio).days + 1 > MAX_DIAS_POR_DIA
+    corte = (
+        TruncMonth("fecha", output_field=DateField()) if por_mes else TruncDate("fecha")
+    )
+    cuentas = {
+        fila["periodo"]: fila["n"]
+        for fila in docs.annotate(periodo=corte)
+        .order_by()
+        .values("periodo")
+        .annotate(n=Count("id"))
+    }
+    if por_mes:
+        fechas = list(_meses(inicio, fin))
+    else:
+        fechas = [inicio + timedelta(days=i) for i in range((fin - inicio).days + 1)]
+    return {
+        "agrupar": "mes" if por_mes else "dia",
+        "puntos": [
+            {"fecha": f.isoformat(), "total": cuentas.get(f, 0)} for f in fechas
+        ],
+    }
+
+
+def resumen(docs, desde=None, hasta=None) -> dict:
     """Conteos de ``docs``: por pago (solo vigentes), tipo, quien emitió y carrera."""
     cancelados = Count("id", filter=Q(cancelado=True))
     total = docs.count()
@@ -99,6 +151,7 @@ def resumen(docs) -> dict:
         "por_tipo": por_tipo,
         "por_emisor": por_emisor,
         "por_carrera": por_carrera,
+        "serie": serie(docs, desde, hasta),
     }
 
 
@@ -248,7 +301,7 @@ def libro_excel(docs, desde=None, hasta=None, tipo_nombre: str = "") -> bytes:
     libro = Workbook()
     hoja_resumen = libro.active
     hoja_resumen.title = "Resumen"
-    _hoja_resumen(hoja_resumen, resumen(docs), desde, hasta, tipo_nombre)
+    _hoja_resumen(hoja_resumen, resumen(docs, desde, hasta), desde, hasta, tipo_nombre)
     _hoja_documentos(libro.create_sheet("Documentos"), docs)
     salida = BytesIO()
     libro.save(salida)

@@ -148,4 +148,52 @@ export interface ResumenReporte {
   por_tipo: { nombre: string; total: number; cancelados: number }[]
   por_emisor: { nombre: string; total: number; cancelados: number }[]
   por_carrera: { nombre: string; total: number }[]
+  /** Emitidos a lo largo del tiempo, con ceros: por día, o por mes en periodos largos. */
+  serie: { agrupar: 'dia' | 'mes'; puntos: { fecha: string; total: number }[] }
+}
+
+/** Usuario tal como lo ve el administrador (nunca incluye la contraseña). */
+export interface UsuarioGestion {
+  id: number
+  username: string
+  first_name: string
+  last_name: string
+  email: string
+  /** true = administrador; false = secretaria. */
+  es_admin: boolean
+  is_active: boolean
+  last_login: string | null
+  documentos: number
+}
+
+export interface PlanGestion {
+  id: number
+  carrera: number
+  clave: string
+  duracion_semestres: number
+  activo: boolean
+}
+
+export interface CarreraGestion {
+  id: number
+  nombre: string
+  siglas: string
+  activa: boolean
+  planes: PlanGestion[]
+}
+
+export type FormatoHoja = 'oficial' | 'sencillo'
+
+export interface TipoGestion {
+  id: number
+  clave: string
+  nombre: string
+  formato: FormatoHoja
+  folio_prefijo: string
+  firmante_cargo: string
+  firmante_nombre: string
+  activo: boolean
+  lleva_pago: boolean
+  acepta_planes_inactivos: boolean
+  documentos: number
 }

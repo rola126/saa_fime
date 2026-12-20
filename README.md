@@ -260,17 +260,30 @@ ocultos. Los documentos se pueden filtrar por fecha, tipo, estado de pago y quie
 tipos de documento agrupan sus opciones en «Documento», «Texto de la hoja», «Folio y firma» y «Reglas».
 La plantilla propia está en `backend/templates/admin/base_site.html`.
 
-### Administración y reportes (en el sistema)
+### Administración (en el sistema)
 
-El administrador ve en la barra el enlace **Administración**. Ahí está **Reportes**: cuántos documentos se
-emitieron en un periodo (atajos «Este mes», «Mes anterior», «Este año», «Todo», o fechas a mano; las
-fechas incluyen el primer y el último día) y, opcionalmente, de un solo tipo de documento. Muestra
-emitidos / vigentes / cancelados, el pago de los vigentes (Pagado, No pagado, Beca, Sin costo; los
-«No pagado» se resaltan para cobrarlos) y los conteos por tipo, por quien emitió y por carrera. **Nunca
-hay montos.** El botón **Descargar Excel** baja un `.xlsx` con la hoja «Resumen» (los mismos conteos) y la
-hoja «Documentos» (una fila por documento). Lo que alguien escribió en un documento (observaciones,
-recibo…) se guarda como texto, nunca como fórmula. El enlace **Panel avanzado** lleva a `/admin/` para
-lo que aún no tiene pantalla propia (plantillas, campos, alumnos).
+El administrador ve en la barra el enlace **Administración**, con cuatro secciones. Todo se actualiza solo
+(cada 30–60 s y al volver a la pestaña) y los cambios sencillos se guardan **al instante**, sin recargar.
+
+- **Reportes**: documentos emitidos por periodo (atajos «Este mes», «Mes anterior», «Este año», «Todo», o
+  fechas a mano; incluyen el primer y el último día) y, opcionalmente, de un solo tipo. Gráfica por día
+  (por mes si el periodo es largo), reparto del pago de los vigentes (los «No pagado» resaltados para
+  cobrarlos) y barras por tipo, por quien emitió y por carrera. **Nunca hay montos.** «Descargar Excel» baja
+  un `.xlsx` con la hoja «Resumen» y la hoja «Documentos» (una fila por documento); lo que alguien escribió
+  (observaciones, recibo…) se guarda como texto, nunca como fórmula.
+- **Usuarios**: búsqueda en vivo y filtros (administradores, secretarias, inactivos). El **interruptor**
+  activa o desactiva la cuenta al instante; «Editar» abre un panel lateral (nombre, correo, rol y contraseña
+  nueva opcional). Nadie se borra: sus documentos quedan a su nombre. Uno no puede quitarse su propio rol ni
+  desactivarse. Las contraseñas pasan por las mismas reglas que en `/admin/` (mínimo 10, no comunes…).
+- **Carreras y planes**: alta de carreras y planes; interruptores para activar o apagar una carrera o un
+  plan (ya no se ofrece al emitir, salvo en los tipos que aceptan egresados); duración del plan. La clave de
+  un plan no cambia; renombrar una carrera actualiza a los alumnos ya registrados.
+- **Tipos de documento**: interruptores de «Disponible para emitir», «Lleva control de pago» y «Acepta
+  egresados» (no deja quitar el pago si hay documentos de ese tipo sin pagar); «Configurar» abre el prefijo del
+  folio, el firmante y el formato de la hoja.
+
+El enlace **Panel avanzado** lleva a `/admin/` para lo que aún no tiene pantalla propia: el texto de las
+plantillas y sus campos, y consultar alumnos.
 
 ## API (resumen)
 
@@ -285,6 +298,7 @@ lo que aún no tiene pantalla propia (plantillas, campos, alumnos).
 | `GET /api/documentos/{folio}/pdf/` | El PDF tal como se emitió (siempre el mismo archivo). **No se entrega** si el documento está «No pagado» (402) o cancelado (409); con Pagado, Beca o Sin costo sí. Al registrar el pago se habilita |
 | `GET /api/reportes/resumen/` | **Solo admin**: conteos del periodo (`desde`, `hasta` = `AAAA-MM-DD`, inclusivos; `tipo` = id; todo opcional). Fechas al revés o inválidas: 400 |
 | `GET /api/reportes/documentos.xlsx` | **Solo admin**: el mismo periodo en Excel (hojas «Resumen» y «Documentos») |
+| `/api/gestion/usuarios/`, `/carreras/`, `/planes/`, `/tipos/` | **Solo admin**: la gestión de la pantalla Administración (listar, crear y `PATCH`; no hay `DELETE`: se desactiva). Usuario: `username`, `first_name`, `last_name`, `email`, `es_admin`, `is_active`, `password`. 400 con el motivo por campo |
 | `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración) |
 | `GET /salud/` | **Pública**: estado de la aplicación y la base de datos (la usa Docker) |
 | `GET /api/verificar/{código}/` | **Pública**: si el código corresponde a un documento emitido y vigente, con los datos de la hoja (nunca el archivo PDF) |

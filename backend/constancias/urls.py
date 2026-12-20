@@ -1,16 +1,23 @@
 """Rutas de la API (prefijo ``/api/``)."""
 
 from django.urls import include, path
-from rest_framework.routers import DefaultRouter
+from rest_framework.routers import DefaultRouter, SimpleRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from . import views
+from . import gestion, views
 
 router = DefaultRouter()
 router.register("documentos", views.DocumentoViewSet, basename="documento")
 router.register("carreras", views.CarreraViewSet, basename="carrera")
 router.register("tipos", views.TipoDocumentoViewSet, basename="tipo")
 router.register("alumnos", views.AlumnoViewSet, basename="alumno")
+
+# Gestión desde el sistema (solo administrador): usuarios, carreras, planes y tipos.
+gestion_router = SimpleRouter()
+gestion_router.register("usuarios", gestion.UsuarioViewSet, basename="gestion-usuario")
+gestion_router.register("carreras", gestion.CarreraViewSet, basename="gestion-carrera")
+gestion_router.register("planes", gestion.PlanViewSet, basename="gestion-plan")
+gestion_router.register("tipos", gestion.TipoViewSet, basename="gestion-tipo")
 
 urlpatterns = [
     path("auth/login/", views.LoginView.as_view(), name="login"),
@@ -28,5 +35,6 @@ urlpatterns = [
         views.ReporteExcelView.as_view(),
         name="reporte-excel",
     ),
+    path("gestion/", include(gestion_router.urls)),
     path("", include(router.urls)),
 ]

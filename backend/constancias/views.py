@@ -261,7 +261,7 @@ class ReporteResumenView(_ReporteView):
                 "desde": desde.isoformat() if desde else None,
                 "hasta": hasta.isoformat() if hasta else None,
                 "tipo": tipo.pk if tipo else None,
-                **reportes.resumen(docs),
+                **reportes.resumen(docs, desde, hasta),
             }
         )
 

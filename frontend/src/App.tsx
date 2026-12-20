@@ -2,7 +2,10 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
 import Layout from './components/Layout'
 import Administracion from './pages/administracion/Administracion'
+import Carreras from './pages/administracion/Carreras'
 import Reportes from './pages/administracion/Reportes'
+import TiposDocumento from './pages/administracion/TiposDocumento'
+import Usuarios from './pages/administracion/Usuarios'
 import Detalle from './pages/Detalle'
 import Emitir from './pages/Emitir'
 import Lista from './pages/Lista'
@@ -24,6 +27,9 @@ export default function App() {
             <Route path="administracion" element={<Administracion />}>
               <Route index element={<Navigate to="reportes" replace />} />
               <Route path="reportes" element={<Reportes />} />
+              <Route path="usuarios" element={<Usuarios />} />
+              <Route path="carreras" element={<Carreras />} />
+              <Route path="tipos" element={<TiposDocumento />} />
             </Route>
           </Route>
         </Routes>

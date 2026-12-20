@@ -32,6 +32,14 @@ const resumen: ResumenReporte = {
     { nombre: 'sec2', total: 2, cancelados: 1 },
   ],
   por_carrera: [{ nombre: 'IMTC', total: 4 }],
+  serie: {
+    agrupar: 'dia',
+    puntos: [
+      { fecha: '2026-12-01', total: 0 },
+      { fecha: '2026-12-02', total: 3 },
+      { fecha: '2026-12-03', total: 2 },
+    ],
+  },
 }
 
 function json(cuerpo: unknown): Response {
@@ -53,6 +61,7 @@ const urlsResumen = (f: ReturnType<typeof simular>) =>
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.useRealTimers()
   esAdmin = true
 })
 
@@ -124,6 +133,62 @@ describe('Reportes', () => {
     expect(screen.getByText('Ana López')).toBeInTheDocument()
     expect(screen.getByText('IMTC')).toBeInTheDocument()
     expect(screen.queryByText(/monto|cobrado|costo \$|\$/i)).not.toBeInTheDocument()
+  })
+
+  it('dibuja la tendencia y las barras con sus cantidades', async () => {
+    simular()
+    pintar()
+    expect(
+      await screen.findByRole('img', { name: 'Documentos emitidos por día' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Máximo 3 por día')).toBeInTheDocument()
+    expect(
+      screen.getByRole('img', { name: /Pagado: 2, No pagado: 1, Beca: 1/ }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByText('(1 cancelado)', { exact: false }).length).toBeGreaterThan(0)
+  })
+
+  it('en periodos largos la tendencia va por mes', async () => {
+    simular({
+      ...resumen,
+      serie: {
+        agrupar: 'mes',
+        puntos: [
+          { fecha: '2026-11-01', total: 4 },
+          { fecha: '2026-12-01', total: 1 },
+        ],
+      },
+    })
+    pintar()
+    expect(
+      await screen.findByRole('img', { name: 'Documentos emitidos por mes' }),
+    ).toBeInTheDocument()
+  })
+
+  it('se refresca sola y dice a qué hora se actualizó', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const f = simular()
+    pintar()
+    expect(await screen.findByText(/Actualizado a las/)).toBeInTheDocument()
+    expect(urlsResumen(f)).toHaveLength(1)
+    vi.advanceTimersByTime(30_000)
+    await waitFor(() => expect(urlsResumen(f)).toHaveLength(2))
+  })
+
+  it('el botón Actualizar vuelve a consultar', async () => {
+    const f = simular()
+    pintar()
+    await screen.findByText('Vigentes')
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }))
+    await waitFor(() => expect(urlsResumen(f)).toHaveLength(2))
+  })
+
+  it('al volver a la pestaña se actualiza', async () => {
+    const f = simular()
+    pintar()
+    await screen.findByText('Vigentes')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await waitFor(() => expect(urlsResumen(f)).toHaveLength(2))
   })
 
   it('resalta los documentos «No pagado» para cobrarlos', async () => {
