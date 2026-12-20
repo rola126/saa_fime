@@ -11,7 +11,6 @@ import PagoCampos from '../components/PagoCampos'
 function aPago(d: Documento): DatosPago {
   return {
     estado_pago: d.estado_pago,
-    monto: d.monto,
     recibo: d.recibo,
     observaciones: d.observaciones,
   }

@@ -64,7 +64,6 @@ class PlantillasInicialesTest(TestCase):
             datos_alumno=alumno or ALUMNO,
             campos=campos,
             estado_pago="pagado",
-            monto=100,
             recibo="R-1",
         )
 
@@ -187,20 +186,23 @@ class PlantillasInicialesTest(TestCase):
 
     def test_cargar_inicial_no_duplica_ni_pisa_la_constancia_de_promedio(self):
         tipo = TipoDocumento.objects.get(nombre=PROMEDIO)
-        tipo.costo = 45  # ajustado por la secretaría en el panel
+        tipo.firmante_nombre = (
+            "Lic. Ana Pérez"  # ajustado por la secretaría en el panel
+        )
         tipo.save()
         call_command("cargar_inicial", stdout=io.StringIO())
         self.assertEqual(TipoDocumento.objects.filter(nombre=PROMEDIO).count(), 1)
-        self.assertEqual(TipoDocumento.objects.get(nombre=PROMEDIO).costo, 45)
+        self.assertEqual(
+            TipoDocumento.objects.get(nombre=PROMEDIO).firmante_nombre, "Lic. Ana Pérez"
+        )
 
     def justificante(self, **campos):
         base = {"fecha_inicio": "2026-12-10", "motivo": "Salud"}
         return self.emitir(JUSTIFICANTE, {**base, **campos})
 
-    def test_el_justificante_existe_con_su_numero_sin_costo_y_formato_sencillo(self):
+    def test_el_justificante_existe_con_su_numero_y_formato_sencillo(self):
         tipo = TipoDocumento.objects.get(nombre=JUSTIFICANTE)
         self.assertEqual(tipo.clave, "04")
-        self.assertEqual(tipo.costo, 0)
         self.assertEqual(tipo.formato, TipoDocumento.Formato.SENCILLO)
         campos = {c.clave: c for c in tipo.campos.all()}
         self.assertEqual(

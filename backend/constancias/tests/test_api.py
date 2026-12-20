@@ -50,7 +50,6 @@ class ApiTest(TestCase):
                 "{nombre} es {situacion}, semestre {semestre} de {duracion}."
                 "[si:vacaciones] Vacaciones: {vacaciones}.[/si] Egreso {egreso}."
             ),
-            costo=30,
         )
         for orden, args in enumerate(
             [
@@ -83,7 +82,6 @@ class ApiTest(TestCase):
             "tipo": self.tipo.pk,
             "campos": {"semestre": "3", "situacion": "regular", **(campos or {})},
             "estado_pago": "pagado",
-            "monto": "30",
             "recibo": "R-1",
             **extra,
         }
@@ -259,9 +257,17 @@ class ApiTest(TestCase):
         self.assertEqual(r.status_code, 400)
         self.assertIn("recibo", r.data)
 
-    def test_beca_fuerza_monto_cero(self):
-        self.emitir(estado_pago="beca", recibo="")
-        self.assertEqual(Documento.objects.get().monto, 0)
+    def test_beca_se_emite_sin_recibo(self):
+        r = self.emitir(estado_pago="beca", recibo="")
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(Documento.objects.get().estado_pago, "beca")
+
+    def test_la_api_no_maneja_costos_ni_montos(self):
+        r = self.emitir()
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertNotIn("monto", r.data)
+        tipos = self.cliente(self.sec1).get("/api/tipos/")
+        self.assertNotIn("costo", tipos.data[0])
 
     # --- fecha de expedición -----------------------------------------
     def test_fecha_por_defecto_es_hoy(self):

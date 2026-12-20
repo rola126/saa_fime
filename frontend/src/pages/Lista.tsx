@@ -99,7 +99,6 @@ export default function Lista() {
                 <th>Documento</th>
                 <th>Fecha</th>
                 <th>Pago</th>
-                <th>Monto</th>
                 <th />
               </tr>
             </thead>
@@ -120,7 +119,6 @@ export default function Lista() {
                     <PagoBadge estado={d.estado_pago} />
                     {d.cancelado && <span className="etiqueta cancelado">Cancelado</span>}
                   </td>
-                  <td data-label="Monto">${d.monto}</td>
                   <td>
                     {!d.cancelado && (
                       <button

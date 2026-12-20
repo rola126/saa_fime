@@ -117,7 +117,7 @@ Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy co
 | Se borra | Se conserva |
 |---|---|
 | Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio |
-| Alumnos capturados (se crean solos al emitir) | Tipos de documento: texto, campos, costos, prefijo de folio, firmante |
+| Alumnos capturados (se crean solos al emitir) | Tipos de documento: texto, campos, prefijo de folio, firmante |
 | Los folios vuelven a empezar en `00001` (se cuentan con los documentos que existen) | Usuarios y contraseñas (también el administrador) |
 
 Sin `--confirmar` solo **muestra** lo que borraría; con `--confirmar` lo borra en una sola operación (todo o nada),
@@ -139,7 +139,7 @@ docker compose exec web python manage.py vaciar_documentos --confirmar
 Empezar **totalmente** de cero (borrar también usuarios y lo editado en el panel) es borrar el archivo
 `backend/db.sqlite3` (desarrollo) o el volumen `/data` (`docker compose down -v`); al arrancar se recrean las
 carreras y plantillas iniciales, pero hay que volver a crear al administrador y reescribir cualquier cambio
-hecho en `/admin/` (costos, firmante, prefijos). Para casi todos los casos conviene `vaciar_documentos`.
+hecho en `/admin/` (firmante, prefijos). Para casi todos los casos conviene `vaciar_documentos`.
 
 ## Carreras, documentos y campos (se administran en `/admin/`)
 
@@ -159,7 +159,7 @@ hecho en `/admin/` (costos, firmante, prefijos). Para casi todos los casos convi
   mes y año de egreso (solo mes y año, p. ej. «junio de 2026») y promedio. Promedio (03): periodo de las
   últimas calificaciones, semestre y promedio general. El campo **Promedio** solo acepta de 0 a 100 con
   máximo dos decimales y siempre se imprime con dos (88.1 → 88.10).
-- **Justificante de Faltas (04)**, sin costo y en **formato sencillo** (pensado para mandarse por correo y
+- **Justificante de Faltas (04)**, en **formato sencillo** (pensado para mandarse por correo y
   validarse desde el celular): letra más grande, sin «A quien corresponda», un recuadro con las fechas y el
   motivo, el cierre «ATENTAMENTE · En el bien fincamos el saber» con **Control Escolar** como firmante (no el
   Director) y, justo debajo, la tarjeta «Valida este documento» con el QR grande y el código. Campos: primer día, último día (opcional: vacío = un solo día), motivo de una lista cerrada (Salud,
@@ -307,7 +307,7 @@ X-FIME-Signature: HMAC-SHA256(cuerpo, FIME_SYNC_SECRET) en hex
 {"documentos":[{"folio","codigo","tipo","tipo_clave","fecha","nombre","carrera","huella","huella_pdf","cancelado"}]}
 ```
 
-Se envían el tipo de documento y el nombre completo y la carrera del alumno (la web los muestra al verificar). No se envían calificaciones, promedio, matrícula, motivos, montos, estado de pago, fotografía ni el PDF.
+Se envían el tipo de documento y el nombre completo y la carrera del alumno (la web los muestra al verificar). No se envían calificaciones, promedio, matrícula, motivos, estado de pago, fotografía ni el PDF.
 
 **Para quien administra la web:** la guía completa (qué debe construir, formato del mensaje, firma, página de
 verificación, datos de configuración y cómo probar) está en

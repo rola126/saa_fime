@@ -11,7 +11,7 @@ import PagoCampos from '../components/PagoCampos'
 import { carrerasVisibles, normalizarSeleccion, planesVisibles } from '../utils/catalogo'
 
 const ALUMNO_VACIO: Alumno = { matricula: '', nombre: '', carrera: '', plan: '' }
-const PAGO_VACIO: DatosPago = { estado_pago: 'pendiente', monto: '', recibo: '', observaciones: '' }
+const PAGO_VACIO: DatosPago = { estado_pago: 'pendiente', recibo: '', observaciones: '' }
 const hoy = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD en hora local
 
 export default function Emitir() {
@@ -88,8 +88,6 @@ export default function Emitir() {
         // la cambió: si no, el servidor usa su propio «hoy» (evita choques de zona horaria).
         ...(perfil?.es_admin && fecha !== hoy() ? { fecha } : {}),
         ...pago,
-        // El monto ya no se captura: es el costo del documento (la beca lo pone en 0 el servidor).
-        monto: tipo?.costo || '0',
       })
       navegar(`/documento/${doc.folio}`)
     } catch (err) {
@@ -219,12 +217,7 @@ export default function Emitir() {
 
         <fieldset>
           <legend>Pago</legend>
-          <PagoCampos
-            valor={pago}
-            errores={errores}
-            mostrarMonto={false}
-            onChange={(c) => setPago({ ...pago, ...c })}
-          />
+          <PagoCampos valor={pago} errores={errores} onChange={(c) => setPago({ ...pago, ...c })} />
         </fieldset>
 
         {(errores.general || errores.campos || errores.alumno) && (

@@ -130,12 +130,11 @@ class VaciarDocumentosTest(TestCase):
 
     def test_conserva_lo_editado_en_los_tipos(self):
         TipoDocumento.objects.filter(pk=self.faltas.pk).update(
-            firmante_nombre="Lic. Ana Pérez", costo=15, folio_prefijo="CESC"
+            firmante_nombre="Lic. Ana Pérez", folio_prefijo="CESC"
         )
         ejecutar("--confirmar")
         faltas = TipoDocumento.objects.get(pk=self.faltas.pk)
         self.assertEqual(faltas.firmante_nombre, "Lic. Ana Pérez")
-        self.assertEqual(faltas.costo, 15)
         self.assertEqual(faltas.folio_prefijo, "CESC")
         self.assertEqual(faltas.clave, "04")  # el número de tipo no cambia
 

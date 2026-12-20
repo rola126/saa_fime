@@ -59,7 +59,6 @@ export interface Documento {
   fecha: string
   emitido_por: string
   estado_pago: EstadoPago
-  monto: string
   recibo: string
   observaciones: string
   cancelado: boolean
@@ -79,7 +78,6 @@ export interface TipoDocumento {
   id: number
   clave: string
   nombre: string
-  costo: string
   /** Permite emitir a alumnos de carreras o planes inactivos (p. ej. egresados). */
   acepta_planes_inactivos: boolean
   campos: CampoTipo[]
@@ -116,7 +114,6 @@ export interface Verificacion {
 
 export interface DatosPago {
   estado_pago: EstadoPago
-  monto: string
   recibo: string
   observaciones: string
 }

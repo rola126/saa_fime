@@ -45,7 +45,7 @@ def emitir_documento(
     ``campos`` son los valores ya validados de los campos propios del tipo.
     ``fecha`` es el día de expedición (si falta, hoy). ``foto`` es la fotografía ya
     procesada con ``foto.procesar``; queda sellada con el documento. ``pago`` acepta
-    ``estado_pago``, ``monto``, ``recibo`` y ``observaciones``.
+    ``estado_pago``, ``recibo`` y ``observaciones``.
 
     Lanza ``pdf.TextoMuyLargoError`` (y no emite nada, ni consume folio) si el texto no
     cabe en la hoja: un documento que no se puede generar no debe existir.
@@ -69,8 +69,6 @@ def emitir_documento(
         "duracion": str(plan.duracion_semestres),
         **(campos or {}),
     }
-    if pago.get("estado_pago") == Documento.Pago.BECA:
-        pago["monto"] = 0
 
     documento = Documento(
         folio=Documento.siguiente_folio(tipo),

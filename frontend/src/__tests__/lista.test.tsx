@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import Lista from '../pages/Lista'
 
 const tipos = [
-  { id: 1, clave: '01', nombre: 'Constancia de Estudios', costo: '30', campos: [] },
-  { id: 2, clave: '02', nombre: 'Constancia de Terminación de Estudios', costo: '100', campos: [] },
+  { id: 1, clave: '01', nombre: 'Constancia de Estudios', campos: [] },
+  { id: 2, clave: '02', nombre: 'Constancia de Terminación de Estudios', campos: [] },
 ]
 
 const documento = {
@@ -19,7 +19,6 @@ const documento = {
   fecha: '2026-12-12T18:00:00Z',
   emitido_por: 'sec1',
   estado_pago: 'pagado',
-  monto: '100.00',
   recibo: 'R-1',
   observaciones: '',
   cancelado: false,
@@ -52,7 +51,7 @@ describe('Lista', () => {
     expect(screen.getByText('02')).toHaveClass('clave')
   })
 
-  it('muestra el conteo de documentos y no el total cobrado', async () => {
+  it('muestra el conteo de documentos y nada de dinero', async () => {
     simular()
     render(
       <MemoryRouter>
@@ -61,6 +60,7 @@ describe('Lista', () => {
     )
     expect(await screen.findByText('1 documento(s)')).toBeInTheDocument()
     expect(screen.queryByText(/total cobrado/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Monto' })).not.toBeInTheDocument()
   })
 
   it('filtra por tipo de documento', async () => {

@@ -1,7 +1,7 @@
 """Comando: deja en cero lo emitido, para pasar de las pruebas al uso real.
 
 Borra documentos, sus PDF y fotos y los alumnos capturados; **conserva** carreras,
-planes, tipos de documento (con sus campos, costos, prefijos de folio y firmantes) y
+planes, tipos de documento (con sus campos, prefijos de folio y firmantes) y
 usuarios. Como el folio se cuenta con los documentos que existen, los consecutivos
 vuelven a empezar en 00001 solos.
 
@@ -55,7 +55,7 @@ class Command(BaseCommand):
             f"  - carreras: {Carrera.objects.count()}, "
             f"planes: {PlanEstudios.objects.count()}, "
             f"tipos de documento: {TipoDocumento.objects.count()} "
-            "(con sus campos, costos, prefijos de folio y firmantes)"
+            "(con sus campos, prefijos de folio y firmantes)"
         )
         self.stdout.write("  - usuarios y contraseñas")
         if enviados:

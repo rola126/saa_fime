@@ -75,7 +75,7 @@ class TipoDocumentoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TipoDocumento
-        fields = ["id", "clave", "nombre", "costo", "acepta_planes_inactivos", "campos"]
+        fields = ["id", "clave", "nombre", "acepta_planes_inactivos", "campos"]
 
 
 class AlumnoSerializer(serializers.ModelSerializer):
@@ -152,7 +152,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
         model = Documento
         fields = [
             "folio", "codigo", "tipo", "tipo_clave", "destinatario", "alumno",
-            "detalles", "fecha", "emitido_por", "estado_pago", "monto", "recibo",
+            "detalles", "fecha", "emitido_por", "estado_pago", "recibo",
             "observaciones", "cancelado", "motivo_cancelacion", "tiene_foto",
         ]  # fmt: skip
 
@@ -184,7 +184,7 @@ class PagoSerializer(_PagoMixin, serializers.ModelSerializer):
 
     class Meta:
         model = Documento
-        fields = ["estado_pago", "monto", "recibo", "observaciones"]
+        fields = ["estado_pago", "recibo", "observaciones"]
 
 
 _MES_ANIO = re.compile(r"(\d{4})-(0[1-9]|1[0-2])")
@@ -260,9 +260,6 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
     )
     fecha = serializers.DateField(required=False)
     estado_pago = serializers.ChoiceField(choices=Documento.Pago.choices)
-    monto = serializers.DecimalField(
-        max_digits=8, decimal_places=2, min_value=0, required=False, default=0
-    )
     recibo = serializers.CharField(max_length=60, required=False, allow_blank=True)
     observaciones = serializers.CharField(required=False, allow_blank=True)
     foto = serializers.CharField(

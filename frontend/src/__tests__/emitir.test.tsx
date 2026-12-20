@@ -8,8 +8,8 @@ vi.mock('../auth/AuthContext', () => ({
 }))
 
 const tipos = [
-  { id: 1, clave: '01', nombre: 'Constancia de Estudios', costo: '30', campos: [] },
-  { id: 2, clave: '02', nombre: 'Constancia de Terminación de Estudios', costo: '100', campos: [] },
+  { id: 1, clave: '01', nombre: 'Constancia de Estudios', campos: [] },
+  { id: 2, clave: '02', nombre: 'Constancia de Terminación de Estudios', campos: [] },
 ]
 
 const carreras = [
@@ -49,7 +49,7 @@ async function abrirFormulario() {
 afterEach(() => vi.restoreAllMocks())
 
 describe('Emitir', () => {
-  it('no pide el monto, pero sí el estado de pago', async () => {
+  it('solo pide el estado de pago: nada de monto', async () => {
     simular()
     await abrirFormulario()
     fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '2' } })
@@ -57,7 +57,7 @@ describe('Emitir', () => {
     expect(screen.queryByLabelText('Monto')).not.toBeInTheDocument()
   })
 
-  it('envía como monto el costo del tipo de documento', async () => {
+  it('envía el estado de pago y ningún monto', async () => {
     const fetchMock = simular()
     await abrirFormulario()
     fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '2' } })
@@ -73,7 +73,8 @@ describe('Emitir', () => {
     )
     const envio = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
     const cuerpo = JSON.parse(String(envio?.[1]?.body))
-    expect(cuerpo.monto).toBe('100')
+    expect(cuerpo.estado_pago).toBe('pendiente')
+    expect(cuerpo).not.toHaveProperty('monto')
     expect(cuerpo.tipo).toBe(2)
   })
 })

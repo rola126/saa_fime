@@ -20,7 +20,7 @@ CARRERAS = [
 
 T = CampoTipo.Tipo
 
-# (nombre, cuerpo, costo,
+# (nombre, cuerpo,
 #  [(clave, etiqueta, tipo, opciones, requerido[, valor inicial])][, extras])
 # extras: valores opcionales del tipo (formato, folio_prefijo, firmante_cargo,
 # firmante_nombre, acepta_planes_inactivos). Solo lo que se declara se escribe: un
@@ -45,7 +45,6 @@ TIPOS = [
         "<b>{periodos_vacacionales}</b>.\n\n[/si]"
         "La presente constancia se expide a solicitud del(la) interesado(a), "
         "para los fines que a su derecho convengan.",
-        30,
         [
             ("dirigida_a", "Dirigida a (borra el texto para omitirlo)", T.TEXTO, "", False, "A quien corresponda"),  # noqa: E501
             ("periodo", "Periodo escolar (ej. Agosto – diciembre 2026)", T.TEXTO, "", True),  # noqa: E501
@@ -68,7 +67,6 @@ TIPOS = [
         "| Promedio general | {promedio} |\n\n"
         "La presente constancia se expide a solicitud del(la) interesado(a), "
         "para los fines que a su derecho convengan.",
-        100,
         [
             ("fecha_egreso", "Mes y año de egreso", T.MES_ANIO, "", True),
             ("promedio", "Promedio general", T.NUMERO, "", True),
@@ -92,7 +90,6 @@ TIPOS = [
         "| Promedio general | {promedio} (escala de 0 a 100) |\n\n"
         "La presente constancia se expide a solicitud del(la) interesado(a), "
         "para los fines que a su derecho convengan.",
-        30,
         [
             ("periodo", "Periodo escolar de las últimas calificaciones (ej. Agosto – diciembre 2026)", T.TEXTO, "", True),  # noqa: E501
             ("semestre", "Semestre que cursa", T.SEMESTRE, "", True),
@@ -107,7 +104,6 @@ TIPOS = [
         "! Motivo | {motivo}"
         "[si:comprobante]\n! Documento presentado | {comprobante}[/si]\n\n"
         "Se expide a solicitud del(la) interesado(a).",
-        0,
         [
             ("fecha_inicio", "Primer día de inasistencia", T.FECHA, "", True),
             ("fecha_fin", "Último día (déjalo vacío si fue un solo día)", T.FECHA, "", False),  # noqa: E501
@@ -159,14 +155,14 @@ class Command(BaseCommand):
                     clave=clave,
                     defaults={"duracion_semestres": semestres},
                 )
-        for nombre, cuerpo, costo, campos, *resto in TIPOS:
+        for nombre, cuerpo, campos, *resto in TIPOS:
             extras = resto[0] if resto else {}
             tipo, creado = TipoDocumento.objects.get_or_create(
-                nombre=nombre, defaults={"cuerpo": cuerpo, "costo": costo, **extras}
+                nombre=nombre, defaults={"cuerpo": cuerpo, **extras}
             )
             if not (creado or options["actualizar"]):
                 continue
-            tipo.cuerpo, tipo.costo = cuerpo, costo
+            tipo.cuerpo = cuerpo
             for atributo, valor in extras.items():
                 setattr(tipo, atributo, valor)
             tipo.save()

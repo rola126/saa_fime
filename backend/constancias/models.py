@@ -139,7 +139,6 @@ class TipoDocumento(models.Model):
         "Un fragmento que solo debe salir si el campo se llenó se escribe así: "
         "[si:clave] texto con {clave} [/si]"
     )
-    costo = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     activo = models.BooleanField(default=True)
     acepta_planes_inactivos = models.BooleanField(
         default=False,
@@ -307,7 +306,6 @@ class Documento(models.Model):
     estado_pago = models.CharField(
         max_length=10, choices=Pago.choices, default=Pago.PENDIENTE
     )
-    monto = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     recibo = models.CharField("folio de recibo", max_length=60, blank=True)
     observaciones = models.TextField(blank=True)
 
