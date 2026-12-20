@@ -226,6 +226,22 @@ hecho en `/admin/` (firmante, prefijos). Para casi todos los casos conviene `vac
   `.\dev.ps1 -ActualizarPlantillas` se hace al arrancar. El PDF se dibuja **una sola vez, al emitir**, y
   se guarda; editar una plantilla después no cambia los documentos ya emitidos.
 
+## Enviar el documento (correo y WhatsApp)
+
+En el detalle de un documento que ya puede entregarse (Pagado, Beca o Sin costo) aparece **«Enviar el documento»**:
+
+- **Por correo**: el servidor manda el PDF **adjunto**, con el enlace de verificación en el texto. Hay que dar de alta
+  una cuenta de correo de la Facultad en `.env` (`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`,
+  `EMAIL_HOST_PASSWORD`; ejemplo en `.env.example`) y reiniciar con `docker compose up -d --build`. Sin
+  `EMAIL_HOST` la pantalla avisa que no está configurado. La dirección **no se guarda** en ningún lado; el
+  sistema solo registra en su bitácora qué folio envió qué usuario. El envío funciona aunque se entre por `http`,
+  porque lo hace el servidor.
+- **Por WhatsApp**: solo **abre la conversación** (`wa.me`) con el número que se capture (10 dígitos = México) y un
+  mensaje ya escrito; la persona **descarga el PDF y lo adjunta** ella misma. WhatsApp no permite adjuntar un archivo
+  desde un enlace, y enviarlo de forma automática exige la API de pago de Meta.
+
+Un documento «No pagado» o cancelado no se puede enviar por ningún medio.
+
 ## Roles
 
 - **Administrador** (`is_staff`): ve todos los documentos, cancela, y crea usuarios y plantillas en
@@ -242,6 +258,7 @@ hecho en `/admin/` (firmante, prefijos). Para casi todos los casos conviene `vac
 | `GET/POST /api/documentos/` | Listar (filtros `q`, `estado_pago`, `tipo`, paginado) / emitir |
 | `GET/PATCH /api/documentos/{folio}/` | Detalle / actualizar pago |
 | `POST /api/documentos/{folio}/cancelar/` | Cancelar (solo admin) |
+| `POST /api/documentos/{folio}/correo/` | Manda el PDF adjunto a `{"correo": "…"}` (mismas reglas que la descarga: 402 si «No pagado», 409 si cancelado; 503 si el servidor no tiene correo configurado; máximo 30 por hora por usuario). No guarda la dirección |
 | `GET /api/documentos/{folio}/pdf/` | El PDF tal como se emitió (siempre el mismo archivo). **No se entrega** si el documento está «No pagado» (402) o cancelado (409); con Pagado, Beca o Sin costo sí. Al registrar el pago se habilita |
 | `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración) |
 | `GET /salud/` | **Pública**: estado de la aplicación y la base de datos (la usa Docker) |
@@ -265,6 +282,7 @@ hecho en `/admin/` (firmante, prefijos). Para casi todos los casos conviene `vac
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |
 | `VERIFY_BASE_URL` | URL del portal de verificación que lleva el QR (p. ej. `https://constancias.uadec.mx/verificar`); el código se agrega al final |
 | `FIME_SYNC_URL`, `FIME_SYNC_SECRET` | Endpoint receptor en la web de la FIME y secreto HMAC |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_FROM` | Servidor de correo para **enviar el documento por correo** (opcional: sin `EMAIL_HOST` el envío queda apagado). Ver «Enviar el documento» |
 
 Frontend: `VITE_API_URL` (opcional; por defecto `/api`).
 

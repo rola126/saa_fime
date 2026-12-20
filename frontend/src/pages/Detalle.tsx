@@ -5,6 +5,7 @@ import { ApiError, api, urlApi } from '../api/client'
 import { AYUDA_PDF_NO_PAGADO, abrirPdf, mensajeDePdf } from '../api/pdf'
 import type { DatosPago, Documento } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import EnviarDocumento from '../components/EnviarDocumento'
 import PagoBadge from '../components/PagoBadge'
 import PagoCampos from '../components/PagoCampos'
 
@@ -113,6 +114,9 @@ export default function Detalle() {
         <p className="aviso" role="status">
           {aviso}
         </p>
+      )}
+      {doc.pdf_disponible && (
+        <EnviarDocumento doc={doc} correoConfigurado={perfil?.correo_configurado ?? false} />
       )}
       {errores.general && (
         <p className="error" role="alert">

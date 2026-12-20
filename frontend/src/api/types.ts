@@ -94,6 +94,8 @@ export interface Perfil {
   es_admin: boolean
   /** true cuando el backend está en el modo temporal de desarrollo sin login. */
   sin_login: boolean
+  /** El servidor tiene configurado el envío de documentos por correo. */
+  correo_configurado: boolean
 }
 
 /** Lo que ve quien verifica: lo mismo que dice la hoja, sin datos de cobro. */

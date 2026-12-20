@@ -143,6 +143,7 @@ REST_FRAMEWORK = {
         "user": "300/min",
         "login": "10/min",
         "login_usuario": "10/min",
+        "correo": "30/hour",  # envíos de documentos por correo, por usuario
     },
     # Cuántos proxies hay delante. Con 0 (sin proxy) la IP del cliente es la de la
     # conexión y la cabecera X-Forwarded-For se ignora: si no, cualquiera esquivaría
@@ -210,3 +211,18 @@ VERIFY_BASE_URL = os.environ.get("VERIFY_BASE_URL", "http://localhost:5173/verif
 # Sincronización hacia la web de la FIME (vacío = desactivada).
 FIME_SYNC_URL = os.environ.get("FIME_SYNC_URL", "")
 FIME_SYNC_SECRET = os.environ.get("FIME_SYNC_SECRET", "")
+
+# Envío del documento por correo (opcional). Sin EMAIL_HOST el envío queda apagado y
+# la pantalla no lo ofrece. Los datos del servidor de correo van en .env, no en el
+# código.
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "0") == "1"  # puerto 465
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1" and not EMAIL_USE_SSL
+EMAIL_TIMEOUT = 15
+DEFAULT_FROM_EMAIL = (
+    os.environ.get("EMAIL_FROM", "") or EMAIL_HOST_USER or "constancias@localhost"
+)
+CORREO_ACTIVO = bool(EMAIL_HOST)

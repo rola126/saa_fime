@@ -1,10 +1,13 @@
+import smtplib
 from datetime import date, timedelta
 from unittest.mock import patch
 
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth.models import User
+from django.core import mail
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.core.mail import EmailMessage
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -180,6 +183,104 @@ class ApiTest(TestCase):
             f"/api/documentos/{doc.folio}/cancelar/", {"motivo": "x"}, format="json"
         )
         self.assertEqual(self.pdf(doc).status_code, 409)
+
+    # --- envío por correo ----------------------------------------------
+    def correo(self, doc, usuario=None, **cuerpo):
+        cuerpo = cuerpo or {"correo": "alumno@example.com"}
+        return self.cliente(usuario or self.sec1).post(
+            f"/api/documentos/{doc.folio}/correo/", cuerpo, format="json"
+        )
+
+    @override_settings(CORREO_ACTIVO=True, DEFAULT_FROM_EMAIL="constancias@fime.test")
+    def test_correo_manda_el_pdf_adjunto(self):
+        self.emitir()
+        doc = Documento.objects.get()
+        r = self.correo(doc)
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertIn("alumno@example.com", r.data["detail"])
+        self.assertEqual(len(mail.outbox), 1)
+        msg = mail.outbox[0]
+        self.assertEqual(msg.to, ["alumno@example.com"])
+        self.assertEqual(msg.from_email, "constancias@fime.test")
+        self.assertIn(doc.folio, msg.subject)
+        self.assertIn(doc.codigo, msg.body)  # enlace de verificación
+        nombre, contenido, tipo = msg.attachments[0]
+        self.assertEqual((nombre, tipo), (f"{doc.folio}.pdf", "application/pdf"))
+        self.assertEqual(
+            contenido, self.pdf(doc).content
+        )  # el mismo PDF que se descarga
+
+    @override_settings(CORREO_ACTIVO=True)
+    def test_correo_no_sale_si_no_esta_pagado(self):
+        self.emitir(estado_pago="pendiente", recibo="")
+        r = self.correo(Documento.objects.get())
+        self.assertEqual(r.status_code, 402)
+        self.assertEqual(len(mail.outbox), 0)
+
+    @override_settings(CORREO_ACTIVO=True)
+    def test_correo_no_sale_si_esta_cancelado(self):
+        self.emitir()
+        doc = Documento.objects.get()
+        self.cliente(self.admin).post(
+            f"/api/documentos/{doc.folio}/cancelar/", {"motivo": "x"}, format="json"
+        )
+        self.assertEqual(self.correo(doc).status_code, 409)
+        self.assertEqual(len(mail.outbox), 0)
+
+    @override_settings(CORREO_ACTIVO=True)
+    def test_correo_valida_la_direccion(self):
+        self.emitir()
+        doc = Documento.objects.get()
+        for malo in ("", "sin-arroba", "a@b", "x@y.com\nBcc: otro@z.com"):
+            r = self.correo(doc, correo=malo)
+            self.assertEqual(r.status_code, 400, malo)
+            self.assertIn("correo", r.data)
+        self.assertEqual(self.correo(doc, correo=None).status_code, 400)
+        self.assertEqual(len(mail.outbox), 0)
+
+    @override_settings(CORREO_ACTIVO=False)
+    def test_correo_apagado_avisa_que_no_esta_configurado(self):
+        self.emitir()
+        r = self.correo(Documento.objects.get())
+        self.assertEqual(r.status_code, 503)
+        self.assertIn("no está configurado", r.data["detail"])
+        self.assertEqual(len(mail.outbox), 0)
+
+    @override_settings(CORREO_ACTIVO=True)
+    def test_correo_si_el_servidor_de_correo_falla_no_filtra_detalles(self):
+        self.emitir()
+        doc = Documento.objects.get()
+        with (
+            patch.object(
+                EmailMessage,
+                "send",
+                side_effect=smtplib.SMTPException("clave mala 123"),
+            ),
+            self.assertLogs("constancias.views", level="ERROR"),
+        ):
+            r = self.correo(doc)
+        self.assertEqual(r.status_code, 502)
+        self.assertNotIn("clave mala", str(r.data))
+
+    @override_settings(CORREO_ACTIVO=True)
+    def test_correo_requiere_sesion_y_respeta_a_cada_secretaria(self):
+        self.emitir()
+        doc = Documento.objects.get()
+        sin_sesion = self.cliente().post(
+            f"/api/documentos/{doc.folio}/correo/",
+            {"correo": "a@example.com"},
+            format="json",
+        )
+        self.assertEqual(sin_sesion.status_code, 401)
+        ajena = self.correo(doc, usuario=self.sec2)  # el documento es de sec1
+        self.assertEqual(ajena.status_code, 404)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_el_perfil_dice_si_el_correo_esta_configurado(self):
+        for activo in (True, False):
+            with override_settings(CORREO_ACTIVO=activo):
+                r = self.cliente(self.sec1).get("/api/auth/yo/")
+                self.assertEqual(r.data["correo_configurado"], activo)
 
     def test_detalles_con_etiquetas(self):
         r = self.emitir()

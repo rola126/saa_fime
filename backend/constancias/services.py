@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import smtplib
 from datetime import date, datetime
 from typing import Any
 
+from django.conf import settings
+from django.core.mail import EmailMessage
 from django.db import transaction
 from django.utils import timezone
 
@@ -17,7 +20,7 @@ from .models import (
     PlanEstudios,
     nuevo_codigo,
 )
-from .pdf import generar_pdf
+from .pdf import generar_pdf, url_verificacion
 
 
 def _fecha_de_expedicion(dia: date | None) -> datetime:
@@ -112,6 +115,38 @@ def pdf_de(documento: Documento) -> bytes:
     documento.huella_pdf = integridad.sha256(contenido)
     documento.save(update_fields=["huella_pdf"])
     return contenido
+
+
+class CorreoNoEnviadoError(Exception):
+    """El servidor de correo no pudo entregar el mensaje."""
+
+
+def enviar_por_correo(documento: Documento, destinatario: str) -> None:
+    """Manda el PDF del documento (el mismo que se descarga) a ``destinatario``.
+
+    Quien llama ya comprobó que el documento puede entregarse (no cancelado ni «No
+    pagado»). Lanza ``CorreoNoEnviadoError`` si el servidor de correo falla; no se
+    guarda la dirección: el sistema no conserva correos de nadie.
+    """
+    tipo = documento.tipo.nombre
+    mensaje = EmailMessage(
+        subject=f"{tipo} {documento.folio}",
+        body=(
+            "Hola:\n\n"
+            f"Se adjunta su documento «{tipo}» con folio {documento.folio}, "
+            f"expedido por la {settings.DEPENDENCIA}, {settings.UNIDAD}.\n\n"
+            "Puede comprobar que es auténtico leyendo el código QR de la hoja o en:\n"
+            f"{url_verificacion(documento)}\n\n"
+            "Este mensaje se envió de forma automática; no es necesario responderlo.\n"
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[destinatario],
+    )
+    mensaje.attach(f"{documento.folio}.pdf", pdf_de(documento), "application/pdf")
+    try:
+        mensaje.send(fail_silently=False)
+    except (smtplib.SMTPException, OSError) as error:
+        raise CorreoNoEnviadoError from error
 
 
 def cancelar_documento(documento: Documento, motivo: str) -> Documento:

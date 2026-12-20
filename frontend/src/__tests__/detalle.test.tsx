@@ -67,12 +67,14 @@ describe('Detalle', () => {
     const boton = await screen.findByRole('button', { name: 'Descargar PDF' })
     expect(boton).toBeDisabled()
     expect(screen.getByText(/cuando el documento esté pagado/)).toBeInTheDocument()
+    expect(screen.queryByText('Enviar el documento')).not.toBeInTheDocument()
   })
 
   it('un documento pagado deja descargar el PDF', async () => {
     abrir(documento({ tipo: 'Constancia de Estudios', lleva_pago: true, estado_pago: 'pagado' }))
     expect(await screen.findByRole('button', { name: 'Descargar PDF' })).toBeEnabled()
     expect(screen.queryByText(/cuando el documento esté pagado/)).not.toBeInTheDocument()
+    expect(screen.getByText('Enviar el documento')).toBeInTheDocument()
   })
 
   it('si el servidor rechaza el PDF, muestra su motivo', async () => {

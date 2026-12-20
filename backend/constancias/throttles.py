@@ -1,6 +1,6 @@
-"""Límites de intentos de inicio de sesión."""
+"""Límites de intentos de inicio de sesión y de envíos por correo."""
 
-from rest_framework.throttling import SimpleRateThrottle
+from rest_framework.throttling import SimpleRateThrottle, UserRateThrottle
 
 
 class LoginPorUsuarioThrottle(SimpleRateThrottle):
@@ -20,3 +20,9 @@ class LoginPorUsuarioThrottle(SimpleRateThrottle):
             return None
         ident = usuario.strip().lower()[:150]
         return self.cache_format % {"scope": self.scope, "ident": ident}
+
+
+class CorreoThrottle(UserRateThrottle):
+    """Tope de documentos enviados por correo por usuario (frena el uso indebido)."""
+
+    scope = "correo"

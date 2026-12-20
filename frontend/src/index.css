@@ -496,3 +496,13 @@ a:focus-visible {
   font-size: 0.85em;
   text-align: center;
 }
+
+/* Enviar el documento: correo y WhatsApp, uno debajo del otro con aire entre ellos */
+.enviar form + form {
+  margin-top: 1.5rem;
+}
+
+.enviar .ayuda {
+  display: block;
+  margin-top: 0.4rem;
+}

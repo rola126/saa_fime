@@ -403,6 +403,12 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
             raise serializers.ValidationError({"general": str(error)}) from error
 
 
+class EnviarCorreoSerializer(serializers.Serializer):
+    """Dirección a la que se manda el documento."""
+
+    correo = serializers.EmailField(max_length=254)
+
+
 class CancelarSerializer(serializers.Serializer):
     """Motivo obligatorio para cancelar."""
 

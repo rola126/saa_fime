@@ -1,12 +1,15 @@
 """Vistas de la API REST."""
 
+import logging
+
+from django.conf import settings
 from django.db.models import Q
 from django.http import Http404, HttpResponse
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
@@ -26,12 +29,15 @@ from .serializers import (
     CarreraSerializer,
     DocumentoSerializer,
     EmitirSerializer,
+    EnviarCorreoSerializer,
     PagoSerializer,
     TipoDocumentoSerializer,
     VerificacionSerializer,
 )
 from .sin_login import SinLoginAdmin
-from .throttles import LoginPorUsuarioThrottle
+from .throttles import CorreoThrottle, LoginPorUsuarioThrottle
+
+logger = logging.getLogger(__name__)
 
 
 class LoginView(TokenObtainPairView):
@@ -55,6 +61,7 @@ class PerfilView(APIView):
                 "sin_login": isinstance(
                     request.successful_authenticator, SinLoginAdmin
                 ),
+                "correo_configurado": settings.CORREO_ACTIVO,
             }
         )
 
@@ -153,13 +160,13 @@ class DocumentoViewSet(
         services.cancelar_documento(documento, entrada.validated_data["motivo"])
         return Response(DocumentoSerializer(documento).data)
 
-    @action(detail=True, methods=["get"])
-    def pdf(self, request, folio=None):
-        """Descarga el PDF tal como se emitió (siempre el mismo archivo).
+    @staticmethod
+    def _entrega_bloqueada(documento: Documento) -> Response | None:
+        """Respuesta de rechazo si el documento no puede entregarse, o ``None``.
 
-        No se entrega si el documento está cancelado ni mientras esté «No pagado».
+        Vale para toda salida del PDF (descarga y correo): un documento cancelado o
+        «No pagado» no sale del sistema.
         """
-        documento = self.get_object()
         if documento.cancelado:
             return Response(
                 {"detail": "El documento está cancelado."},
@@ -168,16 +175,60 @@ class DocumentoViewSet(
         if not documento.pdf_disponible:
             return Response(
                 {
-                    "detail": "El documento no está pagado: el PDF se podrá descargar "
+                    "detail": "El documento no está pagado: el PDF se podrá entregar "
                     "cuando se registre el pago."
                 },
                 status=status.HTTP_402_PAYMENT_REQUIRED,
             )
+        return None
+
+    @action(detail=True, methods=["get"])
+    def pdf(self, request, folio=None):
+        """Descarga el PDF tal como se emitió (siempre el mismo archivo).
+
+        No se entrega si el documento está cancelado ni mientras esté «No pagado».
+        """
+        documento = self.get_object()
+        if bloqueo := self._entrega_bloqueada(documento):
+            return bloqueo
         respuesta = HttpResponse(
             services.pdf_de(documento), content_type="application/pdf"
         )
         respuesta["Content-Disposition"] = f'inline; filename="{documento.folio}.pdf"'
         return respuesta
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="correo",
+        throttle_classes=[UserRateThrottle, CorreoThrottle],
+    )
+    def correo(self, request, folio=None):
+        """Manda el PDF por correo, con las mismas reglas que la descarga."""
+        documento = self.get_object()
+        if not settings.CORREO_ACTIVO:
+            return Response(
+                {"detail": "El envío por correo no está configurado en el servidor."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        entrada = EnviarCorreoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        if bloqueo := self._entrega_bloqueada(documento):
+            return bloqueo
+        destinatario = entrada.validated_data["correo"]
+        try:
+            services.enviar_por_correo(documento, destinatario)
+        except services.CorreoNoEnviadoError:
+            logger.exception("No se pudo enviar el documento %s por correo", folio)
+            return Response(
+                {
+                    "detail": "No se pudo enviar el correo. Revisa la dirección o "
+                    "avisa al administrador."
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        logger.info("Documento %s enviado por correo (usuario %s)", folio, request.user)
+        return Response({"detail": f"Se envió el documento a {destinatario}."})
 
 
 def _documentos_publicos():
