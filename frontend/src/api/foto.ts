@@ -46,3 +46,52 @@ export async function reducirFoto(archivo: File): Promise<string> {
   if ('close' in imagen) imagen.close()
   return lienzo.toDataURL('image/jpeg', FOTO_CALIDAD)
 }
+
+export const MENSAJE_CAMARA_SIN_IMAGEN =
+  'La cámara aún no tiene imagen. Espera un momento e inténtalo otra vez.'
+
+/** Texto para la secretaria según el motivo por el que no se pudo abrir la cámara. */
+export function mensajeDeCamara(error: unknown): string {
+  const nombre = error instanceof DOMException ? error.name : ''
+  if (nombre === 'NotAllowedError' || nombre === 'SecurityError') {
+    return 'La cámara está bloqueada. Permite el acceso en el navegador (icono junto a la dirección) o elige un archivo.'
+  }
+  if (nombre === 'NotFoundError' || nombre === 'OverconstrainedError') {
+    return 'No se encontró ninguna cámara en este equipo. Elige un archivo.'
+  }
+  if (nombre === 'NotReadableError' || nombre === 'AbortError') {
+    return 'La cámara está en uso por otra aplicación. Ciérrala o elige un archivo.'
+  }
+  return 'No se pudo abrir la cámara. Elige un archivo.'
+}
+
+const PROPORCION_FOTO = 5 / 6 // tamaño infantil, igual que el recorte del servidor
+const CENTRADO_VERTICAL = 0.35 // se conserva más arriba: ahí está el rostro
+
+/**
+ * Toma el cuadro actual de la cámara ya recortado a 5:6 (lo que se ve en el marco) y lo
+ * devuelve como «data:image/jpeg;base64,…». No se voltea: el espejo es solo de la vista.
+ */
+export function fotoDeVideo(video: HTMLVideoElement): string {
+  const { videoWidth: ancho, videoHeight: alto } = video
+  if (!ancho || !alto) throw new Error(MENSAJE_CAMARA_SIN_IMAGEN)
+  let sw = ancho
+  let sh = alto
+  let sx = 0
+  let sy = 0
+  if (ancho / alto > PROPORCION_FOTO) {
+    sw = alto * PROPORCION_FOTO
+    sx = (ancho - sw) / 2
+  } else {
+    sh = ancho / PROPORCION_FOTO
+    sy = (alto - sh) * CENTRADO_VERTICAL
+  }
+  const escala = Math.min(1, FOTO_LADO_MAX / Math.max(sw, sh))
+  const lienzo = document.createElement('canvas')
+  lienzo.width = Math.round(sw * escala)
+  lienzo.height = Math.round(sh * escala)
+  const ctx = lienzo.getContext('2d')
+  if (!ctx) throw new Error(MENSAJE_CAMARA_SIN_IMAGEN)
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, lienzo.width, lienzo.height)
+  return lienzo.toDataURL('image/jpeg', FOTO_CALIDAD)
+}

@@ -1,6 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FOTO_CALIDAD, FOTO_LADO_MAX, MENSAJE_FOTO_ILEGIBLE, reducirFoto } from '../api/foto'
+import {
+  FOTO_CALIDAD,
+  FOTO_LADO_MAX,
+  MENSAJE_CAMARA_SIN_IMAGEN,
+  MENSAJE_FOTO_ILEGIBLE,
+  fotoDeVideo,
+  reducirFoto,
+} from '../api/foto'
 import FotoCampo from '../components/FotoCampo'
 
 afterEach(() => {
@@ -116,5 +123,129 @@ describe('FotoCampo', () => {
   it('muestra el error que devuelve el servidor', () => {
     render(<FotoCampo valor="" error="La fotografía es muy pequeña" onChange={() => {}} />)
     expect(screen.getByRole('alert')).toHaveTextContent('La fotografía es muy pequeña')
+  })
+})
+
+function videoDe(ancho: number, alto: number) {
+  const video = document.createElement('video')
+  Object.defineProperty(video, 'videoWidth', { value: ancho })
+  Object.defineProperty(video, 'videoHeight', { value: alto })
+  return video
+}
+
+function prepararLienzoDeCamara() {
+  const ctx = { drawImage: vi.fn() }
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+    ctx as unknown as CanvasRenderingContext2D,
+  )
+  const aDataUrl = vi
+    .spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+    .mockReturnValue('data:image/jpeg;base64,CAM=')
+  return { ctx, aDataUrl }
+}
+
+describe('fotoDeVideo', () => {
+  it('cámara horizontal (4:3): recorta al centro con proporción 5:6', () => {
+    const { ctx, aDataUrl } = prepararLienzoDeCamara()
+    const salida = fotoDeVideo(videoDe(640, 480))
+    expect(salida).toBe('data:image/jpeg;base64,CAM=')
+    expect(ctx.drawImage.mock.calls[0].slice(1)).toEqual([120, 0, 400, 480, 0, 0, 400, 480])
+    expect(aDataUrl).toHaveBeenCalledWith('image/jpeg', FOTO_CALIDAD)
+  })
+
+  it('cámara panorámica (16:9): recorta a lo ancho y reduce al lado máximo', () => {
+    const { ctx } = prepararLienzoDeCamara()
+    fotoDeVideo(videoDe(1920, 1080))
+    const [, sx, sy, sw, sh, , , dw, dh] = ctx.drawImage.mock.calls[0]
+    expect([sx, sy, sw, sh]).toEqual([510, 0, 900, 1080])
+    expect(Math.max(dw, dh)).toBe(FOTO_LADO_MAX)
+    expect(dw / dh).toBeCloseTo(5 / 6, 2)
+  })
+
+  it('cámara vertical (celular): conserva más arriba, donde está el rostro', () => {
+    const { ctx } = prepararLienzoDeCamara()
+    fotoDeVideo(videoDe(480, 640))
+    const [, sx, sy, sw, sh] = ctx.drawImage.mock.calls[0]
+    expect([sx, sw, sh]).toEqual([0, 480, 576])
+    expect(sy).toBeCloseTo(22.4, 1) // 35 % del sobrante (64 px)
+  })
+
+  it('sin imagen todavía avisa', () => {
+    expect(() => fotoDeVideo(videoDe(0, 0))).toThrow(MENSAJE_CAMARA_SIN_IMAGEN)
+  })
+})
+
+describe('FotoCampo con cámara', () => {
+  function instalarCamara(getUserMedia: () => Promise<unknown>) {
+    vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia } })
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+  }
+
+  function flujoFalso() {
+    const detener = vi.fn()
+    return { detener, flujo: { getTracks: () => [{ stop: detener }] } }
+  }
+
+  /** Avisa que la cámara ya tiene imagen (jsdom no reproduce video de verdad). */
+  function conImagen(ancho = 640, alto = 480) {
+    const video = screen.getByLabelText('Vista de la cámara')
+    Object.defineProperty(video, 'videoWidth', { value: ancho })
+    Object.defineProperty(video, 'videoHeight', { value: alto })
+    fireEvent.loadedMetadata(video)
+  }
+
+  it('sin cámara disponible (conexión no segura) explica por qué y no muestra el botón', () => {
+    vi.stubGlobal('navigator', { ...navigator, mediaDevices: undefined })
+    render(<FotoCampo valor="" onChange={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Usar cámara' })).toBeNull()
+    expect(screen.getByText(/conexión segura \(HTTPS\)/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/Fotografía del alumno/)).toBeInTheDocument() // el archivo sigue
+  })
+
+  it('toma la foto con la cámara, la entrega y apaga la cámara', async () => {
+    const { detener, flujo } = flujoFalso()
+    instalarCamara(() => Promise.resolve(flujo))
+    prepararLienzoDeCamara()
+    const onChange = vi.fn()
+    render(<FotoCampo valor="" onChange={onChange} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Usar cámara' }))
+    const tomar = await screen.findByRole('button', { name: 'Tomar foto' })
+    expect(tomar).toBeDisabled() // todavía sin imagen
+    conImagen()
+    expect(tomar).toBeEnabled()
+    fireEvent.click(tomar)
+    expect(onChange).toHaveBeenCalledWith('data:image/jpeg;base64,CAM=')
+    await waitFor(() => expect(detener).toHaveBeenCalled())
+    expect(screen.queryByLabelText('Vista de la cámara')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Usar cámara' })).toBeInTheDocument()
+  })
+
+  it('cancelar cierra y apaga la cámara sin cambiar la foto', async () => {
+    const { detener, flujo } = flujoFalso()
+    instalarCamara(() => Promise.resolve(flujo))
+    const onChange = vi.fn()
+    render(<FotoCampo valor="" onChange={onChange} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Usar cámara' }))
+    await screen.findByRole('button', { name: 'Tomar foto' })
+    await waitFor(() => expect(screen.getByLabelText('Vista de la cámara')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(onChange).not.toHaveBeenCalled()
+    await waitFor(() => expect(detener).toHaveBeenCalled())
+  })
+
+  it('si el usuario niega el permiso, lo explica y deja elegir un archivo', async () => {
+    instalarCamara(() => Promise.reject(new DOMException('no', 'NotAllowedError')))
+    render(<FotoCampo valor="" onChange={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Usar cámara' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('La cámara está bloqueada')
+    expect(screen.queryByRole('button', { name: 'Tomar foto' })).toBeNull()
+    expect(screen.getByLabelText(/Fotografía del alumno/)).toBeInTheDocument()
+  })
+
+  it('sin cámara en el equipo avisa con un mensaje claro', async () => {
+    instalarCamara(() => Promise.reject(new DOMException('no', 'NotFoundError')))
+    render(<FotoCampo valor="" onChange={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Usar cámara' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se encontró ninguna cámara')
   })
 })

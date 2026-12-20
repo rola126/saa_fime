@@ -184,8 +184,10 @@ hecho en `/admin/` (firmante, prefijos). Para casi todos los casos conviene `vac
   *Sencillo*. Solo cambia el aspecto de los documentos que se emitan después; los ya emitidos conservan su
   PDF. En la plantilla, un bloque cuyas líneas empiezan con `! Etiqueta | valor` dibuja el recuadro de datos
   grandes (el primero es el principal).
-- **Fotografía del alumno (opcional, en cualquier constancia)**: la secretaria elige o toma la foto al emitir
-  (en el celular abre la cámara). El navegador la reduce y el servidor la valida (solo JPG/PNG, mínimo
+- **Fotografía del alumno (opcional, en cualquier constancia)**: la secretaria elige un archivo o **toma la foto con
+  la cámara web** (botón «Usar cámara»: se ve en un marco 5:6, que es justo lo que se recorta). El navegador solo
+  da acceso a la cámara en **HTTPS o en `localhost`**: por `http://servidor:8000` desde otra computadora el
+  botón no aparece y queda la opción de elegir archivo (ver «HTTPS» en la lista de seguridad). El navegador la reduce y el servidor la valida (solo JPG/PNG, mínimo
   240 px por lado, máximo 2 MB), la recorta a **tamaño infantil 5:6 (2.5 × 3 cm)**, la recodifica a JPEG y le
   quita los metadatos (p. ej. ubicación GPS). Va en la hoja junto al nombre y queda **sellada** con el
   documento (su huella entra en la del documento: si alguien cambia la foto guardada, el portal lo marca
