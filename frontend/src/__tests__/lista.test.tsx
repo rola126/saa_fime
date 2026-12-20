@@ -34,9 +34,7 @@ function simular() {
   return vi.spyOn(globalThis, 'fetch').mockImplementation((entrada) => {
     const url = String(entrada)
     if (url.includes('/tipos/')) return Promise.resolve(json(tipos))
-    return Promise.resolve(
-      json({ count: 1, next: null, previous: null, results: [documento], total_cobrado: 100 }),
-    )
+    return Promise.resolve(json({ count: 1, next: null, previous: null, results: [documento] }))
   })
 }
 
@@ -52,6 +50,17 @@ describe('Lista', () => {
     )
     expect(await screen.findByText('SACAD-2026-00001')).toBeInTheDocument()
     expect(screen.getByText('02')).toHaveClass('clave')
+  })
+
+  it('muestra el conteo de documentos y no el total cobrado', async () => {
+    simular()
+    render(
+      <MemoryRouter>
+        <Lista />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('1 documento(s)')).toBeInTheDocument()
+    expect(screen.queryByText(/total cobrado/i)).not.toBeInTheDocument()
   })
 
   it('filtra por tipo de documento', async () => {

@@ -90,9 +90,7 @@ export default function Lista() {
       {error && <p className="error">{error}</p>}
       {datos && (
         <>
-          <p>
-            {datos.count} documento(s) · Total cobrado: <strong>${datos.total_cobrado ?? 0}</strong>
-          </p>
+          <p>{datos.count} documento(s)</p>
           <table className="tabla-responsiva">
             <thead>
               <tr>

@@ -1,6 +1,6 @@
 """Vistas de la API REST."""
 
-from django.db.models import Q, Sum
+from django.db.models import Q
 from django.http import Http404, HttpResponse
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -143,15 +143,6 @@ class DocumentoViewSet(
         """Actualiza solo el pago y devuelve el documento completo."""
         super().update(request, *args, **{**kwargs, "partial": True})
         return Response(DocumentoSerializer(self.get_object()).data)
-
-    def list(self, request, *args, **kwargs):
-        """Lista paginada, con el total cobrado del filtro actual."""
-        response = super().list(request, *args, **kwargs)
-        cobrado = self.filter_queryset(self.get_queryset()).filter(
-            estado_pago=Documento.Pago.PAGADO, cancelado=False
-        )
-        response.data["total_cobrado"] = cobrado.aggregate(t=Sum("monto"))["t"] or 0
-        return response
 
     @action(detail=True, methods=["post"])
     def cancelar(self, request, folio=None):

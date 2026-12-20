@@ -73,7 +73,6 @@ export interface Pagina<T> {
   next: string | null
   previous: string | null
   results: T[]
-  total_cobrado?: number | string
 }
 
 export interface TipoDocumento {

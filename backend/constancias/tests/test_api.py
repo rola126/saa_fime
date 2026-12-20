@@ -794,9 +794,9 @@ class ApiTest(TestCase):
         TipoDocumento.objects.update(cuerpo="Texto nuevo.")
         self.assertEqual(services.pdf_de(doc), primero)  # ya no cambia
 
-    def test_filtros_y_total(self):
+    def test_filtros_de_la_lista(self):
         self.emitir()
         self.emitir(estado_pago="pendiente", recibo="")
         r = self.cliente(self.admin).get("/api/documentos/?estado_pago=pagado")
         self.assertEqual(r.data["count"], 1)
-        self.assertEqual(r.data["total_cobrado"], 30)
+        self.assertNotIn("total_cobrado", r.data)
