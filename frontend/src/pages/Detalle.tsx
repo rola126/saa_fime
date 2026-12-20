@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { ApiError, api, urlApi } from '../api/client'
-import { abrirPdf } from '../api/pdf'
+import { AYUDA_PDF_NO_PAGADO, abrirPdf, mensajeDePdf } from '../api/pdf'
 import type { DatosPago, Documento } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import PagoBadge from '../components/PagoBadge'
@@ -96,14 +96,18 @@ export default function Detalle() {
         </div>
       </dl>
       {!doc.cancelado && (
-        <button
-          className="btn"
-          onClick={() =>
-            abrirPdf(doc.folio).catch(() => setErrores({ general: 'No se pudo abrir el PDF.' }))
-          }
-        >
-          Descargar PDF
-        </button>
+        <>
+          <button
+            className="btn"
+            disabled={!doc.pdf_disponible}
+            onClick={() =>
+              abrirPdf(doc.folio).catch((e) => setErrores({ general: mensajeDePdf(e) }))
+            }
+          >
+            Descargar PDF
+          </button>
+          {!doc.pdf_disponible && <p className="ayuda">{AYUDA_PDF_NO_PAGADO}</p>}
+        </>
       )}
       {aviso && (
         <p className="aviso" role="status">

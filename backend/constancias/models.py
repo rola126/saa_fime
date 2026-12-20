@@ -336,6 +336,11 @@ class Documento(models.Model):
         return self.folio
 
     @property
+    def pdf_disponible(self) -> bool:
+        """El PDF solo se entrega si no está cancelado y no está «No pagado»."""
+        return not self.cancelado and self.estado_pago != self.Pago.PENDIENTE
+
+    @property
     def tiene_foto(self) -> bool:
         """Indica si el documento se emitió con la fotografía del interesado."""
         return bool(self.huella_foto)

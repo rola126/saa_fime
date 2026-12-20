@@ -148,6 +148,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
     alumno = AlumnoSerializer(read_only=True)
     emitido_por = serializers.StringRelatedField()
     lleva_pago = serializers.BooleanField(source="tipo.lleva_pago", read_only=True)
+    pdf_disponible = serializers.BooleanField(read_only=True)
     destinatario = serializers.SerializerMethodField()
     detalles = serializers.SerializerMethodField()
 
@@ -157,6 +158,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
             "folio", "codigo", "tipo", "tipo_clave", "destinatario", "alumno",
             "detalles", "fecha", "emitido_por", "lleva_pago", "estado_pago", "recibo",
             "observaciones", "cancelado", "motivo_cancelacion", "tiene_foto",
+            "pdf_disponible",
         ]  # fmt: skip
 
     def get_destinatario(self, obj) -> str:

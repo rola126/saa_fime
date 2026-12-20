@@ -67,6 +67,8 @@ export interface Documento {
   motivo_cancelacion: string
   /** El documento se emitió con la fotografía del interesado. */
   tiene_foto: boolean
+  /** false si está cancelado o «No pagado»: el servidor no entrega su PDF. */
+  pdf_disponible: boolean
 }
 
 export interface Pagina<T> {

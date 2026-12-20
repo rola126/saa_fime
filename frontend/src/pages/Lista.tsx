@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
-import { abrirPdf } from '../api/pdf'
+import { AYUDA_PDF_NO_PAGADO, abrirPdf, mensajeDePdf } from '../api/pdf'
 import { ETIQUETA_PAGO } from '../api/types'
 import type { Documento, Pagina, TipoDocumento } from '../api/types'
 import PagoBadge from '../components/PagoBadge'
@@ -123,9 +123,9 @@ export default function Lista() {
                     {!d.cancelado && (
                       <button
                         className="btn pequeno"
-                        onClick={() =>
-                          abrirPdf(d.folio).catch(() => setError('No se pudo abrir el PDF.'))
-                        }
+                        disabled={!d.pdf_disponible}
+                        title={d.pdf_disponible ? undefined : AYUDA_PDF_NO_PAGADO}
+                        onClick={() => abrirPdf(d.folio).catch((e) => setError(mensajeDePdf(e)))}
                       >
                         PDF
                       </button>

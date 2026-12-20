@@ -19,6 +19,7 @@ const documento = {
   fecha: '2026-12-12T18:00:00Z',
   emitido_por: 'sec1',
   lleva_pago: true,
+  pdf_disponible: true,
   estado_pago: 'pagado',
   recibo: 'R-1',
   observaciones: '',
@@ -30,11 +31,13 @@ function json(cuerpo: unknown): Response {
   return new Response(JSON.stringify(cuerpo), { status: 200 })
 }
 
-function simular() {
+function simular(documentos: unknown[] = [documento]) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation((entrada) => {
     const url = String(entrada)
     if (url.includes('/tipos/')) return Promise.resolve(json(tipos))
-    return Promise.resolve(json({ count: 1, next: null, previous: null, results: [documento] }))
+    return Promise.resolve(
+      json({ count: documentos.length, next: null, previous: null, results: documentos }),
+    )
   })
 }
 
@@ -62,6 +65,26 @@ describe('Lista', () => {
     expect(await screen.findByText('1 documento(s)')).toBeInTheDocument()
     expect(screen.queryByText(/total cobrado/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'Monto' })).not.toBeInTheDocument()
+  })
+
+  it('el PDF de un documento no pagado no se puede descargar', async () => {
+    const pendiente = {
+      ...documento,
+      folio: 'SACAD-2026-00002',
+      estado_pago: 'pendiente',
+      pdf_disponible: false,
+    }
+    simular([documento, pendiente])
+    render(
+      <MemoryRouter>
+        <Lista />
+      </MemoryRouter>,
+    )
+    await screen.findByText('SACAD-2026-00002')
+    const botones = screen.getAllByRole('button', { name: 'PDF' })
+    expect(botones[0]).toBeEnabled() // pagado
+    expect(botones[1]).toBeDisabled() // no pagado
+    expect(botones[1]).toHaveAttribute('title', expect.stringContaining('esté pagado'))
   })
 
   it('filtra por tipo de documento', async () => {

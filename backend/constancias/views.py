@@ -155,12 +155,23 @@ class DocumentoViewSet(
 
     @action(detail=True, methods=["get"])
     def pdf(self, request, folio=None):
-        """Descarga el PDF tal como se emitió (siempre el mismo archivo)."""
+        """Descarga el PDF tal como se emitió (siempre el mismo archivo).
+
+        No se entrega si el documento está cancelado ni mientras esté «No pagado».
+        """
         documento = self.get_object()
         if documento.cancelado:
             return Response(
                 {"detail": "El documento está cancelado."},
                 status=status.HTTP_409_CONFLICT,
+            )
+        if not documento.pdf_disponible:
+            return Response(
+                {
+                    "detail": "El documento no está pagado: el PDF se podrá descargar "
+                    "cuando se registre el pago."
+                },
+                status=status.HTTP_402_PAYMENT_REQUIRED,
             )
         respuesta = HttpResponse(
             services.pdf_de(documento), content_type="application/pdf"

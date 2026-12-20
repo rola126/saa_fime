@@ -117,6 +117,70 @@ class ApiTest(TestCase):
         self.assertEqual(pdf.status_code, 200)
         self.assertTrue(pdf.content.startswith(b"%PDF"))
 
+    def pdf(self, doc):
+        return self.cliente(self.sec1).get(f"/api/documentos/{doc.folio}/pdf/")
+
+    def test_no_pagado_no_deja_descargar_el_pdf(self):
+        r = self.emitir(estado_pago="pendiente", recibo="")
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertFalse(r.data["pdf_disponible"])
+        doc = Documento.objects.get()
+        respuesta = self.pdf(doc)
+        self.assertEqual(respuesta.status_code, 402)
+        self.assertNotIn(b"%PDF", respuesta.content)
+        self.assertIn("no está pagado", respuesta.data["detail"])
+
+    def test_el_administrador_tampoco_descarga_un_no_pagado(self):
+        self.emitir(estado_pago="pendiente", recibo="")
+        folio = Documento.objects.get().folio
+        r = self.cliente(self.admin).get(f"/api/documentos/{folio}/pdf/")
+        self.assertEqual(r.status_code, 402)
+
+    def test_pagado_beca_y_sin_costo_si_descargan(self):
+        emitidos = [
+            ("pagado", self.emitir()),
+            ("beca", self.emitir(estado_pago="beca", recibo="")),
+            ("gratis", self.emitir_sin_pago()),
+        ]
+        for estado, r in emitidos:
+            self.assertEqual(r.status_code, 201, r.data)
+            self.assertEqual(r.data["estado_pago"], estado)
+            self.assertTrue(r.data["pdf_disponible"], estado)
+            ruta = f"/api/documentos/{r.data['folio']}/pdf/"
+            descarga = self.cliente(self.sec1).get(ruta)
+            self.assertEqual(descarga.status_code, 200, estado)
+            self.assertTrue(descarga.content.startswith(b"%PDF"), estado)
+
+    def test_al_registrar_el_pago_ya_se_puede_descargar(self):
+        self.emitir(estado_pago="pendiente", recibo="")
+        doc = Documento.objects.get()
+        self.assertEqual(self.pdf(doc).status_code, 402)
+        r = self.cliente(self.sec1).patch(
+            f"/api/documentos/{doc.folio}/", {"estado_pago": "pagado", "recibo": "R-7"}
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertTrue(r.data["pdf_disponible"])
+        respuesta = self.pdf(doc)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.content.startswith(b"%PDF"))
+
+    def test_si_vuelve_a_no_pagado_se_cierra_otra_vez(self):
+        self.emitir()
+        doc = Documento.objects.get()
+        self.assertEqual(self.pdf(doc).status_code, 200)
+        self.cliente(self.sec1).patch(
+            f"/api/documentos/{doc.folio}/", {"estado_pago": "pendiente"}
+        )
+        self.assertEqual(self.pdf(doc).status_code, 402)
+
+    def test_un_documento_cancelado_sigue_dando_409_aunque_no_este_pagado(self):
+        self.emitir(estado_pago="pendiente", recibo="")
+        doc = Documento.objects.get()
+        self.cliente(self.admin).post(
+            f"/api/documentos/{doc.folio}/cancelar/", {"motivo": "x"}, format="json"
+        )
+        self.assertEqual(self.pdf(doc).status_code, 409)
+
     def test_detalles_con_etiquetas(self):
         r = self.emitir()
         filas = {f["etiqueta"]: f["valor"] for f in r.data["detalles"]}

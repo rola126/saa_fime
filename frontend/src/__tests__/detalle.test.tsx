@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Detalle from '../pages/Detalle'
@@ -23,6 +23,7 @@ function documento(extra: Record<string, unknown>) {
     cancelado: false,
     motivo_cancelacion: '',
     tiene_foto: false,
+    pdf_disponible: true,
     ...extra,
   }
 }
@@ -52,5 +53,48 @@ describe('Detalle', () => {
     abrir(documento({ tipo: 'Constancia de Estudios', lleva_pago: true, estado_pago: 'pendiente' }))
     expect(await screen.findByText('Control de pago')).toBeInTheDocument()
     expect(screen.getByLabelText('Estado de pago')).toBeInTheDocument()
+  })
+
+  it('un documento no pagado no deja descargar el PDF y explica por qué', async () => {
+    abrir(
+      documento({
+        tipo: 'Constancia de Estudios',
+        lleva_pago: true,
+        estado_pago: 'pendiente',
+        pdf_disponible: false,
+      }),
+    )
+    const boton = await screen.findByRole('button', { name: 'Descargar PDF' })
+    expect(boton).toBeDisabled()
+    expect(screen.getByText(/cuando el documento esté pagado/)).toBeInTheDocument()
+  })
+
+  it('un documento pagado deja descargar el PDF', async () => {
+    abrir(documento({ tipo: 'Constancia de Estudios', lleva_pago: true, estado_pago: 'pagado' }))
+    expect(await screen.findByRole('button', { name: 'Descargar PDF' })).toBeEnabled()
+    expect(screen.queryByText(/cuando el documento esté pagado/)).not.toBeInTheDocument()
+  })
+
+  it('si el servidor rechaza el PDF, muestra su motivo', async () => {
+    const motivo =
+      'El documento no está pagado: el PDF se podrá descargar cuando se registre el pago.'
+    const doc = documento({ lleva_pago: true, estado_pago: 'pagado' }) // la pantalla aún no lo sabe
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) =>
+      Promise.resolve(
+        String(url).includes('/pdf/')
+          ? new Response(JSON.stringify({ detail: motivo }), { status: 402 })
+          : new Response(JSON.stringify(doc)),
+      ),
+    )
+    render(
+      <MemoryRouter initialEntries={['/documento/CE-2026-00001']}>
+        <Routes>
+          <Route path="/documento/:folio" element={<Detalle />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Descargar PDF' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(motivo)
   })
 })
