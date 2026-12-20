@@ -134,3 +134,18 @@ export const ETIQUETA_PAGO: Record<EstadoPago, string> = {
   beca: 'Beca',
   gratis: 'Sin costo',
 }
+
+/** Resumen de documentos emitidos en un periodo (solo conteos, nunca montos). */
+export interface ResumenReporte {
+  desde: string | null
+  hasta: string | null
+  tipo: number | null
+  total: number
+  vigentes: number
+  cancelados: number
+  /** Solo documentos vigentes. */
+  por_pago: { clave: EstadoPago; nombre: string; total: number }[]
+  por_tipo: { nombre: string; total: number; cancelados: number }[]
+  por_emisor: { nombre: string; total: number; cancelados: number }[]
+  por_carrera: { nombre: string; total: number }[]
+}

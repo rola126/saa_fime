@@ -22,5 +22,11 @@ urlpatterns = [
         views.VerificarFotoView.as_view(),
         name="verificar-foto",
     ),
+    path("reportes/resumen/", views.ReporteResumenView.as_view(), name="reporte"),
+    path(
+        "reportes/documentos.xlsx",
+        views.ReporteExcelView.as_view(),
+        name="reporte-excel",
+    ),
     path("", include(router.urls)),
 ]

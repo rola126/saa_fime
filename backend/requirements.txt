@@ -6,8 +6,10 @@ Django==6.1.4
 django-cors-headers==4.9.0
 djangorestframework==3.18.3
 djangorestframework_simplejwt==5.5.1
+et_xmlfile==2.0.0
 gunicorn==27.0.1
 idna==3.22
+openpyxl==3.1.5
 pillow==13.0.0
 PyJWT==2.15.1
 qrcode==8.2

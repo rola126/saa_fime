@@ -13,7 +13,7 @@ from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from . import services
+from . import reportes, services
 from .models import (
     Alumno,
     Carrera,
@@ -31,6 +31,7 @@ from .serializers import (
     EmitirSerializer,
     EnviarCorreoSerializer,
     PagoSerializer,
+    ReporteFiltroSerializer,
     TipoDocumentoSerializer,
     VerificacionSerializer,
 )
@@ -230,6 +231,66 @@ class DocumentoViewSet(
             )
         logger.info("Documento %s enviado por correo (usuario %s)", folio, request.user)
         return Response({"detail": f"Se envió el documento a {destinatario}."})
+
+
+class _ReporteView(APIView):
+    """Base de los reportes: solo administrador y con filtros validados."""
+
+    permission_classes = [EsAdministrador]
+
+    @staticmethod
+    def _filtros(request) -> dict:
+        """Periodo y tipo pedidos en la URL, ya validados."""
+        entrada = ReporteFiltroSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        return entrada.validated_data
+
+
+class ReporteResumenView(_ReporteView):
+    """Conteos de lo emitido en un periodo (sin montos)."""
+
+    def get(self, request):
+        """Resumen por pago, tipo, quien emitió y carrera."""
+        filtros = self._filtros(request)
+        docs = reportes.filtrar(
+            filtros.get("desde"), filtros.get("hasta"), filtros.get("tipo")
+        )
+        desde, hasta, tipo = (filtros.get(k) for k in ("desde", "hasta", "tipo"))
+        return Response(
+            {
+                "desde": desde.isoformat() if desde else None,
+                "hasta": hasta.isoformat() if hasta else None,
+                "tipo": tipo.pk if tipo else None,
+                **reportes.resumen(docs),
+            }
+        )
+
+
+class ReporteExcelView(_ReporteView):
+    """Descarga en Excel de lo emitido en un periodo, con su resumen."""
+
+    def get(self, request):
+        """Libro .xlsx con la hoja «Resumen» y la hoja «Documentos»."""
+        filtros = self._filtros(request)
+        desde, hasta, tipo = (filtros.get(k) for k in ("desde", "hasta", "tipo"))
+        contenido = reportes.libro_excel(
+            reportes.filtrar(desde, hasta, tipo),
+            desde,
+            hasta,
+            tipo.nombre if tipo else "",
+        )
+        nombre = "documentos"
+        if desde or hasta:
+            nombre += f"_{desde or 'inicio'}_{hasta or 'hoy'}"
+        logger.info("Reporte en Excel descargado por %s", request.user)
+        respuesta = HttpResponse(
+            contenido,
+            content_type="application/vnd.openxmlformats-officedocument."
+            "spreadsheetml.sheet",
+        )
+        respuesta["Content-Disposition"] = f'attachment; filename="{nombre}.xlsx"'
+        respuesta["Cache-Control"] = "no-store"
+        return respuesta
 
 
 def _documentos_publicos():

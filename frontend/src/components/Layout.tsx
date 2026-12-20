@@ -33,7 +33,7 @@ export default function Layout() {
             Documentos
           </NavLink>
           <NavLink to="/emitir">Nuevo documento</NavLink>
-          {perfil.es_admin && <a href="/admin/">Administración</a>}
+          {perfil.es_admin && <NavLink to="/administracion">Administración</NavLink>}
           <span className="usuario">{perfil.username}</span>
           {perfil.sin_login ? (
             <span className="etiqueta cancelado" title="Solo desarrollo: el login está desactivado">
