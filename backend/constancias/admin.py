@@ -1,6 +1,9 @@
 """Panel de administración: usuarios, plantillas y consulta de documentos."""
 
 from django.contrib import admin
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.models import Group
 
 from .models import (
     Alumno,
@@ -10,6 +13,10 @@ from .models import (
     PlanEstudios,
     TipoDocumento,
 )
+
+admin.site.site_header = "Constancias FIME · Administración"
+admin.site.site_title = "Administración · Constancias FIME"
+admin.site.index_title = "Usuarios, catálogos y documentos"
 
 
 class PlanInline(admin.TabularInline):
@@ -25,6 +32,7 @@ class CarreraAdmin(admin.ModelAdmin):
 
     list_display = ("siglas", "nombre", "activa")
     list_filter = ("activa",)
+    search_fields = ("nombre", "siglas")
     inlines = [PlanInline]
 
 
@@ -54,6 +62,8 @@ class CampoInline(admin.TabularInline):
     """Campos propios que se piden al emitir este tipo de documento."""
 
     model = CampoTipo
+    verbose_name = "campo del documento"
+    verbose_name_plural = "campos del documento (lo que se captura al emitir)"
     extra = 1
 
 
@@ -68,6 +78,17 @@ class TipoAdmin(admin.ModelAdmin):
         "folio_prefijo",
         "lleva_pago",
         "activo",
+    )
+    list_filter = ("activo", "lleva_pago", "formato")
+    search_fields = ("nombre",)
+    fieldsets = (
+        ("Documento", {"fields": ("nombre", "numero", "formato", "activo")}),
+        ("Texto de la hoja", {"fields": ("cuerpo",)}),
+        (
+            "Folio y firma",
+            {"fields": ("folio_prefijo", "firmante_cargo", "firmante_nombre")},
+        ),
+        ("Reglas", {"fields": ("lleva_pago", "acepta_planes_inactivos")}),
     )
     inlines = [CampoInline]
 
@@ -87,7 +108,8 @@ class TipoAdmin(admin.ModelAdmin):
 class AlumnoAdmin(admin.ModelAdmin):
     """Consulta de alumnos."""
 
-    list_display = ("matricula", "nombre", "carrera")
+    list_display = ("matricula", "nombre", "carrera", "plan")
+    list_filter = ("carrera",)
     search_fields = ("matricula", "nombre")
 
 
@@ -100,10 +122,14 @@ class DocumentoAdmin(admin.ModelAdmin):
         "tipo",
         "alumno",
         "estado_pago",
+        "emitido_por",
         "fecha",
         "cancelado",
     )
-    list_filter = ("tipo", "estado_pago", "cancelado")
+    list_filter = ("tipo", "estado_pago", "cancelado", "emitido_por")
+    list_select_related = ("tipo", "alumno", "emitido_por")
+    date_hierarchy = "fecha"
+    ordering = ("-fecha",)
     search_fields = ("folio", "codigo", "alumno__nombre", "alumno__matricula")
 
     def has_add_permission(self, request):
@@ -117,3 +143,79 @@ class DocumentoAdmin(admin.ModelAdmin):
     def get_readonly_fields(self, request, obj=None):
         """Todos los campos son de solo lectura."""
         return [f.name for f in self.model._meta.fields]  # noqa: SLF001
+
+
+admin.site.unregister(get_user_model())
+admin.site.unregister(Group)  # los permisos por grupo no se usan: solo hay dos roles
+
+
+class RolFilter(admin.SimpleListFilter):
+    """Filtra usuarios por rol, con las palabras del sistema."""
+
+    title = "rol"
+    parameter_name = "rol"
+
+    def lookups(self, request, model_admin):
+        """Los dos roles que existen."""
+        return [("administrador", "Administrador"), ("secretaria", "Secretaria")]
+
+    def queryset(self, request, queryset):
+        """Administrador = ``is_staff``."""
+        if self.value() == "administrador":
+            return queryset.filter(is_staff=True)
+        if self.value() == "secretaria":
+            return queryset.filter(is_staff=False)
+        return queryset
+
+
+@admin.register(get_user_model())
+class UsuarioAdmin(UserAdmin):
+    """Usuarios del sistema: administradores y secretarias.
+
+    El rol «Administrador» es ``is_staff`` (así lo usa la API y la pantalla). Para que
+    un administrador también pueda trabajar en este panel, al guardar se le da el
+    mismo valor a ``is_superuser``; no hay permisos sueltos que repartir.
+    """
+
+    list_display = (
+        "username",
+        "first_name",
+        "last_name",
+        "email",
+        "rol",
+        "is_active",
+        "last_login",
+    )
+    list_filter = (RolFilter, "is_active")
+    fieldsets = (
+        (None, {"fields": ("username", "password")}),
+        ("Datos", {"fields": ("first_name", "last_name", "email")}),
+        ("Rol y acceso", {"fields": ("is_staff", "is_active")}),
+    )
+
+    @admin.display(description="Rol", ordering="is_staff")
+    def rol(self, obj):
+        """Administrador o secretaria, como en el resto del sistema."""
+        return "Administrador" if obj.is_staff else "Secretaria"
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        """Nombres y ayudas con el vocabulario del sistema, no el de Django."""
+        campo = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == "is_staff":
+            campo.label = "Administrador"
+            campo.help_text = (
+                "Marcado: administra el sistema (usuarios, catálogos, cancelar y ver "
+                "todos los documentos). Sin marcar: secretaria, que solo ve lo que "
+                "ella emite."
+            )
+        elif db_field.name == "is_active":
+            campo.help_text = (
+                "Desmarca en lugar de borrar: así se conserva quién emitió cada "
+                "documento y la persona ya no puede entrar."
+            )
+        return campo
+
+    def save_model(self, request, obj, form, change):
+        """Administrador = ``is_staff`` y ``is_superuser`` juntos."""
+        obj.is_superuser = obj.is_staff
+        super().save_model(request, obj, form, change)

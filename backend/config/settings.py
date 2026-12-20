@@ -70,7 +70,9 @@ WSGI_APPLICATION = "config.wsgi.application"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        # Plantillas del proyecto (identidad del panel /admin/). Van antes que las de
+        # las apps, así que sobrescriben las de django.contrib.admin.
+        "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [

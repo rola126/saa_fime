@@ -1,0 +1,49 @@
+{% extends "admin/base.html" %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:"Administración" }}{% endblock %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  /* Mismos colores que el sistema de constancias */
+  :root {
+    --primary: #0b3d6b;
+    --secondary: #0b3d6b;
+    --accent: #4b8bd1;
+    --primary-fg: #fff;
+    --header-bg: #0b3d6b;
+    --header-color: #fff;
+    --header-branding-color: #fff;
+    --header-link-color: #fff;
+    --breadcrumbs-bg: #1a5a96;
+    --breadcrumbs-link-fg: #fff;
+    --breadcrumbs-fg: #dbe8f5;
+    --button-bg: #0b3d6b;
+    --button-hover-bg: #1a5a96;
+    --default-button-bg: #0b3d6b;
+    --default-button-hover-bg: #1a5a96;
+    --link-fg: #0b3d6b;
+    --link-hover-color: #1a5a96;
+    --object-tools-bg: #5b6b7b;
+    --object-tools-hover-bg: #0b3d6b;
+  }
+  #header #site-name a { color: #fff; font-weight: 600; letter-spacing: 0.01em; }
+  #user-tools .volver {
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 4px;
+    padding: 4px 10px;
+    margin-right: 6px;
+  }
+  .submit-row input[type="submit"].default { background: #0b3d6b; }
+</style>
+{% endblock %}
+
+{% block branding %}
+<h1 id="site-name"><a href="{% url 'admin:index' %}">{{ site_header }}</a></h1>
+{% endblock %}
+
+{% block userlinks %}
+<a class="volver" href="/">&larr; Volver al sistema</a>
+{{ block.super }}
+{% endblock %}
+
+{% block nav-global %}{% endblock %}

@@ -69,7 +69,7 @@ docker compose exec web python manage.py createsuperuser     # primer administra
 ```
 
 Abre `http://<servidor>:8000`. Las secretarias y demás usuarios se crean en `/admin/` (Usuarios; las
-secretarias **sin** «Es staff»). El contenedor arranca solo con el servidor (`restart: unless-stopped`) y
+secretarias **sin** la casilla «Administrador»). El contenedor arranca solo con el servidor (`restart: unless-stopped`) y
 Docker lo vigila con `GET /salud/`.
 
 **Modo de prueba sin login (temporal)**, solo para probar desde el propio servidor:
@@ -247,9 +247,18 @@ Un documento «No pagado» o cancelado no se puede enviar por ningún medio.
 ## Roles
 
 - **Administrador** (`is_staff`): ve todos los documentos, cancela, y crea usuarios y plantillas en
-  `/admin/`.
+  `/admin/`. En el panel es la casilla «Administrador» del usuario (al guardar se sincroniza con
+  `is_superuser`, así que quien es administrador también puede usar `/admin/`).
 - **Secretaria** (usuario sin `is_staff`): emite y consulta solo sus documentos.
 - Los documentos emitidos **no se editan ni se borran**: se cancelan. Solo el control de pago es editable.
+
+### Panel `/admin/`
+
+Tiene la identidad del sistema (colores de la FIME y botón «← Volver al sistema»). Usuarios se lista con
+su **rol** (Administrador / Secretaria) y un filtro por rol; los «Grupos» de Django no se usan y están
+ocultos. Los documentos se pueden filtrar por fecha, tipo, estado de pago y quien los emitió; los
+tipos de documento agrupan sus opciones en «Documento», «Texto de la hoja», «Folio y firma» y «Reglas».
+La plantilla propia está en `backend/templates/admin/base_site.html`.
 
 ## API (resumen)
 
