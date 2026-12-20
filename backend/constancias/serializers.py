@@ -408,6 +408,17 @@ class EnviarCorreoSerializer(serializers.Serializer):
 
     correo = serializers.EmailField(max_length=254)
 
+    def validate_correo(self, valor: str) -> str:
+        """Solo a correos institucionales: el dominio exacto, sin subdominios."""
+        direccion = valor.strip().lower()
+        if direccion.rsplit("@", 1)[-1] != settings.CORREO_DOMINIO:
+            msg = (
+                "Solo se puede enviar a correos institucionales "
+                f"(@{settings.CORREO_DOMINIO})."
+            )
+            raise serializers.ValidationError(msg)
+        return direccion
+
 
 class CancelarSerializer(serializers.Serializer):
     """Motivo obligatorio para cancelar."""

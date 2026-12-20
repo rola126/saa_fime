@@ -116,7 +116,11 @@ export default function Detalle() {
         </p>
       )}
       {doc.pdf_disponible && (
-        <EnviarDocumento doc={doc} correoConfigurado={perfil?.correo_configurado ?? false} />
+        <EnviarDocumento
+          doc={doc}
+          correoConfigurado={perfil?.correo_configurado ?? false}
+          dominioCorreo={perfil?.correo_dominio}
+        />
       )}
       {errores.general && (
         <p className="error" role="alert">

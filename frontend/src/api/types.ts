@@ -96,6 +96,8 @@ export interface Perfil {
   sin_login: boolean
   /** El servidor tiene configurado el envío de documentos por correo. */
   correo_configurado: boolean
+  /** Dominio al que se puede enviar un documento (p. ej. «uadec.edu.mx»). */
+  correo_dominio: string
 }
 
 /** Lo que ve quien verifica: lo mismo que dice la hoja, sin datos de cobro. */

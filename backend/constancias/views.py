@@ -62,6 +62,7 @@ class PerfilView(APIView):
                     request.successful_authenticator, SinLoginAdmin
                 ),
                 "correo_configurado": settings.CORREO_ACTIVO,
+                "correo_dominio": settings.CORREO_DOMINIO,
             }
         )
 

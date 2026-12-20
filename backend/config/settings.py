@@ -226,3 +226,8 @@ DEFAULT_FROM_EMAIL = (
     os.environ.get("EMAIL_FROM", "") or EMAIL_HOST_USER or "constancias@localhost"
 )
 CORREO_ACTIVO = bool(EMAIL_HOST)
+# Dominio al que se puede enviar un documento. Es obligatorio: si la variable viene
+# vacía se usa el institucional; no hay forma de apagar la restricción por .env.
+CORREO_DOMINIO = (
+    (os.environ.get("CORREO_DOMINIO", "") or "uadec.edu.mx").strip().lower().lstrip("@")
+)

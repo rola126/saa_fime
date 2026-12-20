@@ -186,7 +186,7 @@ class ApiTest(TestCase):
 
     # --- envío por correo ----------------------------------------------
     def correo(self, doc, usuario=None, **cuerpo):
-        cuerpo = cuerpo or {"correo": "alumno@example.com"}
+        cuerpo = cuerpo or {"correo": "alumno@uadec.edu.mx"}
         return self.cliente(usuario or self.sec1).post(
             f"/api/documentos/{doc.folio}/correo/", cuerpo, format="json"
         )
@@ -197,10 +197,10 @@ class ApiTest(TestCase):
         doc = Documento.objects.get()
         r = self.correo(doc)
         self.assertEqual(r.status_code, 200, r.data)
-        self.assertIn("alumno@example.com", r.data["detail"])
+        self.assertIn("alumno@uadec.edu.mx", r.data["detail"])
         self.assertEqual(len(mail.outbox), 1)
         msg = mail.outbox[0]
-        self.assertEqual(msg.to, ["alumno@example.com"])
+        self.assertEqual(msg.to, ["alumno@uadec.edu.mx"])
         self.assertEqual(msg.from_email, "constancias@fime.test")
         self.assertIn(doc.folio, msg.subject)
         self.assertIn(doc.codigo, msg.body)  # enlace de verificación
@@ -238,6 +238,43 @@ class ApiTest(TestCase):
         self.assertEqual(self.correo(doc, correo=None).status_code, 400)
         self.assertEqual(len(mail.outbox), 0)
 
+    @override_settings(CORREO_ACTIVO=True)
+    def test_correo_solo_a_direcciones_de_uadec_edu_mx(self):
+        self.emitir()
+        doc = Documento.objects.get()
+        ajenos = (
+            "alumno@gmail.com",
+            "alumno@example.com",
+            "alumno@uadec.edu.mx.evil.com",  # el dominio solo lo parece
+            "alumno@mail.uadec.edu.mx",  # un subdominio no es el dominio
+            "alumno@xuadec.edu.mx",
+            "alumno@uadec.edu",
+            "uadec.edu.mx@gmail.com",
+            '"alumno@uadec.edu.mx"@evil.com',
+        )
+        for correo in ajenos:
+            r = self.correo(doc, correo=correo)
+            self.assertEqual(r.status_code, 400, correo)
+            self.assertIn("correo", r.data, correo)
+        self.assertEqual(len(mail.outbox), 0)
+        r = self.correo(doc, correo="alumno@gmail.com")
+        self.assertIn("@uadec.edu.mx", str(r.data["correo"]))
+
+    @override_settings(CORREO_ACTIVO=True)
+    def test_correo_de_uadec_acepta_mayusculas_y_espacios_y_lo_normaliza(self):
+        self.emitir()
+        doc = Documento.objects.get()
+        r = self.correo(doc, correo="  Alumno.Perez@UADEC.EDU.MX ")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(mail.outbox[0].to, ["alumno.perez@uadec.edu.mx"])
+
+    @override_settings(CORREO_ACTIVO=True, CORREO_DOMINIO="fime.test")
+    def test_el_dominio_permitido_se_puede_cambiar_por_configuracion(self):
+        self.emitir()
+        doc = Documento.objects.get()
+        self.assertEqual(self.correo(doc, correo="a@uadec.edu.mx").status_code, 400)
+        self.assertEqual(self.correo(doc, correo="a@fime.test").status_code, 200)
+
     @override_settings(CORREO_ACTIVO=False)
     def test_correo_apagado_avisa_que_no_esta_configurado(self):
         self.emitir()
@@ -268,7 +305,7 @@ class ApiTest(TestCase):
         doc = Documento.objects.get()
         sin_sesion = self.cliente().post(
             f"/api/documentos/{doc.folio}/correo/",
-            {"correo": "a@example.com"},
+            {"correo": "a@uadec.edu.mx"},
             format="json",
         )
         self.assertEqual(sin_sesion.status_code, 401)
@@ -281,6 +318,7 @@ class ApiTest(TestCase):
             with override_settings(CORREO_ACTIVO=activo):
                 r = self.cliente(self.sec1).get("/api/auth/yo/")
                 self.assertEqual(r.data["correo_configurado"], activo)
+        self.assertEqual(r.data["correo_dominio"], "uadec.edu.mx")
 
     def test_detalles_con_etiquetas(self):
         r = self.emitir()

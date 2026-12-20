@@ -2,12 +2,15 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, api } from '../api/client'
 import type { Documento } from '../api/types'
+import { DOMINIO_CORREO, esCorreoDelDominio } from '../utils/correo'
 import { urlWhatsapp } from '../utils/whatsapp'
 
 interface Props {
   doc: Documento
   /** El servidor tiene configurado el correo (variables EMAIL_* en .env). */
   correoConfigurado: boolean
+  /** Solo se envía a direcciones de este dominio (lo dicta el servidor). */
+  dominioCorreo?: string
 }
 
 function motivo(error: unknown): string {
@@ -20,7 +23,11 @@ function motivo(error: unknown): string {
 }
 
 /** Mandar el documento: por correo (lo envía el servidor) o abriendo WhatsApp. */
-export default function EnviarDocumento({ doc, correoConfigurado }: Props) {
+export default function EnviarDocumento({
+  doc,
+  correoConfigurado,
+  dominioCorreo = DOMINIO_CORREO,
+}: Props) {
   const [correo, setCorreo] = useState('')
   const [telefono, setTelefono] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -31,6 +38,10 @@ export default function EnviarDocumento({ doc, correoConfigurado }: Props) {
     e.preventDefault()
     setAviso('')
     setError('')
+    if (!esCorreoDelDominio(correo, dominioCorreo)) {
+      setError(`Solo se puede enviar a correos institucionales (@${dominioCorreo}).`)
+      return
+    }
     setEnviando(true)
     try {
       const r = await api.post<{ detail: string }>(`/documentos/${doc.folio}/correo/`, {
@@ -73,13 +84,15 @@ export default function EnviarDocumento({ doc, correoConfigurado }: Props) {
               maxLength={254}
               value={correo}
               onChange={(e) => setCorreo(e.target.value)}
-              placeholder="alumno@ejemplo.com"
+              placeholder={`nombre@${dominioCorreo}`}
             />
           </label>
           <button className="btn" disabled={enviando}>
             {enviando ? 'Enviando…' : 'Enviar por correo'}
           </button>
-          <span className="ayuda">Se manda el PDF adjunto. No se guarda la dirección.</span>
+          <span className="ayuda">
+            Solo correos @{dominioCorreo}. Se manda el PDF adjunto y no se guarda la dirección.
+          </span>
         </form>
       ) : (
         <p className="ayuda">
