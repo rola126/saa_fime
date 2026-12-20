@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, api } from '../api/client'
 import type { Documento } from '../api/types'
-import { DOMINIO_CORREO, esCorreoDelDominio } from '../utils/correo'
+import { DOMINIO_CORREO, direccionCompleta, limpiarUsuario, usuarioValido } from '../utils/correo'
 import { urlWhatsapp } from '../utils/whatsapp'
 
 interface Props {
@@ -28,7 +28,7 @@ export default function EnviarDocumento({
   correoConfigurado,
   dominioCorreo = DOMINIO_CORREO,
 }: Props) {
-  const [correo, setCorreo] = useState('')
+  const [usuario, setUsuario] = useState('') // lo que va antes del @
   const [telefono, setTelefono] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [aviso, setAviso] = useState('')
@@ -38,17 +38,19 @@ export default function EnviarDocumento({
     e.preventDefault()
     setAviso('')
     setError('')
-    if (!esCorreoDelDominio(correo, dominioCorreo)) {
-      setError(`Solo se puede enviar a correos institucionales (@${dominioCorreo}).`)
+    if (!usuarioValido(usuario)) {
+      setError(
+        `Escribe solo lo que va antes del @ (letras, números y . _ -): el @${dominioCorreo} ya está puesto.`,
+      )
       return
     }
     setEnviando(true)
     try {
       const r = await api.post<{ detail: string }>(`/documentos/${doc.folio}/correo/`, {
-        correo: correo.trim(),
+        correo: direccionCompleta(usuario, dominioCorreo),
       })
       setAviso(r.detail)
-      setCorreo('')
+      setUsuario('')
     } catch (err) {
       setError(motivo(err))
     } finally {
@@ -76,23 +78,34 @@ export default function EnviarDocumento({
       <h2>Enviar el documento</h2>
       {correoConfigurado ? (
         <form onSubmit={enviarCorreo} className="formulario">
-          <label>
-            Correo del destinatario
-            <input
-              type="email"
-              required
-              maxLength={254}
-              value={correo}
-              onChange={(e) => setCorreo(e.target.value)}
-              placeholder={`nombre@${dominioCorreo}`}
-            />
-          </label>
+          <div className="correo-campo">
+            <label htmlFor="correo-usuario">Correo del destinatario</label>
+            <div className="correo-entrada">
+              <input
+                id="correo-usuario"
+                type="text"
+                inputMode="email"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                maxLength={64}
+                value={usuario}
+                onChange={(e) => setUsuario(limpiarUsuario(e.target.value, dominioCorreo))}
+                placeholder="nombre.apellido"
+              />
+              <span className="correo-dominio">@{dominioCorreo}</span>
+            </div>
+            <span className="ayuda" aria-live="polite">
+              {usuarioValido(usuario)
+                ? `Se enviará a ${direccionCompleta(usuario, dominioCorreo)}`
+                : `Escribe solo lo que va antes del @; el @${dominioCorreo} ya está puesto.`}
+            </span>
+          </div>
           <button className="btn" disabled={enviando}>
             {enviando ? 'Enviando…' : 'Enviar por correo'}
           </button>
-          <span className="ayuda">
-            Solo correos @{dominioCorreo}. Se manda el PDF adjunto y no se guarda la dirección.
-          </span>
+          <span className="ayuda">Se manda el PDF adjunto y no se guarda la dirección.</span>
         </form>
       ) : (
         <p className="ayuda">

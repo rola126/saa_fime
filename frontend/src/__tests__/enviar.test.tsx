@@ -16,57 +16,65 @@ function respuesta(cuerpo: unknown, status = 200) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('EnviarDocumento · correo', () => {
-  it('manda el correo al servidor y confirma', async () => {
+  const campo = () => screen.getByLabelText('Correo del destinatario')
+  const escribir = (valor: string) => fireEvent.change(campo(), { target: { value: valor } })
+  const enviar = () => fireEvent.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+
+  it('solo se escribe lo de antes del @: el dominio va fijo y se ve a quién se manda', () => {
+    render(<EnviarDocumento doc={doc} correoConfigurado />)
+    expect(screen.getByText('@uadec.edu.mx')).toBeInTheDocument()
+    expect(campo()).toHaveAttribute('placeholder', 'nombre.apellido')
+    escribir('Juan.Perez')
+    expect(screen.getByText('Se enviará a juan.perez@uadec.edu.mx')).toBeInTheDocument()
+  })
+
+  it('manda el correo completo al servidor y confirma', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(() => respuesta({ detail: 'Se envió el documento a a@uadec.edu.mx.' }))
     render(<EnviarDocumento doc={doc} correoConfigurado />)
-    fireEvent.change(screen.getByLabelText('Correo del destinatario'), {
-      target: { value: ' a@uadec.edu.mx ' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar por correo' }))
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'Se envió el documento a a@uadec.edu.mx.',
-    )
+    escribir(' Juan.Perez ')
+    enviar()
+    expect(await screen.findByRole('status')).toHaveTextContent('Se envió el documento a')
     const [url, init] = fetchMock.mock.calls[0]
     expect(String(url)).toContain('/documentos/SACAD-2026-00001/correo/')
-    expect(JSON.parse(String(init?.body))).toEqual({ correo: 'a@uadec.edu.mx' })
-    expect(screen.getByLabelText('Correo del destinatario')).toHaveValue('')
+    expect(JSON.parse(String(init?.body))).toEqual({ correo: 'juan.perez@uadec.edu.mx' })
+    expect(campo()).toHaveValue('')
   })
 
-  it('no deja enviar a una dirección de otro dominio ni llama al servidor', () => {
+  it('si pegan la dirección completa del dominio, no se duplica el dominio', () => {
+    render(<EnviarDocumento doc={doc} correoConfigurado />)
+    escribir('juan.perez@uadec.edu.mx')
+    expect(campo()).toHaveValue('juan.perez')
+  })
+
+  it('una dirección de otro dominio pegada no se cambia en silencio ni se envía', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
     render(<EnviarDocumento doc={doc} correoConfigurado />)
-    for (const ajeno of [
+    for (const ajena of [
       'a@gmail.com',
       'a@uadec.edu.mx.evil.com',
       'a@mail.uadec.edu.mx',
       'uadec.edu.mx@gmail.com',
     ]) {
-      fireEvent.change(screen.getByLabelText('Correo del destinatario'), {
-        target: { value: ajeno },
-      })
-      fireEvent.submit(screen.getByLabelText('Correo del destinatario').closest('form')!)
-      expect(screen.getByRole('alert'), ajeno).toHaveTextContent('@uadec.edu.mx')
+      escribir(ajena)
+      expect(campo(), ajena).toHaveValue(ajena)
+      fireEvent.submit(campo().closest('form')!)
+      expect(screen.getByRole('alert'), ajena).toHaveTextContent('antes del @')
     }
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('acepta mayúsculas y usa el dominio que indique el servidor', async () => {
+  it('usa el dominio que indique el servidor', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(() => respuesta({ detail: 'Se envió el documento a x@fime.test.' }))
     render(<EnviarDocumento doc={doc} correoConfigurado dominioCorreo="fime.test" />)
-    expect(screen.getByLabelText('Correo del destinatario')).toHaveAttribute(
-      'placeholder',
-      'nombre@fime.test',
-    )
-    fireEvent.change(screen.getByLabelText('Correo del destinatario'), {
-      target: { value: 'X@FIME.TEST' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    expect(screen.getByText('@fime.test')).toBeInTheDocument()
+    escribir('X')
+    enviar()
     expect(await screen.findByRole('status')).toBeInTheDocument()
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ correo: 'X@FIME.TEST' })
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ correo: 'x@fime.test' })
   })
 
   it('si el servidor lo rechaza, muestra su motivo', async () => {
@@ -74,10 +82,8 @@ describe('EnviarDocumento · correo', () => {
       respuesta({ detail: 'No se pudo enviar el correo. Revisa la dirección.' }, 502),
     )
     render(<EnviarDocumento doc={doc} correoConfigurado />)
-    fireEvent.change(screen.getByLabelText('Correo del destinatario'), {
-      target: { value: 'a@uadec.edu.mx' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    escribir('juan')
+    enviar()
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo enviar el correo')
   })
 
@@ -86,10 +92,8 @@ describe('EnviarDocumento · correo', () => {
       respuesta({ correo: ['Introduzca una dirección de correo electrónico válida.'] }, 400),
     )
     render(<EnviarDocumento doc={doc} correoConfigurado />)
-    fireEvent.change(screen.getByLabelText('Correo del destinatario'), {
-      target: { value: 'a@uadec.edu.mx' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    escribir('juan')
+    enviar()
     expect(await screen.findByRole('alert')).toHaveTextContent('dirección de correo')
   })
 

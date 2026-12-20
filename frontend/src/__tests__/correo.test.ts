@@ -1,30 +1,55 @@
 import { describe, expect, it } from 'vitest'
-import { esCorreoDelDominio } from '../utils/correo'
+import { direccionCompleta, limpiarUsuario, usuarioValido } from '../utils/correo'
 
-describe('esCorreoDelDominio', () => {
-  it('acepta solo el dominio exacto, sin importar mayúsculas ni espacios', () => {
-    expect(esCorreoDelDominio('a@uadec.edu.mx')).toBe(true)
-    expect(esCorreoDelDominio('  Nombre.Apellido@UADEC.EDU.MX ')).toBe(true)
+describe('limpiarUsuario', () => {
+  it('quita espacios', () => {
+    expect(limpiarUsuario('  juan perez ')).toBe('juanperez')
   })
 
-  it('rechaza otros dominios, subdominios y engaños', () => {
-    for (const malo of [
-      '',
-      'a@gmail.com',
-      'a@mail.uadec.edu.mx',
-      'a@uadec.edu.mx.evil.com',
-      'a@xuadec.edu.mx',
-      '@uadec.edu.mx',
-      'uadec.edu.mx',
-      'a@b@uadec.edu.mx',
-      'uadec.edu.mx@gmail.com',
-    ]) {
-      expect(esCorreoDelDominio(malo), malo).toBe(false)
+  it('si pegan la dirección completa de nuestro dominio, deja solo la parte de antes del @', () => {
+    expect(limpiarUsuario('juan.perez@uadec.edu.mx')).toBe('juan.perez')
+    expect(limpiarUsuario('Juan.Perez@UADEC.EDU.MX')).toBe('Juan.Perez')
+  })
+
+  it('no toca otras direcciones (se rechazan después, no se cambian en silencio)', () => {
+    for (const ajena of ['a@gmail.com', 'a@mail.uadec.edu.mx', 'a@uadec.edu.mx.evil.com']) {
+      expect(limpiarUsuario(ajena), ajena).toBe(ajena)
     }
   })
 
-  it('acepta otro dominio si el servidor lo indica', () => {
-    expect(esCorreoDelDominio('a@fime.test', 'fime.test')).toBe(true)
-    expect(esCorreoDelDominio('a@uadec.edu.mx', 'fime.test')).toBe(false)
+  it('usa el dominio que indique el servidor', () => {
+    expect(limpiarUsuario('a@fime.test', 'fime.test')).toBe('a')
+    expect(limpiarUsuario('a@uadec.edu.mx', 'fime.test')).toBe('a@uadec.edu.mx')
+  })
+})
+
+describe('usuarioValido', () => {
+  it('acepta nombres de usuario normales', () => {
+    for (const bien of ['juan', 'juan.perez', 'a1234567', 'ana_maria-lopez', 'jp+fime']) {
+      expect(usuarioValido(bien), bien).toBe(true)
+    }
+  })
+
+  it('rechaza lo vacío, el @ y los caracteres raros', () => {
+    for (const mal of [
+      '',
+      'a@b',
+      'a@uadec.edu.mx',
+      'a b',
+      'a/b',
+      '.juan',
+      'juan.',
+      'a..b',
+      'ñandú',
+    ]) {
+      expect(usuarioValido(mal), mal).toBe(false)
+    }
+  })
+})
+
+describe('direccionCompleta', () => {
+  it('une usuario y dominio en minúsculas', () => {
+    expect(direccionCompleta('Juan.Perez')).toBe('juan.perez@uadec.edu.mx')
+    expect(direccionCompleta('X', 'FIME.test')).toBe('x@fime.test')
   })
 })

@@ -506,3 +506,33 @@ a:focus-visible {
   display: block;
   margin-top: 0.4rem;
 }
+
+/* Correo: solo se escribe lo de antes del @; el dominio va fijo al lado */
+.correo-campo {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.correo-entrada {
+  display: flex;
+  align-items: stretch;
+}
+
+.correo-entrada input {
+  flex: 1;
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.correo-dominio {
+  display: grid;
+  place-items: center;
+  padding: 0 0.8rem;
+  white-space: nowrap;
+  color: #444;
+  background: #f3f4f6;
+  border: 1px solid var(--borde);
+  border-left: 0;
+  border-radius: 0 6px 6px 0;
+}

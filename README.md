@@ -230,8 +230,9 @@ hecho en `/admin/` (firmante, prefijos). Para casi todos los casos conviene `vac
 
 En el detalle de un documento que ya puede entregarse (Pagado, Beca o Sin costo) aparece **«Enviar el documento»**:
 
-- **Por correo**: solo a direcciones **@uadec.edu.mx** (el dominio exacto; otro dominio o un subdominio se rechaza
-  en la pantalla y de nuevo en el servidor). El servidor manda el PDF **adjunto**, con el enlace de verificación en el texto. Hay que dar de alta
+- **Por correo**: solo a direcciones **@uadec.edu.mx**. En la pantalla **solo se escribe lo que va antes del @** (el
+  dominio ya está puesto y se muestra a quién se enviará, para evitar errores de dedo); el servidor vuelve a exigir
+  el dominio exacto y rechaza cualquier otro o un subdominio. El servidor manda el PDF **adjunto**, con el enlace de verificación en el texto. Hay que dar de alta
   una cuenta de correo de la Facultad en `.env` (`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`,
   `EMAIL_HOST_PASSWORD`; ejemplo en `.env.example`) y reiniciar con `docker compose up -d --build`. Sin
   `EMAIL_HOST` la pantalla avisa que no está configurado. La dirección **no se guarda** en ningún lado; el
