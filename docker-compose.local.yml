@@ -1,0 +1,32 @@
+# PRUEBA LOCAL en Docker: el sistema completo (API + frontend + base de datos) en http://localhost:8000,
+# sin dominio, sin Caddy y sin HTTPS. Es independiente de docker-compose.yml (el del servidor en internet).
+#
+#   docker compose -f docker-compose.local.yml up -d --build
+#   docker compose -f docker-compose.local.yml exec web python manage.py createsuperuser   # primer administrador
+#
+# Solo escucha en 127.0.0.1 (nadie más de la red puede conectarse). Su base de datos es un volumen
+# propio y vacío: no toca la de desarrollo (backend/db.sqlite3). Para borrar todo y empezar de cero:
+#   docker compose -f docker-compose.local.yml down -v
+name: constancias-fime-local
+
+services:
+  web:
+    build: .
+    image: constancias-fime
+    container_name: constancias-fime-local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DJANGO_DEBUG: "0"
+      DJANGO_SECRET_KEY: "solo-para-probar-en-local-no-usar-en-el-servidor"
+      DJANGO_HTTPS: "0"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      CSRF_TRUSTED_ORIGINS: "http://localhost:8000"
+      # La dirección que abre el QR de cada documento.
+      VERIFY_BASE_URL: "http://localhost:8000/verificar"
+    volumes:
+      - datos:/data
+
+volumes:
+  datos:

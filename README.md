@@ -36,6 +36,21 @@ npm install
 npm run dev        # http://localhost:5173  (redirige /api al backend)
 ```
 
+### Todo en Docker (prueba local)
+
+Para probar el sistema completo (API, frontend y base de datos) sin instalar Python ni Node, solo con Docker, en
+`http://localhost:8000`, sin dominio ni HTTPS:
+
+```powershell
+docker compose -f docker-compose.local.yml up -d --build
+docker compose -f docker-compose.local.yml exec web python manage.py createsuperuser   # primer administrador
+```
+
+Solo escucha en `127.0.0.1`. Su base de datos es un volumen propio y **vacío** (no toca `backend/db.sqlite3`): el
+padrón se sube desde Administración → Alumnos. Detener: `docker compose -f docker-compose.local.yml stop`; borrar todo y
+empezar de cero: `docker compose -f docker-compose.local.yml down -v`. Tras cambiar código: repetir el `up -d --build`.
+(El `docker-compose.yml` sin sufijo es el del servidor en internet; ver «Instalación en el servidor».)
+
 ## Entrar al sistema: el administrador y los demás usuarios
 
 El sistema **siempre pide usuario y contraseña**: no existe ningún modo para entrar sin ellas (ni en
