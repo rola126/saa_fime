@@ -71,7 +71,9 @@ async function peticion(ruta: string, init: RequestInit, reintentar = true): Pro
   if (!accessToken && sessionStorage.getItem(REFRESH_KEY)) await renovar()
   const headers = new Headers(init.headers)
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
-  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  // Con un formulario (archivos) el navegador pone su propio Content-Type, con el límite.
+  if (init.body && !headers.has('Content-Type') && !(init.body instanceof FormData))
+    headers.set('Content-Type', 'application/json')
   const r = await fetch(`${BASE}${ruta}`, { ...init, headers })
   if (r.status === 401 && reintentar && (await renovar())) return peticion(ruta, init, false)
   return r
@@ -92,6 +94,9 @@ export const api = {
   get: <T>(ruta: string) => peticion(ruta, {}).then((r) => leer<T>(r)),
   post: <T>(ruta: string, cuerpo: unknown) =>
     peticion(ruta, { method: 'POST', body: JSON.stringify(cuerpo) }).then((r) => leer<T>(r)),
+  /** Sube archivos (multipart) en lugar de JSON. */
+  postForm: <T>(ruta: string, formulario: FormData) =>
+    peticion(ruta, { method: 'POST', body: formulario }).then((r) => leer<T>(r)),
   patch: <T>(ruta: string, cuerpo: unknown) =>
     peticion(ruta, { method: 'PATCH', body: JSON.stringify(cuerpo) }).then((r) => leer<T>(r)),
   delete: async (ruta: string): Promise<void> => {

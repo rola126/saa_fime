@@ -16,6 +16,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from . import reportes, services
 from .models import (
     Alumno,
+    CargaPadron,
     Carrera,
     Documento,
     FotoDocumento,
@@ -24,7 +25,7 @@ from .models import (
 )
 from .permissions import EsAdministrador
 from .serializers import (
-    AlumnoSerializer,
+    AlumnoConsultaSerializer,
     CancelarSerializer,
     CarreraSerializer,
     DocumentoSerializer,
@@ -88,8 +89,23 @@ class AlumnoViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """Consulta de un alumno por matrícula (para autocompletar el formulario)."""
 
     queryset = Alumno.objects.all()
-    serializer_class = AlumnoSerializer
+    serializer_class = AlumnoConsultaSerializer
     lookup_field = "matricula"
+
+
+class PadronEstadoView(APIView):
+    """Si ya se cargó el padrón de estudiantes y de cuándo es (para el formulario)."""
+
+    def get(self, request):
+        """Estado del padrón: ``cargado`` solo es verdad después de la primera carga."""
+        carga = CargaPadron.objects.first()
+        return Response(
+            {
+                "cargado": carga is not None,
+                "ciclo": carga.ciclo if carga else "",
+                "fecha": carga.fecha_del_padron if carga else "",
+            }
+        )
 
 
 class DocumentoViewSet(

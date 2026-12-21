@@ -3,12 +3,21 @@ import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
 import { valoresIniciales } from '../api/campos'
-import type { Alumno, Carrera, DatosPago, Documento, TipoDocumento } from '../api/types'
+import type {
+  Alumno,
+  AlumnoConsulta,
+  Carrera,
+  DatosPago,
+  Documento,
+  PadronEstado,
+  TipoDocumento,
+} from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import CampoDinamico from '../components/CampoDinamico'
 import FotoCampo from '../components/FotoCampo'
 import PagoCampos from '../components/PagoCampos'
 import { carrerasVisibles, normalizarSeleccion, planesVisibles } from '../utils/catalogo'
+import { avisoDelPadron, desdePadron } from '../utils/padron'
 
 const ALUMNO_VACIO: Alumno = { matricula: '', nombre: '', carrera: '', plan: '' }
 const PAGO_VACIO: DatosPago = { estado_pago: 'pendiente', recibo: '', observaciones: '' }
@@ -19,6 +28,8 @@ export default function Emitir() {
   const { perfil } = useAuth()
   const [tipos, setTipos] = useState<TipoDocumento[]>([])
   const [carreras, setCarreras] = useState<Carrera[]>([])
+  const [padron, setPadron] = useState<PadronEstado | null>(null)
+  const [consulta, setConsulta] = useState<AlumnoConsulta | 'desconocido' | null>(null)
   const [alumno, setAlumno] = useState(ALUMNO_VACIO)
   const [tipoId, setTipoId] = useState('')
   const [campos, setCampos] = useState<Record<string, string>>({})
@@ -29,10 +40,16 @@ export default function Emitir() {
   const [enviando, setEnviando] = useState(false)
 
   useEffect(() => {
-    Promise.all([api.get<TipoDocumento[]>('/tipos/'), api.get<Carrera[]>('/carreras/')])
-      .then(([t, c]) => {
+    Promise.all([
+      api.get<TipoDocumento[]>('/tipos/'),
+      api.get<Carrera[]>('/carreras/'),
+      // Si el padrón no responde, el formulario sigue como siempre (el servidor decide).
+      api.get<PadronEstado>('/padron/').catch(() => null),
+    ])
+      .then(([t, c, p]) => {
         setTipos(t)
         setCarreras(c)
+        setPadron(p)
       })
       .catch(() => setErrores({ general: 'No se pudieron cargar los catálogos.' }))
   }, [])
@@ -45,6 +62,7 @@ export default function Emitir() {
   const carrera = carreras.find((c) => c.nombre === alumno.carrera)
   const planes = planesVisibles(carrera, aceptaInactivos)
   const duracion = planes.find((p) => p.clave === alumno.plan)?.duracion_semestres
+  const aviso = avisoDelPadron(padron, consulta, tipo ? tipo.acepta_planes_inactivos : null)
 
   /** Aplica una carrera/plan y limpia el semestre si ya no cabe en el plan. */
   function aplicarSeleccion(nombreCarrera: string, clave: string, acepta = aceptaInactivos) {
@@ -53,26 +71,35 @@ export default function Emitir() {
     const total =
       carreras.find((c) => c.nombre === sel.carrera)?.planes.find((p) => p.clave === sel.plan)
         ?.duracion_semestres ?? 0
-    if (Number(campos.semestre) > total) setCampos((c) => ({ ...c, semestre: '' }))
+    // Sin plan elegido (total 0) el semestre que sugirió el padrón se conserva.
+    if (total > 0 && Number(campos.semestre) > total) setCampos((c) => ({ ...c, semestre: '' }))
   }
 
   function elegirTipo(id: string) {
     setTipoId(id)
     const nuevo = tipos.find((t) => String(t.id) === id)
-    setCampos(valoresIniciales(nuevo?.campos ?? []))
+    setCampos({
+      ...(consulta && consulta !== 'desconocido' && nuevo
+        ? desdePadron(nuevo.campos, consulta)
+        : {}),
+      ...valoresIniciales(nuevo?.campos ?? []),
+    })
     // La lista de carreras/planes cambia según el documento: se revisa la selección.
     aplicarSeleccion(alumno.carrera, alumno.plan, nuevo?.acepta_planes_inactivos ?? false)
   }
 
-  /** Autocompleta nombre, carrera y plan si la matrícula ya se había capturado antes. */
+  /** Autocompleta con lo que ya se sabe de la matrícula: nombre, carrera, plan y el padrón. */
   async function buscarAlumno() {
-    if (!alumno.matricula.trim() || alumno.nombre) return
+    const matricula = alumno.matricula.trim()
+    if (!matricula) return
     try {
-      const a = await api.get<Alumno>(`/alumnos/${encodeURIComponent(alumno.matricula.trim())}/`)
-      setAlumno((x) => ({ ...x, nombre: a.nombre }))
-      aplicarSeleccion(a.carrera, a.plan)
+      const a = await api.get<AlumnoConsulta>(`/alumnos/${encodeURIComponent(matricula)}/`)
+      setConsulta(a)
+      if (!alumno.nombre) setAlumno((x) => ({ ...x, nombre: a.nombre ?? '' }))
+      if (!alumno.nombre) aplicarSeleccion(a.carrera ?? '', a.plan ?? '')
+      if (tipo) setCampos((c) => ({ ...desdePadron(tipo.campos, a), ...c }))
     } catch {
-      /* matrícula nueva: se captura a mano */
+      setConsulta('desconocido') // matrícula nueva: se captura a mano
     }
   }
 
@@ -125,13 +152,21 @@ export default function Emitir() {
             <input
               value={alumno.matricula}
               required
-              onChange={(e) => setAlumno({ ...alumno, matricula: e.target.value })}
+              onChange={(e) => {
+                setAlumno({ ...alumno, matricula: e.target.value })
+                setConsulta(null) // otra matrícula: lo que se sabía ya no vale
+              }}
               onBlur={buscarAlumno}
             />
             {errores['alumno.matricula'] && (
               <span className="error">{errores['alumno.matricula']}</span>
             )}
           </label>
+          {aviso && (
+            <p className={`aviso-padron ${aviso.nivel}`} role="status">
+              {aviso.texto}
+            </p>
+          )}
           <label>
             Nombre completo
             <input

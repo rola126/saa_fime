@@ -6,21 +6,26 @@ porque los documentos ya emitidos dependen de ellos.
 """
 
 import logging
+import re
+import unicodedata
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Count, Max
+from django.db.models import Count, Max, Q
 from django.http import HttpResponse
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
-from . import plantillas
+from . import padron, plantillas
 from .models import (
     Alumno,
     CampoTipo,
+    CargaPadron,
     Carrera,
     Documento,
     PlanEstudios,
@@ -678,3 +683,246 @@ class TipoViewSet(
                 CampoTipo.objects.filter(pk=campo_id).update(orden=posicion)
         campos = CampoTipo.objects.filter(tipo_documento=tipo)
         return Response(CampoGestionSerializer(campos, many=True).data)
+
+
+# --- Alumnos y padrón de estudiantes -----------------------------------------------
+
+
+class PaginaDeAlumnos(PageNumberPagination):
+    """Los alumnos son más de mil: se piden por páginas."""
+
+    page_size = 50
+    page_size_query_param = "limite"
+    max_page_size = 100
+
+
+class AlumnoGestionSerializer(serializers.ModelSerializer):
+    """Alumno con lo que trae el padrón; lo único que se edita aquí es ``estado``."""
+
+    situacion = serializers.CharField(read_only=True)
+    documentos = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Alumno
+        fields = [
+            "id", "matricula", "nombre", "carrera", "plan", "correo", "semestre",
+            "estatus", "situacion", "estado", "documentos",
+        ]  # fmt: skip
+        read_only_fields = [f for f in fields if f != "estado"]
+
+    def get_documentos(self, obj) -> int:
+        """Cuántos documentos tiene emitidos (el listado ya lo trae calculado)."""
+        if hasattr(obj, "documentos"):
+            return obj.documentos
+        return obj.documento_set.count()
+
+
+class CargaPadronSerializer(serializers.ModelSerializer):
+    """Una carga del padrón, tal como quedó en la bitácora."""
+
+    usuario = serializers.StringRelatedField()
+
+    class Meta:
+        model = CargaPadron
+        fields = [
+            "id", "fecha", "usuario", "archivo", "ciclo", "fecha_del_padron",
+            "nuevos", "actualizados", "sin_cambios", "reactivados", "desactivados",
+        ]  # fmt: skip
+
+
+class ClasificarSerializer(serializers.Serializer):
+    """Varios alumnos y el estado inactivo en que se quieren dejar."""
+
+    ids = serializers.ListField(
+        child=serializers.IntegerField(), allow_empty=False, max_length=500
+    )
+    estado = serializers.ChoiceField(
+        choices=[
+            (e, e.label)
+            for e in (
+                Alumno.Estado.EGRESADO,
+                Alumno.Estado.BAJA,
+                Alumno.Estado.POR_CLASIFICAR,
+            )
+        ]
+    )
+
+
+class PadronArchivoSerializer(serializers.Serializer):
+    """Archivo del padrón y, al cargarlo, si se confirman las bajas masivas."""
+
+    archivo = serializers.FileField(max_length=200, allow_empty_file=False)
+    confirmar_bajas = serializers.BooleanField(required=False, default=False)
+    al_irse = serializers.ChoiceField(
+        choices=padron.ESTRATEGIAS, required=False, default="despues"
+    )
+
+    def validate_archivo(self, valor):
+        """El padrón es de unos cientos de KB; algo más grande no es el padrón."""
+        if valor.size > padron.TAMANO_MAXIMO:
+            msg = "El archivo es demasiado grande (máximo 5 MB)."
+            raise serializers.ValidationError(msg)
+        return valor
+
+
+_VARIANTES = {
+    "A": "[AÁ]",
+    "E": "[EÉ]",
+    "I": "[IÍ]",
+    "O": "[OÓ]",
+    "U": "[UÚÜ]",
+    "N": "[NÑ]",
+}
+
+
+def _patron_de_nombre(texto: str) -> str:
+    """Expresión regular para buscar un nombre sin importar acentos, Ñ ni mayúsculas.
+
+    Al normalizar, la Ñ pierde su tilde y queda como N; cada vocal y la N se buscan
+    con y sin acento.
+
+    «nunez» encuentra «NUÑEZ» y «perez» encuentra «PÉREZ» (y al revés).
+    """
+    base = unicodedata.normalize("NFD", texto.upper())
+    base = "".join(c for c in base if unicodedata.category(c) != "Mn")
+    return "".join(_VARIANTES.get(c) or re.escape(c) for c in " ".join(base.split()))
+
+
+class AlumnoViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Alumnos del padrón: búsqueda, activar o desactivar y carga del archivo."""
+
+    permission_classes = [EsAdministrador]
+    serializer_class = AlumnoGestionSerializer
+    pagination_class = PaginaDeAlumnos
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    ESTADOS = {
+        "activos": Alumno.Estado.ACTIVO,
+        "egresados": Alumno.Estado.EGRESADO,
+        "bajas": Alumno.Estado.BAJA,
+        "por_clasificar": Alumno.Estado.POR_CLASIFICAR,
+    }
+
+    def get_queryset(self):
+        """Filtra por ``estado`` (activos si falta; ``todos`` no filtra) y por ``q``."""
+        consulta = Alumno.objects.annotate(documentos=Count("documento"))
+        if self.action != "list":
+            return consulta  # un alumno se abre y se edita sin importar su estado
+        estado = self.request.query_params.get("estado", "activos")
+        if estado in self.ESTADOS:
+            consulta = consulta.filter(estado=self.ESTADOS[estado])
+        texto = self.request.query_params.get("q", "").strip()[:60]
+        if texto:
+            consulta = consulta.filter(
+                Q(matricula__startswith=texto)
+                | Q(nombre__iregex=_patron_de_nombre(texto))
+            )
+        return consulta.order_by("nombre", "matricula")
+
+    def perform_update(self, serializer):
+        """Deja constancia de quién cambió el estado de un alumno."""
+        alumno = serializer.save()
+        logger.info(
+            "Alumno %s pasó a «%s» por %s",
+            alumno.matricula,
+            alumno.get_estado_display(),
+            self.request.user,
+        )
+
+    @action(detail=False, methods=["post"])
+    def clasificar(self, request):
+        """Marca a varios alumnos inactivos como egresados, bajas o por clasificar."""
+        entrada = ClasificarSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        ids, estado = entrada.validated_data["ids"], entrada.validated_data["estado"]
+        # Solo se reclasifica a quien ya no es activo: para activar a alguien, a mano.
+        cambiados = Alumno.objects.filter(pk__in=ids).exclude(
+            estado=Alumno.Estado.ACTIVO
+        )
+        total = cambiados.update(estado=estado)
+        logger.info("%s alumnos pasaron a «%s» por %s", total, estado, request.user)
+        return Response({"actualizados": total})
+
+    @action(detail=False, methods=["get"])
+    def resumen(self, request):
+        """Cuántos alumnos hay y de cuándo es el último padrón cargado."""
+        por_estado = dict(
+            Alumno.objects.values_list("estado").annotate(n=Count("id")).order_by()
+        )
+        conteos = {
+            "total": sum(por_estado.values()),
+            **{nombre: por_estado.get(e, 0) for nombre, e in self.ESTADOS.items()},
+        }
+        carga = CargaPadron.objects.select_related("usuario").first()
+        return Response(
+            {
+                **conteos,
+                "ultima_carga": CargaPadronSerializer(carga).data if carga else None,
+            }
+        )
+
+    def _leer(self, request):
+        """Valida lo que llegó y lee el padrón; los problemas salen como 400."""
+        entrada = PadronArchivoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        archivo = entrada.validated_data["archivo"]
+        try:
+            return archivo, padron.leer(archivo.read()), entrada.validated_data
+        except padron.PadronInvalidoError as error:
+            raise serializers.ValidationError({"archivo": [str(error)]}) from error
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="padron-vista-previa",
+        parser_classes=[MultiPartParser],
+    )
+    def padron_vista_previa(self, request):
+        """Qué pasaría al cargar este padrón, sin guardar nada."""
+        archivo, leido, _ = self._leer(request)
+        comparacion = padron.comparar(leido)
+        return Response({"archivo": archivo.name, **padron.resumen(leido, comparacion)})
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="padron-importar",
+        parser_classes=[MultiPartParser],
+    )
+    def padron_importar(self, request):
+        """Carga el padrón: crea, actualiza y desactiva a quien ya no aparece."""
+        archivo, leido, datos = self._leer(request)
+        try:
+            carga = padron.cargar(
+                leido,
+                usuario=request.user,
+                archivo=archivo.name,
+                confirmar_bajas=datos["confirmar_bajas"],
+                al_irse=datos["al_irse"],
+            )
+        except padron.BajasMasivasError as error:
+            return Response(
+                {
+                    "detail": f"Se desactivarían {error.bajas} de {error.activos} "
+                    "alumnos activos. Si el archivo está completo, confirma que "
+                    "quieres hacerlo.",
+                    "requiere_confirmar_bajas": True,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        logger.info(
+            "Padrón %s cargado por %s: %s nuevos, %s actualizados, %s desactivados",
+            carga.ciclo or archivo.name,
+            request.user,
+            carga.nuevos,
+            carga.actualizados,
+            carga.desactivados,
+        )
+        return Response(
+            CargaPadronSerializer(carga).data, status=status.HTTP_201_CREATED
+        )

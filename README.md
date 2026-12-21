@@ -269,7 +269,7 @@ La plantilla propia está en `backend/templates/admin/base_site.html`.
 
 ### Administración (en el sistema)
 
-El administrador ve en la barra el enlace **Administración**, con cuatro secciones. Todo se actualiza solo
+El administrador ve en la barra el enlace **Administración**, con cinco secciones. Todo se actualiza solo
 (cada 30–60 s y al volver a la pestaña) y los cambios sencillos se guardan **al instante**, sin recargar.
 
 - **Reportes**: documentos emitidos por periodo (atajos «Este mes», «Mes anterior», «Este año», «Todo», o
@@ -282,6 +282,8 @@ El administrador ve en la barra el enlace **Administración**, con cuatro seccio
   activa o desactiva la cuenta al instante; «Editar» abre un panel lateral (nombre, correo, rol y contraseña
   nueva opcional). Nadie se borra: sus documentos quedan a su nombre. Uno no puede quitarse su propio rol ni
   desactivarse. Las contraseñas pasan por las mismas reglas que en `/admin/` (mínimo 10, no comunes…).
+- **Alumnos**: el **padrón de estudiantes** (la lista de alumnos activos que exporta el sistema escolar,
+  `.xls` o `.xlsx`). Ver «Padrón de estudiantes» más abajo.
 - **Carreras y planes**: alta de carreras y planes; interruptores para activar o apagar una carrera o un
   plan (ya no se ofrece al emitir, salvo en los tipos que aceptan egresados); duración del plan. La clave de
   un plan no cambia; renombrar una carrera actualiza a los alumnos ya registrados.
@@ -302,7 +304,44 @@ El administrador ve en la barra el enlace **Administración**, con cuatro seccio
     conservan su nombre (el arranque los busca por él); los propios sí se pueden renombrar.
   - Los cambios solo aplican a los documentos que se emitan después: el PDF ya emitido no se toca.
 
-El enlace **Panel avanzado** lleva a `/admin/` para lo que aún no tiene pantalla propia, como consultar alumnos.
+El enlace **Panel avanzado** lleva a `/admin/` para la edición completa de los datos del sistema.
+
+### Padrón de estudiantes (pestaña Alumnos)
+
+Sirve para tener a los alumnos en el sistema sin capturarlos uno por uno y para saber quién sigue activo.
+El archivo es el «Padrón de Estudiantes» del sistema escolar (una hoja con matrícula, nombre, correo,
+estatus, grado…; el sistema busca solo el renglón de encabezados). **Cada vez se sube la lista completa**:
+
+- **La matrícula es la llave**: quien ya está se actualiza, quien es nuevo se agrega y nadie se duplica.
+- Se guardan el correo, el semestre (columna «Grado») y el estatus. **AR = regular, AI = irregular**; «NI»
+  (nuevo ingreso) se muestra tal cual y no sugiere situación académica. El padrón **no trae carrera ni
+  plan**: se siguen eligiendo al emitir.
+- **Nombres tal como vienen** (apellidos primero). Si la secretaria corrigió un nombre, la siguiente carga
+  no lo pisa a menos que el padrón haya cambiado ese nombre. Un «-» en el correo no borra uno ya guardado.
+  Algunos nombres pueden venir cortados a 40 caracteres: la revisión avisa cuando ve alguno así.
+- **Antes de guardar** hay una revisión: cuántos son nuevos, cuántos cambian, cuántos dejan de aparecer, y
+  ejemplos. Nada se guarda hasta pulsar «Cargar el padrón». Si el ciclo del archivo es anterior al último
+  cargado, se advierte; si se desactivaría a más de 20 alumnos y a más del 25 % de los activos (señal de un
+  archivo incompleto) hay que marcar una confirmación.
+- **Quien deja de aparecer no se borra** (sus documentos quedan): pasa a inactivo como **egresado**, **baja**
+  o **por clasificar**. Al cargar se elige cómo: «Dejarlos por clasificar» (lo más seguro, y la opción por
+  defecto), «Según su último semestre» (de 9.º en adelante egresado, si no baja; es una suposición), «Todos
+  son egresados» o «Todos son bajas». Quien ya recibió una
+  constancia de terminación queda egresado salvo en «Todos bajas». Después se corrige uno por uno (selector
+  en cada fila) o varios a la vez (casillas y «Son egresados» / «Son bajas»). Si reaparece en un padrón
+  posterior, vuelve a **activo**.
+
+**Quién puede recibir qué.** Con un padrón cargado, a los alumnos **activos** se les emite cualquier
+documento. A los **egresados** (o a una matrícula que no está registrada) solo los tipos con «Acepta
+egresados», que de fábrica es la Constancia de Terminación; Estudios, Promedio y Justificante se rechazan.
+A las **bajas** y a quien sigue **por clasificar** no se les emite nada (a los por clasificar el mensaje pide
+al administrador que los clasifique). **Mientras no se haya cargado ningún padrón no cambia nada**: se
+emite como siempre. Al teclear la matrícula, el formulario avisa en verde o rojo antes de generar, llena el
+nombre y sugiere el semestre y la situación académica (siempre editables); el servidor vuelve a revisar la regla.
+
+El archivo trae datos personales reales: **no se sube a GitHub** (ni se pega en el repositorio). Solo se
+procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuándo, ciclo y conteos) en
+«Cargas del padrón» de `/admin/`. Para leer `.xls` se usa la biblioteca `xlrd`.
 
 ## API (resumen)
 
@@ -322,7 +361,14 @@ El enlace **Panel avanzado** lleva a `/admin/` para lo que aún no tiene pantall
 | `POST /api/gestion/tipos/{id}/orden-campos/` | **Solo admin**: `{"ids": [...]}` con todos los campos del tipo, en el orden nuevo |
 | `POST/PATCH/DELETE /api/gestion/campos/` | **Solo admin**: campos de un documento (`tipo_documento`, `clave`, `etiqueta`, `tipo`, `opciones`, `requerido`, `valor_inicial`). 409 si no se puede quitar (documentos emitidos o texto que lo usa) |
 | `/api/gestion/usuarios/`, `/carreras/`, `/planes/`, `/tipos/` | **Solo admin**: la gestión de la pantalla Administración (listar, crear y `PATCH`; no hay `DELETE`: se desactiva). Usuario: `username`, `first_name`, `last_name`, `email`, `es_admin`, `is_active`, `password`. 400 con el motivo por campo |
-| `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración) |
+| `GET /api/gestion/alumnos/` | **Solo admin**: alumnos paginados (50), con `estado` = `activos` (por defecto), `por_clasificar`, `egresados`, `bajas` o `todos`, y `q` (matrícula que empieza así o parte del nombre, sin importar acentos ni Ñ) |
+| `GET /api/gestion/alumnos/resumen/` | **Solo admin**: cuántos hay en cada estado y la última carga del padrón |
+| `PATCH /api/gestion/alumnos/{id}/` | **Solo admin**: cambia solo `estado` (`activo`, `egresado`, `baja`, `por_clasificar`) |
+| `POST /api/gestion/alumnos/clasificar/` | **Solo admin**: `{"ids": [...], "estado": "egresado"\|"baja"\|"por_clasificar"}` (máx. 500); nunca toca a los activos |
+| `POST /api/gestion/alumnos/padron-vista-previa/` | **Solo admin**: sube el archivo (`multipart`, campo `archivo`) y devuelve qué cambiaría; no guarda nada. 400 `{"archivo": [...]}` si no sirve |
+| `POST /api/gestion/alumnos/padron-importar/` | **Solo admin**: `archivo`, `al_irse` (`despues`, `semestre`, `egresados`, `bajas`) y `confirmar_bajas`. 201 con el registro de la carga; 409 con `requiere_confirmar_bajas` si desactivaría a demasiados |
+| `GET /api/padron/` | Si ya hay un padrón cargado y de qué ciclo (`cargado`, `ciclo`, `fecha`) |
+| `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración; el alumno con su `estado`, `semestre` y `situacion`, nunca el correo) |
 | `GET /salud/` | **Pública**: estado de la aplicación y la base de datos (la usa Docker) |
 | `GET /api/verificar/{código}/` | **Pública**: si el código corresponde a un documento emitido y vigente, con los datos de la hoja (nunca el archivo PDF) |
 

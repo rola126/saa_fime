@@ -15,6 +15,7 @@ from . import integridad
 from .models import (
     Alumno,
     ArchivoPdf,
+    CargaPadron,
     Documento,
     FotoDocumento,
     PlanEstudios,
@@ -56,12 +57,21 @@ def emitir_documento(
     plan = PlanEstudios.objects.select_related("carrera").get(
         carrera__nombre=datos_alumno["carrera"], clave=datos_alumno["plan"]
     )
+    defaults = {
+        "nombre": datos_alumno["nombre"].strip().upper(),
+        "carrera": plan.carrera.nombre,
+        "plan": plan.clave,
+    }
     alumno, _ = Alumno.objects.update_or_create(
         matricula=datos_alumno["matricula"].strip(),
-        defaults={
-            "nombre": datos_alumno["nombre"].strip().upper(),
-            "carrera": plan.carrera.nombre,
-            "plan": plan.clave,
+        defaults=defaults,
+        # Con padrón cargado, quien no está en él y recibe un documento es un egresado
+        # (la constancia de terminación): no pasa a ser «activo» por recibirlo.
+        create_defaults={
+            **defaults,
+            "estado": Alumno.Estado.EGRESADO
+            if CargaPadron.objects.exists()
+            else Alumno.Estado.ACTIVO,
         },
     )
     datos = {

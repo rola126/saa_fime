@@ -7,6 +7,22 @@ export interface Alumno {
   plan: string
 }
 
+export type EstadoAlumno = 'activo' | 'egresado' | 'baja' | 'por_clasificar'
+
+export const ETIQUETA_ESTADO: Record<EstadoAlumno, string> = {
+  activo: 'Activo',
+  egresado: 'Egresado',
+  baja: 'Baja',
+  por_clasificar: 'Inactivo, por clasificar',
+}
+
+/** Lo que dice el padrón de un alumno, para autocompletar el formulario de emisión. */
+export interface AlumnoConsulta extends Alumno {
+  estado: EstadoAlumno
+  semestre: number | null
+  situacion: 'regular' | 'irregular' | ''
+}
+
 export interface Plan {
   clave: string
   duracion_semestres: number
@@ -244,4 +260,88 @@ export interface VistaPrevia {
   titulo: string
   texto: string
   firmante: { nombre: string; cargo: string }
+}
+
+// --- Alumnos y padrón de estudiantes (administración) -----------------------------------
+
+export interface AlumnoGestion {
+  id: number
+  matricula: string
+  nombre: string
+  carrera: string
+  plan: string
+  correo: string
+  semestre: number | null
+  /** Código del padrón: AR, AI, NI… */
+  estatus: string
+  situacion: 'regular' | 'irregular' | ''
+  estado: EstadoAlumno
+  documentos: number
+}
+
+export interface Pagina<T> {
+  count: number
+  next: string | null
+  previous: string | null
+  results: T[]
+}
+
+export interface CargaPadron {
+  id: number
+  fecha: string
+  usuario: string
+  archivo: string
+  ciclo: string
+  fecha_del_padron: string
+  nuevos: number
+  actualizados: number
+  sin_cambios: number
+  reactivados: number
+  desactivados: number
+}
+
+export interface ResumenAlumnos {
+  total: number
+  activos: number
+  egresados: number
+  bajas: number
+  por_clasificar: number
+  ultima_carga: CargaPadron | null
+}
+
+/** Qué hacer con quien dejó de aparecer en el padrón (el archivo no dice por qué). */
+export type EstrategiaBajas = 'despues' | 'semestre' | 'egresados' | 'bajas'
+
+interface PersonaDelPadron {
+  matricula: string
+  nombre: string
+}
+
+export interface VistaPreviaPadron {
+  archivo: string
+  ciclo: string
+  fecha: string
+  total: number
+  nuevos: number
+  cambian: number
+  sin_cambios: number
+  reactivados: number
+  bajas: number
+  activos_actuales: number
+  sin_correo: number
+  al_irse: Record<EstrategiaBajas, { egresados: number; bajas: number; por_clasificar: number }>
+  por_estatus: { codigo: string; etiqueta: string; total: number }[]
+  ejemplos: {
+    nuevos: PersonaDelPadron[]
+    cambian: (PersonaDelPadron & { cambios: string[] })[]
+    bajas: PersonaDelPadron[]
+  }
+  advertencias: string[]
+  requiere_confirmar_bajas: boolean
+}
+
+export interface PadronEstado {
+  cargado: boolean
+  ciclo: string
+  fecha: string
 }

@@ -13,6 +13,7 @@ from . import services
 from .models import (
     Alumno,
     CampoTipo,
+    CargaPadron,
     Carrera,
     Documento,
     PlanEstudios,
@@ -95,6 +96,19 @@ class AlumnoSerializer(serializers.ModelSerializer):
     def validate_nombre(self, valor: str) -> str:
         """El nombre se imprime tal cual: solo caracteres que el PDF dibuja."""
         return _imprimible(valor)
+
+
+class AlumnoConsultaSerializer(serializers.ModelSerializer):
+    """Alumno para autocompletar el formulario: sus datos y lo que dice el padrón."""
+
+    situacion = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = Alumno
+        fields = [
+            "matricula", "nombre", "carrera", "plan", "estado", "semestre",
+            "situacion",
+        ]  # fmt: skip
 
 
 def _mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:
@@ -352,11 +366,55 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
             )
         return plan
 
+    @staticmethod
+    def _validar_padron(alumno: dict, tipo: TipoDocumento) -> None:
+        """Con un padrón cargado, cada documento se emite solo a quien le corresponde.
+
+        Los documentos normales, solo a alumnos activos. Los que aceptan egresados
+        («Acepta egresados», hoy la constancia de terminación), a egresados, a alumnos
+        activos y a quien el sistema no conoce; no a quien se dio de baja ni a quien
+        dejó de aparecer sin que se sepa por qué (hay que clasificarlo antes).
+        """
+        if not CargaPadron.objects.exists():
+            return
+        registrado = Alumno.objects.filter(
+            matricula=alumno["matricula"].strip()
+        ).first()
+        estado = registrado.estado if registrado else None
+        e = Alumno.Estado
+        if tipo.acepta_planes_inactivos:
+            if estado in (None, e.ACTIVO, e.EGRESADO):
+                return
+            if estado == e.BAJA:
+                msg = f"Está dado de baja: {tipo.nombre} solo se emite a egresados."
+            else:
+                msg = (
+                    "Ya no aparece en el padrón y aún no está clasificado como "
+                    "egresado o baja. Pide al administrador que lo clasifique "
+                    "(Administración → Alumnos)."
+                )
+        else:
+            if estado == e.ACTIVO:
+                return
+            solo = f"{tipo.nombre} solo se emite a alumnos activos."
+            if estado == e.EGRESADO:
+                msg = f"Es egresado: {solo}"
+            elif estado == e.BAJA:
+                msg = f"Está dado de baja: {solo}"
+            else:
+                msg = (
+                    f"No aparece en el padrón de estudiantes activos, y {solo} "
+                    "Revisa la matrícula; si es correcta, pide al administrador que "
+                    "actualice el padrón."
+                )
+        raise serializers.ValidationError({"alumno": {"matricula": msg}})
+
     def validate(self, attrs):
         """Valida el pago y los campos propios según el tipo y la carrera elegidos."""
         attrs = self._normalizar_pago(attrs)
         attrs = super().validate(attrs)
         duracion = self._validar_plan(attrs["alumno"], attrs["tipo"]).duracion_semestres
+        self._validar_padron(attrs["alumno"], attrs["tipo"])
         definidos = {c.clave: c for c in attrs["tipo"].campos.all()}
         recibidos = attrs.get("campos", {})
         errores, limpios = {}, {}

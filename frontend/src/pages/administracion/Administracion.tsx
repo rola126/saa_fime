@@ -21,12 +21,10 @@ export default function Administracion() {
       <nav className="subnav" aria-label="Secciones de administración">
         <NavLink to="/administracion/reportes">Reportes</NavLink>
         <NavLink to="/administracion/usuarios">Usuarios</NavLink>
+        <NavLink to="/administracion/alumnos">Alumnos</NavLink>
         <NavLink to="/administracion/carreras">Carreras y planes</NavLink>
         <NavLink to="/administracion/tipos">Tipos de documento</NavLink>
-        <a
-          href="/admin/"
-          title="Edición completa de datos: texto de las plantillas, campos, alumnos…"
-        >
+        <a href="/admin/" title="Edición completa de los datos del sistema">
           Panel avanzado ↗
         </a>
       </nav>

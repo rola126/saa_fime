@@ -277,19 +277,87 @@ class CampoTipo(models.Model):
             raise ValidationError({"opciones": "Escribe al menos dos opciones."})
 
 
+# Código de «Estatus» del padrón → situación académica del documento.
+SITUACION_DE_ESTATUS = {"AR": "regular", "AI": "irregular"}
+
+
 class Alumno(models.Model):
-    """Alumno al que se le expiden documentos."""
+    """Alumno al que se le expiden documentos.
+
+    Los datos de ``correo`` a ``nombre_padron`` vienen del padrón de estudiantes
+    (``constancias.padron``); la carrera y el plan los elige quien emite.
+    """
+
+    class Estado(models.TextChoices):
+        """Dónde está el alumno según el padrón de estudiantes."""
+
+        ACTIVO = "activo", "Activo"
+        EGRESADO = "egresado", "Egresado"
+        BAJA = "baja", "Baja"
+        POR_CLASIFICAR = "por_clasificar", "Inactivo, por clasificar"
 
     matricula = models.CharField(max_length=20, unique=True)
     nombre = models.CharField(max_length=200)
     carrera = models.CharField(max_length=200)  # nombre de una Carrera del catálogo
     plan = models.CharField(max_length=20, blank=True)  # clave de su PlanEstudios
+    correo = models.EmailField(blank=True)
+    semestre = models.PositiveSmallIntegerField(
+        null=True, blank=True, help_text="Grado que trae el padrón."
+    )
+    estatus = models.CharField(
+        max_length=10, blank=True, help_text="Código del padrón: AR, AI, NI…"
+    )
+    estado = models.CharField(
+        max_length=15,
+        choices=Estado.choices,
+        default=Estado.ACTIVO,
+        help_text="Activo = aparece en el último padrón de estudiantes.",
+    )
+    nombre_padron = models.CharField(
+        max_length=200,
+        blank=True,
+        editable=False,
+        help_text="Nombre como venía en el último padrón (para no pisar correcciones).",
+    )
 
     class Meta:
         ordering = ["nombre"]
 
     def __str__(self):
         return f"{self.matricula} - {self.nombre}"
+
+    @property
+    def activo(self) -> bool:
+        """Aparece en el último padrón de estudiantes."""
+        return self.estado == self.Estado.ACTIVO
+
+    @property
+    def situacion(self) -> str:
+        """``regular`` o ``irregular`` según el estatus; vacío si se ignora."""
+        return SITUACION_DE_ESTATUS.get(self.estatus, "")
+
+
+class CargaPadron(models.Model):
+    """Bitácora de cada vez que se subió el padrón de estudiantes."""
+
+    fecha = models.DateTimeField(auto_now_add=True)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    archivo = models.CharField(max_length=200)
+    ciclo = models.CharField(max_length=30, blank=True)
+    fecha_del_padron = models.CharField(max_length=40, blank=True)
+    nuevos = models.PositiveIntegerField(default=0)
+    actualizados = models.PositiveIntegerField(default=0)
+    sin_cambios = models.PositiveIntegerField(default=0)
+    reactivados = models.PositiveIntegerField(default=0)
+    desactivados = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-fecha", "-id"]
+        verbose_name = "carga del padrón"
+        verbose_name_plural = "cargas del padrón"
+
+    def __str__(self):
+        return f"Padrón {self.ciclo or '?'} · {self.fecha:%d/%m/%Y}"
 
 
 class Documento(models.Model):

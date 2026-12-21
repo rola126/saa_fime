@@ -6,6 +6,7 @@ import Carreras from './pages/administracion/Carreras'
 import Reportes from './pages/administracion/Reportes'
 import TiposDocumento from './pages/administracion/TiposDocumento'
 import Usuarios from './pages/administracion/Usuarios'
+import Alumnos from './pages/administracion/Alumnos'
 import Detalle from './pages/Detalle'
 import Emitir from './pages/Emitir'
 import Lista from './pages/Lista'
@@ -28,6 +29,7 @@ export default function App() {
               <Route index element={<Navigate to="reportes" replace />} />
               <Route path="reportes" element={<Reportes />} />
               <Route path="usuarios" element={<Usuarios />} />
+              <Route path="alumnos" element={<Alumnos />} />
               <Route path="carreras" element={<Carreras />} />
               <Route path="tipos" element={<TiposDocumento />} />
             </Route>

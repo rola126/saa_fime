@@ -8,6 +8,7 @@ from django.contrib.auth.models import Group
 from .models import (
     Alumno,
     CampoTipo,
+    CargaPadron,
     Carrera,
     Documento,
     PlanEstudios,
@@ -108,9 +109,31 @@ class TipoAdmin(admin.ModelAdmin):
 class AlumnoAdmin(admin.ModelAdmin):
     """Consulta de alumnos."""
 
-    list_display = ("matricula", "nombre", "carrera", "plan")
-    list_filter = ("carrera",)
+    list_display = ("matricula", "nombre", "carrera", "plan", "estatus", "estado")
+    list_filter = ("estado", "carrera", "estatus")
     search_fields = ("matricula", "nombre")
+
+
+@admin.register(CargaPadron)
+class CargaPadronAdmin(admin.ModelAdmin):
+    """Bitácora de las cargas del padrón; solo consulta."""
+
+    list_display = (
+        "fecha", "ciclo", "archivo", "usuario", "nuevos", "actualizados",
+        "reactivados", "desactivados",
+    )  # fmt: skip
+
+    def has_add_permission(self, request):
+        """Las cargas se hacen desde Administración → Alumnos."""
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        """Es una bitácora: no se edita."""
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        """Es una bitácora: no se borra."""
+        return False
 
 
 @admin.register(Documento)

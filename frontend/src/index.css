@@ -1353,3 +1353,134 @@ h3 {
 .campo-automatico strong {
   font-size: 1.05rem;
 }
+
+/* --- Alumnos y padrón de estudiantes --- */
+.estado-alumno {
+  width: auto;
+  min-height: 36px;
+  padding: 0.3rem 0.5rem;
+}
+
+/* Casilla de cada fila: tamaño de casilla, no de campo de texto */
+.fila > input[type='checkbox'] {
+  flex: none;
+  width: 1.25rem;
+  min-height: 0;
+  margin: 0;
+}
+
+/* Casilla con su texto al lado, en cualquier parte (no solo dentro de .campo) */
+label.casilla-linea {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.barra-seleccion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.8rem;
+  margin: 0.6rem 0;
+  padding: 0.5rem 0.8rem;
+  background: #f1f6fb;
+  border-radius: 8px;
+}
+
+.paginas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem 1rem;
+  margin: 1rem 0;
+  font-size: 0.9rem;
+}
+
+.vacio {
+  margin: 1.5rem 0;
+  padding: 1.5rem;
+  text-align: center;
+  border: 1px dashed var(--borde);
+  border-radius: 10px;
+}
+
+.cifras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.8rem 0;
+}
+
+.cifras li {
+  flex: 1 1 110px;
+  padding: 0.6rem 0.8rem;
+  background: #f5f8fc;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.cifras strong {
+  display: block;
+  font-size: 1.4rem;
+}
+
+.avisos-padron {
+  margin: 0.6rem 0;
+  padding: 0.6rem 0.6rem 0.6rem 1.6rem;
+  background: #fff8e1;
+  border-left: 4px solid #d99a00;
+  border-radius: 4px;
+  font-size: 0.9rem;
+}
+
+.dejan-de-aparecer {
+  margin: 1rem 0;
+  padding: 0.8rem 1rem;
+}
+
+.dejan-de-aparecer legend {
+  font-weight: 600;
+}
+
+.opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.3rem 0;
+}
+
+.opcion input {
+  width: auto;
+  min-height: 0;
+  margin-top: 0.25rem;
+}
+
+.alerta-bajas {
+  margin: 1rem 0;
+  padding: 0.6rem 0.8rem;
+  background: #fbeaea;
+  border-radius: 6px;
+}
+
+.aviso-padron {
+  margin: -0.4rem 0 0;
+  padding: 0.5rem 0.8rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+
+.aviso-padron.ok {
+  background: #e6f2e6;
+}
+
+.aviso-padron.alerta {
+  background: #fff8e1;
+}
+
+.aviso-padron.error {
+  background: #fbeaea;
+  color: var(--error);
+}
