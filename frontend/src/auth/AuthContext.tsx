@@ -17,8 +17,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [cargando, setCargando] = useState(true)
 
   useEffect(() => {
-    // Siempre se consulta el perfil: con el modo sin login el backend responde
-    // aunque no haya token; en modo normal responde 401 y se muestra el login.
+    // Sin sesión válida el backend responde 401 y se muestra el login.
     api
       .get<Perfil>('/auth/yo/')
       .then(setPerfil)

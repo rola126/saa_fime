@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import Emitir from '../pages/Emitir'
 
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ perfil: { username: 'sec1', es_admin: false, sin_login: false } }),
+  useAuth: () => ({ perfil: { username: 'sec1', es_admin: false } }),
 }))
 
 const tipos = [

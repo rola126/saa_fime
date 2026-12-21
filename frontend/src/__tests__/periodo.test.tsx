@@ -10,7 +10,7 @@ import { periodoEscolar } from '../utils/periodo'
 const perfil = vi.hoisted(() => ({ esAdmin: false }))
 
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ perfil: { username: 'u', es_admin: perfil.esAdmin, sin_login: false } }),
+  useAuth: () => ({ perfil: { username: 'u', es_admin: perfil.esAdmin } }),
 }))
 
 const periodo: CampoTipo = {

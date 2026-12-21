@@ -16,7 +16,7 @@ import Alumnos from '../pages/administracion/Alumnos'
 import { avisoDelPadron, desdePadron } from '../utils/padron'
 
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ perfil: { username: 'admin', es_admin: true, sin_login: false } }),
+  useAuth: () => ({ perfil: { username: 'admin', es_admin: true } }),
 }))
 
 const json = (cuerpo: unknown, status = 200): Response =>

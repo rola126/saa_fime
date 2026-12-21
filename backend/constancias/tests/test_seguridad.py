@@ -128,7 +128,6 @@ class CabecerasSeguridadTest(SimpleTestCase):
         self.assertEqual(r["X-Frame-Options"], "DENY")
 
 
-@override_settings(AUTH_DISABLED=False)
 class AccesoSinCredencialesTest(TestCase):
     RUTAS = (
         "/api/documentos/",
@@ -147,6 +146,28 @@ class AccesoSinCredencialesTest(TestCase):
         self.assertEqual(
             cliente.post("/api/documentos/", {}, format="json").status_code, 401
         )
+
+    @override_settings(DEBUG=True)
+    def test_ni_en_desarrollo_ni_desde_la_misma_computadora(self):
+        """No existe un modo de entrar sin credenciales, ni siquiera en local."""
+        for ip in ("127.0.0.1", "::1", "192.168.1.50"):
+            cliente = APIClient(REMOTE_ADDR=ip)
+            for ruta in self.RUTAS:
+                self.assertEqual(cliente.get(ruta).status_code, 401, (ip, ruta))
+        self.assertFalse(User.objects.exists())
+
+    @override_settings(DEBUG=True)
+    def test_el_panel_admin_tambien_pide_contrasena(self):
+        r = self.client.get("/admin/", REMOTE_ADDR="127.0.0.1")
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("/admin/login/", r["Location"])
+        self.assertFalse(User.objects.exists())
+
+    def test_el_perfil_ya_no_anuncia_un_modo_sin_login(self):
+        User.objects.create_user("sec", password=CLAVE)
+        cliente = APIClient()
+        cliente.force_authenticate(User.objects.get(username="sec"))
+        self.assertNotIn("sin_login", cliente.get("/api/auth/yo/").data)
 
     def test_un_token_sin_firma_algnone_es_rechazado(self):
         usuario = User.objects.create_user("x", password=CLAVE)

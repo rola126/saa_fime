@@ -2,7 +2,18 @@ keys/
 .venv/
 __pycache__/
 *.pyc
-db.sqlite3
 .env
+
+# La base de datos y sus respaldos tienen datos personales de alumnos: nunca a git.
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.*
+*.db
+respaldo/
+
+# Padrones reales de estudiantes (solo se versiona el de ejemplo, que es de prueba).
+*.xls
+*.xlsx
+!backend/constancias/tests/datos/padron_ejemplo.xls
 
 staticfiles/

@@ -19,16 +19,6 @@ if not SECRET_KEY:
         raise RuntimeError("Define DJANGO_SECRET_KEY (o DJANGO_DEBUG=1 en desarrollo).")
     SECRET_KEY = "solo-para-desarrollo-local"  # noqa: S105  # nosec B105
 
-# Modo TEMPORAL sin login (entra como administrador). Solo en desarrollo local.
-AUTH_DISABLED = os.environ.get("AUTH_DISABLED", "0") == "1"
-if AUTH_DISABLED and not DEBUG:
-    raise RuntimeError("AUTH_DISABLED=1 solo se permite con DJANGO_DEBUG=1.")
-
-# Redes desde las que aplica el modo sin login (por defecto, solo esta computadora).
-# En Docker las conexiones llegan con la IP del puente de Docker, así que el
-# contenedor de prueba amplía este valor y publica su puerto solo en 127.0.0.1.
-AUTH_DISABLED_REDES = env_list("AUTH_DISABLED_REDES", "127.0.0.1/32,::1/128")
-
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 # Orígenes (https://servidor) que pueden enviar formularios si hay un proxy con HTTPS.
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
@@ -59,7 +49,6 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "constancias.sin_login.SinLoginMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -130,7 +119,6 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # --- API REST ---------------------------------------------------------------
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "constancias.sin_login.SinLoginAdmin",
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import Detalle from '../pages/Detalle'
 
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ perfil: { username: 'sec1', es_admin: false, sin_login: false } }),
+  useAuth: () => ({ perfil: { username: 'sec1', es_admin: false } }),
 }))
 
 function documento(extra: Record<string, unknown>) {

@@ -35,15 +35,9 @@ export default function Layout() {
           <NavLink to="/emitir">Nuevo documento</NavLink>
           {perfil.es_admin && <NavLink to="/administracion">Administración</NavLink>}
           <span className="usuario">{perfil.username}</span>
-          {perfil.sin_login ? (
-            <span className="etiqueta cancelado" title="Solo desarrollo: el login está desactivado">
-              Modo sin login
-            </span>
-          ) : (
-            <button className="btn secundario" onClick={salir}>
-              Salir
-            </button>
-          )}
+          <button className="btn secundario" onClick={salir}>
+            Salir
+          </button>
         </nav>
       </header>
       <main className="contenido">

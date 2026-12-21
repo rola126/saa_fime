@@ -8,7 +8,7 @@ import Reportes from '../pages/administracion/Reportes'
 
 let esAdmin = true
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ perfil: { username: 'admin', es_admin: esAdmin, sin_login: false } }),
+  useAuth: () => ({ perfil: { username: 'admin', es_admin: esAdmin } }),
 }))
 
 const tipos = [{ id: 1, clave: '01', nombre: 'Constancia de Estudios', campos: [] }]

@@ -1,4 +1,5 @@
 .git
+.claude
 .env
 **/node_modules
 **/dist
@@ -6,6 +7,12 @@
 **/__pycache__
 **/*.pyc
 **/.ruff_cache
-backend/db.sqlite3
+# Base de datos, respaldos y padrones: nunca dentro de la imagen.
+**/*.sqlite3
+**/*.sqlite3-*
+**/*.sqlite3.*
+**/*.db
+respaldo
+**/*.xlsx
 backend/keys
 backend/staticfiles

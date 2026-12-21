@@ -109,8 +109,6 @@ export interface TipoDocumento {
 export interface Perfil {
   username: string
   es_admin: boolean
-  /** true cuando el backend está en el modo temporal de desarrollo sin login. */
-  sin_login: boolean
   /** El servidor tiene configurado el envío de documentos por correo. */
   correo_configurado: boolean
   /** Dominio al que se puede enviar un documento (p. ej. «uadec.edu.mx»). */

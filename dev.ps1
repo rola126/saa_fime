@@ -1,14 +1,14 @@
 <#
   Uso: .\dev.ps1 [-ActualizarPlantillas]   (la opción restaura el texto de las plantillas iniciales)
 
-  Arranca backend (puerto 8000) y frontend (puerto 5173) en modo DESARROLLO SIN LOGIN:
-  todas las peticiones desde esta computadora entran como "administrador".
-  Es temporal; el login real se activa quitando AUTH_DISABLED. Nunca usar en producción.
+  Arranca backend (puerto 8000) y frontend (puerto 5173) en modo DESARROLLO.
+  El sistema siempre pide usuario y contraseña. Si todavía no hay un administrador que pueda
+  entrar, antes de arrancar te pide crear el primero (usuario y contraseña de 10+ caracteres).
+  Los demás usuarios los crea ese administrador en Administración > Usuarios.
 #>
 param([switch]$ActualizarPlantillas)
 $raiz = $PSScriptRoot
 $env:DJANGO_DEBUG = "1"
-$env:AUTH_DISABLED = "1"
 
 $python = "$raiz\backend\.venv\Scripts\python.exe"
 if (-not (Test-Path $python)) {
@@ -20,6 +20,16 @@ if ($ActualizarPlantillas) {
     & $python "$raiz\backend\manage.py" cargar_inicial --actualizar
 } else {
     & $python "$raiz\backend\manage.py" cargar_inicial
+}
+
+# Sin un administrador con contraseña nadie puede entrar: se crea el primero.
+$hayAdmin = & $python "$raiz\backend\manage.py" shell -v 0 -c "from django.contrib.auth.models import User; print(any(u.has_usable_password() for u in User.objects.filter(is_active=True, is_staff=True)))"
+if ("$hayAdmin" -notmatch "True") {
+    Write-Host ""
+    Write-Host "Aún no hay un administrador que pueda entrar. Crea el primero:"
+    Write-Host "(Si ya existía el usuario 'administrador' de las pruebas anteriores, cancela con Ctrl+C y ponle"
+    Write-Host " contraseña con:  backend\.venv\Scripts\python.exe backend\manage.py changepassword administrador)"
+    & $python "$raiz\backend\manage.py" createsuperuser
 }
 
 Start-Process powershell -ArgumentList "-NoExit", "-Command",

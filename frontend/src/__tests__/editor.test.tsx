@@ -8,7 +8,7 @@ import { parseBloques, parseInline, sinEntidades } from '../utils/marcado'
 import { claveDesdeEtiqueta } from '../utils/texto'
 
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ perfil: { username: 'admin', es_admin: true, sin_login: false } }),
+  useAuth: () => ({ perfil: { username: 'admin', es_admin: true } }),
 }))
 
 type Responder = (metodo: string, ruta: string, cuerpo: Record<string, unknown>) => Response

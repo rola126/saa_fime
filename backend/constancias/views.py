@@ -36,7 +36,6 @@ from .serializers import (
     TipoDocumentoSerializer,
     VerificacionSerializer,
 )
-from .sin_login import SinLoginAdmin
 from .throttles import CorreoThrottle, LoginPorUsuarioThrottle
 
 logger = logging.getLogger(__name__)
@@ -55,14 +54,11 @@ class PerfilView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        """Devuelve usuario, rol y si se está en el modo temporal sin login."""
+        """Devuelve usuario y rol."""
         return Response(
             {
                 "username": request.user.get_username(),
                 "es_admin": request.user.is_staff,
-                "sin_login": isinstance(
-                    request.successful_authenticator, SinLoginAdmin
-                ),
                 "correo_configurado": settings.CORREO_ACTIVO,
                 "correo_dominio": settings.CORREO_DOMINIO,
             }

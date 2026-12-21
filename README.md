@@ -23,7 +23,8 @@ python -m venv .venv
 .\.venv\Scripts\pip install -r requirements-dev.txt
 $env:DJANGO_DEBUG = "1"
 .\.venv\Scripts\python manage.py migrate
-.\.venv\Scripts\python manage.py cargar_inicial --admin-user admin --admin-password <CONTRASEÑA-LARGA>
+.\.venv\Scripts\python manage.py cargar_inicial
+.\.venv\Scripts\python manage.py createsuperuser      # primer administrador (ver «Entrar al sistema»)
 .\.venv\Scripts\python manage.py runserver 8000
 ```
 
@@ -35,21 +36,34 @@ npm install
 npm run dev        # http://localhost:5173  (redirige /api al backend)
 ```
 
-## Modo desarrollo SIN login (temporal)
+## Entrar al sistema: el administrador y los demás usuarios
 
-Mientras no haya usuarios, el sistema puede abrir directo como **administrador**, sin pantalla de
-login (ni para `/admin/`). Se arranca todo con:
+El sistema **siempre pide usuario y contraseña**: no existe ningún modo para entrar sin ellas (ni en
+desarrollo, ni desde la misma computadora, ni en `/admin/`). Una cuenta nueva no entra hasta que tiene contraseña.
 
-```powershell
-.\dev.ps1        # backend :8000 + frontend :5173, con DJANGO_DEBUG=1 y AUTH_DISABLED=1
-```
+1. **Primer administrador** (una sola vez, desde la terminal; la contraseña se escribe sin mostrarse, de 10 o
+   más caracteres y no común):
 
-Salvaguardas: solo funciona con `DJANGO_DEBUG=1` (con `DEBUG=0` el sistema **se niega a arrancar** si
-`AUTH_DISABLED=1`) y solo para conexiones desde la misma computadora; desde otra máquina de la red se
-siguen pidiendo credenciales (las redes permitidas se configuran con `AUTH_DISABLED_REDES`; el contenedor de prueba
-las amplía a las redes internas de Docker). El usuario `administrador` se crea solo y no tiene contraseña. Para
-activar el login real basta con no definir `AUTH_DISABLED` (los documentos ya emitidos quedan a nombre
-de `administrador`).
+   ```powershell
+   $env:DJANGO_DEBUG = "1"
+   .\backend\.venv\Scripts\python.exe backend\manage.py createsuperuser      # desarrollo (Windows)
+   ```
+
+   ```bash
+   docker compose exec web python manage.py createsuperuser                     # servidor
+   ```
+
+   `.\dev.ps1` lo pide solo cuando todavía no hay ningún administrador que pueda entrar.
+2. **Los demás usuarios** (secretarias y otros administradores) los crea ese administrador dentro del
+   sistema: **Administración → Usuarios → Nuevo usuario** (nombre de usuario, rol y contraseña inicial). Ahí
+   mismo cambia roles, restablece contraseñas y desactiva cuentas. También se puede en `/admin/`.
+3. **Se olvidó la contraseña del administrador** (o hay que ponérsela a una cuenta que no tiene):
+   `python manage.py changepassword <usuario>` (en Docker: `docker compose exec web python manage.py changepassword <usuario>`).
+
+> Si tu base viene de una versión anterior con el «modo sin login», tiene un usuario `administrador` **sin
+> contraseña** (a su nombre están los documentos de esas pruebas). Ponle una con
+> `changepassword administrador`, o crea otro administrador y desactiva ese desde Administración → Usuarios.
+> Si todavía quedara `AUTH_DISABLED` en algún script o `.env`, ya no hace nada: se ignora.
 
 ## Instalación en el servidor (Docker)
 
@@ -68,19 +82,9 @@ docker compose up -d --build
 docker compose exec web python manage.py createsuperuser     # primer administrador
 ```
 
-Abre `http://<servidor>:8000`. Las secretarias y demás usuarios se crean en `/admin/` (Usuarios; las
-secretarias **sin** la casilla «Administrador»). El contenedor arranca solo con el servidor (`restart: unless-stopped`) y
+Abre `http://<servidor>:8000` y entra con ese administrador. Las secretarias y demás usuarios se crean en
+**Administración → Usuarios** (o en `/admin/`; las secretarias **sin** la casilla «Administrador»). El contenedor arranca solo con el servidor (`restart: unless-stopped`) y
 Docker lo vigila con `GET /salud/`.
-
-**Modo de prueba sin login (temporal)**, solo para probar desde el propio servidor:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.prueba.yml up -d --build
-```
-
-Entra como «administrador» sin contraseña. Es seguro únicamente porque el puerto se publica **solo en
-127.0.0.1** (nadie más en la red puede conectarse); no lo expongas en la red. Para volver al modo normal:
-`docker compose up -d` (sin el archivo de prueba).
 
 | Tarea | Comando |
 |---|---|
@@ -109,6 +113,27 @@ docker compose start
 Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy con HTTPS delante, define
 `DJANGO_HTTPS=1` y `CSRF_TRUSTED_ORIGINS=https://<servidor>` en `.env`. Si el nombre con que se entra no está en
 `DJANGO_ALLOWED_HOSTS`, Django responde «400 Bad Request».
+
+## La base de datos: dónde está y cómo no exponerla
+
+SQLite no es un servidor: **no hay puerto de base de datos** al que alguien pueda conectarse por la red. La base
+es un solo archivo que solo lee la aplicación, y a la aplicación solo se entra con usuario y contraseña. Además la
+web no entrega archivos del servidor (solo el frontend compilado y la API), así que no hay una ruta que descargue la base.
+
+| Dónde está | Quién llega a ella |
+|---|---|
+| Desarrollo: `backend/db.sqlite3` | Quien use esa computadora |
+| Servidor: volumen Docker `datos` (`/data/db.sqlite3`) | Quien administre el servidor (cuentas del sistema y grupo `docker`) |
+
+- **No se sube por error**: `.gitignore` excluye `*.sqlite3*`, `*.db`, `respaldo/`, `.env` y los `.xls/.xlsx`
+  (los padrones reales; solo se versiona el de ejemplo de pruebas), y `.dockerignore` los deja fuera de la imagen.
+- **Los respaldos contienen todo** (alumnos, documentos, PDF y usuarios): guárdalos en un disco o USB fuera de línea
+  (ver «Contra ransomware»), nunca en una carpeta compartida o sincronizada ni en git. Un archivo `.sqlite3` suelto
+  vale lo mismo que la base.
+- **Lo que sí hay que cuidar** es el servidor: quién tiene cuenta en él, que el sistema esté actualizado y que la
+  aplicación no quede en Internet. Sin HTTPS, las contraseñas viajan sin cifrar por la red (ver «Antes de usarlo de
+  verdad»). `docker-compose.yml` publica el puerto de la **aplicación** en todas las interfaces, para que las
+  secretarias entren por la red de la facultad; si hay un proxy en la misma máquina, cámbialo a `"127.0.0.1:8000:8000"`.
 
 ## Dejar la base en cero (pasar de las pruebas al uso real)
 
@@ -386,7 +411,6 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_HTTPS` | Modo y red |
 | `NUM_PROXIES` | Cuántos proxies hay delante (por defecto `0`: se ignora `X-Forwarded-For`). Con un proxy inverso, `1` |
 | `DJANGO_HSTS_SECONDS`, `DJANGO_CSP` | HSTS (`0` = apagado; actívalo ya con HTTPS funcionando) y política de contenido (`0` = apagarla si estorba) |
-| `AUTH_DISABLED`, `AUTH_DISABLED_REDES` | `1` = modo sin login (solo con `DJANGO_DEBUG=1`; ver arriba) y las redes (CIDR) desde las que aplica; por defecto solo `127.0.0.1` |
 | `CORS_ALLOWED_ORIGINS` | Origen(es) del frontend, si se sirve desde otro dominio |
 | `CSRF_TRUSTED_ORIGINS` | Orígenes `https://…` de formularios cuando hay un proxy con HTTPS delante |
 | `FRONTEND_DIST` | Carpeta del frontend compilado; si se define, Django lo sirve junto con la API (así corre la imagen de Docker) |
@@ -476,7 +500,7 @@ sistema podía incrustarse en un marco ajeno (no había `X-Frame-Options` ni CSP
 
 **Antes de usarlo de verdad:**
 
-1. Quitar `AUTH_DISABLED` y crear el administrador con una contraseña larga (`cargar_inicial --admin-user …`).
+1. Crear el administrador con una contraseña larga (`createsuperuser`; ver «Entrar al sistema»).
 2. **HTTPS**: sin él, contraseñas y tokens viajan en claro por la red. Pon delante un proxy inverso con
    certificado y define `DJANGO_HTTPS=1`, `CSRF_TRUSTED_ORIGINS` y `NUM_PROXIES=1`; cuando funcione bien, `DJANGO_HSTS_SECONDS`.
 3. No exponer el puerto a Internet. `docker-compose.yml` publica el puerto en **todas** las interfaces; si el proxy
