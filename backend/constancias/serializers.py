@@ -19,6 +19,7 @@ from .models import (
     TipoDocumento,
 )
 from .pdf import TextoMuyLargoError, caracteres_no_imprimibles, mes_anio_largo
+from .periodos import periodo_escolar
 
 
 def _imprimible(valor: str) -> str:
@@ -361,7 +362,13 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
         errores, limpios = {}, {}
         for clave in recibidos.keys() - definidos.keys():
             errores[clave] = "Campo no permitido para este documento."
+        fecha = attrs.get("fecha") or timezone.localdate()
         for clave, campo in definidos.items():
+            if campo.tipo == CampoTipo.Tipo.PERIODO:
+                # Lo pone el sistema según la fecha de expedición; lo enviado se ignora.
+                limpios[clave] = periodo_escolar(fecha)
+                attrs["fecha"] = fecha  # el documento usa el mismo día que el periodo
+                continue
             valor = (recibidos.get(clave) or "").strip()
             if not valor:
                 if campo.requerido:

@@ -292,6 +292,11 @@ def _nombre_libre(valor: str, tipo: TipoDocumento | None = None) -> str:
     return valor
 
 
+# Estos dos tipos guardan lo mismo (un texto): pasar de uno a otro no altera los
+# documentos ya emitidos, así que se permite aunque ya haya.
+_MISMO_DATO = {CampoTipo.Tipo.TEXTO, CampoTipo.Tipo.PERIODO}
+
+
 class CampoGestionSerializer(serializers.ModelSerializer):
     """Campo que se captura al emitir un documento.
 
@@ -344,7 +349,11 @@ class CampoGestionSerializer(serializers.ModelSerializer):
                     }
                 )
             nuevo = attrs.get("tipo", campo.tipo)
-            if nuevo != campo.tipo and campo.tipo_documento.documento_set.exists():
+            if (
+                nuevo != campo.tipo
+                and {nuevo, campo.tipo} != _MISMO_DATO
+                and campo.tipo_documento.documento_set.exists()
+            ):
                 raise serializers.ValidationError(
                     {
                         "tipo": "No se puede cambiar el tipo de dato: ya hay "

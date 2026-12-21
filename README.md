@@ -153,12 +153,19 @@ hecho en `/admin/` (firmante, prefijos). Para casi todos los casos conviene `vac
   planes ya cerrados) sí permiten elegir carreras y planes inactivos, que se muestran marcados como
   «(inactivo)». Se configura por tipo en `/admin/` → Tipos de documento.
 - **Tipos de documento**: cada uno tiene su texto y sus **campos propios** (texto, párrafo, fecha, mes y año, número,
-  promedio, año, lista de opciones, semestre), con clave, etiqueta y si es obligatorio. Las constancias
-  tienen el mismo diseño. Constancia de Estudios: «Dirigida a» opcional (por defecto «A quien corresponda»),
-  periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación: **sin destinatario**;
-  mes y año de egreso (solo mes y año, p. ej. «junio de 2026») y promedio. Promedio (03): periodo de las
-  últimas calificaciones, semestre y promedio general. El campo **Promedio** solo acepta de 0 a 100 con
-  máximo dos decimales y siempre se imprime con dos (88.1 → 88.10).
+  promedio, año, lista de opciones, semestre, periodo escolar), con clave, etiqueta y si es obligatorio. Las
+  constancias tienen el mismo diseño. Constancia de Estudios: «Dirigida a» opcional (por defecto «A quien
+  corresponda»), periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación:
+  **sin destinatario**; mes y año de egreso (solo mes y año, p. ej. «junio de 2026») y promedio. Promedio (03):
+  periodo, semestre y promedio general. El campo **Promedio** solo acepta de 0 a 100 con máximo dos
+  decimales y siempre se imprime con dos (88.1 → 88.10).
+- **Periodo escolar** (campo de tipo «Periodo escolar»; lo usan las constancias de Estudios y de Promedio):
+  **no se escribe, lo pone el sistema** con la fecha de expedición. De enero a junio es «Enero – junio»
+  y de agosto a diciembre «Agosto – diciembre», siempre del año de expedición. Julio (vacaciones) cuenta con
+  «Enero – junio». Si el administrador cambia la fecha de expedición, el periodo la sigue. Lo que llegue del
+  navegador para ese campo se ignora: el servidor lo calcula. Los documentos ya emitidos conservan lo que
+  decían. Un campo propio puede usar este tipo desde «Texto y campos»; con documentos emitidos solo se
+  puede alternar entre «Texto corto» y «Periodo escolar».
 - **Justificante de Faltas (04)**, en **formato sencillo** (pensado para mandarse por correo y
   validarse desde el celular): letra más grande, sin «A quien corresponda», un recuadro con las fechas y el
   motivo, el cierre «ATENTAMENTE · En el bien fincamos el saber» con **Control Escolar** como firmante (no el

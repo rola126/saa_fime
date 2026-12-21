@@ -21,6 +21,7 @@ from .pdf import (
     generar_pdf,
     render_cuerpo,
 )
+from .periodos import periodo_escolar
 
 NOMBRES_DE_FABRICA = frozenset(tipo[0] for tipo in TIPOS_DE_FABRICA)
 
@@ -132,6 +133,7 @@ def _ejemplo_de(campo: CampoTipo, duracion: int) -> str:
         tipo.ANIO: str(hoy.year),
         tipo.ELECCION: (campo.lista_opciones() or ["opción"])[0],
         tipo.SEMESTRE: str(min(5, duracion)),
+        tipo.PERIODO: periodo_escolar(hoy),
     }
     return ejemplos[campo.tipo]
 

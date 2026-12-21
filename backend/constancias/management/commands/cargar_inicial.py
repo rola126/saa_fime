@@ -47,7 +47,7 @@ TIPOS = [
         "para los fines que a su derecho convengan.",
         [
             ("dirigida_a", "Dirigida a (borra el texto para omitirlo)", T.TEXTO, "", False, "A quien corresponda"),  # noqa: E501
-            ("periodo", "Periodo escolar (ej. Agosto – diciembre 2026)", T.TEXTO, "", True),  # noqa: E501
+            ("periodo", "Periodo escolar (se calcula con la fecha de expedición)", T.PERIODO, "", True),  # noqa: E501
             ("semestre", "Semestre que cursa", T.SEMESTRE, "", True),
             ("situacion", "Situación académica", T.ELECCION, "regular\nirregular", True),  # noqa: E501
             ("periodos_vacacionales", "Periodo vacacional, si aplica (ej. del 20 de diciembre de 2026 al 4 de enero de 2027)", T.TEXTO, "", False),  # noqa: E501
@@ -91,7 +91,7 @@ TIPOS = [
         "La presente constancia se expide a solicitud del(la) interesado(a), "
         "para los fines que a su derecho convengan.",
         [
-            ("periodo", "Periodo escolar de las últimas calificaciones (ej. Agosto – diciembre 2026)", T.TEXTO, "", True),  # noqa: E501
+            ("periodo", "Periodo escolar (se calcula con la fecha de expedición)", T.PERIODO, "", True),  # noqa: E501
             ("semestre", "Semestre que cursa", T.SEMESTRE, "", True),
             ("promedio", "Promedio general (de 0 a 100)", T.PROMEDIO, "", True),
         ],

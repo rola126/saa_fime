@@ -1,10 +1,13 @@
 import type { CampoTipo } from '../api/types'
+import { periodoEscolar } from '../utils/periodo'
 
 interface Props {
   campo: CampoTipo
   valor: string
   /** Semestres del plan elegido; undefined mientras no se elige carrera y plan. */
   duracion: number | undefined
+  /** Fecha de expedición (AAAA-MM-DD): de ella sale el periodo escolar. */
+  fecha?: string
   error?: string
   onChange: (valor: string) => void
 }
@@ -69,7 +72,17 @@ function MesAnio({ campo, valor, error, onChange }: Omit<Props, 'duracion'>) {
 }
 
 /** Dibuja el control adecuado para un campo propio del tipo de documento. */
-export default function CampoDinamico({ campo, valor, duracion, error, onChange }: Props) {
+export default function CampoDinamico({ campo, valor, duracion, fecha, error, onChange }: Props) {
+  if (campo.tipo === 'periodo') {
+    // No se captura: el sistema lo calcula con la fecha de expedición.
+    return (
+      <div className="campo-automatico" role="group" aria-label="Periodo escolar">
+        <span>Periodo escolar</span>
+        <strong>{periodoEscolar(fecha ?? HOY())}</strong>
+        <span className="ayuda">Se pone solo, según la fecha de expedición del documento.</span>
+      </div>
+    )
+  }
   if (campo.tipo === 'mes_anio') {
     return <MesAnio campo={campo} valor={valor} error={error} onChange={onChange} />
   }

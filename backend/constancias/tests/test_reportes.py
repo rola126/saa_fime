@@ -121,7 +121,7 @@ class ResumenTest(ReportesBase):
         viejo = self.emitir(self.sec1)
         medio = self.emitir(self.sec1)
         nuevo = self.emitir(self.sec1)
-        hora = timezone.now().replace(hour=12)
+        hora = timezone.localtime().replace(hour=12)  # mediodía local, no UTC
         for doc, dias in ((viejo, 10), (medio, 5)):
             Documento.objects.filter(pk=doc.pk).update(
                 fecha=hora - timedelta(days=dias)
@@ -143,7 +143,7 @@ class ResumenTest(ReportesBase):
         hoy = timezone.localdate()
         doc = self.emitir(self.sec1)
         self.emitir(self.sec1)
-        hora = timezone.now().replace(hour=12)
+        hora = timezone.localtime().replace(hour=12)  # mediodía local, no UTC
         Documento.objects.filter(pk=doc.pk).update(fecha=hora - timedelta(days=2))
         desde = (hoy - timedelta(days=3)).isoformat()
         serie = self.resumen(desde=desde, hasta=hoy.isoformat()).data["serie"]
@@ -154,7 +154,7 @@ class ResumenTest(ReportesBase):
 
     def test_sin_fechas_la_serie_empieza_en_el_primer_documento(self):
         doc = self.emitir(self.sec1)
-        hora = timezone.now().replace(hour=12)
+        hora = timezone.localtime().replace(hour=12)  # mediodía local, no UTC
         Documento.objects.filter(pk=doc.pk).update(fecha=hora - timedelta(days=4))
         serie = self.resumen().data["serie"]
         self.assertEqual(serie["agrupar"], "dia")

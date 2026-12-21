@@ -29,7 +29,15 @@ export default function FormCampo({ tipo, campo, onGuardado, onCancelar }: Props
   const [errores, setErrores] = useState(SIN_ERRORES)
   const [guardando, setGuardando] = useState(false)
 
-  const tipoFijo = campo !== null && tipo.documentos > 0
+  // Con documentos emitidos el tipo de dato no cambia, salvo entre texto y periodo escolar:
+  // los dos guardan un texto y los documentos ya emitidos se leen igual.
+  const conDocumentos = campo !== null && tipo.documentos > 0
+  const alternable = campo?.tipo === 'texto' || campo?.tipo === 'periodo'
+  const tipoFijo = conDocumentos && !alternable
+  const tiposPosibles = (Object.keys(ETIQUETA_TIPO_CAMPO) as TipoCampo[]).filter(
+    (t) => !(conDocumentos && alternable) || t === 'texto' || t === 'periodo',
+  )
+  const automatico = tipoDato === 'periodo'
 
   function escribirEtiqueta(texto: string) {
     setEtiqueta(texto)
@@ -43,8 +51,9 @@ export default function FormCampo({ tipo, campo, onGuardado, onCancelar }: Props
       etiqueta: etiqueta.trim(),
       tipo: tipoDato,
       opciones: tipoDato === 'eleccion' ? opciones : '',
-      requerido,
-      valor_inicial: inicial.trim(),
+      // El periodo lo pone el sistema: no hay nada que capturar ni que dejar vacío.
+      requerido: automatico ? true : requerido,
+      valor_inicial: automatico ? '' : inicial.trim(),
     }
     try {
       onGuardado(
@@ -105,7 +114,11 @@ export default function FormCampo({ tipo, campo, onGuardado, onCancelar }: Props
           etiqueta="Tipo de dato"
           error={error.tipo}
           ayuda={
-            tipoFijo ? 'No se puede cambiar: ya hay documentos emitidos con este campo.' : undefined
+            tipoFijo
+              ? 'No se puede cambiar: ya hay documentos emitidos con este campo.'
+              : conDocumentos
+                ? 'Con documentos emitidos solo se alterna entre texto corto y periodo escolar.'
+                : undefined
           }
         >
           <select
@@ -113,9 +126,9 @@ export default function FormCampo({ tipo, campo, onGuardado, onCancelar }: Props
             disabled={tipoFijo}
             onChange={(e) => setTipoDato(e.target.value as TipoCampo)}
           >
-            {Object.entries(ETIQUETA_TIPO_CAMPO).map(([valor, texto]) => (
+            {tiposPosibles.map((valor) => (
               <option key={valor} value={valor}>
-                {texto}
+                {ETIQUETA_TIPO_CAMPO[valor]}
               </option>
             ))}
           </select>
@@ -129,20 +142,29 @@ export default function FormCampo({ tipo, campo, onGuardado, onCancelar }: Props
             <textarea rows={4} value={opciones} onChange={(e) => setOpciones(e.target.value)} />
           </Campo>
         )}
-        <Campo
-          etiqueta="Valor inicial"
-          error={error.valor_inicial}
-          ayuda="Opcional: texto que ya aparece escrito al emitir."
-        >
-          <input value={inicial} onChange={(e) => setInicial(e.target.value)} />
-        </Campo>
-        <Casilla
-          etiqueta="Obligatorio"
-          marcada={requerido}
-          onCambio={setRequerido}
-          error={error.requerido}
-          ayuda="Si no es obligatorio, la secretaria puede dejarlo vacío."
-        />
+        {automatico ? (
+          <p className="ayuda">
+            El sistema lo pone solo: «Enero – junio» o «Agosto – diciembre» del año de la fecha de
+            expedición. Se escribe en el texto como <code>{`{${clave || 'clave'}}`}</code>.
+          </p>
+        ) : (
+          <>
+            <Campo
+              etiqueta="Valor inicial"
+              error={error.valor_inicial}
+              ayuda="Opcional: texto que ya aparece escrito al emitir."
+            >
+              <input value={inicial} onChange={(e) => setInicial(e.target.value)} />
+            </Campo>
+            <Casilla
+              etiqueta="Obligatorio"
+              marcada={requerido}
+              onCambio={setRequerido}
+              error={error.requerido}
+              ayuda="Si no es obligatorio, la secretaria puede dejarlo vacío."
+            />
+          </>
+        )}
       </div>
       {errores.general && (
         <p className="error" role="alert">

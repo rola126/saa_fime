@@ -225,6 +225,7 @@ class CampoTipo(models.Model):
         ANIO = "anio", "Año (4 dígitos)"
         ELECCION = "eleccion", "Elegir de una lista"
         SEMESTRE = "semestre", "Semestre (1 hasta la duración de la carrera)"
+        PERIODO = "periodo", "Periodo escolar (se calcula con la fecha de expedición)"
 
     tipo_documento = models.ForeignKey(
         TipoDocumento, on_delete=models.CASCADE, related_name="campos"

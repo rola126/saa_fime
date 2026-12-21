@@ -189,6 +189,7 @@ export default function Emitir() {
                 campo={c}
                 valor={campos[c.clave] ?? ''}
                 duracion={duracion}
+                fecha={fecha}
                 error={errores[`campos.${c.clave}`]}
                 onChange={(v) => setCampos({ ...campos, [c.clave]: v })}
               />

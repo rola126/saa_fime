@@ -1338,3 +1338,18 @@ h3 {
   display: inline-flex;
   gap: 0.25rem;
 }
+
+/* Campo que el sistema calcula solo (p. ej. el periodo escolar): se ve, no se escribe */
+.campo-automatico {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.6rem 0.8rem;
+  background: #f1f6fb;
+  border-left: 4px solid var(--azul);
+  border-radius: 4px;
+  font-size: 0.92rem;
+}
+
+.campo-automatico strong {
+  font-size: 1.05rem;
+}

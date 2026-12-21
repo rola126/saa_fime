@@ -31,6 +31,7 @@ export type TipoCampo =
   | 'anio'
   | 'eleccion'
   | 'semestre'
+  | 'periodo'
 
 export interface CampoTipo {
   clave: string
@@ -194,6 +195,7 @@ export const ETIQUETA_TIPO_CAMPO: Record<TipoCampo, string> = {
   anio: 'Año (4 dígitos)',
   eleccion: 'Elegir de una lista',
   semestre: 'Semestre (1 hasta la duración de la carrera)',
+  periodo: 'Periodo escolar (se calcula con la fecha de expedición)',
 }
 
 /** Campo que se captura al emitir un documento. */

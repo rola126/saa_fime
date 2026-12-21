@@ -509,12 +509,55 @@ describe('Campos del documento', () => {
   })
 
   it('con documentos emitidos el tipo de dato no se puede cambiar', async () => {
+    const fecha = campo({ id: 12, clave: 'salida', etiqueta: 'Salida', tipo: 'fecha' })
+    simular(servidor({ tipo: tipo({ documentos: 3, campos: [fecha] }) }))
+    pintar(<TiposDocumento />)
+    const editor = await abrirEditor()
+    fireEvent.click(editor.getByRole('button', { name: 'Editar el campo Salida' }))
+    const formulario = within(editor.getByRole('form', { name: 'Editar el campo Salida' }))
+    expect(formulario.getByLabelText('Tipo de dato')).toBeDisabled()
+  })
+
+  it('con documentos emitidos un texto solo alterna con el periodo escolar', async () => {
     simular(servidor({ tipo: tipo({ documentos: 3 }) }))
     pintar(<TiposDocumento />)
     const editor = await abrirEditor()
     fireEvent.click(editor.getByRole('button', { name: 'Editar el campo Semestre' }))
     const formulario = within(editor.getByRole('form', { name: 'Editar el campo Semestre' }))
-    expect(formulario.getByLabelText('Tipo de dato')).toBeDisabled()
+    const select = formulario.getByLabelText('Tipo de dato')
+    expect(select).toBeEnabled()
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Texto corto', 'Periodo escolar (se calcula con la fecha de expedición)'])
+  })
+
+  it('el periodo escolar no pide valor inicial ni obligatoriedad y se guarda obligatorio', async () => {
+    const llamadas = simular(
+      servidor({ tipo: tipo() }, (m, r) =>
+        m === 'POST' && r === '/gestion/campos/' ? json(campo({ id: 12 }), 201) : undefined,
+      ),
+    )
+    pintar(<TiposDocumento />)
+    const editor = await abrirEditor()
+    fireEvent.click(editor.getByRole('button', { name: 'Agregar campo' }))
+    const formulario = within(editor.getByRole('form', { name: 'Nuevo campo' }))
+    fireEvent.change(formulario.getByLabelText('Etiqueta'), { target: { value: 'Periodo' } })
+    fireEvent.change(formulario.getByLabelText('Valor inicial'), { target: { value: 'viejo' } })
+    fireEvent.click(formulario.getByLabelText('Obligatorio')) // lo apaga
+    fireEvent.change(formulario.getByLabelText('Tipo de dato'), { target: { value: 'periodo' } })
+    expect(formulario.queryByLabelText('Valor inicial')).not.toBeInTheDocument()
+    expect(formulario.queryByLabelText('Obligatorio')).not.toBeInTheDocument()
+    expect(formulario.getByText(/El sistema lo pone solo/)).toBeInTheDocument()
+    fireEvent.click(formulario.getByRole('button', { name: 'Guardar campo' }))
+    await waitFor(() => expect(llamadas.some((l) => l.ruta === '/gestion/campos/')).toBe(true))
+    expect(llamadas.find((l) => l.ruta === '/gestion/campos/')?.cuerpo).toMatchObject({
+      clave: 'periodo',
+      tipo: 'periodo',
+      requerido: true,
+      valor_inicial: '',
+    })
   })
 
   it('Quitar pide confirmación y borra el campo', async () => {
