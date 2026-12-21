@@ -139,8 +139,9 @@ export default function Alumnos() {
         Cada vez que quieras, sube el «Padrón de Estudiantes» completo: se actualiza a quien ya
         está, se agrega a quien es nuevo y quien ya no aparece pasa a inactivo, como{' '}
         <strong>egresado</strong> o como <strong>baja</strong>. Con un padrón cargado, solo se
-        emiten documentos a alumnos <strong>activos</strong>; a los egresados únicamente los
-        documentos con «Acepta egresados» (la Constancia de Terminación), y a las bajas, ninguno.
+        emiten documentos a alumnos <strong>activos</strong>; los documentos con «Acepta egresados»
+        (la Constancia de Terminación) se emiten solo a <strong>egresados</strong> (o a una
+        matrícula que no existe, que se presume egresada), nunca a un activo; a las bajas, ninguno.
       </p>
       {r?.ultima_carga && <Ultima carga={r.ultima_carga} />}
       {(resumen.error || lista.error) && <p className="error">{resumen.error || lista.error}</p>}

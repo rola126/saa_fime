@@ -27,7 +27,8 @@ const REGLAS: { campo: Regla; texto: string; ayuda: string }[] = [
   {
     campo: 'acepta_planes_inactivos',
     texto: 'Acepta egresados',
-    ayuda: 'Permite egresados: alumnos de planes inactivos o que ya no están en el padrón.',
+    ayuda:
+      'Solo para egresados (alumnos de planes inactivos o que no están en el padrón); un alumno activo no lo recibe hasta que sea egresado.',
   },
 ]
 

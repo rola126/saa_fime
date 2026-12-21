@@ -12,6 +12,7 @@ import io
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
 import openpyxl
@@ -87,7 +88,10 @@ class Comparacion:
     silenciosos: list[Alumno] = field(
         default_factory=list
     )  # solo guardan datos internos
-    reactivados: list[Alumno] = field(default_factory=list)
+    # Inactivos (egresado, baja, por clasificar) que vuelven a aparecer en el archivo, con
+    # el estado en que estaban. NO se reactivan solos: quien carga decide a quién.
+    reaparecen: list[tuple[Alumno, str]] = field(default_factory=list)
+    reactivados: list[Alumno] = field(default_factory=list)  # los que sí se eligieron
     bajas: list[Alumno] = field(default_factory=list)
     sin_cambios: int = 0
     activos_actuales: int = 0
@@ -271,12 +275,16 @@ def leer(contenido: bytes) -> Padron:
     return padron
 
 
-def comparar(padron: Padron) -> Comparacion:
+def comparar(padron: Padron, reactivar: Collection[str] = ()) -> Comparacion:
     """Qué se crearía, cambiaría o desactivaría en la base con este padrón.
 
     Los alumnos que ya existen quedan modificados **en memoria** (no se guardan hasta
     ``cargar``), de modo que la vista previa y la carga usan la misma cuenta.
+
+    Quien estaba inactivo y vuelve a aparecer **sigue inactivo** (sus datos sí se
+    actualizan) a menos que su matrícula esté en ``reactivar``.
     """
+    reactivar = set(reactivar)
     ultima = CargaPadron.objects.first()
     if ultima and padron.ciclo and ultima.ciclo and padron.ciclo < ultima.ciclo:
         aviso = (
@@ -299,10 +307,13 @@ def comparar(padron: Padron) -> Comparacion:
         antes = {c: getattr(alumno, c) for c in _VISIBLES}
         nombre_anotado = alumno.nombre_padron
         visibles = _aplicar(alumno, fila)
-        reactivado = not alumno.activo
-        if reactivado:
-            alumno.estado = Alumno.Estado.ACTIVO
-            comparacion.reactivados.append(alumno)
+        reactivado = False
+        if not alumno.activo:
+            comparacion.reaparecen.append((alumno, alumno.estado))
+            if fila.matricula in reactivar:
+                alumno.estado = Alumno.Estado.ACTIVO
+                comparacion.reactivados.append(alumno)
+                reactivado = True
         if visibles or reactivado:
             detalle = [_describir(c, antes[c], getattr(alumno, c)) for c in visibles]
             if reactivado:
@@ -407,7 +418,7 @@ def resumen(padron: Padron, comparacion: Comparacion) -> dict:
         "nuevos": len(comparacion.nuevos),
         "cambian": len(comparacion.cambios),
         "sin_cambios": comparacion.sin_cambios + len(comparacion.silenciosos),
-        "reactivados": len(comparacion.reactivados),
+        "reaparecen": len(comparacion.reaparecen),
         "bajas": len(comparacion.bajas),
         "al_irse": _al_irse(comparacion.bajas),
         "sin_correo": sum(1 for f in padron.filas if not f.correo),
@@ -418,6 +429,15 @@ def resumen(padron: Padron, comparacion: Comparacion) -> dict:
                 "total": n,
             }
             for c, n in sorted(estatus.items(), key=lambda par: -par[1])
+        ],
+        # Todos, no solo ejemplos: de esta lista se elige a quién reactivar.
+        "reaparecidos": [
+            {
+                **persona(a),
+                "estado": estado,
+                "estado_etiqueta": Alumno.Estado(estado).label,
+            }
+            for a, estado in sorted(comparacion.reaparecen, key=lambda r: r[0].nombre)
         ],
         "ejemplos": {
             "nuevos": [persona(f) for f in comparacion.nuevos[:EJEMPLOS]],
@@ -440,15 +460,18 @@ def cargar(
     archivo: str,
     confirmar_bajas: bool = False,
     al_irse: str = "despues",
+    reactivar: Collection[str] = (),
 ) -> CargaPadron:
     """Crea y actualiza a los alumnos del padrón y desactiva a quien ya no aparece.
 
     ``al_irse`` dice en qué queda quien dejó de aparecer (ver ``ESTRATEGIAS``).
+    ``reactivar`` son las matrículas de inactivos que vuelven a aparecer y que sí deben
+    volver a ser activos; los demás reaparecidos siguen como estaban.
 
     Lanza ``BajasMasivasError`` (sin tocar nada) si se desactivarían muchos y no se
     confirmó.
     """
-    comparacion = comparar(padron)
+    comparacion = comparar(padron, reactivar)
     if comparacion.requiere_confirmar_bajas and not confirmar_bajas:
         raise BajasMasivasError(len(comparacion.bajas), comparacion.activos_actuales)
     Alumno.objects.bulk_create(

@@ -756,6 +756,14 @@ class PadronArchivoSerializer(serializers.Serializer):
     al_irse = serializers.ChoiceField(
         choices=padron.ESTRATEGIAS, required=False, default="despues"
     )
+    # Matrículas de inactivos que reaparecen y que sí se vuelven a activar (por omisión
+    # ninguna: el sistema pregunta, no reactiva solo).
+    reactivar = serializers.ListField(
+        child=serializers.CharField(max_length=20),
+        required=False,
+        default=list,
+        max_length=20000,
+    )
 
     def validate_archivo(self, valor):
         """El padrón es de unos cientos de KB; algo más grande no es el padrón."""
@@ -904,6 +912,7 @@ class AlumnoViewSet(
                 archivo=archivo.name,
                 confirmar_bajas=datos["confirmar_bajas"],
                 al_irse=datos["al_irse"],
+                reactivar=datos["reactivar"],
             )
         except padron.BajasMasivasError as error:
             return Response(
@@ -916,12 +925,14 @@ class AlumnoViewSet(
                 status=status.HTTP_409_CONFLICT,
             )
         logger.info(
-            "Padrón %s cargado por %s: %s nuevos, %s actualizados, %s desactivados",
+            "Padrón %s cargado por %s: %s nuevos, %s actualizados, %s desactivados, "
+            "%s reactivados",
             carga.ciclo or archivo.name,
             request.user,
             carga.nuevos,
             carga.actualizados,
             carga.desactivados,
+            carga.reactivados,
         )
         return Response(
             CargaPadronSerializer(carga).data, status=status.HTTP_201_CREATED

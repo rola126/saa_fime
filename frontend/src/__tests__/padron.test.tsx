@@ -132,8 +132,19 @@ describe('avisoDelPadron', () => {
   it('la terminación va a egresados y a quien no está registrado, no a bajas', () => {
     expect(avisoDelPadron(padron, consulta('egresado'), true)?.nivel).toBe('ok')
     expect(avisoDelPadron(padron, 'desconocido', true)?.nivel).toBe('ok')
+    expect(avisoDelPadron(padron, 'desconocido', true)?.texto).toMatch(/se presume egresado/)
     expect(avisoDelPadron(padron, consulta('baja'), true)?.nivel).toBe('error')
     expect(avisoDelPadron(padron, consulta('por_clasificar'), true)?.texto).toMatch(/clasifique/)
+  })
+
+  it('la terminación no va a un activo hasta que sea egresado', () => {
+    const aviso = avisoDelPadron(padron, consulta('activo'), true)
+    expect(aviso?.nivel).toBe('error')
+    expect(aviso?.texto).toMatch(/activo.*solo se emite a egresados/)
+    // y un documento normal sigue siendo para él
+    expect(avisoDelPadron(padron, consulta('activo'), false)?.nivel).toBe('ok')
+    // antes de elegir documento solo se informa su estado
+    expect(avisoDelPadron(padron, consulta('activo'), null)?.nivel).toBe('ok')
   })
 
   it('antes de elegir el documento solo advierte', () => {
@@ -315,7 +326,7 @@ describe('Actualizar el padrón', () => {
     nuevos: 1090,
     cambian: 10,
     sin_cambios: 4,
-    reactivados: 0,
+    reaparecen: 0,
     bajas: 3,
     activos_actuales: 20,
     sin_correo: 12,
@@ -329,6 +340,7 @@ describe('Actualizar el padrón', () => {
       { codigo: 'AR', etiqueta: 'Regular', total: 563 },
       { codigo: 'AI', etiqueta: 'Irregular', total: 527 },
     ],
+    reaparecidos: [],
     ejemplos: {
       nuevos: [{ matricula: '1', nombre: 'NUEVO UNO' }],
       cambian: [{ matricula: '2', nombre: 'CAMBIA DOS', cambios: ['semestre: 3 → 4'] }],
@@ -425,6 +437,88 @@ describe('Actualizar el padrón', () => {
     )
     const datos = formulario(llamadas.find((l) => l.ruta.endsWith('/padron-importar/')))
     expect(datos.get('confirmar_bajas')).toBe('true')
+  })
+
+  describe('inactivos que reaparecen', () => {
+    const CON_REAPARECIDOS: VistaPreviaPadron = {
+      ...VISTA,
+      reaparecen: 2,
+      reaparecidos: [
+        { matricula: '2001', nombre: 'ABREGO UNO', estado: 'baja', estado_etiqueta: 'Baja' },
+        {
+          matricula: '2002',
+          nombre: 'BRAVO DOS',
+          estado: 'egresado',
+          estado_etiqueta: 'Egresado',
+        },
+      ],
+    }
+    const datosDeLaCarga = (llamadas: Llamada[]) =>
+      formulario(llamadas.find((l) => l.ruta.endsWith('/padron-importar/')))
+
+    it('no aparece nada si nadie reaparece', async () => {
+      simular(servidor())
+      const panel = await abrirYRevisar()
+      expect(panel.queryByText(/vuelven a aparecer/)).not.toBeInTheDocument()
+    })
+
+    it('pregunta por cada uno y los deja sin marcar: no se reactivan solos', async () => {
+      const llamadas = simular(servidor(CON_REAPARECIDOS))
+      const panel = await abrirYRevisar()
+      expect(panel.getByText(/2 alumnos que estaban inactivos vuelven a aparecer/)).toBeVisible()
+      const uno = panel.getByRole('checkbox', { name: /ABREGO UNO.*2001.*Baja/ })
+      const dos = panel.getByRole('checkbox', { name: /BRAVO DOS.*2002.*Egresado/ })
+      expect(uno).not.toBeChecked()
+      expect(dos).not.toBeChecked()
+      expect(panel.getByText(/Se reactivarán:/).textContent).toMatch(/0\s*de 2/)
+      fireEvent.click(panel.getByRole('button', { name: 'Cargar el padrón' }))
+      await waitFor(() =>
+        expect(llamadas.some((l) => l.ruta.endsWith('/padron-importar/'))).toBe(true),
+      )
+      expect(datosDeLaCarga(llamadas).getAll('reactivar')).toEqual([])
+    })
+
+    it('manda solo las matrículas marcadas', async () => {
+      const llamadas = simular(servidor(CON_REAPARECIDOS))
+      const panel = await abrirYRevisar()
+      fireEvent.click(panel.getByRole('checkbox', { name: /BRAVO DOS/ }))
+      expect(panel.getByText(/Se reactivarán:/).textContent).toMatch(/1\s*de 2/)
+      fireEvent.click(panel.getByRole('button', { name: 'Cargar el padrón' }))
+      await waitFor(() =>
+        expect(llamadas.some((l) => l.ruta.endsWith('/padron-importar/'))).toBe(true),
+      )
+      expect(datosDeLaCarga(llamadas).getAll('reactivar')).toEqual(['2002'])
+    })
+
+    it('marcar a todos y quitar las marcas', async () => {
+      const llamadas = simular(servidor(CON_REAPARECIDOS))
+      const panel = await abrirYRevisar()
+      fireEvent.click(panel.getByRole('button', { name: 'Marcar a todos' }))
+      expect(panel.getByRole('checkbox', { name: /ABREGO UNO/ })).toBeChecked()
+      expect(panel.getByRole('checkbox', { name: /BRAVO DOS/ })).toBeChecked()
+      const quitar = panel.getByRole('button', { name: 'Quitar las marcas' })
+      fireEvent.click(quitar)
+      expect(panel.getByRole('checkbox', { name: /ABREGO UNO/ })).not.toBeChecked()
+      expect(quitar).toBeDisabled()
+      fireEvent.click(panel.getByRole('button', { name: 'Marcar a todos' }))
+      fireEvent.click(panel.getByRole('button', { name: 'Cargar el padrón' }))
+      await waitFor(() =>
+        expect(llamadas.some((l) => l.ruta.endsWith('/padron-importar/'))).toBe(true),
+      )
+      expect(datosDeLaCarga(llamadas).getAll('reactivar')).toEqual(['2001', '2002'])
+    })
+
+    it('al revisar otro archivo las marcas se borran', async () => {
+      simular(servidor(CON_REAPARECIDOS))
+      const panel = await abrirYRevisar()
+      fireEvent.click(panel.getByRole('button', { name: 'Marcar a todos' }))
+      fireEvent.change(panel.getByLabelText('Archivo del padrón'), {
+        target: { files: [new File(['y'], 'otro.xls')] },
+      })
+      fireEvent.click(panel.getByRole('button', { name: 'Revisar archivo' }))
+      await panel.findByText(/vuelven a aparecer/)
+      expect(panel.getByRole('checkbox', { name: /ABREGO UNO/ })).not.toBeChecked()
+    })
   })
 
   it('un archivo que no sirve muestra el motivo y no deja cargar', async () => {
@@ -602,6 +696,16 @@ describe('Emitir con padrón', () => {
     expect(await screen.findByText('Egresado.')).toHaveClass('ok')
   })
 
+  it('a un activo le avisa que la terminación espera a que sea egresado', async () => {
+    simular(servidor(CARGADO, ACTIVO))
+    await abrir()
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '1' } })
+    escribirMatricula('90000001')
+    expect(await screen.findByText(/En el padrón: activo/)).toHaveClass('ok')
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '2' } })
+    expect(await screen.findByText(/Sigue como alumno activo/)).toHaveClass('error')
+  })
+
   it('a una baja le avisa que ningún documento se puede emitir', async () => {
     simular(servidor(CARGADO, { ...ACTIVO, estado: 'baja' }))
     await abrir()
@@ -621,9 +725,9 @@ describe('Emitir con padrón', () => {
       'error',
     )
     fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '2' } })
-    expect(
-      await screen.findByText(/se puede emitir porque este documento es para egresados/),
-    ).toHaveClass('ok')
+    expect(await screen.findByText(/se presume egresado, así que se puede emitir/)).toHaveClass(
+      'ok',
+    )
   })
 
   it('sin padrón cargado no dice nada y todo sigue como siempre', async () => {

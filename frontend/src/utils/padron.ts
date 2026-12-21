@@ -21,7 +21,7 @@ export function avisoDelPadron(
   if (!padron?.cargado || consulta === null) return null
   const estado = consulta === 'desconocido' ? null : consulta.estado
 
-  if (estado === 'activo' && consulta !== 'desconocido') {
+  if (estado === 'activo' && consulta !== 'desconocido' && aceptaEgresados !== true) {
     const datos = [
       'En el padrón: activo',
       consulta.semestre ? `${consulta.semestre}.º semestre` : '',
@@ -37,8 +37,18 @@ export function avisoDelPadron(
   if (aceptaEgresados) {
     if (estado === null) {
       return {
-        texto: 'No aparece en el padrón: se puede emitir porque este documento es para egresados.',
+        texto:
+          'No aparece en el padrón: se presume egresado, así que se puede emitir y quedará ' +
+          'registrado como egresado.',
         nivel: 'ok',
+      }
+    }
+    if (estado === 'activo') {
+      return {
+        texto:
+          'Sigue como alumno activo: este documento solo se emite a egresados. Cuando termine, ' +
+          'el administrador lo marca como egresado (Administración → Alumnos).',
+        nivel: 'error',
       }
     }
     if (estado === 'egresado') return { texto: 'Egresado.', nivel: 'ok' }

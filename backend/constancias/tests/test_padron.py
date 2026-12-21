@@ -169,12 +169,14 @@ class LecturaTest(SimpleTestCase):
 
 
 class CargaTest(TestCase):
-    def cargar(self, filas, **extra):
+    def cargar(self, filas, reactivar=(), **extra):
         leido = padron.leer(hacer_xlsx(filas, **{"ciclo": "202620271", **extra}))
         from django.contrib.auth.models import User
 
         usuario = User.objects.get_or_create(username="admin")[0]
-        return padron.cargar(leido, usuario=usuario, archivo="padron.xls")
+        return padron.cargar(
+            leido, usuario=usuario, archivo="padron.xls", reactivar=reactivar
+        )
 
     def test_la_primera_carga_crea_a_todos(self):
         carga = self.cargar([fila(1), fila(2, estatus="AI", grado=6.0)])
@@ -327,11 +329,64 @@ class CargaTest(TestCase):
         self.assertEqual(self.estados()["20000002"], E.EGRESADO)
         self.assertEqual(self.estados()["20000003"], E.BAJA)
 
-    def test_quien_vuelve_a_aparecer_se_reactiva(self):
+    # --- quien vuelve a aparecer: se pregunta, no se reactiva solo -------------
+    def test_quien_vuelve_a_aparecer_no_se_reactiva_solo(self):
         self.padron_y_se_van("bajas")
         carga = self.cargar([fila(1), fila(2)])
+        self.assertEqual(self.estados()["20000002"], E.BAJA)
+        self.assertEqual(self.estados()["20000003"], E.BAJA)
+        self.assertEqual(carga.reactivados, 0)
+
+    def test_si_se_elige_reactivarlo_vuelve_a_estar_activo(self):
+        self.padron_y_se_van("bajas")
+        carga = self.cargar([fila(1), fila(2), fila(3)], reactivar=["20000002"])
         self.assertEqual(self.estados()["20000002"], E.ACTIVO)
-        self.assertEqual((carga.reactivados, carga.actualizados), (1, 1))
+        self.assertEqual(self.estados()["20000003"], E.BAJA)  # no se eligió
+        self.assertEqual(carga.reactivados, 1)
+
+    def test_conserva_su_estado_pero_actualiza_sus_datos(self):
+        self.padron_y_se_van("egresados")
+        self.cargar([fila(1), fila(2, grado=9.0, correo="nuevo@uadec.edu.mx")])
+        alumno = Alumno.objects.get(matricula="20000002")
+        self.assertEqual(alumno.estado, E.EGRESADO)
+        self.assertEqual((alumno.semestre, alumno.correo), (9, "nuevo@uadec.edu.mx"))
+
+    def test_reactivar_solo_vale_para_quien_reaparece_siendo_inactivo(self):
+        self.padron_y_se_van("bajas")
+        # 20000003 no viene en el archivo; 20000001 ya está activo; 99999999 no existe
+        carga = self.cargar(
+            [fila(1), fila(2)], reactivar=["20000003", "20000001", "99999999"]
+        )
+        self.assertEqual(self.estados()["20000003"], E.BAJA)
+        self.assertEqual(self.estados()["20000001"], E.ACTIVO)
+        self.assertNotIn("99999999", self.estados())
+        self.assertEqual(carga.reactivados, 0)
+
+    def test_la_vista_previa_lista_a_los_que_reaparecen_y_no_cambia_nada(self):
+        self.padron_y_se_van("bajas")
+        Alumno.objects.filter(matricula="20000003").update(estado=E.EGRESADO)
+        leido = padron.leer(
+            hacer_xlsx([fila(1), fila(3, grado=5.0), fila(2, grado=10.0)])
+        )
+        resumen = padron.resumen(leido, padron.comparar(leido))
+        self.assertEqual(resumen["reaparecen"], 2)
+        self.assertEqual(
+            [(r["matricula"], r["estado"], r["estado_etiqueta"]) for r in resumen["reaparecidos"]],
+            [
+                ("20000002", "baja", "Baja"),
+                ("20000003", "egresado", "Egresado"),
+            ],
+        )
+        self.assertEqual(resumen["nuevos"] + resumen["cambian"], 0)
+        self.assertEqual(self.estados()["20000002"], E.BAJA)  # la vista previa no guarda
+
+    def test_la_vista_previa_lista_a_todos_los_que_reaparecen_no_solo_ejemplos(self):
+        total = padron.EJEMPLOS + 10
+        self.cargar([fila(i) for i in range(1, total + 2)])
+        Alumno.objects.update(estado=E.BAJA)
+        leido = padron.leer(hacer_xlsx([fila(i) for i in range(1, total + 2)]))
+        resumen = padron.resumen(leido, padron.comparar(leido))
+        self.assertEqual(len(resumen["reaparecidos"]), total + 1)
 
     # --- seguridad ------------------------------------------------------------
     def test_desactivar_a_muchos_exige_confirmacion_y_no_toca_nada_sin_ella(self):
@@ -466,6 +521,34 @@ class PadronApiTest(SinLimites, GestionBase):
         self.assertTrue(previa.data["requiere_confirmar_bajas"])
         self.cargar([fila(1)], confirmar_bajas="true", al_irse="egresados")
         self.assertEqual(Alumno.objects.filter(estado=E.EGRESADO).count(), 39)
+
+    def test_reaparecidos_en_la_vista_previa_y_reactivar_al_cargar(self):
+        self.cargar([fila(1), fila(2), fila(3)])
+        Alumno.objects.filter(matricula__in=["20000002", "20000003"]).update(
+            estado=E.BAJA
+        )
+        previa = self.subir(hacer_xlsx([fila(1), fila(2), fila(3)]))
+        self.assertEqual(previa.status_code, 200, previa.data)
+        self.assertEqual(previa.data["reaparecen"], 2)
+        self.assertEqual(
+            {r["matricula"]: r["estado_etiqueta"] for r in previa.data["reaparecidos"]},
+            {"20000002": "Baja", "20000003": "Baja"},
+        )
+        # Cargar sin elegir a nadie no reactiva a nadie.
+        self.cargar([fila(1), fila(2), fila(3)])
+        self.assertEqual(Alumno.objects.filter(estado=E.BAJA).count(), 2)
+        # Eligiendo a uno (el campo se repite en el formulario), solo ese vuelve.
+        r = self.subir(
+            hacer_xlsx([fila(1), fila(2), fila(3)]),
+            "padron-importar",
+            reactivar=["20000002"],
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data["reactivados"], 1)
+        self.assertEqual(
+            dict(Alumno.objects.values_list("matricula", "estado")),
+            {"20000001": E.ACTIVO, "20000002": E.ACTIVO, "20000003": E.BAJA},
+        )
 
     def test_la_estrategia_no_valida_es_400(self):
         r = self.subir(hacer_xlsx([fila(1)]), "padron-importar", al_irse="cualquiera")
@@ -639,9 +722,19 @@ class EmitirConPadronTest(SinLimites, GestionBase):
         self.assertEqual(self.emitir_a("20000001").status_code, 201)
         self.assertEqual(self.emitir_a("20000002", self.terminacion).status_code, 201)
 
-    def test_un_activo_puede_recibir_cualquier_documento(self):
+    def test_un_activo_recibe_los_documentos_normales(self):
         self.con_padron(m20000001=E.ACTIVO)
         self.assertEqual(self.emitir_a("20000001").status_code, 201)
+
+    def test_la_terminacion_no_va_a_un_activo_hasta_que_sea_egresado(self):
+        self.con_padron(m20000001=E.ACTIVO)
+        r = self.emitir_a("20000001", self.terminacion)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Sigue como alumno activo", r.data["alumno"]["matricula"])
+        self.assertIn("solo se emite a egresados", r.data["alumno"]["matricula"])
+        self.assertEqual(Documento.objects.count(), 0)
+        # Cuando el administrador lo marca egresado, ya se le puede emitir.
+        Alumno.objects.filter(matricula="20000001").update(estado=E.EGRESADO)
         self.assertEqual(self.emitir_a("20000001", self.terminacion).status_code, 201)
 
     def test_los_documentos_normales_solo_van_a_activos(self):

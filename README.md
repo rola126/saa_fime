@@ -328,16 +328,22 @@ estatus, grado…; el sistema busca solo el renglón de encabezados). **Cada vez
   defecto), «Según su último semestre» (de 9.º en adelante egresado, si no baja; es una suposición), «Todos
   son egresados» o «Todos son bajas». Quien ya recibió una
   constancia de terminación queda egresado salvo en «Todos bajas». Después se corrige uno por uno (selector
-  en cada fila) o varios a la vez (casillas y «Son egresados» / «Son bajas»). Si reaparece en un padrón
-  posterior, vuelve a **activo**.
+  en cada fila) o varios a la vez (casillas y «Son egresados» / «Son bajas»).
+- **Quien reaparece no se reactiva solo.** Si un inactivo (egresado, baja o por clasificar) vuelve a venir en un
+  padrón posterior, la revisión lo lista con su estado actual y una casilla **desmarcada**: solo quienes marques
+  (o con «Marcar a todos») vuelven a **activo**. Los demás siguen como estaban, aunque su correo, semestre y
+  estatus sí se actualizan. «Se reactivarán: N de M» avisa cuántos se marcaron antes de cargar.
 
 **Quién puede recibir qué.** Con un padrón cargado, a los alumnos **activos** se les emite cualquier
-documento. A los **egresados** (o a una matrícula que no está registrada) solo los tipos con «Acepta
-egresados», que de fábrica es la Constancia de Terminación; Estudios, Promedio y Justificante se rechazan.
-A las **bajas** y a quien sigue **por clasificar** no se les emite nada (a los por clasificar el mensaje pide
-al administrador que los clasifique). **Mientras no se haya cargado ningún padrón no cambia nada**: se
-emite como siempre. Al teclear la matrícula, el formulario avisa en verde o rojo antes de generar, llena el
-nombre y sugiere el semestre y la situación académica (siempre editables); el servidor vuelve a revisar la regla.
+documento **menos** los que tienen «Acepta egresados» (de fábrica, la Constancia de Terminación): esos
+**solo se emiten a egresados** y un activo no los recibe hasta que el administrador lo marque como egresado
+(Administración → Alumnos). Una **matrícula que no existe** se presume egresada: puede recibir la terminación
+y queda registrada como egresada (nunca como activa), pero no Estudios, Promedio ni Justificante. Solo el
+administrador da de alta alumnos activos, al cargar el padrón. A las **bajas** y a quien sigue **por clasificar**
+no se les emite nada (a los por clasificar el mensaje pide al administrador que los clasifique). **Mientras no
+se haya cargado ningún padrón no cambia nada**: se emite como siempre (y quien se da de alta al emitir nace
+activo). Al teclear la matrícula, el formulario avisa en verde o rojo antes de generar, llena el nombre y
+sugiere el semestre y la situación académica (siempre editables); el servidor vuelve a revisar la regla.
 
 El archivo trae datos personales reales: **no se sube a GitHub** (ni se pega en el repositorio). Solo se
 procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuándo, ciclo y conteos) en
@@ -366,7 +372,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `PATCH /api/gestion/alumnos/{id}/` | **Solo admin**: cambia solo `estado` (`activo`, `egresado`, `baja`, `por_clasificar`) |
 | `POST /api/gestion/alumnos/clasificar/` | **Solo admin**: `{"ids": [...], "estado": "egresado"\|"baja"\|"por_clasificar"}` (máx. 500); nunca toca a los activos |
 | `POST /api/gestion/alumnos/padron-vista-previa/` | **Solo admin**: sube el archivo (`multipart`, campo `archivo`) y devuelve qué cambiaría; no guarda nada. 400 `{"archivo": [...]}` si no sirve |
-| `POST /api/gestion/alumnos/padron-importar/` | **Solo admin**: `archivo`, `al_irse` (`despues`, `semestre`, `egresados`, `bajas`) y `confirmar_bajas`. 201 con el registro de la carga; 409 con `requiere_confirmar_bajas` si desactivaría a demasiados |
+| `POST /api/gestion/alumnos/padron-importar/` | **Solo admin**: `archivo`, `al_irse` (`despues`, `semestre`, `egresados`, `bajas`), `confirmar_bajas` y `reactivar` (matrículas de inactivos que reaparecen y que sí vuelven a activo; el campo se repite, por omisión ninguna). La vista previa devuelve `reaparecidos` (todos, con su estado) para elegir. 201 con el registro de la carga; 409 con `requiere_confirmar_bajas` si desactivaría a demasiados |
 | `GET /api/padron/` | Si ya hay un padrón cargado y de qué ciclo (`cargado`, `ciclo`, `fecha`) |
 | `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración; el alumno con su `estado`, `semestre` y `situacion`, nunca el correo) |
 | `GET /salud/` | **Pública**: estado de la aplicación y la base de datos (la usa Docker) |

@@ -9,7 +9,9 @@ export default defineConfig({
     proxy: {
       '/api': 'http://localhost:8000',
       // Panel de administración de Django (usuarios y plantillas) y sus estáticos.
-      '/admin': 'http://localhost:8000',
+      // Solo /admin y /admin/...: un '/admin' a secas atraparía también /administracion (la
+      // pantalla de React) y al recargar esa página daría 404 en desarrollo.
+      '^/admin(/|$)': 'http://localhost:8000',
       '/static': 'http://localhost:8000',
     },
   },

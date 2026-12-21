@@ -35,6 +35,8 @@ export default function PadronPanel({ onCargado, onCerrar }: Props) {
   const [vista, setVista] = useState<VistaPreviaPadron | null>(null)
   const [alIrse, setAlIrse] = useState<EstrategiaBajas>('despues')
   const [confirmado, setConfirmado] = useState(false)
+  // Matrículas de inactivos que reaparecen y que sí se vuelven a activar (por omisión, ninguna).
+  const [reactivar, setReactivar] = useState<Set<string>>(new Set())
   const [errores, setErrores] = useState<string[]>([])
   const [trabajando, setTrabajando] = useState(false)
 
@@ -42,6 +44,7 @@ export default function PadronPanel({ onCargado, onCerrar }: Props) {
     setArchivo(e.target.files?.[0] ?? null)
     setVista(null) // otro archivo: hay que revisarlo de nuevo
     setConfirmado(false)
+    setReactivar(new Set())
     setErrores([])
   }
 
@@ -49,6 +52,7 @@ export default function PadronPanel({ onCargado, onCerrar }: Props) {
     if (!archivo) return
     setTrabajando(true)
     setErrores([])
+    setReactivar(new Set())
     try {
       const formulario = new FormData()
       formulario.append('archivo', archivo)
@@ -72,11 +76,21 @@ export default function PadronPanel({ onCargado, onCerrar }: Props) {
       formulario.append('archivo', archivo)
       formulario.append('al_irse', alIrse)
       formulario.append('confirmar_bajas', confirmado ? 'true' : 'false')
+      for (const matricula of reactivar) formulario.append('reactivar', matricula)
       onCargado(await api.postForm<CargaPadron>('/gestion/alumnos/padron-importar/', formulario))
     } catch (e) {
       setErrores([primerMensaje(e)])
       setTrabajando(false)
     }
+  }
+
+  function marcar(matricula: string, si: boolean) {
+    setReactivar((antes) => {
+      const ahora = new Set(antes)
+      if (si) ahora.add(matricula)
+      else ahora.delete(matricula)
+      return ahora
+    })
   }
 
   const destino = vista?.al_irse[alIrse]
@@ -141,9 +155,9 @@ export default function PadronPanel({ onCargado, onCerrar }: Props) {
             <li>
               <strong>{vista.sin_cambios}</strong> sin cambios
             </li>
-            {vista.reactivados > 0 && (
+            {vista.reaparecen > 0 && (
               <li>
-                <strong>{vista.reactivados}</strong> vuelven a estar activos
+                <strong>{vista.reaparecen}</strong> inactivos reaparecen
               </li>
             )}
             <li>
@@ -157,6 +171,59 @@ export default function PadronPanel({ onCargado, onCerrar }: Props) {
                 <li key={a}>{a}</li>
               ))}
             </ul>
+          )}
+
+          {vista.reaparecen > 0 && (
+            <fieldset className="dejan-de-aparecer reaparecen">
+              <legend>
+                {vista.reaparecen} alumnos que estaban inactivos vuelven a aparecer en este padrón:
+                ¿los reactivo?
+              </legend>
+              <p className="ayuda">
+                Si no marcas a nadie, siguen como estaban (egresado, baja o por clasificar); sus
+                datos —correo, semestre, estatus— sí se actualizan. Marca solo a quienes deben
+                volver a estar activos.
+              </p>
+              <div className="acciones">
+                <button
+                  type="button"
+                  className="btn secundario"
+                  onClick={() => setReactivar(new Set(vista.reaparecidos.map((r) => r.matricula)))}
+                >
+                  Marcar a todos
+                </button>
+                <button
+                  type="button"
+                  className="btn secundario"
+                  disabled={reactivar.size === 0}
+                  onClick={() => setReactivar(new Set())}
+                >
+                  Quitar las marcas
+                </button>
+              </div>
+              <ul className="lista-reaparecen">
+                {vista.reaparecidos.map((r) => (
+                  <li key={r.matricula}>
+                    <label className="casilla-linea">
+                      <input
+                        type="checkbox"
+                        checked={reactivar.has(r.matricula)}
+                        onChange={(e) => marcar(r.matricula, e.target.checked)}
+                      />
+                      <span>
+                        {r.nombre}{' '}
+                        <span className="ayuda">
+                          {r.matricula} · {r.estado_etiqueta}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <p aria-live="polite">
+                Se reactivarán: <strong>{reactivar.size}</strong> de {vista.reaparecen}.
+              </p>
+            </fieldset>
           )}
 
           {vista.bajas > 0 && (

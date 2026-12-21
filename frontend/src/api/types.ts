@@ -317,6 +317,12 @@ interface PersonaDelPadron {
   nombre: string
 }
 
+/** Alumno inactivo que vuelve a aparecer en el padrón: se pregunta si se reactiva. */
+export interface Reaparecido extends PersonaDelPadron {
+  estado: string
+  estado_etiqueta: string
+}
+
 export interface VistaPreviaPadron {
   archivo: string
   ciclo: string
@@ -325,12 +331,14 @@ export interface VistaPreviaPadron {
   nuevos: number
   cambian: number
   sin_cambios: number
-  reactivados: number
+  reaparecen: number
   bajas: number
   activos_actuales: number
   sin_correo: number
   al_irse: Record<EstrategiaBajas, { egresados: number; bajas: number; por_clasificar: number }>
   por_estatus: { codigo: string; etiqueta: string; total: number }[]
+  /** Todos los inactivos que reaparecen (no solo ejemplos): de aquí se elige a quién reactivar. */
+  reaparecidos: Reaparecido[]
   ejemplos: {
     nuevos: PersonaDelPadron[]
     cambian: (PersonaDelPadron & { cambios: string[] })[]
