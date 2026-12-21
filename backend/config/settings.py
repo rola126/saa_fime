@@ -19,6 +19,14 @@ if not SECRET_KEY:
         raise RuntimeError("Define DJANGO_SECRET_KEY (o DJANGO_DEBUG=1 en desarrollo).")
     SECRET_KEY = "solo-para-desarrollo-local"  # noqa: S105  # nosec B105
 
+# Cuántos proxies hay delante (0 = ninguno). Con 0 la IP del cliente es la de la conexión
+# y la cabecera X-Forwarded-For se ignora: si no, cualquiera esquivaría los límites de
+# intentos cambiándola en cada petición. Con el proxy de Docker (Caddy): 1.
+NUM_PROXIES = int(os.environ.get("NUM_PROXIES", "0"))
+if NUM_PROXIES:
+    # Detrás del proxy la conexión llega por HTTP; su cabecera dice si la visita usó HTTPS.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 # Orígenes (https://servidor) que pueden enviar formularios si hay un proxy con HTTPS.
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
@@ -48,6 +56,7 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
+    "constancias.seguridad.LimiteAccesoAdminMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -135,10 +144,7 @@ REST_FRAMEWORK = {
         "login_usuario": "10/min",
         "correo": "30/hour",  # envíos de documentos por correo, por usuario
     },
-    # Cuántos proxies hay delante. Con 0 (sin proxy) la IP del cliente es la de la
-    # conexión y la cabecera X-Forwarded-For se ignora: si no, cualquiera esquivaría
-    # los límites de intentos cambiándola en cada petición. Con un proxy inverso: 1.
-    "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "0")),
+    "NUM_PROXIES": NUM_PROXIES,
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
 }
 

@@ -1,0 +1,19 @@
+# Proxy inverso con HTTPS automático (certificado gratuito de Let's Encrypt, que se renueva solo).
+# {$DOMINIO} viene del archivo .env (p. ej. tramites.fimemonclova.edu.mx). Para que el
+# certificado se emita, ese nombre debe apuntar a este servidor y los puertos 80 y 443
+# estar abiertos. Caddy manda el HTTP al HTTPS por su cuenta.
+{$DOMINIO} {
+	encode zstd gzip
+
+	# El sistema es interno y la verificación se abre solo con el código del documento:
+	# que los buscadores no indexen nada.
+	header X-Robots-Tag "noindex, nofollow"
+
+	# Tope de lo que se puede subir (el padrón pesa hasta 5 MB; la aplicación valida lo suyo).
+	request_body {
+		max_size 8MB
+	}
+
+	# "web" es la aplicación dentro de Docker; su puerto no se publica fuera de este proxy.
+	reverse_proxy web:8000
+}

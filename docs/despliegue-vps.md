@@ -1,0 +1,183 @@
+# Poner el sistema en internet (VPS con Docker)
+
+Guía para instalar el sistema en un **VPS** (por ejemplo de Hostinger) y abrirlo en un subdominio de la
+Facultad, p. ej. `tramites.fimemonclova.edu.mx`. La verificación de documentos vive en el mismo sitio:
+el QR de cada documento abre `https://tramites.fimemonclova.edu.mx/verificar/CÓDIGO`.
+
+```
+Internet ──► Caddy (puertos 80 y 443, HTTPS automático) ──► aplicación (Django + React) ──► base de datos (archivo SQLite)
+                                                              sin puerto público              en un volumen de Docker
+```
+
+- **Solo Caddy escucha en internet.** La aplicación no publica ningún puerto y la base de datos es un archivo:
+  no hay puerto de base de datos que alguien pueda alcanzar.
+- El certificado HTTPS (Let's Encrypt) lo pide y lo renueva Caddy solo.
+- Hostinger **no** da soporte técnico en un VPS: las actualizaciones y los respaldos son responsabilidad nuestra
+  (esta guía los cubre).
+
+## Qué necesitas antes de empezar
+
+1. Un **VPS** contratado (el dueño de la cuenta de Hostinger debe contratarlo). Con 1 vCPU y 2–4 GB de RAM sobra.
+   Al crearlo elige la plantilla **Ubuntu 24.04 con Docker** (así ya viene Docker y Docker Compose).
+2. La **IP pública** del VPS (aparece en su panel).
+3. Poder editar el **DNS** del dominio `fimemonclova.edu.mx`.
+4. El repositorio del sistema. Si es privado, en el servidor usa una *deploy key* de solo lectura; **nunca
+   escribas tu contraseña de GitHub en el servidor**.
+
+## 1. Apuntar el subdominio al VPS (DNS)
+
+En el panel donde se administra el DNS del dominio (en Hostinger: **Dominios → fimemonclova.edu.mx → DNS**):
+
+| Tipo | Nombre | Apunta a | TTL |
+|---|---|---|---|
+| `A` | `tramites` | la IP del VPS | 300 |
+
+- Si ya existe un registro para `tramites` (el del hosting compartido), **reemplázalo**: un mismo nombre no puede
+  apuntar a dos servidores. El sitio principal `fimemonclova.edu.mx` y el correo **no se tocan**.
+- Si el DNS lo administra otra institución, pídeles ese registro `A`.
+- Comprueba que ya apunta bien (puede tardar unos minutos): `nslookup tramites.fimemonclova.edu.mx` debe
+  devolver la IP del VPS. **Sin esto, Caddy no puede obtener el certificado.**
+
+## 2. Preparar el servidor
+
+Entra por SSH (`ssh root@IP-DEL-VPS`; Hostinger también ofrece una terminal en su panel) y:
+
+```bash
+apt update && apt -y upgrade
+apt -y install ufw unattended-upgrades fail2ban
+
+# Firewall: solo SSH, web y HTTPS.
+ufw allow OpenSSH
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw allow 443/udp
+ufw --force enable
+```
+
+- Si el panel del VPS tiene su propio firewall, deja abiertos solo **22, 80 y 443**.
+- **No abras el puerto 8000**: la aplicación no debe alcanzarse sin pasar por Caddy. Ojo: Docker se salta
+  `ufw` con los puertos que publica, así que **nunca agregues `ports:` al servicio `web`** del
+  `docker-compose.yml`; la protección es que ese servicio no publica nada.
+- Recomendado: entrar por **llave SSH** en vez de contraseña y desactivar la contraseña
+  (`PasswordAuthentication no` en `/etc/ssh/sshd_config`). `fail2ban` frena los intentos repetidos por SSH.
+
+## 3. Descargar el sistema
+
+```bash
+git clone https://github.com/rola126/Generador-de_Constancias_FIME.git
+cd Generador-de_Constancias_FIME
+git checkout main        # la rama estable; `develop` es solo para pruebas
+```
+
+## 4. Configurar (`.env`)
+
+```bash
+cp .env.example .env
+docker run --rm python:3.13-slim python -c "import secrets; print(secrets.token_urlsafe(50))"   # copia el resultado
+nano .env
+chmod 600 .env
+```
+
+En `.env` pon:
+
+- `DJANGO_SECRET_KEY=` la cadena que generaste (obligatoria; guárdala también en tu gestor de contraseñas).
+- `DOMINIO=tramites.fimemonclova.edu.mx` (sin `https://`).
+
+De `DOMINIO` salen solos el certificado, los hosts permitidos y la dirección del QR. Los textos del PDF y el
+correo son opcionales (ver los comentarios de `.env.example`).
+
+## 5. Arrancar
+
+```bash
+docker compose up -d --build
+docker compose ps                  # los dos servicios deben estar «running» (la aplicación, «healthy»)
+docker compose logs -f caddy       # debe decir que obtuvo el certificado; Ctrl+C para salir
+```
+
+Abre `https://tramites.fimemonclova.edu.mx`: debe mostrar la pantalla de «Entrar» con el candado.
+`http://…` redirige solo a `https://…`.
+
+## 6. Crear el administrador y los usuarios
+
+```bash
+docker compose exec web python manage.py createsuperuser      # pide usuario y contraseña (10+ caracteres)
+```
+
+Entra al sistema con ese usuario. Los demás usuarios (secretarias, otros administradores) se crean en
+**Administración → Usuarios → Nuevo usuario**. El padrón de estudiantes se sube desde **Administración → Alumnos**
+con el navegador: **nunca** lo subas a GitHub ni lo copies al repositorio.
+
+## 7. Probar la verificación pública
+
+1. Emite un documento de prueba.
+2. Abre el enlace del QR (o `https://tramites.fimemonclova.edu.mx/verificar/CÓDIGO`) **desde un celular con
+   datos móviles**, sin haber entrado al sistema: debe mostrar «vigente» con los datos del documento.
+3. Cancela ese documento y vuelve a abrir el enlace: debe mostrar «cancelado».
+4. Si el servidor ya tenía documentos de prueba antes de abrirlo al público, bórralos antes con
+   `docker compose exec web python manage.py vaciar_documentos` (muestra lo que borraría) y luego
+   `… vaciar_documentos --confirmar`. Los QR de documentos emitidos con otra dirección dejan de validar.
+
+## 8. Cuando todo funcione: HSTS
+
+En `.env` descomenta `DJANGO_HSTS_SECONDS=31536000` y aplica con `docker compose up -d`. Así los navegadores
+exigen HTTPS siempre. Es difícil de deshacer, por eso se activa al final.
+
+## Respaldos (obligatorio)
+
+Todo —documentos, PDF, usuarios, padrón— está en un solo archivo. El script hace una copia coherente, verifica
+que no esté dañada y borra las de más de 14 días:
+
+```bash
+sh docker/respaldar.sh                 # respaldo ahora, en ./respaldo
+crontab -e                             # y añade esta línea para uno cada noche a las 2:00
+0 2 * * * sh /root/Generador-de_Constancias_FIME/docker/respaldar.sh >> /var/log/respaldo-constancias.log 2>&1
+```
+
+(Ajusta la ruta si clonaste en otra carpeta.) **Un respaldo que vive solo en el servidor no sirve si el servidor se
+pierde.** Cada semana, descarga los respaldos a una computadora o disco que no esté siempre conectado:
+
+```powershell
+scp "root@IP-DEL-VPS:/root/Generador-de_Constancias_FIME/respaldo/db-*.sqlite3" .
+```
+
+Además, activa las copias del propio VPS en el panel de Hostinger si el plan las ofrece. Los respaldos tienen
+**datos personales de alumnos**: guárdalos cifrados o bajo llave, nunca en una carpeta compartida o sincronizada
+ni en GitHub. Prueba de vez en cuando que se pueden restaurar:
+
+```bash
+docker compose stop web
+docker compose cp ./respaldo/db-AAAAMMDD-HHMMSS.sqlite3 web:/data/db.sqlite3
+docker compose run --rm --no-deps -u root --entrypoint sh web -c "chown app:app /data/db.sqlite3"
+docker compose start web
+```
+
+## Actualizar a una versión nueva
+
+```bash
+cd Generador-de_Constancias_FIME
+sh docker/respaldar.sh                   # siempre respalda antes
+git pull
+docker compose up -d --build             # las migraciones corren solas al arrancar
+```
+
+## Si algo falla
+
+| Síntoma | Causa probable |
+|---|---|
+| El navegador dice «conexión no segura» o no abre | El DNS aún no apunta al VPS, o los puertos 80/443 están cerrados (firewall del VPS). Revisa `docker compose logs caddy`. |
+| «400 Bad Request» | Entraste con un nombre distinto a `DOMINIO` (por ejemplo por la IP). Usa siempre el subdominio. |
+| «403 CSRF» al entrar a `/admin/` | `DOMINIO` mal escrito en `.env`, o con `http://` / barra final. Corrígelo y `docker compose up -d`. |
+| «Demasiados intentos» | Se pasó del límite de intentos de contraseña (10 por minuto). Espera un minuto. |
+| La aplicación no arranca | `docker compose logs web`. Lo más común: falta `DJANGO_SECRET_KEY` en `.env`. |
+
+## Lista de seguridad antes de abrirlo a todos
+
+- [ ] `DJANGO_SECRET_KEY` larga y aleatoria; `.env` con permisos `600` y fuera de git.
+- [ ] Solo los puertos 22, 80 y 443 abiertos; SSH por llave.
+- [ ] Administrador con contraseña larga; las secretarias, **sin** la casilla «Administrador».
+- [ ] Respaldo nocturno programado **y** una copia semanal fuera del servidor.
+- [ ] HSTS activado tras comprobar que HTTPS funciona.
+- [ ] Probada la verificación desde un celular con datos móviles.
+- [ ] El padrón real solo se subió desde el navegador (nada de datos reales en GitHub).
+- [ ] Actualizaciones del sistema operativo automáticas (`unattended-upgrades`) y, de vez en cuando,
+      `docker compose pull caddy && docker compose up -d --build` para actualizar también el proxy.

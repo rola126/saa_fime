@@ -1,22 +1,51 @@
-# Servidor de la facultad: `docker compose up -d --build`. Configuración en .env (ver .env.example).
+# Servidor en internet (VPS): `docker compose up -d --build`. Configuración en .env (ver .env.example).
+# Guía paso a paso: docs/despliegue-vps.md
 name: constancias-fime
 
 services:
+  # La aplicación (API + frontend). No publica ningún puerto: solo Caddy puede llegar a ella.
   web:
     build: .
     image: constancias-fime
     container_name: constancias-fime
     restart: unless-stopped
-    ports:
-      - "${PUERTO:-8000}:8000"
+    expose:
+      - "8000"
     env_file:
       - path: .env
         required: false
     environment:
       DJANGO_DEBUG: "0"
-      DJANGO_HTTPS: "${DJANGO_HTTPS:-0}"
+      DJANGO_HTTPS: "1"
+      # Hay un proxy delante (Caddy): se confía en su X-Forwarded-For y X-Forwarded-Proto.
+      NUM_PROXIES: "1"
+      # 127.0.0.1 y localhost son para la revisión de salud del propio contenedor.
+      DJANGO_ALLOWED_HOSTS: "${DOMINIO:?Define DOMINIO en .env (ver .env.example)},127.0.0.1,localhost"
+      CSRF_TRUSTED_ORIGINS: "https://${DOMINIO}"
+      # La dirección que abre el QR de cada documento.
+      VERIFY_BASE_URL: "https://${DOMINIO}/verificar"
     volumes:
       - datos:/data
 
+  # Proxy con HTTPS automático: lo único que escucha en internet (puertos 80 y 443).
+  caddy:
+    image: caddy:2
+    container_name: constancias-fime-caddy
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMINIO: "${DOMINIO:?Define DOMINIO en .env (ver .env.example)}"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_datos:/data
+      - caddy_config:/config
+
 volumes:
   datos:
+  caddy_datos:
+  caddy_config:

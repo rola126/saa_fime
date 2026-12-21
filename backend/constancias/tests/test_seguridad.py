@@ -217,3 +217,54 @@ class AccesoSinCredencialesTest(TestCase):
         ).json()["refresh"]
         r = cliente.get("/api/auth/yo/", HTTP_AUTHORIZATION=f"Bearer {refresco}")
         self.assertEqual(r.status_code, 401)
+
+
+class LimiteAdminLoginTest(TestCase):
+    """El formulario de /admin/login/ no se puede atacar por fuerza bruta."""
+
+    def setUp(self):
+        cache.clear()
+
+    def enviar(self, usuario="x", ip="10.0.0.1"):
+        return self.client.post(
+            "/admin/login/",
+            {"username": usuario, "password": "mala"},
+            REMOTE_ADDR=ip,
+        )
+
+    def test_corta_despues_de_diez_intentos_desde_la_misma_ip(self):
+        for n in range(10):
+            # Contraseña mala: vuelve a mostrar el formulario con el error.
+            self.assertEqual(self.enviar(usuario=f"u{n}").status_code, 200)
+        self.assertEqual(self.enviar(usuario="otro").status_code, 429)
+
+    def test_corta_a_un_usuario_aunque_los_intentos_vengan_de_muchas_ips(self):
+        for n in range(10):
+            self.assertEqual(self.enviar(ip=f"10.0.1.{n}").status_code, 200)
+        self.assertEqual(self.enviar(ip="10.0.9.9").status_code, 429)
+
+    def test_ver_el_formulario_no_cuenta(self):
+        for _ in range(30):
+            self.assertEqual(self.client.get("/admin/login/").status_code, 200)
+        self.assertEqual(self.enviar().status_code, 200)
+
+    def test_otro_usuario_desde_otra_ip_no_se_ve_afectado(self):
+        for _ in range(11):
+            self.enviar()
+        self.assertEqual(self.enviar(usuario="maria", ip="10.0.2.2").status_code, 200)
+
+    @override_settings(REST_FRAMEWORK={**settings.REST_FRAMEWORK, "NUM_PROXIES": 1})
+    def test_el_limite_aplica_con_la_ip_que_declara_el_proxy(self):
+        """Detrás de Caddy todos llegan de la misma conexión; cuenta X-Forwarded-For."""
+
+        def enviar(usuario, ip):
+            return self.client.post(
+                "/admin/login/",
+                {"username": usuario, "password": "x"},
+                HTTP_X_FORWARDED_FOR=ip,
+            )
+
+        for n in range(10):
+            enviar(f"a{n}", "203.0.113.7")
+        self.assertEqual(enviar("b", "203.0.113.7").status_code, 429)
+        self.assertEqual(enviar("c", "203.0.113.8").status_code, 200)

@@ -10,12 +10,17 @@ la lista: toda respuesta, venga de donde venga, pasa por él al salir.
   que sirve este mismo servidor, de modo que un texto inyectado no puede correr código
   ni mandar datos a otro sitio. No se aplica al panel ``/admin/`` de Django, que trae
   algunos scripts dentro de la página.
+* ``LimiteAccesoAdminMiddleware``: frena la fuerza bruta contra el formulario de
+  ``/admin/login/``, que (a diferencia del login de la API) no tiene límite propio.
 
 Si en algún navegador la política estorbara (p. ej. al abrir un PDF), se apaga con
 ``DJANGO_CSP=0`` sin tocar las demás cabeceras.
 """
 
 from django.conf import settings
+from django.core.cache import cache
+from django.http import HttpResponse
+from rest_framework.throttling import BaseThrottle
 
 POLITICA_CSP = "; ".join(
     (
@@ -47,3 +52,45 @@ class CabecerasSeguridadMiddleware:
         if es_html and settings.CSP_ACTIVA and not request.path.startswith("/admin/"):
             respuesta.headers.setdefault("Content-Security-Policy", POLITICA_CSP)
         return respuesta
+
+
+class LimiteAccesoAdminMiddleware:
+    """Limita los intentos de contraseña del formulario de ``/admin/login/``.
+
+    Con el sistema en internet cualquiera puede probar contraseñas ahí. Se cuentan los
+    envíos del formulario por IP y por nombre de usuario (como el login de la API):
+    pasado el tope, responde 429 durante el resto del minuto. Ver el formulario no cuenta.
+    """
+
+    RUTA = "/admin/login/"
+    INTENTOS = 10  # por minuto, por IP y por usuario
+    VENTANA = 60  # segundos
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        """Corta el envío del formulario si ya se pasó del límite."""
+        if request.method == "POST" and request.path == self.RUTA:
+            usuario = str(request.POST.get("username", "")).strip().lower()[:150]
+            claves = [f"admin-login-ip:{BaseThrottle().get_ident(request)}"]
+            if usuario:
+                claves.append(f"admin-login-usuario:{usuario}")
+            # Se cuentan todas (sin cortar en la primera) para que ambos contadores avancen.
+            excedido = [self._contar(clave) > self.INTENTOS for clave in claves]
+            if any(excedido):
+                return HttpResponse(
+                    "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
+                    status=429,
+                    content_type="text/plain; charset=utf-8",
+                )
+        return self.get_response(request)
+
+    def _contar(self, clave: str) -> int:
+        """Suma un intento a ``clave`` y devuelve cuántos van en esta ventana."""
+        cache.add(clave, 0, self.VENTANA)
+        try:
+            return cache.incr(clave)
+        except ValueError:  # la clave venció entre el add y el incr
+            cache.set(clave, 1, self.VENTANA)
+            return 1

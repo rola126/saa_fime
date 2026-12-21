@@ -1,16 +1,16 @@
 # Generador de Constancias FIME
 
-Sistema local para que las secretarias emitan constancias y otros documentos **100 % digitales** (PDF sin
+Sistema web para que las secretarias emitan constancias y otros documentos **100 % digitales** (PDF sin
 firma ni impresión) que cualquiera puede verificar en un portal público, con control de pago
 (pagado / no pagado / beca) y sincronización con la web de la FIME.
 
 ```
 backend/    API REST (Django + Django REST Framework + JWT)
 frontend/   SPA responsiva (React + TypeScript + Vite)
-Dockerfile, docker-compose*.yml, docker/   Instalación en el servidor de la facultad
+Dockerfile, docker-compose.yml, docker/   Instalación en el servidor (VPS en internet, con HTTPS)
 ```
 
-**Para instalar en el servidor de la facultad ve a [Instalación en el servidor (Docker)](#instalación-en-el-servidor-docker).**
+**Para instalar en el servidor (internet) ve a [Instalación en el servidor (Docker, en internet)](#instalación-en-el-servidor-docker-en-internet).**
 Lo siguiente es para desarrollar en una computadora Windows.
 
 ## Puesta en marcha (desarrollo, Windows)
@@ -65,54 +65,54 @@ desarrollo, ni desde la misma computadora, ni en `/admin/`). Una cuenta nueva no
 > `changepassword administrador`, o crea otro administrador y desactiva ese desde Administración → Usuarios.
 > Si todavía quedara `AUTH_DISABLED` en algún script o `.env`, ya no hace nada: se ignora.
 
-## Instalación en el servidor (Docker)
+## Instalación en el servidor (Docker, en internet)
 
-Una sola instancia compartida en un servidor de la facultad; las secretarias entran con el navegador por la
-red local. La imagen incluye la API y el frontend (un solo puerto) y guarda la base de datos (con todos los PDF emitidos) en
-un volumen (`datos`), así que se puede recrear el contenedor sin perder nada.
+El sistema corre en un **VPS** con Docker, en un subdominio de la Facultad (p. ej. `tramites.fimemonclova.edu.mx`),
+y **la verificación de documentos vive en el mismo sitio** (`/verificar/CÓDIGO`, la dirección del QR). Son dos
+contenedores: **Caddy** (el único que escucha en internet, puertos 80 y 443, con HTTPS automático) y la aplicación
+(API + frontend, sin puerto público). La base de datos (con todos los PDF emitidos) está en un volumen (`datos`), así
+que se puede recrear el contenedor sin perder nada.
 
-Requisitos: Docker Engine con Docker Compose **2.24 o más nuevo**.
+**Guía completa, paso a paso (DNS, firewall, arranque, respaldos, actualización): [docs/despliegue-vps.md](docs/despliegue-vps.md).**
+
+Resumen, en el servidor (Docker Engine con Docker Compose **2.24 o más nuevo**):
 
 ```bash
-cp .env.example .env        # en Windows: copy .env.example .env
-# Edita .env: DJANGO_SECRET_KEY (obligatoria), DJANGO_ALLOWED_HOSTS (nombre/IP del servidor) y VERIFY_BASE_URL.
+cp .env.example .env        # edita DJANGO_SECRET_KEY y DOMINIO; luego: chmod 600 .env
 docker run --rm python:3.13-slim python -c "import secrets; print(secrets.token_urlsafe(50))"   # para la clave
 
 docker compose up -d --build
 docker compose exec web python manage.py createsuperuser     # primer administrador
 ```
 
-Abre `http://<servidor>:8000` y entra con ese administrador. Las secretarias y demás usuarios se crean en
-**Administración → Usuarios** (o en `/admin/`; las secretarias **sin** la casilla «Administrador»). El contenedor arranca solo con el servidor (`restart: unless-stopped`) y
-Docker lo vigila con `GET /salud/`.
+Abre `https://<DOMINIO>` y entra con ese administrador (el DNS del subdominio debe apuntar ya al servidor). Las
+secretarias y demás usuarios se crean en **Administración → Usuarios** (o en `/admin/`; las secretarias **sin** la
+casilla «Administrador»). Los contenedores arrancan solos con el servidor (`restart: unless-stopped`) y Docker vigila
+la aplicación con `GET /salud/`.
 
 | Tarea | Comando |
 |---|---|
-| Estado / bitácora | `docker compose ps` · `docker compose logs -f web` |
-| Actualizar a una versión nueva | `git pull && docker compose up -d --build` (las migraciones corren al arrancar) |
+| Estado / bitácora | `docker compose ps` · `docker compose logs -f web` (o `caddy`) |
+| Actualizar a una versión nueva | `sh docker/respaldar.sh && git pull && docker compose up -d --build` (las migraciones corren al arrancar) |
 | Restaurar el texto de las plantillas | poner `ACTUALIZAR_PLANTILLAS=1` en `.env` y `docker compose up -d` (pierde ediciones; quítalo después) |
 | Detener / volver a arrancar | `docker compose stop` · `docker compose start` |
 
-**Respaldo** (hazlo a diario; todo —documentos, PDF emitidos y usuarios— está en un solo archivo, la base de datos):
-
-```bash
-docker compose exec -T web python -c "import sqlite3; o=sqlite3.connect('/data/db.sqlite3'); d=sqlite3.connect('/data/respaldo.sqlite3'); o.backup(d); d.close()"
-docker compose cp web:/data/respaldo.sqlite3 ./respaldo/db.sqlite3
-docker compose exec -T web rm /data/respaldo.sqlite3
-```
-
-**Restauración** en un servidor nuevo o tras perder el volumen:
+**Respaldo** (a diario; todo —documentos, PDF emitidos y usuarios— está en un solo archivo, la base de datos).
+`sh docker/respaldar.sh` hace una copia coherente, comprueba que no esté dañada y borra las de más de 14 días
+(cómo programarlo cada noche y copiarlo fuera del servidor: ver la guía). **Restauración** en un servidor nuevo o
+tras perder el volumen:
 
 ```bash
 docker compose up -d --no-start
-docker compose cp ./respaldo/db.sqlite3 web:/data/db.sqlite3
+docker compose cp ./respaldo/db-AAAAMMDD-HHMMSS.sqlite3 web:/data/db.sqlite3
 docker compose run --rm --no-deps -u root --entrypoint sh web -c "chown -R app:app /data"
 docker compose start
 ```
 
-Notas: el tráfico dentro de la red va sin cifrar (HTTP); si se pone un proxy con HTTPS delante, define
-`DJANGO_HTTPS=1` y `CSRF_TRUSTED_ORIGINS=https://<servidor>` en `.env`. Si el nombre con que se entra no está en
-`DJANGO_ALLOWED_HOSTS`, Django responde «400 Bad Request».
+Notas: `DOMINIO` es lo único que hay que poner para la red: de ahí salen el certificado, `DJANGO_ALLOWED_HOSTS`,
+`CSRF_TRUSTED_ORIGINS` y `VERIFY_BASE_URL`. Si el nombre con que se entra no es `DOMINIO`, Django responde
+«400 Bad Request». Para probar el conjunto en tu computadora: `DOMINIO=localhost` en `.env` (el navegador avisa del
+certificado de prueba) y entra a `https://localhost`.
 
 ## La base de datos: dónde está y cómo no exponerla
 
@@ -130,10 +130,10 @@ web no entrega archivos del servidor (solo el frontend compilado y la API), así
 - **Los respaldos contienen todo** (alumnos, documentos, PDF y usuarios): guárdalos en un disco o USB fuera de línea
   (ver «Contra ransomware»), nunca en una carpeta compartida o sincronizada ni en git. Un archivo `.sqlite3` suelto
   vale lo mismo que la base.
-- **Lo que sí hay que cuidar** es el servidor: quién tiene cuenta en él, que el sistema esté actualizado y que la
-  aplicación no quede en Internet. Sin HTTPS, las contraseñas viajan sin cifrar por la red (ver «Antes de usarlo de
-  verdad»). `docker-compose.yml` publica el puerto de la **aplicación** en todas las interfaces, para que las
-  secretarias entren por la red de la facultad; si hay un proxy en la misma máquina, cámbialo a `"127.0.0.1:8000:8000"`.
+- **Lo que sí hay que cuidar** es el servidor: quién tiene cuenta en él (SSH por llave, firewall con solo los
+  puertos 22, 80 y 443), que el sistema esté actualizado y que los respaldos no se pierdan (ver
+  [docs/despliegue-vps.md](docs/despliegue-vps.md)). En internet lo único expuesto es Caddy con HTTPS: el servicio `web`
+  del `docker-compose.yml` **no publica ningún puerto** (no le agregues `ports:`) y todo pasa por el login.
 
 ## Dejar la base en cero (pasar de las pruebas al uso real)
 
@@ -218,8 +218,8 @@ hecho en `/admin/` (firmante, prefijos). Para casi todos los casos conviene `vac
   grandes (el primero es el principal).
 - **Fotografía del alumno (opcional, en cualquier constancia)**: la secretaria elige un archivo o **toma la foto con
   la cámara web** (botón «Usar cámara»: se ve en un marco 5:6, que es justo lo que se recorta). El navegador solo
-  da acceso a la cámara en **HTTPS o en `localhost`**: por `http://servidor:8000` desde otra computadora el
-  botón no aparece y queda la opción de elegir archivo (ver «HTTPS» en la lista de seguridad). El navegador la reduce y el servidor la valida (solo JPG/PNG, mínimo
+  da acceso a la cámara en **HTTPS o en `localhost`**: por `http://` desde otra computadora el botón no aparece
+  y queda la opción de elegir archivo (en el servidor en internet siempre hay HTTPS). El navegador la reduce y el servidor la valida (solo JPG/PNG, mínimo
   240 px por lado, máximo 2 MB), la recorta a **tamaño infantil 5:6 (2.5 × 3 cm)**, la recodifica a JPEG y le
   quita los metadatos (p. ej. ubicación GPS). Va en la hoja junto al nombre y queda **sellada** con el
   documento (su huella entra en la del documento: si alguien cambia la foto guardada, el portal lo marca
@@ -408,8 +408,9 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | Variable | Uso |
 |---|---|
 | `DJANGO_SECRET_KEY` | **Obligatoria** si `DJANGO_DEBUG` no es `1` |
-| `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_HTTPS` | Modo y red |
-| `NUM_PROXIES` | Cuántos proxies hay delante (por defecto `0`: se ignora `X-Forwarded-For`). Con un proxy inverso, `1` |
+| `DOMINIO` | **Solo en Docker (obligatoria).** El subdominio con el que se entra (p. ej. `tramites.fimemonclova.edu.mx`). De aquí salen el certificado HTTPS de Caddy, `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` y `VERIFY_BASE_URL` |
+| `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_HTTPS` | Modo y red (en Docker los fija `docker-compose.yml`) |
+| `NUM_PROXIES` | Cuántos proxies hay delante (por defecto `0`: se ignora `X-Forwarded-For`). Con un proxy inverso, `1`; con eso se confía también en `X-Forwarded-Proto` para saber que la visita usó HTTPS (en Docker, ya viene en `1`) |
 | `DJANGO_HSTS_SECONDS`, `DJANGO_CSP` | HSTS (`0` = apagado; actívalo ya con HTTPS funcionando) y política de contenido (`0` = apagarla si estorba) |
 | `CORS_ALLOWED_ORIGINS` | Origen(es) del frontend, si se sirve desde otro dominio |
 | `CSRF_TRUSTED_ORIGINS` | Orígenes `https://…` de formularios cuando hay un proxy con HTTPS delante |
@@ -418,7 +419,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `FOLIO_PREFIJO` | Prefijo general del folio (por defecto `SACAD`: Secretaría Académica). El folio queda `SACAD-2026-00001`: prefijo, año y consecutivo de 5 dígitos que reinicia cada año. Un tipo de documento puede tener su propio prefijo (p. ej. el Justificante usa `CE`: Control Escolar). Con `FOLIO_PREFIJO=FIME-SACAD` sería `FIME-SACAD-2026-00001` |
 | `UNIDAD`, `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |
-| `VERIFY_BASE_URL` | URL del portal de verificación que lleva el QR (p. ej. `https://constancias.uadec.mx/verificar`); el código se agrega al final |
+| `VERIFY_BASE_URL` | URL del portal de verificación que lleva el QR (p. ej. `https://tramites.fimemonclova.edu.mx/verificar`); el código se agrega al final. En Docker se arma sola con `DOMINIO` |
 | `FIME_SYNC_URL`, `FIME_SYNC_SECRET` | Endpoint receptor en la web de la FIME y secreto HMAC |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_FROM` | Servidor de correo para **enviar el documento por correo** (opcional: sin `EMAIL_HOST` el envío queda apagado). Ver «Enviar el documento» |
 | `CORREO_DOMINIO` | Dominio al que se permite enviar un documento por correo (por defecto `uadec.edu.mx`; siempre es obligatorio, una variable vacía vuelve al valor por defecto) |
@@ -448,14 +449,17 @@ ya no coinciden con los del portal). No hay firma criptográfica del PDF (exigir
 autoridad): la garantía descansa en que el servidor de la facultad sea de confianza. El código y el QR dan acceso
 a los datos que ya trae la hoja (nombre, matrícula, carrera…); quien tenga el PDF tiene el código. El portal
 limita las consultas por IP (60 por minuto).
-El QR debe apuntar a una dirección a la que pueda llegar quien recibe el documento (el servidor de la facultad
-suele ser solo de la red interna): para verificar desde fuera hay que **publicar el portal** (`/verificar`,
-`/api/verificar…`) o sincronizarlo con la web de la FIME (siguiente sección).
+El QR debe apuntar a una dirección a la que pueda llegar quien recibe el documento. Con el sistema en internet
+(ver «Instalación en el servidor») el portal ya es público en el mismo sitio (`/verificar`, `/api/verificar…`),
+sin hacer nada más. Los documentos emitidos con otra dirección en el QR dejan de validar si esa dirección cambia.
 
 Un documento emitido antes de este mecanismo (solo existe en bases de prueba) guarda su PDF la primera vez que
 se descarga.
 
 ## Sincronización con la web de la FIME (push)
+
+> **Opcional.** Con el sistema en internet y la verificación en el mismo sitio ya no hace falta: déjala apagada
+> (`FIME_SYNC_URL` vacío). Solo sirve si además quieres que la web de la FIME guarde su propia copia.
 
 `python manage.py sincronizar_web` envía por HTTPS un JSON con los documentos nuevos o cancelados;
 programarlo con el Programador de tareas de Windows (p. ej. cada 10 min). Si falla, se reintenta.
@@ -489,7 +493,8 @@ sistema podía incrustarse en un marco ajeno (no había `X-Frame-Options` ni CSP
 - Todo exige sesión, salvo el portal de verificación (código de 12 caracteres no adivinable, con límite de
   consultas). Una secretaria solo ve lo que emitió; solo el administrador cancela o cambia la fecha.
 - Tokens de 15 min (renovables 8 h); los sin firma o firmados con otra clave se rechazan. Límite de intentos de
-  inicio de sesión **por IP y por usuario**; `X-Forwarded-For` se ignora salvo que declares `NUM_PROXIES`.
+  inicio de sesión **por IP y por usuario**, también en el formulario de `/admin/login/` (10 por minuto);
+  `X-Forwarded-For` se ignora salvo que declares `NUM_PROXIES`.
 - La única subida de archivos es la foto: se valida, se recodifica a JPEG (sin metadatos ni código) y se rechazan
   archivos que no sean imagen, enormes o "bombas" de descompresión. No se ejecuta nada con datos del usuario.
 - El texto del alumno se escapa en el PDF, que no hace conexiones salientes.
@@ -501,10 +506,11 @@ sistema podía incrustarse en un marco ajeno (no había `X-Frame-Options` ni CSP
 **Antes de usarlo de verdad:**
 
 1. Crear el administrador con una contraseña larga (`createsuperuser`; ver «Entrar al sistema»).
-2. **HTTPS**: sin él, contraseñas y tokens viajan en claro por la red. Pon delante un proxy inverso con
-   certificado y define `DJANGO_HTTPS=1`, `CSRF_TRUSTED_ORIGINS` y `NUM_PROXIES=1`; cuando funcione bien, `DJANGO_HSTS_SECONDS`.
-3. No exponer el puerto a Internet. `docker-compose.yml` publica el puerto en **todas** las interfaces; si el proxy
-   está en la misma máquina, cámbialo a `"127.0.0.1:8000:8000"`.
+2. **HTTPS**: ya viene resuelto en Docker (Caddy emite y renueva el certificado; `DJANGO_HTTPS=1` y `NUM_PROXIES=1`
+   los fija el `docker-compose.yml`). Cuando compruebes que funciona, activa `DJANGO_HSTS_SECONDS`.
+3. **Solo los puertos 22, 80 y 443 abiertos** (firewall del VPS y `ufw`). La aplicación no publica ningún puerto:
+   no le agregues `ports:` (Docker se salta `ufw` con los puertos que publica). Ver la lista completa en
+   [docs/despliegue-vps.md](docs/despliegue-vps.md).
 4. Mantener actualizados Windows/Linux, Docker y las dependencias (repite la revisión de abajo de vez en cuando).
 
 **Contra ransomware.** El sistema no es la puerta de entrada típica (no sube ni ejecuta archivos); el riesgo
