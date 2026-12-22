@@ -371,14 +371,18 @@ class CargaTest(TestCase):
         resumen = padron.resumen(leido, padron.comparar(leido))
         self.assertEqual(resumen["reaparecen"], 2)
         self.assertEqual(
-            [(r["matricula"], r["estado"], r["estado_etiqueta"]) for r in resumen["reaparecidos"]],
+            [
+                (r["matricula"], r["estado"], r["estado_etiqueta"])
+                for r in resumen["reaparecidos"]
+            ],
             [
                 ("20000002", "baja", "Baja"),
                 ("20000003", "egresado", "Egresado"),
             ],
         )
         self.assertEqual(resumen["nuevos"] + resumen["cambian"], 0)
-        self.assertEqual(self.estados()["20000002"], E.BAJA)  # la vista previa no guarda
+        # La vista previa no guarda nada.
+        self.assertEqual(self.estados()["20000002"], E.BAJA)
 
     def test_la_vista_previa_lista_a_todos_los_que_reaparecen_no_solo_ejemplos(self):
         total = padron.EJEMPLOS + 10

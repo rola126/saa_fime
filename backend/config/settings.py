@@ -1,8 +1,10 @@
 """Configuración de Django. Todo valor sensible se lee de variables de entorno."""
 
 import os
+import tempfile
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import parse_qsl, unquote, urlparse
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -12,6 +14,31 @@ def env_list(name: str, default: str = "") -> list[str]:
     return [v.strip() for v in os.environ.get(name, default).split(",") if v.strip()]
 
 
+def sin_repetidos(valores: list[str]) -> list[str]:
+    """Quita los valores repetidos conservando el orden."""
+    return list(dict.fromkeys(valores))
+
+
+def base_de_datos_desde_url(url: str) -> dict:
+    """Convierte ``postgresql://usuario:clave@host:5432/base`` en config de Django."""
+    partes = urlparse(url)
+    if partes.scheme not in ("postgres", "postgresql"):
+        raise RuntimeError("DATABASE_URL debe empezar con postgresql://")
+    return {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": unquote(partes.path.lstrip("/")),
+        "USER": unquote(partes.username or ""),
+        "PASSWORD": unquote(partes.password or ""),
+        "HOST": partes.hostname or "",
+        "PORT": str(partes.port or ""),
+        # Conexión persistente (revisando que siga viva), no una por petición.
+        "CONN_MAX_AGE": 60,
+        "CONN_HEALTH_CHECKS": True,
+        # Lo que venga después del «?» (p. ej. sslmode=require) pasa tal cual al driver.
+        "OPTIONS": dict(parse_qsl(partes.query)),
+    }
+
+
 DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
@@ -19,17 +46,44 @@ if not SECRET_KEY:
         raise RuntimeError("Define DJANGO_SECRET_KEY (o DJANGO_DEBUG=1 en desarrollo).")
     SECRET_KEY = "solo-para-desarrollo-local"  # noqa: S105  # nosec B105
 
-# Cuántos proxies hay delante (0 = ninguno). Con 0 la IP del cliente es la de la conexión
-# y la cabecera X-Forwarded-For se ignora: si no, cualquiera esquivaría los límites de
-# intentos cambiándola en cada petición. Con el proxy de Docker (Caddy): 1.
-NUM_PROXIES = int(os.environ.get("NUM_PROXIES", "0"))
+# Railway define esta variable en todo servicio de su plataforma. Ahí el sistema
+# siempre está detrás de su proxy (HTTPS, IP real en X-Real-IP).
+EN_RAILWAY = bool(os.environ.get("RAILWAY_ENVIRONMENT"))
+
+# Cuántos proxies hay delante (0 = ninguno). Con 0 la IP del cliente es la de la
+# conexión y la cabecera X-Forwarded-For se ignora: si no, cualquiera esquivaría los
+# límites de intentos cambiándola en cada petición. Con el proxy de Docker (Caddy) o
+# Railway: 1.
+NUM_PROXIES = int(os.environ.get("NUM_PROXIES", "1" if EN_RAILWAY else "0"))
 if NUM_PROXIES:
-    # Detrás del proxy la conexión llega por HTTP; su cabecera dice si la visita usó HTTPS.
+    # Tras el proxy la conexión llega por HTTP: su cabecera dice si la visita fue HTTPS.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
-ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+# Cabecera donde el proxy deja la IP del visitante, si no es X-Forwarded-For (Railway:
+# X-Real-IP). Sin ella, todos los visitantes compartirían los límites de intentos,
+# porque parecerían una sola IP.
+CLIENT_IP_HEADER = os.environ.get("CLIENT_IP_HEADER", "X-Real-IP" if EN_RAILWAY else "")
+
+# Nombres públicos del sistema: el dominio propio (DOMINIO) y el que asigna Railway.
+# Se permiten solos como host y como origen de formularios, y de ellos sale la
+# dirección del QR.
+DOMINIO = os.environ.get("DOMINIO", "").strip().lower()
+DOMINIOS_PUBLICOS = [
+    d
+    for d in (DOMINIO, os.environ.get("RAILWAY_PUBLIC_DOMAIN", "").strip().lower())
+    if d
+]
+
+ALLOWED_HOSTS = sin_repetidos(
+    env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+    + DOMINIOS_PUBLICOS
+    # Las comprobaciones de salud de Railway llegan con este nombre de host.
+    + (["healthcheck.railway.app"] if EN_RAILWAY else [])
+)
 # Orígenes (https://servidor) que pueden enviar formularios si hay un proxy con HTTPS.
-CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
+CSRF_TRUSTED_ORIGINS = sin_repetidos(
+    env_list("CSRF_TRUSTED_ORIGINS") + [f"https://{d}" for d in DOMINIOS_PUBLICOS]
+)
 
 # Carpeta con el frontend compilado (``npm run build``). Si se define, Django lo sirve
 # junto con la API (una sola aplicación, un solo puerto): así corre en Docker.
@@ -48,7 +102,9 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
-    # La primera: también ve las respuestas que WhiteNoise da por su cuenta.
+    # Primero: deja la IP real del visitante donde la leen los límites de intentos.
+    "constancias.seguridad.IpRealMiddleware",
+    # Cabeceras de seguridad: también ve las respuestas que WhiteNoise da por su cuenta.
     "constancias.seguridad.CabecerasSeguridadMiddleware",
     "django.middleware.security.SecurityMiddleware",
     # Tras SecurityMiddleware se inserta WhiteNoise (ver STATIC_ROOT, más abajo).
@@ -82,18 +138,38 @@ TEMPLATES = [
     },
 ]
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": os.environ.get("DJANGO_DB_PATH", BASE_DIR / "db.sqlite3"),
-        "OPTIONS": {
-            # Varias secretarias emitiendo a la vez: las escrituras se serializan
-            # (así dos peticiones nunca calculan el mismo folio) y esperan su turno.
-            "transaction_mode": "IMMEDIATE",
-            "timeout": 20,
-        },
+# Con DATABASE_URL (postgresql://…, p. ej. la que da Railway) se usa Postgres; sin ella,
+# SQLite en un archivo (desarrollo, pruebas locales y el servidor propio con Docker).
+if os.environ.get("DATABASE_URL"):
+    DATABASES = {"default": base_de_datos_desde_url(os.environ["DATABASE_URL"])}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": os.environ.get("DJANGO_DB_PATH", BASE_DIR / "db.sqlite3"),
+            "OPTIONS": {
+                # Varias secretarias emitiendo a la vez: las escrituras se serializan
+                # (así dos peticiones nunca calculan el mismo folio) y esperan su turno.
+                "transaction_mode": "IMMEDIATE",
+                "timeout": 20,
+            },
+        }
     }
-}
+
+# Dónde se guardan los contadores de los límites de intentos. En producción gunicorn
+# corre varios procesos: con la memoria de cada uno (la caché por defecto) cada proceso
+# contaría aparte y el límite real sería varias veces el declarado. Una caché en
+# archivos la comparten todos los procesos del contenedor (se vacía al redesplegar, sin
+# consecuencias).
+if not DEBUG:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+            "LOCATION": os.environ.get(
+                "CACHE_DIR", str(Path(tempfile.gettempdir()) / "constancias-cache")
+            ),
+        }
+    }
 
 _PV = "django.contrib.auth.password_validation"
 AUTH_PASSWORD_VALIDATORS = [
@@ -202,7 +278,12 @@ FIRMANTE_CARGO = os.environ.get(
 )
 
 # URL pública de verificación (la que lleva el QR): la página del frontend/FIME.
-VERIFY_BASE_URL = os.environ.get("VERIFY_BASE_URL", "http://localhost:5173/verificar")
+# Si no se define, se arma con el dominio público (DOMINIO o, si falta, el de Railway).
+VERIFY_BASE_URL = os.environ.get("VERIFY_BASE_URL") or (
+    f"https://{DOMINIOS_PUBLICOS[0]}/verificar"
+    if DOMINIOS_PUBLICOS
+    else "http://localhost:5173/verificar"
+)
 
 # Sincronización hacia la web de la FIME (vacío = desactivada).
 FIME_SYNC_URL = os.environ.get("FIME_SYNC_URL", "")

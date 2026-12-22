@@ -371,10 +371,11 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
         """Con un padrón cargado, cada documento se emite solo a quien le corresponde.
 
         Los documentos normales, solo a alumnos activos. Los que aceptan egresados
-        («Acepta egresados», hoy la constancia de terminación), solo a egresados y a quien
-        el sistema no conoce (se presume egresado y queda registrado como tal); no a un
-        alumno activo (hasta que alguien lo marque egresado), ni a quien se dio de baja,
-        ni a quien dejó de aparecer sin que se sepa por qué (hay que clasificarlo antes).
+        («Acepta egresados», hoy la constancia de terminación), solo a egresados y a
+        quien el sistema no conoce (se presume egresado y queda registrado como tal);
+        no a un alumno activo (hasta que alguien lo marque egresado), ni a quien se dio
+        de baja, ni a quien dejó de aparecer sin que se sepa por qué (hay que
+        clasificarlo antes).
         """
         if not CargaPadron.objects.exists():
             return
@@ -388,7 +389,8 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
                 return
             if estado == e.ACTIVO:
                 msg = (
-                    f"Sigue como alumno activo: {tipo.nombre} solo se emite a egresados. "
+                    f"Sigue como alumno activo: {tipo.nombre} solo se emite a "
+                    "egresados. "
                     "Cuando termine, el administrador lo marca como egresado "
                     "(Administración → Alumnos)."
                 )

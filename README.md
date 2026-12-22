@@ -7,7 +7,7 @@ firma ni impresión) que cualquiera puede verificar en un portal público, con c
 ```
 backend/    API REST (Django + Django REST Framework + JWT)
 frontend/   SPA responsiva (React + TypeScript + Vite)
-Dockerfile, docker-compose.yml, docker/   Instalación en el servidor (VPS en internet, con HTTPS)
+Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker
 ```
 
 **Para instalar en el servidor (internet) ve a [Instalación en el servidor (Docker, en internet)](#instalación-en-el-servidor-docker-en-internet).**
@@ -80,7 +80,17 @@ desarrollo, ni desde la misma computadora, ni en `/admin/`). Una cuenta nueva no
 > `changepassword administrador`, o crea otro administrador y desactiva ese desde Administración → Usuarios.
 > Si todavía quedara `AUTH_DISABLED` en algún script o `.env`, ya no hace nada: se ignora.
 
-## Instalación en el servidor (Docker, en internet)
+## Instalación en el servidor (en internet)
+
+Hay dos formas, las dos con la verificación de documentos en el mismo sitio (`/verificar/CÓDIGO`, la dirección del QR):
+
+- **Railway con Postgres** (la que se va a usar): [docs/despliegue-railway.md](docs/despliegue-railway.md). Railway pone el HTTPS
+  y el proxy, y la base de datos es un servicio Postgres suyo (en su red privada, sin acceso público). Se despliega de la
+  rama `main`. Si hay `DATABASE_URL` el sistema usa Postgres; **sin ella usa SQLite** (desarrollo y la prueba local con
+  Docker). Respaldos: `python manage.py respaldar` (funciona con las dos bases).
+- **VPS propio con Docker y Caddy** (descrito abajo y en [docs/despliegue-vps.md](docs/despliegue-vps.md)).
+
+### VPS propio con Docker
 
 El sistema corre en un **VPS** con Docker, en un subdominio de la Facultad (p. ej. `tramites.fimemonclova.edu.mx`),
 y **la verificación de documentos vive en el mismo sitio** (`/verificar/CÓDIGO`, la dirección del QR). Son dos
@@ -131,24 +141,25 @@ certificado de prueba) y entra a `https://localhost`.
 
 ## La base de datos: dónde está y cómo no exponerla
 
-SQLite no es un servidor: **no hay puerto de base de datos** al que alguien pueda conectarse por la red. La base
-es un solo archivo que solo lee la aplicación, y a la aplicación solo se entra con usuario y contraseña. Además la
-web no entrega archivos del servidor (solo el frontend compilado y la API), así que no hay una ruta que descargue la base.
+La web no entrega archivos del servidor (solo el frontend compilado y la API), así que no hay una ruta que descargue la
+base, y a la aplicación solo se entra con usuario y contraseña.
 
 | Dónde está | Quién llega a ella |
 |---|---|
-| Desarrollo: `backend/db.sqlite3` | Quien use esa computadora |
-| Servidor: volumen Docker `datos` (`/data/db.sqlite3`) | Quien administre el servidor (cuentas del sistema y grupo `docker`) |
+| Desarrollo: `backend/db.sqlite3` (SQLite: un archivo, **sin puerto de base de datos**) | Quien use esa computadora |
+| VPS propio: volumen Docker `datos` (`/data/db.sqlite3`) | Quien administre el servidor (cuentas del sistema y grupo `docker`) |
+| **Railway: servicio Postgres** (`DATABASE_URL`) | Solo el servicio «web», por la red privada de Railway. **Quita su acceso público** (TCP Proxy / `DATABASE_PUBLIC_URL`) y no la uses en ninguna variable (ver [docs/despliegue-railway.md](docs/despliegue-railway.md)) |
 
 - **No se sube por error**: `.gitignore` excluye `*.sqlite3*`, `*.db`, `respaldo/`, `.env` y los `.xls/.xlsx`
   (los padrones reales; solo se versiona el de ejemplo de pruebas), y `.dockerignore` los deja fuera de la imagen.
 - **Los respaldos contienen todo** (alumnos, documentos, PDF y usuarios): guárdalos en un disco o USB fuera de línea
-  (ver «Contra ransomware»), nunca en una carpeta compartida o sincronizada ni en git. Un archivo `.sqlite3` suelto
-  vale lo mismo que la base.
-- **Lo que sí hay que cuidar** es el servidor: quién tiene cuenta en él (SSH por llave, firewall con solo los
-  puertos 22, 80 y 443), que el sistema esté actualizado y que los respaldos no se pierdan (ver
-  [docs/despliegue-vps.md](docs/despliegue-vps.md)). En internet lo único expuesto es Caddy con HTTPS: el servicio `web`
-  del `docker-compose.yml` **no publica ningún puerto** (no le agregues `ports:`) y todo pasa por el login.
+  (ver «Contra ransomware»), nunca en una carpeta compartida o sincronizada ni en git. Un archivo `.sqlite3` o
+  `.dump` suelto vale lo mismo que la base. Se hacen con `python manage.py respaldar` (SQLite y Postgres).
+- **Lo que sí hay que cuidar** es quién administra el lugar donde corre: en un VPS propio, quién tiene cuenta en él
+  (SSH por llave, firewall con solo los puertos 22, 80 y 443; ver [docs/despliegue-vps.md](docs/despliegue-vps.md)); en
+  Railway, quién tiene acceso al proyecto (activa la verificación en dos pasos). En ambos, que los respaldos no se
+  pierdan. En el VPS lo único expuesto es Caddy con HTTPS: el servicio `web` del `docker-compose.yml` **no publica
+  ningún puerto** (no le agregues `ports:`) y todo pasa por el login.
 
 ## Dejar la base en cero (pasar de las pruebas al uso real)
 
@@ -423,14 +434,18 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | Variable | Uso |
 |---|---|
 | `DJANGO_SECRET_KEY` | **Obligatoria** si `DJANGO_DEBUG` no es `1` |
-| `DOMINIO` | **Solo en Docker (obligatoria).** El subdominio con el que se entra (p. ej. `tramites.fimemonclova.edu.mx`). De aquí salen el certificado HTTPS de Caddy, `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` y `VERIFY_BASE_URL` |
+| `DOMINIO` | **Obligatoria en Railway y en Docker/VPS.** El subdominio con el que se entra (p. ej. `tramites.fimemonclova.edu.mx`). De aquí salen el host permitido, `CSRF_TRUSTED_ORIGINS`, `VERIFY_BASE_URL` (la dirección del QR) y, en el VPS, el certificado HTTPS de Caddy |
+| `DATABASE_URL` | `postgresql://usuario:clave@host:5432/base`. Con ella el sistema usa **Postgres** (en Railway: `${{Postgres.DATABASE_URL}}`); sin ella, SQLite (`DJANGO_DB_PATH`). En Railway es obligatoria: sin ella el arranque se detiene en vez de usar un disco que se borra |
+| `CLIENT_IP_HEADER` | Cabecera donde el proxy deja la IP del visitante (en Railway `X-Real-IP`, que ya viene por defecto). Sin ella, detrás de ese proxy todos compartirían los límites de intentos |
+| `CACHE_DIR` | Carpeta de los contadores de los límites de intentos en producción (por defecto, una carpeta temporal del sistema). Es una caché en archivos para que la compartan los procesos de gunicorn; en desarrollo y pruebas se usa la memoria |
+| `RAILWAY_ENVIRONMENT`, `RAILWAY_PUBLIC_DOMAIN`, `PORT` | Las define Railway. Con ellas el sistema cuenta 1 proxy, acepta las comprobaciones de salud, permite el dominio `*.up.railway.app` y escucha en el puerto que le asignan |
 | `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_HTTPS` | Modo y red (en Docker los fija `docker-compose.yml`) |
 | `NUM_PROXIES` | Cuántos proxies hay delante (por defecto `0`: se ignora `X-Forwarded-For`). Con un proxy inverso, `1`; con eso se confía también en `X-Forwarded-Proto` para saber que la visita usó HTTPS (en Docker, ya viene en `1`) |
 | `DJANGO_HSTS_SECONDS`, `DJANGO_CSP` | HSTS (`0` = apagado; actívalo ya con HTTPS funcionando) y política de contenido (`0` = apagarla si estorba) |
 | `CORS_ALLOWED_ORIGINS` | Origen(es) del frontend, si se sirve desde otro dominio |
 | `CSRF_TRUSTED_ORIGINS` | Orígenes `https://…` de formularios cuando hay un proxy con HTTPS delante |
 | `FRONTEND_DIST` | Carpeta del frontend compilado; si se define, Django lo sirve junto con la API (así corre la imagen de Docker) |
-| `DJANGO_DB_PATH` | Ubicación de la base de datos |
+| `DJANGO_DB_PATH` | Ubicación de la base SQLite (no aplica con `DATABASE_URL`) |
 | `FOLIO_PREFIJO` | Prefijo general del folio (por defecto `SACAD`: Secretaría Académica). El folio queda `SACAD-2026-00001`: prefijo, año y consecutivo de 5 dígitos que reinicia cada año. Un tipo de documento puede tener su propio prefijo (p. ej. el Justificante usa `CE`: Control Escolar). Con `FOLIO_PREFIJO=FIME-SACAD` sería `FIME-SACAD-2026-00001` |
 | `UNIDAD`, `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |

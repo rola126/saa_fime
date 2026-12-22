@@ -19,6 +19,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TZ=America/Monterrey
 
 WORKDIR /app/backend
+# postgresql-client trae pg_dump, que usa «manage.py respaldar» cuando la base es Postgres.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
@@ -32,17 +36,18 @@ RUN useradd --uid 10001 --home-dir /app --no-create-home app \
     && mkdir -p /data && chown app:app /data \
     && DJANGO_DEBUG=1 python manage.py collectstatic --noinput
 
+# La dirección del QR (VERIFY_BASE_URL) no se fija aquí: sale de DOMINIO o la define cada despliegue.
 ENV FRONTEND_DIST=/app/frontend-dist \
-    DJANGO_DB_PATH=/data/db.sqlite3 \
-    VERIFY_BASE_URL=http://localhost:8000/verificar
+    DJANGO_DB_PATH=/data/db.sqlite3
 
 USER app
-VOLUME /data
+# Sin la instrucción VOLUME (Railway no la admite): el volumen lo declaran los docker-compose.
 EXPOSE 8000
 
+# PORT lo define Railway; sin él, 8000.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-    CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/salud/', timeout=4)"
+    CMD python -c "import os, urllib.request as u; u.urlopen('http://127.0.0.1:%s/salud/' % os.environ.get('PORT', '8000'), timeout=4)"
 
 ENTRYPOINT ["/entrypoint.sh"]
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", \
-     "--workers", "2", "--threads", "4", "--access-logfile", "-", "--no-control-socket"]
+# Escucha en $PORT (Railway lo asigna); sin él, en el 8000. «exec» deja a gunicorn como proceso principal.
+CMD ["sh", "-c", "exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 2 --threads 4 --access-logfile - --no-control-socket"]

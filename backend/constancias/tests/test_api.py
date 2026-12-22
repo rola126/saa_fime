@@ -120,6 +120,31 @@ class ApiTest(TestCase):
         self.assertEqual(pdf.status_code, 200)
         self.assertTrue(pdf.content.startswith(b"%PDF"))
 
+    def test_un_caracter_nulo_se_rechaza_en_cada_texto(self):
+        """Postgres no guarda NUL en un texto: debe ser un 400, nunca un error 500."""
+        nulo = "a\x00b"
+        casos = [
+            {"campos": {"vacaciones": nulo}},
+            {"recibo": nulo},
+            {"observaciones": nulo},
+            {"alumno": {**ALUMNO, "nombre": nulo}},
+            {"alumno": {**ALUMNO, "matricula": nulo}},
+        ]
+        for caso in casos:
+            r = self.emitir(**caso)
+            self.assertEqual(r.status_code, 400, (caso, r.data))
+        self.assertEqual(Documento.objects.count(), 0)
+
+        folio = self.emitir().data["folio"]
+        admin = self.cliente(self.admin)
+        for cambio in ({"observaciones": nulo}, {"recibo": nulo}):
+            r = admin.patch(f"/api/documentos/{folio}/", cambio, format="json")
+            self.assertEqual(r.status_code, 400, (cambio, r.data))
+        r = admin.post(
+            f"/api/documentos/{folio}/cancelar/", {"motivo": nulo}, format="json"
+        )
+        self.assertEqual(r.status_code, 400, r.data)
+
     def pdf(self, doc):
         return self.cliente(self.sec1).get(f"/api/documentos/{doc.folio}/pdf/")
 

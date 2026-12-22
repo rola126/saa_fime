@@ -1,5 +1,6 @@
 """Modelos del dominio: carreras, tipos de documento, alumnos y documentos."""
 
+import hashlib
 import re
 import secrets
 
@@ -10,7 +11,7 @@ from django.core.validators import (
     MinValueValidator,
     RegexValidator,
 )
-from django.db import models, transaction
+from django.db import connection, models, transaction
 from django.utils import timezone
 
 # Variables que el sistema ya llena; un campo propio no puede usar estas claves.
@@ -422,17 +423,25 @@ class Documento(models.Model):
         Control Escolar…) o, si no tiene, ``FOLIO_PREFIJO``. Cada prefijo lleva su
         propio consecutivo, que reinicia cada año; los tipos que comparten prefijo
         comparten consecutivo.
+
+        Dos emisiones a la vez nunca deben recibir el mismo folio. En SQLite lo
+        garantiza que las escrituras se serializan (``transaction_mode=IMMEDIATE``). En
+        Postgres no (un ``SELECT … FOR UPDATE`` no se puede combinar con ``COUNT``), así
+        que se toma un candado por prefijo y año que se suelta al terminar la
+        transacción de la emisión: la segunda espera a que la primera guarde su
+        documento y entonces cuenta uno más. Debe llamarse dentro de esa transacción.
         """
         prefijo = tipo.prefijo_de_folio if tipo else settings.FOLIO_PREFIJO
         anio = timezone.localdate().year  # coherente con la fecha impresa
         base = f"{prefijo}-{anio}-"
         with transaction.atomic():
-            n = (
-                Documento.objects.select_for_update()
-                .filter(folio__startswith=base)
-                .count()
-                + 1
-            )
+            if connection.vendor == "postgresql":
+                clave = int.from_bytes(
+                    hashlib.sha256(base.encode()).digest()[:8], "big", signed=True
+                )
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_advisory_xact_lock(%s)", [clave])
+            n = Documento.objects.filter(folio__startswith=base).count() + 1
         return f"{base}{n:05d}"
 
     @property

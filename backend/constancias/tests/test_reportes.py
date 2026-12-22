@@ -3,6 +3,7 @@ from datetime import timedelta
 from io import BytesIO
 
 from django.contrib.auth.models import User
+from django.db import connection
 from django.test import TestCase
 from django.utils import timezone
 from openpyxl import load_workbook
@@ -318,6 +319,8 @@ class ExcelTest(ReportesBase):
 
     def test_caracteres_de_control_no_rompen_la_descarga(self):
         doc = self.emitir(self.sec1)
-        Documento.objects.filter(pk=doc.pk).update(observaciones="a\x07b\x00c")
+        # Postgres no admite el carácter NUL en un texto (la API tampoco lo deja pasar).
+        sucio = "a\x07bc" if connection.vendor == "postgresql" else "a\x07b\x00c"
+        Documento.objects.filter(pk=doc.pk).update(observaciones=sucio)
         _, libro = self.libro()
         self.assertEqual(libro["Documentos"]["J2"].value, "abc")

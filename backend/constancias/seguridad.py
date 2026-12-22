@@ -10,12 +10,16 @@ la lista: toda respuesta, venga de donde venga, pasa por él al salir.
   que sirve este mismo servidor, de modo que un texto inyectado no puede correr código
   ni mandar datos a otro sitio. No se aplica al panel ``/admin/`` de Django, que trae
   algunos scripts dentro de la página.
+* ``IpRealMiddleware``: detrás de un proxy que deja la IP del visitante en otra cabecera
+  (Railway: ``X-Real-IP``), la pone donde leen los límites de intentos.
 * ``LimiteAccesoAdminMiddleware``: frena la fuerza bruta contra el formulario de
   ``/admin/login/``, que (a diferencia del login de la API) no tiene límite propio.
 
 Si en algún navegador la política estorbara (p. ej. al abrir un PDF), se apaga con
 ``DJANGO_CSP=0`` sin tocar las demás cabeceras.
 """
+
+import ipaddress
 
 from django.conf import settings
 from django.core.cache import cache
@@ -59,7 +63,7 @@ class LimiteAccesoAdminMiddleware:
 
     Con el sistema en internet cualquiera puede probar contraseñas ahí. Se cuentan los
     envíos del formulario por IP y por nombre de usuario (como el login de la API):
-    pasado el tope, responde 429 durante el resto del minuto. Ver el formulario no cuenta.
+    pasado el tope, responde 429 el resto del minuto. Ver el formulario no cuenta.
     """
 
     RUTA = "/admin/login/"
@@ -76,7 +80,7 @@ class LimiteAccesoAdminMiddleware:
             claves = [f"admin-login-ip:{BaseThrottle().get_ident(request)}"]
             if usuario:
                 claves.append(f"admin-login-usuario:{usuario}")
-            # Se cuentan todas (sin cortar en la primera) para que ambos contadores avancen.
+            # Se cuentan todas (sin cortar en la primera): ambos contadores avanzan.
             excedido = [self._contar(clave) > self.INTENTOS for clave in claves]
             if any(excedido):
                 return HttpResponse(
@@ -94,3 +98,35 @@ class LimiteAccesoAdminMiddleware:
         except ValueError:  # la clave venció entre el add y el incr
             cache.set(clave, 1, self.VENTANA)
             return 1
+
+
+class IpRealMiddleware:
+    """Toma la IP del visitante de ``CLIENT_IP_HEADER`` (en Railway, ``X-Real-IP``).
+
+    Sin esto, detrás de ese proxy todos los visitantes parecerían tener la misma IP y
+    los límites de intentos (contraseñas, consultas públicas) se agotarían entre todos
+    a la vez. Solo actúa si ``CLIENT_IP_HEADER`` está definida: nunca se confía en una
+    cabecera que el proxy no garantiza. Si falta o no es una IP válida, la petición
+    queda como llegó.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        """Deja la IP real en ``REMOTE_ADDR`` y en ``X-Forwarded-For`` (DRF)."""
+        cabecera = settings.CLIENT_IP_HEADER
+        if cabecera:
+            # Se lee de META y no de request.headers: DRF lee la IP de esa vista, que
+            # Django arma una sola vez, así que no debe armarse antes de corregir META.
+            clave = "HTTP_" + cabecera.upper().replace("-", "_")
+            valor = str(request.META.get(clave, "")).split(",")[0].strip()
+            try:
+                ip = str(ipaddress.ip_address(valor))
+            except ValueError:
+                ip = ""
+            if ip:
+                request.META["REMOTE_ADDR"] = ip
+                request.META["HTTP_X_FORWARDED_FOR"] = ip
+                request.__dict__.pop("headers", None)  # que se rearme con lo corregido
+        return self.get_response(request)

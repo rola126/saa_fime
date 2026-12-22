@@ -88,8 +88,8 @@ class Comparacion:
     silenciosos: list[Alumno] = field(
         default_factory=list
     )  # solo guardan datos internos
-    # Inactivos (egresado, baja, por clasificar) que vuelven a aparecer en el archivo, con
-    # el estado en que estaban. NO se reactivan solos: quien carga decide a quién.
+    # Inactivos (egresado, baja, por clasificar) que vuelven a aparecer en el archivo,
+    # con el estado en que estaban. NO se reactivan solos: quien carga decide a quién.
     reaparecen: list[tuple[Alumno, str]] = field(default_factory=list)
     reactivados: list[Alumno] = field(default_factory=list)  # los que sí se eligieron
     bajas: list[Alumno] = field(default_factory=list)

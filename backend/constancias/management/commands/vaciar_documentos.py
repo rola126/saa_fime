@@ -9,6 +9,7 @@ Sin ``--confirmar`` solo muestra lo que borraría.
 """
 
 from django.core.management.base import BaseCommand
+from django.core.management.color import no_style
 from django.db import connection, transaction
 
 from constancias.models import (
@@ -84,6 +85,16 @@ class Command(BaseCommand):
                             "DELETE FROM sqlite_sequence WHERE name = %s",
                             [modelo._meta.db_table],  # noqa: SLF001
                         )
+            elif connection.vendor == "postgresql":  # lo mismo con las secuencias
+                secuencias = [
+                    {"table": m._meta.db_table, "column": m._meta.pk.column}  # noqa: SLF001
+                    for m, _ in BORRAR
+                ]
+                with connection.cursor() as cursor:
+                    for sql in connection.ops.sequence_reset_by_name_sql(
+                        no_style(), secuencias
+                    ):
+                        cursor.execute(sql)
         if connection.vendor == "sqlite" and not connection.in_atomic_block:
             with connection.cursor() as cursor:
                 cursor.execute("VACUUM")  # el archivo recupera el espacio de los PDF

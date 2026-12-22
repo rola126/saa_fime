@@ -10,8 +10,14 @@ from django.http import HttpResponse, JsonResponse
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from rest_framework.settings import api_settings
 from rest_framework.test import APIClient
+from rest_framework.throttling import BaseThrottle
 
-from constancias.seguridad import POLITICA_CSP, CabecerasSeguridadMiddleware
+from config.settings import base_de_datos_desde_url, sin_repetidos
+from constancias.seguridad import (
+    POLITICA_CSP,
+    CabecerasSeguridadMiddleware,
+    IpRealMiddleware,
+)
 
 LOGIN = "/api/auth/login/"
 CLAVE = "Clave-Segura-123"
@@ -118,10 +124,10 @@ class CabecerasSeguridadTest(SimpleTestCase):
 
     def test_va_antes_que_whitenoise_para_cubrir_el_frontend(self):
         lista = list(settings.MIDDLEWARE)
-        self.assertEqual(lista[0], "constancias.seguridad.CabecerasSeguridadMiddleware")
+        cabeceras = lista.index("constancias.seguridad.CabecerasSeguridadMiddleware")
         for nombre in lista:
             if "whitenoise" in nombre.lower():
-                self.assertLess(0, lista.index(nombre))
+                self.assertLess(cabeceras, lista.index(nombre))
 
     def test_django_tambien_la_pone_en_sus_propias_paginas(self):
         r = self.client.get("/admin/login/")
@@ -219,6 +225,13 @@ class AccesoSinCredencialesTest(TestCase):
         self.assertEqual(r.status_code, 401)
 
 
+# Cada intento de login paga el algoritmo de contraseñas real (~1 s). Con 11 intentos
+# por prueba y una máquina cargada, el contador de 60 s vencería antes del último.
+# Estas pruebas miden los límites, no el hash: usan uno rápido.
+HASH_RAPIDO = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+
+@override_settings(PASSWORD_HASHERS=HASH_RAPIDO)
 class LimiteAdminLoginTest(TestCase):
     """El formulario de /admin/login/ no se puede atacar por fuerza bruta."""
 
@@ -268,3 +281,111 @@ class LimiteAdminLoginTest(TestCase):
             enviar(f"a{n}", "203.0.113.7")
         self.assertEqual(enviar("b", "203.0.113.7").status_code, 429)
         self.assertEqual(enviar("c", "203.0.113.8").status_code, 200)
+
+
+@override_settings(PASSWORD_HASHERS=HASH_RAPIDO)
+class IpRealTest(TestCase):
+    """Detrás de Railway la IP del visitante llega en X-Real-IP."""
+
+    def setUp(self):
+        cache.clear()
+
+    def ver(self, **cabeceras):
+        """Pasa una petición por el middleware y devuelve (IP, X-Forwarded-For)."""
+        vista = {}
+
+        def get_response(request):
+            vista["ip"] = request.META.get("REMOTE_ADDR")
+            vista["xff"] = request.META.get("HTTP_X_FORWARDED_FOR")
+            # Así identifica DRF a quien hace la petición (lee request.headers).
+            vista["ident"] = BaseThrottle().get_ident(request)
+            return HttpResponse("ok")
+
+        peticion = RequestFactory().get("/", REMOTE_ADDR="100.64.0.9", **cabeceras)
+        IpRealMiddleware(get_response)(peticion)
+        self.ident = vista["ident"]
+        return vista["ip"], vista["xff"]
+
+    def test_apagado_por_defecto_no_hace_caso_a_ninguna_cabecera(self):
+        ip, xff = self.ver(HTTP_X_REAL_IP="203.0.113.7")
+        self.assertEqual((ip, xff), ("100.64.0.9", None))
+
+    @override_settings(CLIENT_IP_HEADER="X-Real-IP")
+    def test_usa_la_ip_de_la_cabecera_declarada(self):
+        ip, xff = self.ver(HTTP_X_REAL_IP="203.0.113.7")
+        self.assertEqual((ip, xff), ("203.0.113.7", "203.0.113.7"))
+
+    @override_settings(
+        CLIENT_IP_HEADER="X-Real-IP",
+        REST_FRAMEWORK={**settings.REST_FRAMEWORK, "NUM_PROXIES": 1},
+    )
+    def test_pisa_un_x_forwarded_for_falso_del_cliente(self):
+        ip, xff = self.ver(HTTP_X_REAL_IP="203.0.113.7", HTTP_X_FORWARDED_FOR="1.2.3.4")
+        self.assertEqual((ip, xff), ("203.0.113.7", "203.0.113.7"))
+        # Lo que cuenta: la IP con que DRF cuenta los intentos es la real, no la falsa.
+        self.assertEqual(self.ident, "203.0.113.7")
+
+    @override_settings(CLIENT_IP_HEADER="X-Real-IP")
+    def test_ipv6_y_lista_toman_la_primera(self):
+        self.assertEqual(self.ver(HTTP_X_REAL_IP="2001:db8::1")[0], "2001:db8::1")
+        lista = self.ver(HTTP_X_REAL_IP="203.0.113.7, 10.0.0.1")
+        self.assertEqual(lista[0], "203.0.113.7")
+
+    @override_settings(CLIENT_IP_HEADER="X-Real-IP")
+    def test_si_falta_o_no_es_una_ip_la_peticion_queda_como_llego(self):
+        self.assertEqual(self.ver()[0], "100.64.0.9")
+        self.assertEqual(self.ver(HTTP_X_REAL_IP="no-es-ip")[0], "100.64.0.9")
+        self.assertEqual(self.ver(HTTP_X_REAL_IP="")[0], "100.64.0.9")
+
+    @override_settings(
+        CLIENT_IP_HEADER="X-Real-IP",
+        REST_FRAMEWORK={**settings.REST_FRAMEWORK, "NUM_PROXIES": 1},
+    )
+    def test_los_limites_de_intentos_cuentan_cada_visitante_por_separado(self):
+        """Todos llegan de la misma conexión interna; solo X-Real-IP los distingue."""
+
+        def enviar(usuario, ip, falsa=""):
+            extra = {"HTTP_X_FORWARDED_FOR": falsa} if falsa else {}
+            return self.client.post(
+                "/admin/login/",
+                {"username": usuario, "password": "x"},
+                REMOTE_ADDR="100.64.0.9",
+                HTTP_X_REAL_IP=ip,
+                **extra,
+            )
+
+        for n in range(10):
+            # Cada intento trae un X-Forwarded-For falso distinto: no sirve de nada.
+            enviar(f"a{n}", "203.0.113.7", falsa=f"9.9.9.{n}")
+        r = enviar("b", "203.0.113.7", falsa="9.9.9.99")
+        self.assertEqual(r.status_code, 429)
+        self.assertEqual(enviar("c", "203.0.113.8").status_code, 200)
+
+
+class ConfiguracionDeBaseDeDatosTest(SimpleTestCase):
+    def test_lee_la_url_de_postgres_de_railway(self):
+        cfg = base_de_datos_desde_url(
+            "postgresql://postgres:p%40ss%2Fw%3Ard@postgres.railway.internal:5432/railway"
+        )
+        self.assertEqual(cfg["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(cfg["NAME"], "railway")
+        self.assertEqual(cfg["USER"], "postgres")
+        # Los caracteres especiales de la clave vienen codificados en la URL.
+        self.assertEqual(cfg["PASSWORD"], "p@ss/w:rd")
+        self.assertEqual(cfg["HOST"], "postgres.railway.internal")
+        self.assertEqual(cfg["PORT"], "5432")
+        self.assertEqual(cfg["OPTIONS"], {})
+        self.assertEqual(cfg["CONN_MAX_AGE"], 60)
+
+    def test_acepta_postgres_y_pasa_las_opciones_al_driver(self):
+        cfg = base_de_datos_desde_url("postgres://u:c@host/base?sslmode=require")
+        self.assertEqual(cfg["OPTIONS"], {"sslmode": "require"})
+        self.assertEqual(cfg["PORT"], "")
+
+    def test_rechaza_otro_tipo_de_base(self):
+        for url in ("mysql://u:c@h/b", "sqlite:///x.db", "http://u:c@h/b"):
+            with self.assertRaises(RuntimeError):
+                base_de_datos_desde_url(url)
+
+    def test_sin_repetidos_conserva_el_orden(self):
+        self.assertEqual(sin_repetidos(["b", "a", "b", "c", "a"]), ["b", "a", "c"])
