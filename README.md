@@ -349,6 +349,8 @@ El administrador ve en la barra el enlace **Administración**, con ocho seccione
   (puesto, fechas, antigüedad calculada desde el inicio de la relación laboral) y los que se escriban
   (dirigida a, contratación, horario, sueldo). Nace **sin recuadro de validación** (se firma a mano; se
   puede encender en Tipos de documento) y solo la emite y ve quien tenga «documentos de empleados».
+  El **Oficio de Comisión** funciona igual: comisión, lugar y fechas (pueden ser futuras); hora,
+  apoyos y copias («c.c.p.», debajo de la firma) son opcionales.
 - **Carreras y planes**: alta de carreras y planes; interruptores para activar o apagar una carrera o un
   plan (ya no se ofrece al emitir, salvo en los tipos que aceptan egresados); duración del plan. La clave de
   un plan no cambia; renombrar una carrera actualiza a los alumnos ya registrados.

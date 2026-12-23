@@ -12,6 +12,8 @@ interface Props {
   error?: string
   /** El valor viene del registro del alumno: se muestra y no se edita. */
   fijo?: boolean
+  /** La fecha puede ser posterior a hoy (p. ej. una comisión). */
+  futuro?: boolean
   onChange: (valor: string) => void
 }
 
@@ -94,7 +96,7 @@ function Vacaciones({ fecha }: { fecha: string }) {
 
 /** Dibuja el control adecuado para un campo propio del tipo de documento. */
 export default function CampoDinamico(props: Props) {
-  const { campo, valor, duracion, fecha, error, fijo, onChange } = props
+  const { campo, valor, duracion, fecha, error, fijo, futuro, onChange } = props
   if (campo.tipo === 'periodo') {
     // No se captura: el sistema lo calcula con la fecha de expedición.
     return (
@@ -131,7 +133,12 @@ export default function CampoDinamico(props: Props) {
       break
     case 'fecha':
       control = (
-        <input type="date" max={HOY()} {...comun} onChange={(e) => onChange(e.target.value)} />
+        <input
+          type="date"
+          max={futuro ? undefined : HOY()}
+          {...comun}
+          onChange={(e) => onChange(e.target.value)}
+        />
       )
       break
     case 'numero':

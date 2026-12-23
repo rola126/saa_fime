@@ -149,6 +149,35 @@ TIPOS = [
             "lleva_pago": False,
         },
     ),
+    (
+        "Oficio de Comisión",
+        "<b>{nombre}</b>\n[si:puesto]{puesto}\n[/si]Expediente: {expediente}\n"
+        "<b>PRESENTE.</b>\n\n"
+        "Por medio del presente se le comisiona, en representación de la {dependencia}, "
+        "{unidad}, para atender lo siguiente:\n\n"
+        "| Comisión | {actividad} |\n"
+        "| Lugar | {lugar} |\n"
+        "| Fecha | {rango_fechas} |"
+        "[si:hora]\n| Hora | {hora} |[/si]"
+        "[si:apoyos]\n| Apoyos | {apoyos} |[/si]\n\n"
+        "Al concluir, le solicito entregar un informe de las actividades realizadas.\n\n"
+        "Sin otro particular, reciba un cordial saludo.",
+        [
+            ("actividad", "Comisión o actividad", T.PARRAFO, "", True),
+            ("lugar", "Lugar", T.TEXTO, "", True),
+            ("fecha_inicio", "Primer día", T.FECHA, "", True),
+            ("fecha_fin", "Último día (déjalo vacío si es un solo día)", T.FECHA, "", False),  # noqa: E501
+            ("hora", "Hora o horario (si aplica)", T.TEXTO, "", False),
+            ("apoyos", "Apoyos (transporte, hospedaje o viáticos)", T.TEXTO, "", False),
+            # El PDF la pone debajo de la firma, como «c.c.p.».
+            ("copias", "Con copia para (c.c.p.)", T.PARRAFO, "", False),
+        ],
+        {
+            "para_empleados": True,
+            "lleva_validacion": False,
+            "lleva_pago": False,
+        },
+    ),
 ]  # fmt: skip
 
 

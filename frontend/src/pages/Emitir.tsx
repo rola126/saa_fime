@@ -323,6 +323,7 @@ export default function Emitir() {
                 campo={c}
                 valor={fijos[c.clave] ?? campos[c.clave] ?? ''}
                 fijo={c.clave in fijos}
+                futuro={paraEmpleado}
                 duracion={duracion}
                 fecha={fecha}
                 error={errores[`campos.${c.clave}`]}

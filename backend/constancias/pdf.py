@@ -655,6 +655,9 @@ def _cierre(doc, e, renglon: float):
     if nombre:
         piezas.append(Paragraph(escape(nombre), e["firmante"]))
     piezas.append(Paragraph(escape(cargo), e["cargo"]))
+    if copias := doc.datos.get("copias"):  # el campo «copias» va bajo la firma
+        lineas = "<br/>".join(escape(copias).splitlines())
+        piezas += [Spacer(1, 1.2 * cm), Paragraph(f"c.c.p. {lineas}", e["celda"])]
     return piezas
 
 

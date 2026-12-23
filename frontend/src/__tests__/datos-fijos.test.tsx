@@ -210,7 +210,9 @@ describe('Constancia laboral', () => {
               nombre: 'Constancia Laboral',
               para_empleados: true,
               lleva_pago: false,
-              campos: [],
+              campos: [
+                { clave: 'fecha_inicio', etiqueta: 'Primer día', tipo: 'fecha', opciones: [] },
+              ],
             },
           ]),
         )
@@ -237,6 +239,8 @@ describe('Constancia laboral', () => {
     fireEvent.change(expediente, { target: { value: '00123' } })
     fireEvent.blur(expediente)
     expect(await screen.findByDisplayValue('ANA PRUEBA — Docente')).toBeInTheDocument()
+    // En documentos de empleados las fechas pueden ser futuras.
+    expect(screen.getByLabelText(/^Primer día/)).not.toHaveAttribute('max')
     fireEvent.click(screen.getByRole('button', { name: 'Generar documento' }))
     await waitFor(() => expect(enviados).toEqual([{ expediente: '00123', tipo: 9, campos: {} }]))
   })

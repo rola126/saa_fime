@@ -28,6 +28,38 @@ class AntiguedadTest(TestCase):
             self.assertEqual(antiguedad(desde, hoy), esperado, desde)
 
 
+class OficioDeComisionTest(TestCase):
+    def test_a_futuro_con_hora_y_copias_y_sin_apoyos(self):
+        call_command("cargar_inicial", stdout=io.StringIO())
+        Empleado.objects.create(expediente="7", nombre="LUIS PRUEBA")  # sin puesto
+        admin = User.objects.create_user("admin", password="x", is_staff=True)
+        cliente = APIClient()
+        cliente.force_authenticate(admin)
+        campos = {
+            "actividad": "Congreso",
+            "lugar": "Saltillo",
+            "fecha_inicio": "2099-01-18",
+            "fecha_fin": "2099-01-20",
+            "hora": "9:00 a 14:00",
+            "copias": "Secretaría Administrativa\nArchivo",
+        }
+        tipo = TipoDocumento.objects.get(nombre="Oficio de Comisión")
+        cuerpo = {"tipo": tipo.pk, "expediente": "7", "campos": campos}
+        r = cliente.post("/api/documentos/", cuerpo, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        documento = Documento.objects.get()
+        texto = pdf.render_cuerpo(documento)
+        for dato in ("del 18 al 20 de enero de 2099", "| Hora | 9:00 a 14:00 |"):
+            self.assertIn(dato, texto)
+        for sobra in ("Apoyos", "Asunto", "{"):
+            self.assertNotIn(sobra, texto)
+        cierre = pdf._cierre(documento, pdf._estilos(), 15)
+        self.assertIn(
+            "c.c.p. Secretaría Administrativa<br/>Archivo",
+            [getattr(p, "text", "") for p in cierre],
+        )
+
+
 class ConstanciaLaboralTest(TestCase):
     @classmethod
     def setUpTestData(cls):
