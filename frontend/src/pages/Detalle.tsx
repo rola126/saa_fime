@@ -68,7 +68,8 @@ export default function Detalle() {
   return (
     <>
       <h1>
-        {doc.folio} {doc.cancelado && <span className="etiqueta cancelado">CANCELADO</span>}
+        {doc.folio ?? 'Documento sin folio'}{' '}
+        {doc.cancelado && <span className="etiqueta cancelado">CANCELADO</span>}
       </h1>
       <p>
         <span className="clave">{doc.tipo_clave}</span> <strong>{doc.tipo}</strong> —{' '}
@@ -102,7 +103,9 @@ export default function Detalle() {
             className="btn"
             disabled={!doc.pdf_disponible}
             onClick={() =>
-              abrirPdf(doc.folio).catch((e) => setErrores({ general: mensajeDePdf(e) }))
+              abrirPdf(doc.folio ?? doc.codigo).catch((e) =>
+                setErrores({ general: mensajeDePdf(e) }),
+              )
             }
           >
             Descargar PDF

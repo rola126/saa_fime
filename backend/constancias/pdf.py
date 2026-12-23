@@ -133,7 +133,7 @@ def _valores(doc) -> dict[str, str]:
             else None,
         )
     valores.update(
-        folio=doc.folio,
+        folio=doc.folio or "",
         fecha=fecha_larga(doc.fecha),
         institucion=settings.INSTITUCION,
         dependencia=settings.DEPENDENCIA,
@@ -602,16 +602,16 @@ def _encabezado(doc, e):
     """Fecha a la derecha, título con el folio al costado y filete dorado."""
     ancho = ANCHO - 2 * MARGEN_X
     estilo = _titulo_en_un_renglon(doc.tipo.nombre, e["titulo"], ancho - 4.6 * cm)
-    titulo = Table(
+    folio = (
         [
-            [
-                Paragraph(escape(doc.tipo.nombre), estilo),
-                [
-                    Paragraph("FOLIO", e["folio_rotulo"]),
-                    Paragraph(escape(doc.folio), e["folio"]),
-                ],
-            ]
-        ],
+            Paragraph("FOLIO", e["folio_rotulo"]),
+            Paragraph(escape(doc.folio), e["folio"]),
+        ]
+        if doc.folio
+        else ""
+    )
+    titulo = Table(
+        [[Paragraph(escape(doc.tipo.nombre), estilo), folio]],
         colWidths=[ancho - 4.6 * cm, 4.6 * cm],
         hAlign="LEFT",
     )
@@ -843,7 +843,7 @@ def _componer(doc, qr, factor: float) -> bytes | None:
     """Dibuja la hoja con el interlineado ``factor``; ``None`` si el texto no cabe."""
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=letter)
-    c.setTitle(f"{doc.tipo.nombre} {doc.folio}")
+    c.setTitle(f"{doc.tipo.nombre} {doc.folio or ''}".strip())
     c.setAuthor(settings.DEPENDENCIA)
     c.setSubject(f"Código de verificación {doc.codigo_visible}")
     _membrete(c)

@@ -49,6 +49,7 @@ class VaciarDocumentosTest(TestCase):
         call_command("cargar_inicial", stdout=io.StringIO())
         cls.admin = User.objects.create_user("admin", password="x", is_staff=True)
         cls.secretaria = User.objects.create_user("sec", password="x")
+        TipoDocumento.objects.filter(folio_prefijo="").update(folio_prefijo="SACAD")
         cls.estudios = TipoDocumento.objects.get(nombre="Constancia de Estudios")
         cls.faltas = TipoDocumento.objects.get(nombre="Justificante de Faltas")
 

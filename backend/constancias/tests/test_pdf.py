@@ -59,7 +59,7 @@ class PdfTest(TestCase):
     @classmethod
     def setUpTestData(cls):
         tipo = TipoDocumento.objects.create(
-            nombre="Constancia", cuerpo="Se hace constar que <b>{nombre}</b> ({folio})."
+            folio_prefijo="SACAD", nombre="Constancia", cuerpo="Se hace constar que <b>{nombre}</b> ({folio})."
         )
         usuario = User.objects.create_user("u", password="x")
         alumno = Alumno.objects.create(matricula="1", nombre="X", carrera="C")

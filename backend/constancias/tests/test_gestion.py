@@ -23,7 +23,7 @@ class GestionBase(TestCase):
         cls.plan = PlanEstudios.objects.create(
             carrera=cls.carrera, clave="A34", duracion_semestres=9
         )
-        cls.tipo = TipoDocumento.objects.create(nombre="Constancia", cuerpo="{nombre}")
+        cls.tipo = TipoDocumento.objects.create(folio_prefijo="SACAD", nombre="Constancia", cuerpo="{nombre}")
         cls.admin = User.objects.create_user(
             "admin", password="x", is_staff=True, is_superuser=True
         )
@@ -439,6 +439,27 @@ class CarrerasTest(GestionBase):
 
 
 class TiposTest(GestionBase):
+    def test_sin_prefijo_el_documento_sale_sin_folio(self):
+        r = self.api("patch", f"/tipos/{self.tipo.pk}/", {"folio_prefijo": ""})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.tipo.refresh_from_db()
+        primero, segundo = self.emitir(), self.emitir()  # dos sin folio no chocan
+        self.assertEqual(
+            (primero.status_code, segundo.status_code), (201, 201), primero.data
+        )
+        self.assertIsNone(primero.data["folio"])
+        # sin folio, se abre, se descarga y se verifica por su código
+        codigo = primero.data["codigo"]
+        ruta = f"/api/documentos/{codigo}/"
+        cliente = self.cliente(self.sec1)
+        self.assertEqual(cliente.get(ruta).status_code, 200)
+        pdf = cliente.get(f"{ruta}pdf/")
+        self.assertEqual(pdf.status_code, 200)
+        self.assertIn(f"{codigo}.pdf", pdf["Content-Disposition"])
+        verificado = self.cliente().get(f"/api/verificar/{codigo}/").data
+        self.assertEqual(verificado["estado"], "vigente")
+        self.assertIsNone(verificado["documento"]["folio"])
+
     def test_renombrar_un_documento_no_invalida_lo_ya_emitido(self):
         folio = self.emitir().data["folio"]
         r = self.api("patch", f"/tipos/{self.tipo.pk}/", {"nombre": "Constancia nueva"})
@@ -453,7 +474,7 @@ class TiposTest(GestionBase):
 
     def test_la_lista_incluye_inactivos_y_cuenta_documentos(self):
         self.emitir()
-        TipoDocumento.objects.create(nombre="Vieja", cuerpo="{nombre}", activo=False)
+        TipoDocumento.objects.create(folio_prefijo="SACAD", nombre="Vieja", cuerpo="{nombre}", activo=False)
         r = self.api("get", "/tipos/")
         self.assertEqual(r.status_code, 200)
         self.assertEqual([t["clave"] for t in r.data], ["01", "02"])
@@ -478,7 +499,7 @@ class TiposTest(GestionBase):
             r = self.api("patch", f"/tipos/{self.tipo.pk}/", {"folio_prefijo": malo})
             self.assertEqual(r.status_code, 400, malo)
         self.tipo.refresh_from_db()
-        self.assertEqual(self.tipo.folio_prefijo, "")
+        self.assertEqual(self.tipo.folio_prefijo, "SACAD")
 
     def test_cada_documento_elige_quien_firma(self):
         nuevo = {"cargo": " Jefe de Control Escolar ", "nombre": "Luis Paz"}

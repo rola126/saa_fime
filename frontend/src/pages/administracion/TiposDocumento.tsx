@@ -101,8 +101,9 @@ export default function TiposDocumento() {
               </h3>
             </header>
             <p className="ayuda">
-              Folio: {t.folio_prefijo || 'general'} · Firma: {t.firmante.nombre || t.firmante.cargo}{' '}
-              · {t.campos.length} {t.campos.length === 1 ? 'campo' : 'campos'} · {t.documentos}{' '}
+              Folio: {t.folio_prefijo || 'sin folio'} · Firma:{' '}
+              {t.firmante.nombre || t.firmante.cargo} · {t.campos.length}{' '}
+              {t.campos.length === 1 ? 'campo' : 'campos'} · {t.documentos}{' '}
               {t.documentos === 1 ? 'emitido' : 'emitidos'}
             </p>
             <div className="acciones-tarjeta">
@@ -299,7 +300,7 @@ function FormTipo({ tipo, onGuardado, onCancelar }: FormTipoProps) {
       <Campo
         etiqueta="Prefijo del folio"
         error={campo.folio_prefijo}
-        ayuda="Clave del área que expide, p. ej. CE → CE-2026-00001, con su propio consecutivo. Vacío = el general."
+        ayuda="Clave del área que expide, p. ej. CE → CE-2026-00001. Vacío: los documentos salen sin folio."
       >
         <input value={prefijo} maxLength={15} onChange={(e) => setPrefijo(e.target.value)} />
       </Campo>

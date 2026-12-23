@@ -453,6 +453,16 @@ class NombreCompletoTest(TestCase):
         self.assertGreater(parrafo.style.leading, parrafo.style.fontSize)
 
 
+class FolioDeFabricaTest(TestCase):
+    def test_las_constancias_nacen_sin_folio_y_el_justificante_con_ce(self):
+        call_command("cargar_inicial", stdout=io.StringIO())
+        prefijos = dict(TipoDocumento.objects.values_list("nombre", "folio_prefijo"))
+        self.assertEqual((prefijos[ESTUDIOS], prefijos[JUSTIFICANTE]), ("", "CE"))
+        self.assertIsNone(
+            Documento.siguiente_folio(TipoDocumento.objects.get(nombre=ESTUDIOS))
+        )
+
+
 class FolioPorTipoTest(TestCase):
     """Cada área (prefijo) lleva su propio consecutivo, que reinicia cada año."""
 
@@ -460,6 +470,7 @@ class FolioPorTipoTest(TestCase):
     def setUpTestData(cls):
         call_command("cargar_inicial", stdout=io.StringIO())
         cls.usuario = User.objects.create_user("sec", password="x")
+        TipoDocumento.objects.filter(folio_prefijo="").update(folio_prefijo="SACAD")
         cls.estudios = TipoDocumento.objects.get(nombre=ESTUDIOS)
         cls.justificante = TipoDocumento.objects.get(nombre=JUSTIFICANTE)
         cls.anio = timezone.localdate().year
@@ -479,12 +490,8 @@ class FolioPorTipoTest(TestCase):
 
     def test_el_justificante_usa_el_prefijo_de_control_escolar(self):
         self.assertEqual(self.justificante.folio_prefijo, "CE")
-        self.assertEqual(self.justificante.prefijo_de_folio, "CE")
         self.assertEqual(self.emitir(self.justificante), f"CE-{self.anio}-00001")
 
-    def test_las_constancias_siguen_con_el_prefijo_general(self):
-        self.assertEqual(self.estudios.folio_prefijo, "")
-        self.assertEqual(self.estudios.prefijo_de_folio, settings.FOLIO_PREFIJO)
         self.assertEqual(self.emitir(self.estudios), f"SACAD-{self.anio}-00001")
 
     def test_los_consecutivos_son_independientes(self):
@@ -530,9 +537,6 @@ class FolioPorTipoTest(TestCase):
                 Documento.siguiente_folio(self.justificante),
                 f"CE-{self.anio + 1}-00001",
             )
-
-    def test_sin_tipo_el_folio_usa_el_prefijo_general(self):
-        self.assertEqual(Documento.siguiente_folio(), f"SACAD-{self.anio}-00001")
 
     def test_el_folio_aparece_en_la_hoja_con_su_prefijo(self):
         folio = self.emitir(self.justificante)

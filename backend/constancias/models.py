@@ -131,9 +131,9 @@ class TipoDocumento(models.Model):
                 "Solo letras, números y guiones, sin espacios (ej. CE).",
             )
         ],
-        help_text="Clave del área que expide, p. ej. CE (Control Escolar): el folio "
-        "queda CE-2026-00001, con su propio consecutivo. Vacío = el general (SACAD). "
-        "Los tipos con el mismo prefijo comparten consecutivo.",
+        help_text="Clave del área que expide, p. ej. CE: el folio queda CE-2026-00001, "
+        "con su propio consecutivo. Vacío = los documentos salen sin folio. Los tipos "
+        "con el mismo prefijo comparten consecutivo.",
     )
     puesto_firmante = models.ForeignKey(
         Puesto,
@@ -208,11 +208,6 @@ class TipoDocumento(models.Model):
     def clave(self):
         """El número de tipo con dos dígitos: ``01``."""
         return f"{self.numero:02d}"
-
-    @property
-    def prefijo_de_folio(self) -> str:
-        """Prefijo con el que se numeran sus documentos: el propio o el general."""
-        return self.folio_prefijo or settings.FOLIO_PREFIJO
 
     @property
     def firmante(self) -> tuple[str, str]:
@@ -411,7 +406,8 @@ class Documento(models.Model):
         BECA = "beca", "Beca"
         GRATIS = "gratis", "Sin costo"  # solo para tipos que no llevan pago
 
-    folio = models.CharField(max_length=30, unique=True, editable=False)
+    # Nulo = su tipo no tiene prefijo (varios nulos no chocan con «unique»).
+    folio = models.CharField(max_length=30, unique=True, null=True, editable=False)
     tipo = models.ForeignKey(TipoDocumento, on_delete=models.PROTECT)
     # Nombre con que se emitió (es parte del sello): renombrar el tipo no lo cambia.
     tipo_nombre = models.CharField(max_length=120, blank=True, editable=False)
@@ -444,12 +440,17 @@ class Documento(models.Model):
         ordering = ["-fecha"]
 
     def __str__(self):
-        return self.folio
+        return self.folio or self.codigo_visible
 
     @property
     def nombre_de_tipo(self) -> str:
         """El que dice la hoja: el del día en que se emitió."""
         return self.tipo_nombre or self.tipo.nombre
+
+    @property
+    def archivo_pdf(self) -> str:
+        """Nombre con que se descarga o se adjunta."""
+        return f"{self.folio or self.codigo}.pdf"
 
     @property
     def pdf_disponible(self) -> bool:
@@ -462,11 +463,11 @@ class Documento(models.Model):
         return bool(self.huella_foto)
 
     @staticmethod
-    def siguiente_folio(tipo=None):
-        """Siguiente folio del año, p. ej. ``SACAD-2026-00001`` o ``CE-2026-00001``.
+    def siguiente_folio(tipo):
+        """Siguiente folio del año (p. ej. ``CE-2026-00001``) o ``None`` sin prefijo.
 
         El prefijo es el del tipo de documento (su área: Secretaría Académica,
-        Control Escolar…) o, si no tiene, ``FOLIO_PREFIJO``. Cada prefijo lleva su
+        Control Escolar…); sin él el documento no lleva folio. Cada prefijo lleva su
         propio consecutivo, que reinicia cada año; los tipos que comparten prefijo
         comparten consecutivo.
 
@@ -477,9 +478,10 @@ class Documento(models.Model):
         transacción de la emisión: la segunda espera a que la primera guarde su
         documento y entonces cuenta uno más. Debe llamarse dentro de esa transacción.
         """
-        prefijo = tipo.prefijo_de_folio if tipo else settings.FOLIO_PREFIJO
+        if not tipo.folio_prefijo:
+            return None
         anio = timezone.localdate().year  # coherente con la fecha impresa
-        base = f"{prefijo}-{anio}-"
+        base = f"{tipo.folio_prefijo}-{anio}-"
         with transaction.atomic():
             if connection.vendor == "postgresql":
                 clave = int.from_bytes(

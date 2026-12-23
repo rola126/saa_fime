@@ -104,9 +104,9 @@ export default function Lista() {
             </thead>
             <tbody>
               {datos.results.map((d) => (
-                <tr key={d.folio}>
+                <tr key={d.codigo}>
                   <td data-label="Folio">
-                    <Link to={`/documento/${d.folio}`}>{d.folio}</Link>
+                    <Link to={`/documento/${d.folio ?? d.codigo}`}>{d.folio ?? 'Sin folio'}</Link>
                   </td>
                   <td data-label="Alumno">
                     <div>
@@ -128,7 +128,9 @@ export default function Lista() {
                         className="btn pequeno"
                         disabled={!d.pdf_disponible}
                         title={d.pdf_disponible ? undefined : AYUDA_PDF_NO_PAGADO}
-                        onClick={() => abrirPdf(d.folio).catch((e) => setError(mensajeDePdf(e)))}
+                        onClick={() =>
+                          abrirPdf(d.folio ?? d.codigo).catch((e) => setError(mensajeDePdf(e)))
+                        }
                       >
                         PDF
                       </button>

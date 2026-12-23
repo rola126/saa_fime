@@ -60,7 +60,7 @@ const tipo = (extra: Partial<TipoGestion> = {}): TipoGestion => ({
   clave: '01',
   nombre: 'Constancia de Estudios',
   formato: 'oficial',
-  folio_prefijo: '',
+  folio_prefijo: 'SACAD',
   puesto_firmante: null,
   firmante: { nombre: '', cargo: 'Director de la Facultad' },
   activo: true,

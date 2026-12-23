@@ -149,6 +149,7 @@ class FotoEnDocumentoTest(TestCase):
     def setUpTestData(cls):
         call_command("cargar_inicial", verbosity=0)
         cls.secretaria = User.objects.create_user("sec", password="x")
+        TipoDocumento.objects.filter(folio_prefijo="").update(folio_prefijo="SACAD")
         cls.estudios = TipoDocumento.objects.get(nombre="Constancia de Estudios")
 
     def cliente(self, usuario=None):
@@ -215,7 +216,7 @@ class FotoEnDocumentoTest(TestCase):
         self.assertFalse(r.data["tiene_foto"])
 
     def test_una_foto_invalida_se_rechaza_sin_gastar_folio(self):
-        antes = Documento.siguiente_folio()
+        antes = Documento.siguiente_folio(self.estudios)
         for malo in (
             data_url(b"hola", "image/jpeg"),
             data_url(imagen(tam=(100, 100))),
@@ -226,7 +227,7 @@ class FotoEnDocumentoTest(TestCase):
             self.assertEqual(r.status_code, 400, malo[:30])
             self.assertIn("foto", r.data, malo[:30])
         self.assertEqual(Documento.objects.count(), 0)
-        self.assertEqual(Documento.siguiente_folio(), antes)
+        self.assertEqual(Documento.siguiente_folio(self.estudios), antes)
 
     def test_la_foto_no_se_pide_ni_se_acepta_al_actualizar_el_pago(self):
         documento = self.emitir_con_foto()

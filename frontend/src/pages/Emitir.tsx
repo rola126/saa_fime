@@ -136,8 +136,8 @@ export default function Emitir() {
         ...(perfil?.es_admin && fecha !== hoy() ? { fecha } : {}),
         ...(llevaPago ? pago : {}),
       })
-      avisar(`Documento ${doc.folio} generado.`)
-      navegar(`/documento/${doc.folio}`)
+      avisar(doc.folio ? `Documento ${doc.folio} generado.` : 'Documento generado.')
+      navegar(`/documento/${doc.folio ?? doc.codigo}`)
     } catch (err) {
       setErrores(err instanceof ApiError ? err.campos() : { general: 'Error de conexión.' })
       // Si el servidor rechazó un dato registrado, se vuelve a traer para mostrar el bueno.

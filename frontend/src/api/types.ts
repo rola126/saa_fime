@@ -66,7 +66,8 @@ export interface Detalle {
 }
 
 export interface Documento {
-  folio: string
+  /** `null`: su tipo no lleva folio (se identifica por `codigo`). */
+  folio: string | null
   codigo: string
   tipo: string
   /** Número de tipo con dos dígitos: «01». */
@@ -119,7 +120,7 @@ export interface Perfil {
 /** Lo que ve quien verifica: lo mismo que dice la hoja, sin datos de cobro. */
 export interface DocumentoPublico {
   tipo: string
-  folio: string
+  folio: string | null
   /** Código de verificación en grupos: ABCD-EFGH-JKMN. */
   codigo: string
   nombre: string

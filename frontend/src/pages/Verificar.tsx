@@ -68,8 +68,12 @@ function Resultado({ r }: { r: Verificacion }) {
         </dd>
         <dt>Emisor</dt>
         <dd>{d.emisor}</dd>
-        <dt>Folio</dt>
-        <dd>{d.folio}</dd>
+        {d.folio && (
+          <>
+            <dt>Folio</dt>
+            <dd>{d.folio}</dd>
+          </>
+        )}
         <dt>Código</dt>
         <dd>{d.codigo}</dd>
       </dl>

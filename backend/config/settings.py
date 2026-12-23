@@ -268,8 +268,6 @@ LOGO_PATH = os.environ.get("LOGO_PATH", str(BASE_DIR / "assets" / "logo_uadec.pn
 LOGO_FACULTAD_PATH = os.environ.get(
     "LOGO_FACULTAD_PATH", str(BASE_DIR / "assets" / "logo_fime.png")
 )
-# Prefijo del folio: clave del área que expide (SACAD = Secretaría Académica).
-FOLIO_PREFIJO = os.environ.get("FOLIO_PREFIJO", "SACAD")
 LEMA = os.environ.get("LEMA", "En el bien fincamos el saber")  # vacío = sin lema
 FIRMANTE_NOMBRE = os.environ.get("FIRMANTE_NOMBRE", "Dr. Jesús Rolando Rodríguez Silva")
 FIRMANTE_CARGO = os.environ.get(

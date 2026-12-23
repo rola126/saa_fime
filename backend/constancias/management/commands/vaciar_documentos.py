@@ -99,8 +99,8 @@ class Command(BaseCommand):
             with connection.cursor() as cursor:
                 cursor.execute("VACUUM")  # el archivo recupera el espacio de los PDF
         siguiente = {
-            t.prefijo_de_folio: Documento.siguiente_folio(t)
-            for t in TipoDocumento.objects.all()
+            t.folio_prefijo: Documento.siguiente_folio(t)
+            for t in TipoDocumento.objects.exclude(folio_prefijo="")
         }
         self.stdout.write(self.style.SUCCESS("Listo: la base quedó en cero."))
         self.stdout.write(

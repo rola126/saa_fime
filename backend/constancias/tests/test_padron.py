@@ -307,7 +307,7 @@ class CargaTest(TestCase):
         # (sin semestre alto y sin elegir: igual se sabe que terminó)
         self.cargar([fila(1), fila(2, grado=3.0)])
         terminacion = TipoDocumento.objects.create(
-            nombre="Terminación", cuerpo="{nombre}", acepta_planes_inactivos=True
+            folio_prefijo="SACAD", nombre="Terminación", cuerpo="{nombre}", acepta_planes_inactivos=True
         )
         from django.contrib.auth.models import User
 
@@ -695,7 +695,7 @@ class EmitirConPadronTest(SinLimites, GestionBase):
     def setUpTestData(cls):
         super().setUpTestData()
         cls.terminacion = TipoDocumento.objects.create(
-            nombre="Terminación", cuerpo="{nombre}", acepta_planes_inactivos=True,
+            folio_prefijo="SACAD", nombre="Terminación", cuerpo="{nombre}", acepta_planes_inactivos=True,
             lleva_pago=False,
         )  # fmt: skip
         cls.tipo.lleva_pago = False
@@ -785,7 +785,7 @@ class EmitirConPadronTest(SinLimites, GestionBase):
 
     def test_la_regla_sale_del_interruptor_acepta_egresados_de_cada_documento(self):
         propio = TipoDocumento.objects.create(
-            nombre="Propio", cuerpo="{nombre}", lleva_pago=False
+            folio_prefijo="SACAD", nombre="Propio", cuerpo="{nombre}", lleva_pago=False
         )
         self.con_padron(m20000001=E.EGRESADO)
         self.assertEqual(self.emitir_a("20000001", propio).status_code, 400)

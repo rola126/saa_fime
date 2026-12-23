@@ -140,11 +140,12 @@ def enviar_por_correo(documento: Documento, destinatario: str) -> None:
     guarda la dirección: el sistema no conserva correos de nadie.
     """
     tipo = documento.nombre_de_tipo
+    folio = f" con folio {documento.folio}" if documento.folio else ""
     mensaje = EmailMessage(
-        subject=f"{tipo} {documento.folio}",
+        subject=f"{tipo} {documento.folio or ''}".strip(),
         body=(
             "Hola:\n\n"
-            f"Se adjunta su documento «{tipo}» con folio {documento.folio}, "
+            f"Se adjunta su documento «{tipo}»{folio}, "
             f"expedido por la {settings.DEPENDENCIA}, {settings.UNIDAD}.\n\n"
             "Puede comprobar que es auténtico leyendo el código QR de la hoja o en:\n"
             f"{url_verificacion(documento)}\n\n"
@@ -153,7 +154,7 @@ def enviar_por_correo(documento: Documento, destinatario: str) -> None:
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=[destinatario],
     )
-    mensaje.attach(f"{documento.folio}.pdf", pdf_de(documento), "application/pdf")
+    mensaje.attach(documento.archivo_pdf, pdf_de(documento), "application/pdf")
     try:
         mensaje.send(fail_silently=False)
     except (smtplib.SMTPException, OSError) as error:

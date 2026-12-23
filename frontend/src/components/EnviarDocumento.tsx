@@ -46,9 +46,12 @@ export default function EnviarDocumento({
     }
     setEnviando(true)
     try {
-      const r = await api.post<{ detail: string }>(`/documentos/${doc.folio}/correo/`, {
-        correo: direccionCompleta(usuario, dominioCorreo),
-      })
+      const r = await api.post<{ detail: string }>(
+        `/documentos/${doc.folio ?? doc.codigo}/correo/`,
+        {
+          correo: direccionCompleta(usuario, dominioCorreo),
+        },
+      )
       setAviso(r.detail)
       setUsuario('')
     } catch (err) {
@@ -63,7 +66,7 @@ export default function EnviarDocumento({
     setAviso('')
     setError('')
     const mensaje =
-      `Hola, te envío tu ${doc.tipo} con folio ${doc.folio}, expedido por la FIME. ` +
+      `Hola, te envío tu ${doc.tipo}${doc.folio ? ` con folio ${doc.folio}` : ''}, expedido por la FIME. ` +
       'Va adjunto a este mensaje.'
     const url = urlWhatsapp(telefono, mensaje)
     if (!url) {

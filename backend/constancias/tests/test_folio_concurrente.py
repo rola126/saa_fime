@@ -25,7 +25,7 @@ class FolioConcurrenteTest(TransactionTestCase):
         carrera = Carrera.objects.create(nombre="IMTC", siglas="IMTC")
         PlanEstudios.objects.create(carrera=carrera, clave="A34", duracion_semestres=9)
         self.tipo = TipoDocumento.objects.create(
-            nombre="Constancia", cuerpo="{nombre}", lleva_pago=False
+            folio_prefijo="SACAD", nombre="Constancia", cuerpo="{nombre}", lleva_pago=False
         )
         self.usuarios = [
             User.objects.create_user(f"sec{n}", password="x") for n in range(self.HILOS)

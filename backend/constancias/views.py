@@ -6,6 +6,7 @@ from datetime import date
 from django.conf import settings
 from django.db.models import Q
 from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -153,6 +154,15 @@ class DocumentoViewSet(
             qs = qs.filter(tipo_id=int(tipo))
         return qs
 
+    def get_object(self):
+        """El documento por su folio; los que no llevan folio, por su código."""
+        clave = self.kwargs[self.lookup_field]
+        documento = get_object_or_404(
+            self.get_queryset(), Q(folio=clave) | Q(codigo=clave)
+        )
+        self.check_object_permissions(self.request, documento)
+        return documento
+
     def get_serializer_class(self):
         """Elige el serializador según la acción."""
         return {
@@ -223,7 +233,7 @@ class DocumentoViewSet(
         respuesta = HttpResponse(
             services.pdf_de(documento), content_type="application/pdf"
         )
-        respuesta["Content-Disposition"] = f'inline; filename="{documento.folio}.pdf"'
+        respuesta["Content-Disposition"] = f'inline; filename="{documento.archivo_pdf}"'
         return respuesta
 
     @action(

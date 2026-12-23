@@ -162,7 +162,7 @@ def documento_de_ejemplo(tipo, **borrador) -> Documento:
     for campo in tipo.campos.all():
         datos[campo.clave] = _ejemplo_de(campo, duracion)
     return Documento(
-        folio="VISTA-PREVIA",
+        folio="VISTA-PREVIA" if tipo.folio_prefijo else None,
         codigo="VISTAPREVIAX",
         tipo=tipo,
         datos=datos,
