@@ -20,6 +20,9 @@ gestion_router.register("planes", gestion.PlanViewSet, basename="gestion-plan")
 gestion_router.register("tipos", gestion.TipoViewSet, basename="gestion-tipo")
 gestion_router.register("campos", gestion.CampoViewSet, basename="gestion-campo")
 gestion_router.register("alumnos", gestion.AlumnoViewSet, basename="gestion-alumno")
+gestion_router.register(
+    "vacaciones", gestion.PeriodoVacacionalViewSet, basename="gestion-vacaciones"
+)
 
 urlpatterns = [
     path("auth/login/", views.LoginView.as_view(), name="login"),
@@ -32,6 +35,7 @@ urlpatterns = [
         name="verificar-foto",
     ),
     path("padron/", views.PadronEstadoView.as_view(), name="padron"),
+    path("vacaciones/", views.VacacionesView.as_view(), name="vacaciones"),
     path("reportes/resumen/", views.ReporteResumenView.as_view(), name="reporte"),
     path(
         "reportes/documentos.xlsx",

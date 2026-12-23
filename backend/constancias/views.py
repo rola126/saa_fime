@@ -1,10 +1,12 @@
 """Vistas de la API REST."""
 
 import logging
+from datetime import date
 
 from django.conf import settings
 from django.db.models import Q
 from django.http import Http404, HttpResponse
+from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -23,6 +25,7 @@ from .models import (
     TipoDocumento,
     normalizar_codigo,
 )
+from .periodos import texto_vacaciones
 from .permissions import EsAdministrador
 from .serializers import (
     AlumnoConsultaSerializer,
@@ -102,6 +105,18 @@ class PadronEstadoView(APIView):
                 "fecha": carga.fecha_del_padron if carga else "",
             }
         )
+
+
+class VacacionesView(APIView):
+    """Lo que dirá el documento sobre vacaciones según su fecha (para el formulario)."""
+
+    def get(self, request):
+        """``texto`` vacío: no hay un periodo validado y el documento sale sin él."""
+        try:
+            dia = date.fromisoformat(request.query_params.get("fecha", ""))
+        except ValueError:
+            dia = timezone.localdate()
+        return Response({"texto": texto_vacaciones(dia)})
 
 
 class DocumentoViewSet(

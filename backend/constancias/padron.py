@@ -261,7 +261,7 @@ def leer(contenido: bytes) -> Padron:
     if cortos:
         padron.advertencias.append(
             f"{cortos} nombre(s) miden {LARGO_NOMBRE_SOSPECHOSO} caracteres o más: "
-            "la exportación puede haberlos cortado. Revísalos al emitir."
+            "la exportación puede haberlos cortado; corrígelos en el panel avanzado."
         )
     desconocidos = Counter(
         f.estatus for f in padron.filas if f.estatus not in ETIQUETA_ESTATUS
@@ -336,7 +336,7 @@ def _aplicar(alumno: Alumno, fila: FilaPadron) -> list[str]:
     """Pone en ``alumno`` los datos del padrón y dice qué campos cambiaron a la vista.
 
     El nombre solo se pisa si el padrón lo cambió desde la última carga y no es el
-    mismo con otros acentos: así no se pierde una corrección hecha al emitir. El correo
+    mismo con otros acentos: así no se pierde una corrección del administrador. El correo
     no se borra si el padrón no lo trae (viene «-»).
     """
     cambios = []

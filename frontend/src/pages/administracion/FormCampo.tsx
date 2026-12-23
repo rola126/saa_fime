@@ -17,6 +17,9 @@ interface Props {
   onCancelar: () => void
 }
 
+/** Tipos que guardan un texto: se pueden cambiar entre sí aunque haya documentos. */
+const ALTERNABLES: TipoCampo[] = ['texto', 'periodo', 'vacaciones']
+
 /** Alta o edición de un campo que se captura al emitir el documento. */
 export default function FormCampo({ tipo, campo, onGuardado, onCancelar }: Props) {
   const [etiqueta, setEtiqueta] = useState(campo?.etiqueta ?? '')
@@ -29,15 +32,15 @@ export default function FormCampo({ tipo, campo, onGuardado, onCancelar }: Props
   const [errores, setErrores] = useState(SIN_ERRORES)
   const [guardando, setGuardando] = useState(false)
 
-  // Con documentos emitidos el tipo de dato no cambia, salvo entre texto y periodo escolar:
-  // los dos guardan un texto y los documentos ya emitidos se leen igual.
+  // Con documentos emitidos el tipo de dato no cambia, salvo entre los que guardan un texto:
+  // los documentos ya emitidos se leen igual.
   const conDocumentos = campo !== null && tipo.documentos > 0
-  const alternable = campo?.tipo === 'texto' || campo?.tipo === 'periodo'
+  const alternable = campo !== null && ALTERNABLES.includes(campo.tipo)
   const tipoFijo = conDocumentos && !alternable
   const tiposPosibles = (Object.keys(ETIQUETA_TIPO_CAMPO) as TipoCampo[]).filter(
-    (t) => !(conDocumentos && alternable) || t === 'texto' || t === 'periodo',
+    (t) => !(conDocumentos && alternable) || ALTERNABLES.includes(t),
   )
-  const automatico = tipoDato === 'periodo'
+  const automatico = tipoDato === 'periodo' || tipoDato === 'vacaciones'
 
   function escribirEtiqueta(texto: string) {
     setEtiqueta(texto)
@@ -51,8 +54,8 @@ export default function FormCampo({ tipo, campo, onGuardado, onCancelar }: Props
       etiqueta: etiqueta.trim(),
       tipo: tipoDato,
       opciones: tipoDato === 'eleccion' ? opciones : '',
-      // El periodo lo pone el sistema: no hay nada que capturar ni que dejar vacío.
-      requerido: automatico ? true : requerido,
+      // Lo pone el sistema: no hay nada que capturar. Sin vacaciones validadas va vacío.
+      requerido: automatico ? tipoDato === 'periodo' : requerido,
       valor_inicial: automatico ? '' : inicial.trim(),
     }
     try {
@@ -117,7 +120,7 @@ export default function FormCampo({ tipo, campo, onGuardado, onCancelar }: Props
             tipoFijo
               ? 'No se puede cambiar: ya hay documentos emitidos con este campo.'
               : conDocumentos
-                ? 'Con documentos emitidos solo se alterna entre texto corto y periodo escolar.'
+                ? 'Con documentos emitidos solo se alterna entre texto corto y los periodos.'
                 : undefined
           }
         >
@@ -144,8 +147,10 @@ export default function FormCampo({ tipo, campo, onGuardado, onCancelar }: Props
         )}
         {automatico ? (
           <p className="ayuda">
-            El sistema lo pone solo: «Enero – junio» o «Agosto – diciembre» del año de la fecha de
-            expedición. Se escribe en el texto como <code>{`{${clave || 'clave'}}`}</code>.
+            {tipoDato === 'periodo'
+              ? 'El sistema lo pone solo: «Enero – junio» o «Agosto – diciembre» del año de la fecha de expedición.'
+              : 'El sistema pone el periodo vacacional validado en Administración → Vacaciones.'}{' '}
+            Se escribe en el texto como <code>{`{${clave || 'clave'}}`}</code>.
           </p>
         ) : (
           <>

@@ -719,7 +719,7 @@ class EmitirConPadronTest(SinLimites, GestionBase):
         )
         for matricula, estado in estados.items():
             Alumno.objects.create(
-                matricula=matricula[1:], nombre="X", carrera="", estado=estado
+                matricula=matricula[1:], nombre="JUAN PEREZ", carrera="", estado=estado
             )
 
     def test_sin_padron_cargado_todo_sigue_como_siempre(self):

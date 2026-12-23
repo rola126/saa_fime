@@ -647,7 +647,7 @@ describe('Emitir con padrón', () => {
     fireEvent.blur(campo)
   }
 
-  it('al teclear la matrícula de un activo llena el nombre y sugiere semestre y situación', async () => {
+  it('al teclear la matrícula de un activo llena el nombre y fija semestre y situación', async () => {
     simular(servidor(CARGADO, ACTIVO))
     await abrir()
     fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '1' } })
@@ -661,7 +661,7 @@ describe('Emitir con padrón', () => {
     expect(screen.getByLabelText(/^Situación académica/)).toHaveValue('irregular')
   })
 
-  it('el semestre sugerido se conserva al elegir carrera y plan', async () => {
+  it('el semestre del padrón se conserva al elegir carrera y plan', async () => {
     simular(servidor(CARGADO, ACTIVO))
     await abrir()
     fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '1' } })
@@ -672,10 +672,11 @@ describe('Emitir con padrón', () => {
     })
     expect(screen.getByLabelText(/^Plan de estudios/)).toBeEnabled()
     fireEvent.change(screen.getByLabelText(/^Plan de estudios/), { target: { value: '966' } })
-    await waitFor(() => expect(screen.getByLabelText(/^Semestre que cursa/)).toHaveValue('4'))
+    await waitFor(() => expect(screen.getByLabelText(/^Semestre que cursa/)).toHaveValue('4 de 10'))
+    expect(screen.getByLabelText(/^Semestre que cursa/)).toHaveAttribute('readonly')
   })
 
-  it('si el tipo se elige después de la matrícula, también se sugiere', async () => {
+  it('si el tipo se elige después de la matrícula, también se llena', async () => {
     simular(servidor(CARGADO, ACTIVO))
     await abrir()
     escribirMatricula('90000001')

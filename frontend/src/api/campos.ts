@@ -4,7 +4,7 @@ import type { CampoTipo } from './types'
 export function valoresIniciales(campos: CampoTipo[]): Record<string, string> {
   return Object.fromEntries(
     campos
-      .filter((c) => c.valor_inicial && c.tipo !== 'periodo')
+      .filter((c) => c.valor_inicial && c.tipo !== 'periodo' && c.tipo !== 'vacaciones')
       .map((c) => [c.clave, c.valor_inicial]),
   )
 }

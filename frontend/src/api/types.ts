@@ -48,6 +48,7 @@ export type TipoCampo =
   | 'eleccion'
   | 'semestre'
   | 'periodo'
+  | 'vacaciones'
 
 export interface CampoTipo {
   clave: string
@@ -210,6 +211,7 @@ export const ETIQUETA_TIPO_CAMPO: Record<TipoCampo, string> = {
   eleccion: 'Elegir de una lista',
   semestre: 'Semestre (1 hasta la duración de la carrera)',
   periodo: 'Periodo escolar (se calcula con la fecha de expedición)',
+  vacaciones: 'Periodo vacacional (lo define el administrador)',
 }
 
 /** Campo que se captura al emitir un documento. */
@@ -308,6 +310,15 @@ export interface ResumenAlumnos {
 }
 
 /** Qué hacer con quien dejó de aparecer en el padrón (el archivo no dice por qué). */
+export interface PeriodoVacacional {
+  id: number
+  inicio: string
+  fin: string
+  validado: boolean
+  /** Como sale impreso: «del 20 de diciembre de 2026 al 4 de enero de 2027». */
+  texto: string
+}
+
 export type EstrategiaBajas = 'despues' | 'semestre' | 'egresados' | 'bajas'
 
 interface PersonaDelPadron {

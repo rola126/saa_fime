@@ -1,4 +1,5 @@
 import type { CampoTipo } from '../api/types'
+import { useDatos } from '../api/useDatos'
 import { periodoEscolar } from '../utils/periodo'
 
 interface Props {
@@ -9,6 +10,8 @@ interface Props {
   /** Fecha de expedición (AAAA-MM-DD): de ella sale el periodo escolar. */
   fecha?: string
   error?: string
+  /** El valor viene del registro del alumno: se muestra y no se edita. */
+  fijo?: boolean
   onChange: (valor: string) => void
 }
 
@@ -71,8 +74,27 @@ function MesAnio({ campo, valor, error, onChange }: Omit<Props, 'duracion'>) {
   )
 }
 
+/** Las vacaciones validadas del semestre de la fecha de expedición (pueden ser varias). */
+function Vacaciones({ fecha }: { fecha: string }) {
+  const { datos, error } = useDatos<{ texto: string }>(
+    `/vacaciones/?fecha=${fecha}`,
+    'No se pudo consultar el periodo vacacional.',
+  )
+  return (
+    <div className="campo-automatico" role="group" aria-label="Periodo vacacional">
+      <span>Periodo vacacional</span>
+      <strong>{datos ? datos.texto || 'Ninguno validado' : '…'}</strong>
+      <span className="ayuda">
+        Los que el administrador validó para ese semestre; sin ninguno, el documento sale sin él.
+      </span>
+      {error && <span className="error">{error}</span>}
+    </div>
+  )
+}
+
 /** Dibuja el control adecuado para un campo propio del tipo de documento. */
-export default function CampoDinamico({ campo, valor, duracion, fecha, error, onChange }: Props) {
+export default function CampoDinamico(props: Props) {
+  const { campo, valor, duracion, fecha, error, fijo, onChange } = props
   if (campo.tipo === 'periodo') {
     // No se captura: el sistema lo calcula con la fecha de expedición.
     return (
@@ -81,6 +103,21 @@ export default function CampoDinamico({ campo, valor, duracion, fecha, error, on
         <strong>{periodoEscolar(fecha ?? HOY())}</strong>
         <span className="ayuda">Se pone solo, según la fecha de expedición del documento.</span>
       </div>
+    )
+  }
+  if (campo.tipo === 'vacaciones') {
+    return <Vacaciones fecha={fecha ?? HOY()} />
+  }
+  if (fijo) {
+    return (
+      <label>
+        {campo.etiqueta}
+        <input
+          readOnly
+          value={campo.tipo === 'semestre' && duracion ? `${valor} de ${duracion}` : valor}
+        />
+        {error && <span className="error">{error}</span>}
+      </label>
     )
   }
   if (campo.tipo === 'mes_anio') {

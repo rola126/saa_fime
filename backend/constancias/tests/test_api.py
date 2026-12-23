@@ -421,9 +421,9 @@ class ApiTest(TestCase):
         doc = Documento.objects.get()
         self.assertEqual(doc.datos["duracion"], "10")
         self.assertEqual(doc.datos["plan"], "957")
-        self.assertIn(
-            "semestre", self.errores_campos(self.emitir(campos={"semestre": "10"}))
-        )
+        otro = {**ALUMNO, "matricula": "7654321"}  # el primero ya quedó en el 957
+        r = self.emitir(alumno=otro, campos={"semestre": "10"})
+        self.assertIn("semestre", self.errores_campos(r))
 
     def test_catalogo_incluye_estado_de_carreras_y_planes(self):
         r = self.cliente(self.sec1).get("/api/carreras/")

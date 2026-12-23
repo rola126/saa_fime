@@ -23,6 +23,7 @@ export default function Administracion() {
         <NavLink to="/administracion/alumnos">Alumnos</NavLink>
         <NavLink to="/administracion/carreras">Carreras y planes</NavLink>
         <NavLink to="/administracion/tipos">Tipos de documento</NavLink>
+        <NavLink to="/administracion/vacaciones">Vacaciones</NavLink>
         <a href="/admin/" title="Edición completa de los datos del sistema">
           Panel avanzado ↗
         </a>

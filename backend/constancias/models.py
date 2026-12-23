@@ -227,6 +227,7 @@ class CampoTipo(models.Model):
         ELECCION = "eleccion", "Elegir de una lista"
         SEMESTRE = "semestre", "Semestre (1 hasta la duración de la carrera)"
         PERIODO = "periodo", "Periodo escolar (se calcula con la fecha de expedición)"
+        VACACIONES = "vacaciones", "Periodo vacacional (lo define el administrador)"
 
     tipo_documento = models.ForeignKey(
         TipoDocumento, on_delete=models.CASCADE, related_name="campos"
@@ -336,6 +337,32 @@ class Alumno(models.Model):
     def situacion(self) -> str:
         """``regular`` o ``irregular`` según el estatus; vacío si se ignora."""
         return SITUACION_DE_ESTATUS.get(self.estatus, "")
+
+
+class PeriodoVacacional(models.Model):
+    """Vacaciones que define el administrador; en los documentos solo salen las validadas."""
+
+    inicio = models.DateField("primer día")
+    fin = models.DateField("último día")
+    validado = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["inicio"]
+        verbose_name = "periodo vacacional"
+        verbose_name_plural = "periodos vacacionales"
+
+    def __str__(self):
+        return f"{self.inicio:%d/%m/%Y} – {self.fin:%d/%m/%Y}"
+
+    def clean(self):
+        """El periodo no va al revés ni se encima con otro."""
+        if not (self.inicio and self.fin):
+            return
+        if self.fin < self.inicio:
+            raise ValidationError({"fin": "No puede ser anterior al primer día."})
+        otros = PeriodoVacacional.objects.exclude(pk=self.pk)
+        if otros.filter(inicio__lte=self.fin, fin__gte=self.inicio).exists():
+            raise ValidationError({"fin": "Se encima con otro periodo ya registrado."})
 
 
 class CargaPadron(models.Model):

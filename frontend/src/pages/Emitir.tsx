@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
@@ -40,6 +40,7 @@ export default function Emitir() {
   const [pago, setPago] = useState(PAGO_VACIO)
   const [errores, setErrores] = useState<Record<string, string>>({})
   const [enviando, setEnviando] = useState(false)
+  const buscada = useRef('') // una respuesta tardía de otra matrícula se descarta
 
   useEffect(() => {
     Promise.all([
@@ -56,14 +57,28 @@ export default function Emitir() {
       .catch(() => setErrores({ general: 'No se pudieron cargar los catálogos.' }))
   }, [])
 
+  // Con la matrícula ya registrada sus datos mandan: se muestran y no se editan.
+  const registrado = consulta !== 'desconocido' ? consulta : null
+  // Carrera y plan se fijan solo si siguen en el catálogo (la misma regla del servidor).
+  const planFijo = carreras.some(
+    (c) => c.nombre === registrado?.carrera && c.planes.some((p) => p.clave === registrado.plan),
+  )
+  const datosAlumno: Alumno = {
+    ...alumno,
+    ...(registrado && { nombre: registrado.nombre }),
+    ...(registrado && planFijo && { carrera: registrado.carrera, plan: registrado.plan }),
+  }
+
   const tipo = tipos.find((t) => String(t.id) === tipoId)
+  // Semestre y regular/irregular del padrón: tampoco se editan.
+  const fijos = registrado && tipo ? desdePadron(tipo.campos, registrado) : {}
   // Los documentos siempre gratis (p. ej. el justificante de faltas) no llevan recuadro de pago.
   const llevaPago = tipo?.lleva_pago ?? true
   // Algunos documentos (p. ej. terminación) aceptan carreras y planes ya cerrados.
   const aceptaInactivos = tipo?.acepta_planes_inactivos ?? false
-  const carrera = carreras.find((c) => c.nombre === alumno.carrera)
-  const planes = planesVisibles(carrera, aceptaInactivos)
-  const duracion = planes.find((p) => p.clave === alumno.plan)?.duracion_semestres
+  const carrera = carreras.find((c) => c.nombre === datosAlumno.carrera)
+  const planes = planesVisibles(carrera, aceptaInactivos || planFijo)
+  const duracion = planes.find((p) => p.clave === datosAlumno.plan)?.duracion_semestres
   const aviso = avisoDelPadron(padron, consulta, tipo ? tipo.acepta_planes_inactivos : null)
 
   /** Aplica una carrera/plan y limpia el semestre si ya no cabe en el plan. */
@@ -80,28 +95,22 @@ export default function Emitir() {
   function elegirTipo(id: string) {
     setTipoId(id)
     const nuevo = tipos.find((t) => String(t.id) === id)
-    setCampos({
-      ...(consulta && consulta !== 'desconocido' && nuevo
-        ? desdePadron(nuevo.campos, consulta)
-        : {}),
-      ...valoresIniciales(nuevo?.campos ?? []),
-    })
+    setCampos(valoresIniciales(nuevo?.campos ?? []))
     // La lista de carreras/planes cambia según el documento: se revisa la selección.
     aplicarSeleccion(alumno.carrera, alumno.plan, nuevo?.acepta_planes_inactivos ?? false)
   }
 
-  /** Autocompleta con lo que ya se sabe de la matrícula: nombre, carrera, plan y el padrón. */
+  /** Trae lo que ya se sabe de la matrícula: nombre, carrera, plan y el padrón. */
   async function buscarAlumno() {
     const matricula = alumno.matricula.trim()
     if (!matricula) return
+    buscada.current = matricula
     try {
       const a = await api.get<AlumnoConsulta>(`/alumnos/${encodeURIComponent(matricula)}/`)
-      setConsulta(a)
-      if (!alumno.nombre) setAlumno((x) => ({ ...x, nombre: a.nombre ?? '' }))
-      if (!alumno.nombre) aplicarSeleccion(a.carrera ?? '', a.plan ?? '')
-      if (tipo) setCampos((c) => ({ ...desdePadron(tipo.campos, a), ...c }))
+      if (buscada.current === matricula) setConsulta(a)
     } catch (e) {
       // 404 es matrícula nueva (se captura a mano); otro error no dice nada del alumno.
+      if (buscada.current !== matricula) return
       setConsulta(e instanceof ApiError && e.status === 404 ? 'desconocido' : null)
     }
   }
@@ -110,7 +119,7 @@ export default function Emitir() {
     e.preventDefault()
     // No se puede editar y solo el administrador cancela: se revisa antes de emitir.
     const revisado = window.confirm(
-      `Revisa antes de generar:\n\n${tipo?.nombre}\n${alumno.nombre}\nMatrícula: ${alumno.matricula}` +
+      `Revisa antes de generar:\n\n${tipo?.nombre}\n${datosAlumno.nombre}\nMatrícula: ${alumno.matricula}` +
         '\n\nDespués solo el administrador puede cancelarlo. ¿Generar el documento?',
     )
     if (!revisado) return
@@ -118,9 +127,9 @@ export default function Emitir() {
     setEnviando(true)
     try {
       const doc = await api.post<Documento>('/documentos/', {
-        alumno,
+        alumno: datosAlumno,
         tipo: Number(tipoId),
-        campos,
+        campos: { ...campos, ...fijos },
         ...(foto ? { foto } : {}),
         // Solo el administrador puede cambiar la fecha de expedición, y solo se envía si
         // la cambió: si no, el servidor usa su propio «hoy» (evita choques de zona horaria).
@@ -131,6 +140,8 @@ export default function Emitir() {
       navegar(`/documento/${doc.folio}`)
     } catch (err) {
       setErrores(err instanceof ApiError ? err.campos() : { general: 'Error de conexión.' })
+      // Si el servidor rechazó un dato registrado, se vuelve a traer para mostrar el bueno.
+      if (err instanceof ApiError && err.status === 400) void buscarAlumno()
     } finally {
       setEnviando(false)
     }
@@ -164,6 +175,7 @@ export default function Emitir() {
               required
               onChange={(e) => {
                 setAlumno({ ...alumno, matricula: e.target.value })
+                buscada.current = ''
                 setConsulta(null) // otra matrícula: lo que se sabía ya no vale
               }}
               onBlur={buscarAlumno}
@@ -177,11 +189,31 @@ export default function Emitir() {
               {aviso.texto}
             </p>
           )}
+          {registrado && (
+            <p className="ayuda">
+              Lo que ya está registrado no se cambia aquí; si algo está mal, lo corrige el
+              administrador.
+              {registrado.nombre.length === 40 && ' El nombre parece cortado (40 letras).'}
+              {perfil?.es_admin && (
+                <>
+                  {' '}
+                  <a
+                    href={`/admin/constancias/alumno/?q=${encodeURIComponent(registrado.matricula)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Corregir en el panel avanzado ↗
+                  </a>
+                </>
+              )}
+            </p>
+          )}
           <label>
             Nombre completo
             <input
-              value={alumno.nombre}
+              value={datosAlumno.nombre}
               required
+              readOnly={registrado !== null}
               onChange={(e) => setAlumno({ ...alumno, nombre: e.target.value })}
             />
             {errores['alumno.nombre'] && <span className="error">{errores['alumno.nombre']}</span>}
@@ -189,12 +221,13 @@ export default function Emitir() {
           <label>
             Carrera
             <select
-              value={alumno.carrera}
+              value={datosAlumno.carrera}
               required
+              disabled={planFijo}
               onChange={(e) => aplicarSeleccion(e.target.value, '')}
             >
               <option value="">Selecciona…</option>
-              {carrerasVisibles(carreras, aceptaInactivos).map((c) => (
+              {carrerasVisibles(carreras, aceptaInactivos || planFijo).map((c) => (
                 <option key={c.id} value={c.nombre}>
                   {c.siglas ? `${c.siglas} · ${c.nombre}` : c.nombre}
                   {c.activa ? '' : ' (inactiva)'}
@@ -208,9 +241,9 @@ export default function Emitir() {
           <label>
             Plan de estudios
             <select
-              value={alumno.plan}
+              value={datosAlumno.plan}
               required
-              disabled={!carrera}
+              disabled={!carrera || planFijo}
               onChange={(e) => aplicarSeleccion(alumno.carrera, e.target.value)}
             >
               <option value="">{carrera ? 'Selecciona…' : 'Elige primero la carrera'}</option>
@@ -232,7 +265,8 @@ export default function Emitir() {
               <CampoDinamico
                 key={`${tipo.id}-${c.clave}`}
                 campo={c}
-                valor={campos[c.clave] ?? ''}
+                valor={fijos[c.clave] ?? campos[c.clave] ?? ''}
+                fijo={c.clave in fijos}
                 duracion={duracion}
                 fecha={fecha}
                 error={errores[`campos.${c.clave}`]}

@@ -50,7 +50,7 @@ TIPOS = [
             ("periodo", "Periodo escolar (se calcula con la fecha de expedición)", T.PERIODO, "", True),  # noqa: E501
             ("semestre", "Semestre que cursa", T.SEMESTRE, "", True),
             ("situacion", "Situación académica", T.ELECCION, "regular\nirregular", True),  # noqa: E501
-            ("periodos_vacacionales", "Periodo vacacional, si aplica (ej. del 20 de diciembre de 2026 al 4 de enero de 2027)", T.TEXTO, "", False),  # noqa: E501
+            ("periodos_vacacionales", "Periodo vacacional (lo define el administrador)", T.VACACIONES, "", False),  # noqa: E501
         ],
     ),
     (

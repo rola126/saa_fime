@@ -305,9 +305,11 @@ textarea:hover {
 }
 
 input:disabled,
+input[readonly],
 select:disabled {
   background-color: var(--fondo);
   border-color: var(--borde);
+  opacity: 1; /* un dato fijo se tiene que poder leer */
 }
 
 input:focus-visible,

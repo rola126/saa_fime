@@ -28,9 +28,11 @@ from .models import (
     CargaPadron,
     Carrera,
     Documento,
+    PeriodoVacacional,
     PlanEstudios,
     TipoDocumento,
 )
+from .pdf import rango_de_fechas
 from .permissions import EsAdministrador
 from .serializers import _imprimible
 
@@ -299,7 +301,11 @@ def _nombre_libre(valor: str, tipo: TipoDocumento | None = None) -> str:
 
 # Estos dos tipos guardan lo mismo (un texto): pasar de uno a otro no altera los
 # documentos ya emitidos, así que se permite aunque ya haya.
-_MISMO_DATO = {CampoTipo.Tipo.TEXTO, CampoTipo.Tipo.PERIODO}
+_MISMO_DATO = {
+    CampoTipo.Tipo.TEXTO,
+    CampoTipo.Tipo.PERIODO,
+    CampoTipo.Tipo.VACACIONES,
+}
 
 
 class CampoGestionSerializer(serializers.ModelSerializer):
@@ -356,7 +362,7 @@ class CampoGestionSerializer(serializers.ModelSerializer):
             nuevo = attrs.get("tipo", campo.tipo)
             if (
                 nuevo != campo.tipo
-                and {nuevo, campo.tipo} != _MISMO_DATO
+                and not {nuevo, campo.tipo} <= _MISMO_DATO
                 and campo.tipo_documento.documento_set.exists()
             ):
                 raise serializers.ValidationError(
@@ -936,4 +942,57 @@ class AlumnoViewSet(
         )
         return Response(
             CargaPadronSerializer(carga).data, status=status.HTTP_201_CREATED
+        )
+
+
+# --- Periodos vacacionales -------------------------------------------------------
+
+
+class PeriodoVacacionalSerializer(serializers.ModelSerializer):
+    """Vacaciones con su texto tal como sale impreso."""
+
+    texto = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PeriodoVacacional
+        fields = ["id", "inicio", "fin", "validado", "texto"]
+
+    def get_texto(self, obj) -> str:
+        """«del 20 de diciembre de 2026 al 4 de enero de 2027»."""
+        return rango_de_fechas(obj.inicio, obj.fin)
+
+    def validate(self, attrs):
+        """Las reglas del modelo: fechas en orden y sin encimarse."""
+        actual = self.instance
+        candidato = PeriodoVacacional(
+            pk=actual.pk if actual else None,
+            inicio=attrs.get("inicio", actual.inicio if actual else None),
+            fin=attrs.get("fin", actual.fin if actual else None),
+        )
+        try:
+            candidato.clean()
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(
+                serializers.as_serializer_error(error)
+            ) from error
+        return attrs
+
+
+class PeriodoVacacionalViewSet(viewsets.ModelViewSet):
+    """Se puede borrar: los documentos emitidos guardan el texto, no el periodo."""
+
+    permission_classes = [EsAdministrador]
+    pagination_class = None
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    serializer_class = PeriodoVacacionalSerializer
+    queryset = PeriodoVacacional.objects.all()
+
+    def perform_update(self, serializer):
+        """Deja constancia de quién validó o cambió un periodo."""
+        periodo = serializer.save()
+        logger.info(
+            "Periodo vacacional %s (validado: %s) cambiado por %s",
+            periodo,
+            periodo.validado,
+            self.request.user,
         )

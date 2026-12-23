@@ -204,9 +204,12 @@ hecho en `/admin/` (firmante, prefijos). Para casi todos los casos conviene `vac
   planes ya cerrados) sí permiten elegir carreras y planes inactivos, que se muestran marcados como
   «(inactivo)». Se configura por tipo en `/admin/` → Tipos de documento.
 - **Tipos de documento**: cada uno tiene su texto y sus **campos propios** (texto, párrafo, fecha, mes y año, número,
-  promedio, año, lista de opciones, semestre, periodo escolar), con clave, etiqueta y si es obligatorio. Las
+  promedio, año, lista de opciones, semestre, periodo escolar, periodo vacacional), con clave, etiqueta y si es obligatorio. Las
   constancias tienen el mismo diseño. Constancia de Estudios: «Dirigida a» opcional (por defecto «A quien
-  corresponda»), periodo, semestre, regular/irregular y periodos vacacionales (opcional). Terminación:
+  corresponda»), periodo, semestre, regular/irregular y periodo vacacional. El vacacional lo registra y **valida** el
+  administrador (Administración → Vacaciones); salen **todos** los validados del semestre de la fecha de
+  expedición (p. ej. los dos de enero – junio), según el día en que empiezan y, sin ninguno, la constancia
+  va sin ese párrafo. Terminación:
   **sin destinatario**; mes y año de egreso (solo mes y año, p. ej. «junio de 2026») y promedio. Promedio (03):
   periodo, semestre y promedio general. El campo **Promedio** solo acepta de 0 a 100 con máximo dos
   decimales y siempre se imprime con dos (88.1 → 88.10).
@@ -365,9 +368,9 @@ estatus, grado…; el sistema busca solo el renglón de encabezados). **Cada vez
 
 - **La matrícula es la llave**: quien ya está se actualiza, quien es nuevo se agrega y nadie se duplica.
 - Se guardan el correo, el semestre (columna «Grado») y el estatus. **AR = regular, AI = irregular**; «NI»
-  (nuevo ingreso) se muestra tal cual y no sugiere situación académica. El padrón **no trae carrera ni
+  (nuevo ingreso) se muestra tal cual y no fija situación académica. El padrón **no trae carrera ni
   plan**: se siguen eligiendo al emitir.
-- **Nombres tal como vienen** (apellidos primero). Si la secretaria corrigió un nombre, la siguiente carga
+- **Nombres tal como vienen** (apellidos primero). Si el administrador corrigió un nombre, la siguiente carga
   no lo pisa a menos que el padrón haya cambiado ese nombre. Un «-» en el correo no borra uno ya guardado.
   Algunos nombres pueden venir cortados a 40 caracteres: la revisión avisa cuando ve alguno así.
 - **Antes de guardar** hay una revisión: cuántos son nuevos, cuántos cambian, cuántos dejan de aparecer, y
@@ -393,8 +396,11 @@ y queda registrada como egresada (nunca como activa), pero no Estudios, Promedio
 administrador da de alta alumnos activos, al cargar el padrón. A las **bajas** y a quien sigue **por clasificar**
 no se les emite nada (a los por clasificar el mensaje pide al administrador que los clasifique). **Mientras no
 se haya cargado ningún padrón no cambia nada**: se emite como siempre (y quien se da de alta al emitir nace
-activo). Al teclear la matrícula, el formulario avisa en verde o rojo antes de generar, llena el nombre y
-sugiere el semestre y la situación académica (siempre editables); el servidor vuelve a revisar la regla.
+activo). Al teclear la matrícula, el formulario avisa en verde o rojo antes de generar.
+
+**Datos ya registrados.** Con una matrícula que ya está en el sistema, el nombre, la carrera y el plan,
+y el semestre y regular/irregular que trae el padrón, salen llenos y **no se pueden cambiar al emitir**
+(el servidor también lo rechaza). Las correcciones las hace el administrador en `/admin/` → Alumnos.
 
 El archivo trae datos personales reales: **no se sube a GitHub** (ni se pega en el repositorio). Solo se
 procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuándo, ciclo y conteos) en

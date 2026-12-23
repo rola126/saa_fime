@@ -84,7 +84,7 @@ export function avisoDelPadron(
 
 /**
  * Valores que el padrón ya sabe de los campos del documento: el semestre y, si hay un campo
- * «situacion» con esas opciones, regular o irregular. Es una sugerencia: se puede cambiar.
+ * «situacion» con esas opciones, regular o irregular. No se pueden cambiar al emitir.
  */
 export function desdePadron(campos: CampoTipo[], alumno: AlumnoConsulta): Record<string, string> {
   const valores: Record<string, string> = {}

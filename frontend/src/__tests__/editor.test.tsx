@@ -518,7 +518,7 @@ describe('Campos del documento', () => {
     expect(formulario.getByLabelText('Tipo de dato')).toBeDisabled()
   })
 
-  it('con documentos emitidos un texto solo alterna con el periodo escolar', async () => {
+  it('con documentos emitidos un texto solo alterna con los periodos', async () => {
     simular(servidor({ tipo: tipo({ documentos: 3 }) }))
     pintar(<TiposDocumento />)
     const editor = await abrirEditor()
@@ -530,7 +530,11 @@ describe('Campos del documento', () => {
       within(select)
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual(['Texto corto', 'Periodo escolar (se calcula con la fecha de expedición)'])
+    ).toEqual([
+      'Texto corto',
+      'Periodo escolar (se calcula con la fecha de expedición)',
+      'Periodo vacacional (lo define el administrador)',
+    ])
   })
 
   it('el periodo escolar no pide valor inicial ni obligatoriedad y se guarda obligatorio', async () => {
