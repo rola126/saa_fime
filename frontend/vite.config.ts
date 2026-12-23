@@ -11,7 +11,9 @@ export default defineConfig({
       // Panel de administración de Django (usuarios y plantillas) y sus estáticos.
       // Solo /admin y /admin/...: un '/admin' a secas atraparía también /administracion (la
       // pantalla de React) y al recargar esa página daría 404 en desarrollo.
-      '^/admin(/|$)': 'http://localhost:8000',
+      // Conserva el origen: si a Django le llega otro puerto que el del navegador, rechaza
+      // el inicio de sesión del panel con un 403 (CSRF).
+      '^/admin(/|$)': { target: 'http://localhost:8000', changeOrigin: false },
       '/static': 'http://localhost:8000',
     },
   },
