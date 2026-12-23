@@ -236,6 +236,7 @@ describe('Usuarios', () => {
       puede_cancelar: false,
       ve_todo: true,
       ve_reportes: true,
+      empleados: false,
     })
   })
 

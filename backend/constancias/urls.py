@@ -11,6 +11,7 @@ router.register("documentos", views.DocumentoViewSet, basename="documento")
 router.register("carreras", views.CarreraViewSet, basename="carrera")
 router.register("tipos", views.TipoDocumentoViewSet, basename="tipo")
 router.register("alumnos", views.AlumnoViewSet, basename="alumno")
+router.register("empleados", views.EmpleadoConsultaViewSet, basename="empleado")
 
 # Gestión desde el sistema (solo administrador): usuarios, carreras, planes y tipos.
 gestion_router = SimpleRouter()

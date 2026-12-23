@@ -28,6 +28,17 @@ class PuedeCancelar(BasePermission):
         return usuario.is_authenticated and permisos_de(usuario).puede_cancelar
 
 
+class PuedeEmitirEmpleados(BasePermission):
+    """El administrador o quien tiene permiso para los documentos de empleados."""
+
+    message = "No tienes permiso para los documentos de empleados."
+
+    def has_permission(self, request, view) -> bool:
+        """Lo deciden los permisos del usuario."""
+        usuario = request.user
+        return usuario.is_authenticated and permisos_de(usuario).empleados
+
+
 class PuedeVerReportes(BasePermission):
     """El administrador o un perfil con permiso para ver reportes."""
 

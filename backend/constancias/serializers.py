@@ -11,11 +11,13 @@ from rest_framework import serializers
 from . import foto as fotografia
 from . import services
 from .models import (
+    DATOS_DE_EMPLEADO,
     Alumno,
     CampoTipo,
     CargaPadron,
     Carrera,
     Documento,
+    Empleado,
     PlanEstudios,
     TipoDocumento,
     permisos_de,
@@ -81,7 +83,7 @@ class TipoDocumentoSerializer(serializers.ModelSerializer):
         model = TipoDocumento
         fields = [
             "id", "clave", "nombre", "lleva_pago", "acepta_planes_inactivos", "campos",
-            "puede_emitir",
+            "puede_emitir", "para_empleados",
         ]  # fmt: skip
 
     def get_puede_emitir(self, obj) -> bool:
@@ -103,6 +105,16 @@ class AlumnoSerializer(serializers.ModelSerializer):
     def validate_nombre(self, valor: str) -> str:
         """El nombre se imprime tal cual: solo caracteres que el PDF dibuja."""
         return _imprimible(valor)
+
+
+class EmpleadoConsultaSerializer(serializers.ModelSerializer):
+    """Empleado para autocompletar el formulario."""
+
+    class Meta:
+        model = Empleado
+        fields = [
+            "expediente", "nombre", "puesto", "fecha_ingreso", "fecha_relacion_laboral",
+        ]  # fmt: skip
 
 
 class AlumnoConsultaSerializer(serializers.ModelSerializer):
@@ -142,14 +154,21 @@ def etiqueta_corta(etiqueta: str) -> str:
 
 def detalles_de(obj, *, con_plan=True) -> list[dict[str, str]]:
     """Datos del documento con su etiqueta, en el orden de los campos del tipo."""
-    filas = [
-        {"etiqueta": "Matrícula", "valor": obj.datos.get("matricula", "")},
-        {"etiqueta": "Carrera", "valor": obj.datos.get("carrera", "")},
-    ]
-    if con_plan:
-        filas.append(
-            {"etiqueta": "Plan de estudios", "valor": obj.datos.get("plan", "")}
-        )
+    if "expediente" in obj.datos:  # de un empleado
+        filas = [
+            {"etiqueta": etiqueta, "valor": obj.datos[clave]}
+            for clave, etiqueta in DATOS_DE_EMPLEADO
+            if obj.datos.get(clave)
+        ]
+    else:
+        filas = [
+            {"etiqueta": "Matrícula", "valor": obj.datos.get("matricula", "")},
+            {"etiqueta": "Carrera", "valor": obj.datos.get("carrera", "")},
+        ]
+        if con_plan:
+            filas.append(
+                {"etiqueta": "Plan de estudios", "valor": obj.datos.get("plan", "")}
+            )
     for campo in obj.tipo.campos.all():
         valor = obj.datos.get(campo.clave)
         if valor:
@@ -173,17 +192,22 @@ class DocumentoSerializer(serializers.ModelSerializer):
     lleva_pago = serializers.BooleanField(source="tipo.lleva_pago", read_only=True)
     pdf_disponible = serializers.BooleanField(read_only=True)
     destinatario = serializers.SerializerMethodField()
+    identificador = serializers.SerializerMethodField()
     detalles = serializers.SerializerMethodField()
 
     class Meta:
         model = Documento
         fields = [
-            "folio", "codigo", "tipo", "tipo_clave", "destinatario", "alumno",
+            "identificador", "con_validacion", "folio", "codigo", "tipo", "tipo_clave", "destinatario", "alumno",
             "detalles", "fecha", "emitido_por", "lleva_pago", "estado_pago", "recibo",
             "observaciones", "cancelado", "motivo_cancelacion", "cancelado_por",
             "tiene_foto",
             "pdf_disponible",
         ]  # fmt: skip
+
+    def get_identificador(self, obj) -> str:
+        """Matrícula o expediente de quien lo recibe."""
+        return obj.datos.get("matricula") or obj.datos.get("expediente", "")
 
     def get_destinatario(self, obj) -> str:
         """Nombre de quien recibe el documento."""
@@ -311,7 +335,8 @@ def _del_padron(campo: CampoTipo, alumno: Alumno | None) -> str:
 class EmitirSerializer(_PagoMixin, serializers.Serializer):
     """Entrada para emitir un documento nuevo."""
 
-    alumno = AlumnoSerializer()
+    alumno = AlumnoSerializer(required=False)  # o el expediente de un empleado
+    expediente = serializers.CharField(required=False, max_length=20)
     tipo = serializers.PrimaryKeyRelatedField(
         queryset=TipoDocumento.objects.filter(activo=True)
     )
@@ -482,10 +507,22 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
             raise serializers.ValidationError({"general": msg})
         attrs = self._normalizar_pago(attrs)
         attrs = super().validate(attrs)
-        registrado = self._fijar_alumno(attrs["alumno"])
-        plan = self._validar_plan(attrs["alumno"], attrs["tipo"], registrado)
-        duracion = plan.duracion_semestres
-        self._validar_padron(registrado, attrs["tipo"])
+        expediente = attrs.pop("expediente", "")
+        if attrs["tipo"].para_empleados:
+            attrs.pop("alumno", None)
+            attrs["empleado"] = Empleado.objects.filter(expediente=expediente).first()
+            if attrs["empleado"] is None:
+                msg = "No hay un empleado con ese expediente."
+                raise serializers.ValidationError({"expediente": msg})
+            registrado, duracion = None, 0
+        else:
+            if "alumno" not in attrs:
+                msg = "Escribe la matrícula."
+                raise serializers.ValidationError({"alumno": {"matricula": msg}})
+            registrado = self._fijar_alumno(attrs["alumno"])
+            plan = self._validar_plan(attrs["alumno"], attrs["tipo"], registrado)
+            duracion = plan.duracion_semestres
+            self._validar_padron(registrado, attrs["tipo"])
         definidos = {c.clave: c for c in attrs["tipo"].campos.all()}
         recibidos = attrs.get("campos", {})
         errores, limpios = {}, {}
@@ -548,7 +585,8 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
             return services.emitir_documento(
                 usuario=self.context["request"].user,
                 tipo=validated_data.pop("tipo"),
-                datos_alumno=validated_data.pop("alumno"),
+                datos_alumno=validated_data.pop("alumno", None),
+                empleado=validated_data.pop("empleado", None),
                 campos=validated_data.pop("campos"),
                 fecha=validated_data.pop("fecha", None),
                 foto=validated_data.pop("foto", None),

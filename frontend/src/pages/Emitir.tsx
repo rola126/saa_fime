@@ -9,6 +9,7 @@ import type {
   Carrera,
   DatosPago,
   Documento,
+  Empleado,
   PadronEstado,
   TipoDocumento,
 } from '../api/types'
@@ -40,6 +41,9 @@ export default function Emitir() {
   const [pago, setPago] = useState(PAGO_VACIO)
   const [errores, setErrores] = useState<Record<string, string>>({})
   const [enviando, setEnviando] = useState(false)
+  // Documentos de empleados: se piden por expediente.
+  const [expediente, setExpediente] = useState('')
+  const [empleado, setEmpleado] = useState<Empleado | 'desconocido' | null>(null)
   const buscada = useRef('') // una respuesta tardía de otra matrícula se descarta
 
   useEffect(() => {
@@ -70,6 +74,8 @@ export default function Emitir() {
   }
 
   const tipo = tipos.find((t) => String(t.id) === tipoId)
+  const paraEmpleado = tipo?.para_empleados === true
+  const datosEmpleado = empleado !== 'desconocido' ? empleado : null
   // Semestre y regular/irregular del padrón: tampoco se editan.
   const fijos = registrado && tipo ? desdePadron(tipo.campos, registrado) : {}
   // Los documentos siempre gratis (p. ej. el justificante de faltas) no llevan recuadro de pago.
@@ -115,11 +121,24 @@ export default function Emitir() {
     }
   }
 
+  async function buscarEmpleado() {
+    const clave = expediente.trim()
+    if (!clave) return
+    try {
+      setEmpleado(await api.get<Empleado>(`/empleados/${encodeURIComponent(clave)}/`))
+    } catch (e) {
+      setEmpleado(e instanceof ApiError && e.status === 404 ? 'desconocido' : null)
+    }
+  }
+
   async function enviar(e: FormEvent) {
     e.preventDefault()
     // No se puede editar y solo el administrador cancela: se revisa antes de emitir.
     const revisado = window.confirm(
-      `Revisa antes de generar:\n\n${tipo?.nombre}\n${datosAlumno.nombre}\nMatrícula: ${alumno.matricula}` +
+      `Revisa antes de generar:\n\n${tipo?.nombre}\n` +
+        (paraEmpleado
+          ? `${datosEmpleado?.nombre ?? ''}\nExpediente: ${expediente}`
+          : `${datosAlumno.nombre}\nMatrícula: ${alumno.matricula}`) +
         '\n\nDespués solo el administrador puede cancelarlo. ¿Generar el documento?',
     )
     if (!revisado) return
@@ -127,10 +146,10 @@ export default function Emitir() {
     setEnviando(true)
     try {
       const doc = await api.post<Documento>('/documentos/', {
-        alumno: datosAlumno,
+        ...(paraEmpleado ? { expediente: expediente.trim() } : { alumno: datosAlumno }),
         tipo: Number(tipoId),
-        campos: { ...campos, ...fijos },
-        ...(foto ? { foto } : {}),
+        campos: paraEmpleado ? campos : { ...campos, ...fijos },
+        ...(foto && !paraEmpleado ? { foto } : {}),
         // Solo el administrador puede cambiar la fecha de expedición, y solo se envía si
         // la cambió: si no, el servidor usa su propio «hoy» (evita choques de zona horaria).
         ...(perfil?.es_admin && fecha !== hoy() ? { fecha } : {}),
@@ -166,97 +185,134 @@ export default function Emitir() {
           </label>
         </fieldset>
 
-        <fieldset>
-          <legend>Alumno</legend>
-          <label>
-            Matrícula
-            <input
-              value={alumno.matricula}
-              required
-              onChange={(e) => {
-                setAlumno({ ...alumno, matricula: e.target.value })
-                buscada.current = ''
-                setConsulta(null) // otra matrícula: lo que se sabía ya no vale
-              }}
-              onBlur={buscarAlumno}
-            />
-            {errores['alumno.matricula'] && (
-              <span className="error">{errores['alumno.matricula']}</span>
+        {paraEmpleado && (
+          <fieldset>
+            <legend>Empleado</legend>
+            <label>
+              Expediente
+              <input
+                value={expediente}
+                required
+                onChange={(e) => {
+                  setExpediente(e.target.value)
+                  setEmpleado(null)
+                }}
+                onBlur={buscarEmpleado}
+              />
+              {errores.expediente && <span className="error">{errores.expediente}</span>}
+            </label>
+            {empleado === 'desconocido' && (
+              <p className="aviso-padron error" role="status">
+                No hay un empleado con ese expediente. El administrador los carga en Empleados.
+              </p>
             )}
-          </label>
-          {aviso && (
-            <p className={`aviso-padron ${aviso.nivel}`} role="status">
-              {aviso.texto}
-            </p>
-          )}
-          {registrado && (
-            <p className="ayuda">
-              Lo que ya está registrado no se cambia aquí; si algo está mal, lo corrige el
-              administrador.
-              {registrado.nombre.length === 40 && ' El nombre parece cortado (40 letras).'}
-              {perfil?.es_admin && (
-                <>
-                  {' '}
-                  <a
-                    href={`/admin/constancias/alumno/?q=${encodeURIComponent(registrado.matricula)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Corregir en el panel avanzado ↗
-                  </a>
-                </>
+            {datosEmpleado && (
+              <label>
+                Nombre y puesto
+                <input
+                  readOnly
+                  value={[datosEmpleado.nombre, datosEmpleado.puesto].filter(Boolean).join(' — ')}
+                />
+              </label>
+            )}
+          </fieldset>
+        )}
+
+        {!paraEmpleado && (
+          <fieldset>
+            <legend>Alumno</legend>
+            <label>
+              Matrícula
+              <input
+                value={alumno.matricula}
+                required
+                onChange={(e) => {
+                  setAlumno({ ...alumno, matricula: e.target.value })
+                  buscada.current = ''
+                  setConsulta(null) // otra matrícula: lo que se sabía ya no vale
+                }}
+                onBlur={buscarAlumno}
+              />
+              {errores['alumno.matricula'] && (
+                <span className="error">{errores['alumno.matricula']}</span>
               )}
-            </p>
-          )}
-          <label>
-            Nombre completo
-            <input
-              value={datosAlumno.nombre}
-              required
-              readOnly={registrado !== null}
-              onChange={(e) => setAlumno({ ...alumno, nombre: e.target.value })}
-            />
-            {errores['alumno.nombre'] && <span className="error">{errores['alumno.nombre']}</span>}
-          </label>
-          <label>
-            Carrera
-            <select
-              value={datosAlumno.carrera}
-              required
-              disabled={planFijo}
-              onChange={(e) => aplicarSeleccion(e.target.value, '')}
-            >
-              <option value="">Selecciona…</option>
-              {carrerasVisibles(carreras, aceptaInactivos || planFijo).map((c) => (
-                <option key={c.id} value={c.nombre}>
-                  {c.siglas ? `${c.siglas} · ${c.nombre}` : c.nombre}
-                  {c.activa ? '' : ' (inactiva)'}
-                </option>
-              ))}
-            </select>
-            {errores['alumno.carrera'] && (
-              <span className="error">{errores['alumno.carrera']}</span>
+            </label>
+            {aviso && (
+              <p className={`aviso-padron ${aviso.nivel}`} role="status">
+                {aviso.texto}
+              </p>
             )}
-          </label>
-          <label>
-            Plan de estudios
-            <select
-              value={datosAlumno.plan}
-              required
-              disabled={!carrera || planFijo}
-              onChange={(e) => aplicarSeleccion(alumno.carrera, e.target.value)}
-            >
-              <option value="">{carrera ? 'Selecciona…' : 'Elige primero la carrera'}</option>
-              {planes.map((p) => (
-                <option key={p.clave} value={p.clave}>
-                  Plan {p.clave} · {p.duracion_semestres} semestres
-                  {p.activo ? '' : ' (inactivo)'}
-                </option>
-              ))}
-            </select>
-            {errores['alumno.plan'] && <span className="error">{errores['alumno.plan']}</span>}
-          </label>
-        </fieldset>
+            {registrado && (
+              <p className="ayuda">
+                Lo que ya está registrado no se cambia aquí; si algo está mal, lo corrige el
+                administrador.
+                {registrado.nombre.length === 40 && ' El nombre parece cortado (40 letras).'}
+                {perfil?.es_admin && (
+                  <>
+                    {' '}
+                    <a
+                      href={`/admin/constancias/alumno/?q=${encodeURIComponent(registrado.matricula)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Corregir en el panel avanzado ↗
+                    </a>
+                  </>
+                )}
+              </p>
+            )}
+            <label>
+              Nombre completo
+              <input
+                value={datosAlumno.nombre}
+                required
+                readOnly={registrado !== null}
+                onChange={(e) => setAlumno({ ...alumno, nombre: e.target.value })}
+              />
+              {errores['alumno.nombre'] && (
+                <span className="error">{errores['alumno.nombre']}</span>
+              )}
+            </label>
+            <label>
+              Carrera
+              <select
+                value={datosAlumno.carrera}
+                required
+                disabled={planFijo}
+                onChange={(e) => aplicarSeleccion(e.target.value, '')}
+              >
+                <option value="">Selecciona…</option>
+                {carrerasVisibles(carreras, aceptaInactivos || planFijo).map((c) => (
+                  <option key={c.id} value={c.nombre}>
+                    {c.siglas ? `${c.siglas} · ${c.nombre}` : c.nombre}
+                    {c.activa ? '' : ' (inactiva)'}
+                  </option>
+                ))}
+              </select>
+              {errores['alumno.carrera'] && (
+                <span className="error">{errores['alumno.carrera']}</span>
+              )}
+            </label>
+            <label>
+              Plan de estudios
+              <select
+                value={datosAlumno.plan}
+                required
+                disabled={!carrera || planFijo}
+                onChange={(e) => aplicarSeleccion(alumno.carrera, e.target.value)}
+              >
+                <option value="">{carrera ? 'Selecciona…' : 'Elige primero la carrera'}</option>
+                {planes.map((p) => (
+                  <option key={p.clave} value={p.clave}>
+                    Plan {p.clave} · {p.duracion_semestres} semestres
+                    {p.activo ? '' : ' (inactivo)'}
+                  </option>
+                ))}
+              </select>
+              {errores['alumno.plan'] && <span className="error">{errores['alumno.plan']}</span>}
+            </label>
+          </fieldset>
+        )}
 
         {tipo && (
           <fieldset>
@@ -292,10 +348,12 @@ export default function Emitir() {
           </fieldset>
         )}
 
-        <fieldset>
-          <legend>Fotografía</legend>
-          <FotoCampo valor={foto} error={errores.foto} onChange={setFoto} />
-        </fieldset>
+        {!paraEmpleado && (
+          <fieldset>
+            <legend>Fotografía</legend>
+            <FotoCampo valor={foto} error={errores.foto} onChange={setFoto} />
+          </fieldset>
+        )}
 
         {llevaPago && (
           <fieldset>

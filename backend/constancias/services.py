@@ -21,7 +21,8 @@ from .models import (
     PlanEstudios,
     nuevo_codigo,
 )
-from .pdf import generar_pdf, url_verificacion
+from .pdf import fecha_larga, generar_pdf, url_verificacion
+from .periodos import antiguedad
 
 
 def _fecha_de_expedicion(dia: date | None) -> datetime:
@@ -38,13 +39,16 @@ def emitir_documento(
     *,
     usuario,
     tipo,
-    datos_alumno: dict[str, Any],
+    datos_alumno: dict[str, Any] | None = None,
+    empleado=None,
     campos: dict[str, str] | None = None,
     fecha: date | None = None,
     foto: bytes | None = None,
     **pago,
 ) -> Documento:
-    """Crea o actualiza al alumno y emite el documento, guardando su PDF exacto.
+    """Emite el documento de un alumno o de un empleado, guardando su PDF exacto.
+
+    Con ``datos_alumno`` crea o actualiza al alumno; con ``empleado`` usa sus datos.
 
     ``campos`` son los valores ya validados de los campos propios del tipo.
     ``fecha`` es el día de expedición (si falta, hoy). ``foto`` es la fotografía ya
@@ -54,6 +58,52 @@ def emitir_documento(
     Lanza ``pdf.TextoMuyLargoError`` (y no emite nada, ni consume folio) si el texto no
     cabe en la hoja: un documento que no se puede generar no debe existir.
     """
+    if empleado:
+        dia = fecha or timezone.localdate()
+        alumno, datos = None, _datos_de_empleado(empleado, dia)
+    else:
+        alumno, datos = _registrar_alumno(datos_alumno)
+    datos.update(campos or {})
+
+    documento = Documento(
+        folio=Documento.siguiente_folio(tipo),
+        codigo=_codigo_libre(),
+        tipo=tipo,
+        tipo_nombre=tipo.nombre,
+        alumno=alumno,
+        empleado=empleado,
+        con_validacion=tipo.lleva_validacion,
+        emitido_por=usuario,
+        fecha=_fecha_de_expedicion(fecha),
+        datos=datos,
+        huella_foto=integridad.sha256(foto) if foto else "",
+        **pago,
+    )
+    integridad.sellar_datos(documento)
+    documento.save()
+    if foto:
+        FotoDocumento.objects.create(documento=documento, imagen=foto)
+    pdf_de(documento)  # si no cabe en la hoja, la transacción se revierte
+    return documento
+
+
+def _datos_de_empleado(empleado, dia: date) -> dict[str, str]:
+    """Lo que la hoja dice del empleado; lo que no se tiene, no se anota."""
+    datos = {"nombre": empleado.nombre, "expediente": empleado.expediente}
+    if empleado.puesto:
+        datos["puesto"] = empleado.puesto
+    if empleado.fecha_ingreso:
+        datos["fecha_ingreso"] = fecha_larga(empleado.fecha_ingreso)
+    desde = empleado.fecha_relacion_laboral
+    if desde:
+        datos["fecha_relacion_laboral"] = fecha_larga(desde)
+        if tiempo := antiguedad(desde, dia):
+            datos["antiguedad"] = tiempo
+    return datos
+
+
+def _registrar_alumno(datos_alumno: dict[str, Any]) -> tuple[Alumno, dict[str, str]]:
+    """Crea o actualiza al alumno y devuelve lo que la hoja dice de él."""
     plan = PlanEstudios.objects.select_related("carrera").get(
         carrera__nombre=datos_alumno["carrera"], clave=datos_alumno["plan"]
     )
@@ -80,27 +130,8 @@ def emitir_documento(
         "carrera": alumno.carrera,
         "plan": alumno.plan,
         "duracion": str(plan.duracion_semestres),
-        **(campos or {}),
     }
-
-    documento = Documento(
-        folio=Documento.siguiente_folio(tipo),
-        codigo=_codigo_libre(),
-        tipo=tipo,
-        tipo_nombre=tipo.nombre,
-        alumno=alumno,
-        emitido_por=usuario,
-        fecha=_fecha_de_expedicion(fecha),
-        datos=datos,
-        huella_foto=integridad.sha256(foto) if foto else "",
-        **pago,
-    )
-    integridad.sellar_datos(documento)
-    documento.save()
-    if foto:
-        FotoDocumento.objects.create(documento=documento, imagen=foto)
-    pdf_de(documento)  # si no cabe en la hoja, la transacción se revierte
-    return documento
+    return alumno, datos
 
 
 def _codigo_libre() -> str:
@@ -141,14 +172,19 @@ def enviar_por_correo(documento: Documento, destinatario: str) -> None:
     """
     tipo = documento.nombre_de_tipo
     folio = f" con folio {documento.folio}" if documento.folio else ""
+    comprobar = (
+        "Puede comprobar que es auténtico leyendo el código QR de la hoja o en:\n"
+        f"{url_verificacion(documento)}\n\n"
+        if documento.con_validacion
+        else ""
+    )
     mensaje = EmailMessage(
         subject=f"{tipo} {documento.folio or ''}".strip(),
         body=(
             "Hola:\n\n"
             f"Se adjunta su documento «{tipo}»{folio}, "
             f"expedido por la {settings.DEPENDENCIA}, {settings.UNIDAD}.\n\n"
-            "Puede comprobar que es auténtico leyendo el código QR de la hoja o en:\n"
-            f"{url_verificacion(documento)}\n\n"
+            f"{comprobar}"
             "Este mensaje se envió de forma automática; no es necesario responderlo.\n"
         ),
         from_email=settings.DEFAULT_FROM_EMAIL,

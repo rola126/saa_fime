@@ -197,6 +197,51 @@ describe('Empleados', () => {
   })
 })
 
+describe('Constancia laboral', () => {
+  it('se pide por expediente, sin datos de alumno', async () => {
+    const enviados: unknown[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation((entrada, init) => {
+      const ruta = String(entrada).replace(/^\/api/, '')
+      if (ruta === '/tipos/')
+        return Promise.resolve(
+          json([
+            {
+              id: 9,
+              nombre: 'Constancia Laboral',
+              para_empleados: true,
+              lleva_pago: false,
+              campos: [],
+            },
+          ]),
+        )
+      if (ruta === '/empleados/00123/')
+        return Promise.resolve(json({ nombre: 'ANA PRUEBA', puesto: 'Docente' }))
+      if (init?.method === 'POST') {
+        enviados.push(JSON.parse(String(init.body)))
+        return Promise.resolve(new Response('{}', { status: 400 }))
+      }
+      return Promise.resolve(json(ruta === '/padron/' ? null : []))
+    })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(
+      <MemoryRouter>
+        <Avisos>
+          <Emitir />
+        </Avisos>
+      </MemoryRouter>,
+    )
+    await screen.findByRole('option', { name: 'Constancia Laboral' })
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '9' } })
+    expect(screen.queryByLabelText('Matrícula')).not.toBeInTheDocument()
+    const expediente = screen.getByLabelText('Expediente')
+    fireEvent.change(expediente, { target: { value: '00123' } })
+    fireEvent.blur(expediente)
+    expect(await screen.findByDisplayValue('ANA PRUEBA — Docente')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Generar documento' }))
+    await waitFor(() => expect(enviados).toEqual([{ expediente: '00123', tipo: 9, campos: {} }]))
+  })
+})
+
 describe('Vacaciones', () => {
   it('el administrador valida y borra un periodo', async () => {
     const fetchMock = simular()

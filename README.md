@@ -345,6 +345,10 @@ El administrador ve en la barra el enlace **Administración**, con ocho seccione
   de relación laboral y Puesto; lleno, se sube ahí mismo. Agrega y actualiza por expediente; no borra, una
   celda vacía no borra lo que había y, si una fila está mal, no se carga ninguna. Para corregir o borrar
   uno: panel avanzado.
+  La **Constancia Laboral** se emite en «Nuevo documento» con el expediente. Salen solo los datos que haya
+  (puesto, fechas, antigüedad calculada desde el inicio de la relación laboral) y los que se escriban
+  (dirigida a, contratación, horario, sueldo). Nace **sin recuadro de validación** (se firma a mano; se
+  puede encender en Tipos de documento) y solo la emite y ve quien tenga «documentos de empleados».
 - **Carreras y planes**: alta de carreras y planes; interruptores para activar o apagar una carrera o un
   plan (ya no se ofrece al emitir, salvo en los tipos que aceptan egresados); duración del plan. La clave de
   un plan no cambia; renombrar una carrera actualiza a los alumnos ya registrados.

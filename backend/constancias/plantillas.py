@@ -13,7 +13,7 @@ from string import Formatter
 from django.utils import timezone
 
 from .management.commands.cargar_inicial import TIPOS as TIPOS_DE_FABRICA
-from .models import CampoTipo, Carrera, Documento
+from .models import DATOS_DE_EMPLEADO, CampoTipo, Carrera, Documento
 from .pdf import (
     _BLOQUE_OPCIONAL,
     TextoMuyLargoError,
@@ -64,9 +64,14 @@ def variables(tipo) -> list[dict]:
         filas.append(
             {"clave": "rango_fechas", "descripcion": RANGO_DE_FECHAS, "campo": False}
         )
+    sistema = DATOS_DEL_SISTEMA
+    if tipo.para_empleados:
+        de_alumnos = {"matricula", "carrera", "plan", "duracion"}
+        sistema = {k: v for k, v in sistema.items() if k not in de_alumnos}
+        sistema |= dict(DATOS_DE_EMPLEADO)
     filas += [
         {"clave": clave, "descripcion": texto, "campo": False}
-        for clave, texto in DATOS_DEL_SISTEMA.items()
+        for clave, texto in sistema.items()
     ]
     return filas
 
@@ -159,6 +164,15 @@ def documento_de_ejemplo(tipo, **borrador) -> Documento:
         "plan": "966",
         "duracion": str(duracion),
     }
+    if tipo.para_empleados:
+        datos = {
+            "nombre": datos["nombre"],
+            "expediente": "00123",
+            "puesto": "Docente de tiempo completo",
+            "fecha_ingreso": "16 de agosto de 2010",
+            "fecha_relacion_laboral": "1 de septiembre de 2011",
+            "antiguedad": "15 años y 3 meses",
+        }
     for campo in tipo.campos.all():
         datos[campo.clave] = _ejemplo_de(campo, duracion)
     return Documento(
@@ -167,6 +181,7 @@ def documento_de_ejemplo(tipo, **borrador) -> Documento:
         tipo=tipo,
         datos=datos,
         fecha=timezone.now(),
+        con_validacion=tipo.lleva_validacion,
     )
 
 

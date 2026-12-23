@@ -650,7 +650,8 @@ def _cierre(doc, e, renglon: float):
     if settings.LEMA:
         piezas.append(Paragraph(f"\u00ab{escape(settings.LEMA)}\u00bb", e["lema"]))
     nombre, cargo = doc.tipo.firmante
-    piezas.append(Spacer(1, 0.55 * cm))  # documento digital: sin espacio de firma
+    # Digital no lleva renglón de firma; sin validación sí se deja para firmar a mano.
+    piezas.append(Spacer(1, (0.55 if doc.con_validacion else 1.8) * cm))
     if nombre:
         piezas.append(Paragraph(escape(nombre), e["firmante"]))
     piezas.append(Paragraph(escape(cargo), e["cargo"]))
@@ -671,7 +672,7 @@ def _contenido(doc, factor: float = 1.0, qr=None):
         *_bloques(doc, e, renglon),
         *_cierre(doc, e, renglon),
     ]
-    if sencillo:
+    if sencillo and doc.con_validacion:
         piezas += [
             Spacer(1, 0.7 * cm),
             _CajaValidacion(doc, qr or _qr_de(doc), ANCHO - 2 * MARGEN_X),
@@ -845,16 +846,17 @@ def _componer(doc, qr, factor: float) -> bytes | None:
     c = canvas.Canvas(buf, pagesize=letter)
     c.setTitle(f"{doc.tipo.nombre} {doc.folio or ''}".strip())
     c.setAuthor(settings.DEPENDENCIA)
-    c.setSubject(f"Código de verificación {doc.codigo_visible}")
+    if doc.con_validacion:
+        c.setSubject(f"Código de verificación {doc.codigo_visible}")
     _membrete(c)
     _pie(c)
     sencillo = _es_sencillo(doc)
-    if not sencillo:
+    if not sencillo and doc.con_validacion:
         _validacion(c, doc, qr)
 
     # Zona de texto: entre el membrete y la caja de validación (que en el formato
     # sencillo va dentro del texto, así que llega hasta las franjas del pie).
-    y_inf = 3.2 * cm if sencillo else 6.2 * cm
+    y_inf = 3.2 * cm if sencillo or not doc.con_validacion else 6.2 * cm
     marco = Frame(
         MARGEN_X,
         y_inf,

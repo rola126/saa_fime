@@ -19,6 +19,21 @@ def periodo_escolar(dia: date) -> str:
     return f"Agosto – diciembre {dia.year}"
 
 
+def antiguedad(desde: date, hasta: date) -> str:
+    """Años y meses cumplidos: «15 años y 3 meses»; vacío si aún no empieza."""
+    if desde > hasta:
+        return ""
+    meses = (hasta.year - desde.year) * 12 + hasta.month - desde.month
+    meses -= hasta.day < desde.day
+    anios, meses = divmod(meses, 12)
+    partes = []
+    if anios:
+        partes.append(f"{anios} año{'s' if anios > 1 else ''}")
+    if meses:
+        partes.append(f"{meses} mes{'es' if meses > 1 else ''}")
+    return " y ".join(partes) or "menos de un mes"
+
+
 def texto_vacaciones(dia: date) -> str:
     """Las vacaciones validadas del semestre de ``dia`` (pueden ser varias) o vacío.
 

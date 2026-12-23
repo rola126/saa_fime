@@ -23,19 +23,21 @@ from .models import (
     CargaPadron,
     Carrera,
     Documento,
+    Empleado,
     FotoDocumento,
     TipoDocumento,
     normalizar_codigo,
     permisos_de,
 )
 from .periodos import texto_vacaciones
-from .permissions import PuedeCancelar, PuedeVerReportes
+from .permissions import PuedeCancelar, PuedeEmitirEmpleados, PuedeVerReportes
 from .serializers import (
     AlumnoConsultaSerializer,
     CancelarSerializer,
     CarreraSerializer,
     DocumentoSerializer,
     EmitirSerializer,
+    EmpleadoConsultaSerializer,
     EnviarCorreoSerializer,
     PagoSerializer,
     ReporteFiltroSerializer,
@@ -106,6 +108,16 @@ class AlumnoViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     lookup_field = "matricula"
 
 
+class EmpleadoConsultaViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    """Consulta de un empleado por expediente (para autocompletar el formulario)."""
+
+    permission_classes = [PuedeEmitirEmpleados]
+    queryset = Empleado.objects.all()
+    serializer_class = EmpleadoConsultaSerializer
+    lookup_field = "expediente"
+    lookup_value_regex = "[^/]+"
+
+
 class PadronEstadoView(APIView):
     """Si ya se cargó el padrón de estudiantes y de cuándo es (para el formulario)."""
 
@@ -149,16 +161,17 @@ class DocumentoViewSet(
     def get_queryset(self):
         """Según el perfil: todos los documentos o solo los que emitió."""
         qs = Documento.objects.select_related(
-            "alumno", "tipo", "emitido_por"
+            "alumno", "empleado", "tipo", "emitido_por"
         ).prefetch_related("tipo__campos")
         user = self.request.user
-        if not permisos_de(user).ve_todo:
-            qs = qs.filter(emitido_por=user)
+        qs = permisos_de(user).filtrar(qs, user)
         params = self.request.query_params
         if texto := params.get("q", "").strip():
             qs = qs.filter(
                 Q(alumno__nombre__icontains=texto)
                 | Q(alumno__matricula__icontains=texto)
+                | Q(empleado__nombre__icontains=texto)
+                | Q(empleado__expediente__icontains=texto)
                 | Q(folio__icontains=texto)
             )
         if estado := params.get("estado_pago"):
@@ -303,9 +316,7 @@ class _ReporteView(APIView):
         docs = reportes.filtrar(
             filtros.get("desde"), filtros.get("hasta"), filtros.get("tipo")
         )
-        if permisos_de(request.user).ve_todo:
-            return docs
-        return docs.filter(emitido_por=request.user)
+        return permisos_de(request.user).filtrar(docs, request.user)
 
     @staticmethod
     def _filtros(request) -> dict:
@@ -373,7 +384,10 @@ class VerificarView(APIView):
 
     def get(self, request, codigo):
         """Responde si el código corresponde a un documento emitido y vigente."""
-        documento = _documentos_publicos().filter(codigo=normalizar_codigo(codigo))
+        # Lo que salió sin recuadro de validación no se consulta en el portal.
+        documento = _documentos_publicos().filter(
+            codigo=normalizar_codigo(codigo), con_validacion=True
+        )
         return Response(
             VerificacionSerializer(services.verificacion(documento.first())).data
         )

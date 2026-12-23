@@ -121,6 +121,34 @@ TIPOS = [
             f"{settings.UNIDAD}",
         },
     ),
+    (
+        "Constancia Laboral",
+        "[si:dirigida_a]<b>{dirigida_a}:</b>\n\n[/si]"
+        "La {institucion}, a través de la {dependencia}, {unidad}, hace constar que "
+        "labora en esta Facultad:\n\n"
+        "> {nombre}\n> Expediente: {expediente}\n\n"
+        "[si:puesto]| Puesto | {puesto} |[/si]"
+        "[si:fecha_ingreso]\n| Fecha de ingreso | {fecha_ingreso} |[/si]"
+        "[si:fecha_relacion_laboral]\n| Inicio de relación laboral | "
+        "{fecha_relacion_laboral} |[/si]"
+        "[si:antiguedad]\n| Antigüedad | {antiguedad} |[/si]"
+        "[si:contratacion]\n| Tipo de contratación | {contratacion} |[/si]"
+        "[si:horario]\n| Horario | {horario} |[/si]"
+        "[si:sueldo]\n| Sueldo mensual bruto | {sueldo} |[/si]\n\n"
+        "Se expide la presente a solicitud de la persona interesada, para los fines que "
+        "a su derecho convengan.",
+        [
+            ("dirigida_a", "Dirigida a (déjalo vacío si no va dirigida a nadie)", T.TEXTO, "", False, "A quien corresponda"),  # noqa: E501
+            ("contratacion", "Tipo de contratación", T.TEXTO, "", False),
+            ("horario", "Horario", T.TEXTO, "", False),
+            ("sueldo", "Sueldo mensual bruto", T.TEXTO, "", False),
+        ],
+        {
+            "para_empleados": True,
+            "lleva_validacion": False,
+            "lleva_pago": False,
+        },
+    ),
 ]  # fmt: skip
 
 

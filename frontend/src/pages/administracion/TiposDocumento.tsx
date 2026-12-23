@@ -11,7 +11,7 @@ import EditorDocumento from './EditorDocumento'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
 
-type Regla = 'activo' | 'lleva_pago' | 'acepta_planes_inactivos'
+type Regla = 'activo' | 'lleva_pago' | 'lleva_validacion' | 'acepta_planes_inactivos'
 
 const REGLAS: { campo: Regla; texto: string; ayuda: string }[] = [
   {
@@ -23,6 +23,11 @@ const REGLAS: { campo: Regla; texto: string; ayuda: string }[] = [
     campo: 'lleva_pago',
     texto: 'Lleva control de pago',
     ayuda: 'Apagado, se emite «Sin costo» y no se pide el pago.',
+  },
+  {
+    campo: 'lleva_validacion',
+    texto: 'Lleva validación (QR y código)',
+    ayuda: 'Apagado, la hoja sale sin ese recuadro y se firma a mano.',
   },
   {
     campo: 'acepta_planes_inactivos',
@@ -123,10 +128,12 @@ export default function TiposDocumento() {
               </button>
             </div>
             <ul className="reglas">
-              {REGLAS.map((r) => (
+              {REGLAS.filter(
+                (r) => !(t.para_empleados && r.campo === 'acepta_planes_inactivos'),
+              ).map((r) => (
                 <li key={r.campo}>
                   <Interruptor
-                    activo={t[r.campo]}
+                    activo={t[r.campo] !== false}
                     etiqueta={`${r.texto}: ${t.nombre}`}
                     onCambio={(v) =>
                       void cambiar(

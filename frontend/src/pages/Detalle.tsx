@@ -92,10 +92,12 @@ export default function Detalle() {
             <dd>{d.valor}</dd>
           </div>
         ))}
-        <div>
-          <dt>Código de verificación</dt>
-          <dd>{doc.codigo.replace(/(.{4})(?=.)/g, '$1-')}</dd>
-        </div>
+        {doc.con_validacion !== false && (
+          <div>
+            <dt>Código de verificación</dt>
+            <dd>{doc.codigo.replace(/(.{4})(?=.)/g, '$1-')}</dd>
+          </div>
+        )}
       </dl>
       {!doc.cancelado && (
         <>

@@ -73,6 +73,7 @@ class PermisosTest(TestCase):
                 "puede_cancelar": True,
                 "ve_todo": True,
                 "ve_reportes": True,
+                "empleados": False,
             },
         )
         cliente = self.cliente(sec)

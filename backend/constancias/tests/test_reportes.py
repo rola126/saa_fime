@@ -246,7 +246,7 @@ class ExcelTest(ReportesBase):
         _, libro = self.libro()
         filas = list(libro["Documentos"].iter_rows(values_only=True))
         self.assertEqual(
-            filas[0][:5], ("Folio", "Fecha", "Tipo", "Matrícula", "Nombre")
+            filas[0][:5], ("Folio", "Fecha", "Tipo", "Matrícula / expediente", "Nombre")
         )
         self.assertEqual(len(filas), 3)
         por_folio = {fila[0]: fila for fila in filas[1:]}

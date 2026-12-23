@@ -111,7 +111,7 @@ export default function Lista() {
                   <td data-label="Alumno">
                     <div>
                       {d.destinatario}
-                      <span className="sub">{d.alumno.matricula}</span>
+                      <span className="sub">{d.alumno?.matricula ?? d.identificador}</span>
                     </div>
                   </td>
                   <td data-label="Documento">

@@ -72,7 +72,7 @@ class PermisosSerializer(serializers.ModelSerializer):
         model = Permisos
         fields = [
             "todos_los_documentos", "documentos", "puede_cancelar", "ve_todo",
-            "ve_reportes",
+            "ve_reportes", "empleados",
         ]  # fmt: skip
 
 
@@ -120,6 +120,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
             "puede_cancelar": p.puede_cancelar,
             "ve_todo": p.ve_todo,
             "ve_reportes": p.ve_reportes,
+            "empleados": p.empleados,
         }
         return datos
 
@@ -333,6 +334,8 @@ AJUSTES_QUE_SE_COPIAN = (
     "puesto_firmante",
     "lleva_pago",
     "acepta_planes_inactivos",
+    "para_empleados",
+    "lleva_validacion",
 )
 
 
@@ -576,7 +579,8 @@ class TipoGestionSerializer(serializers.ModelSerializer):
         fields = [
             "id", "clave", "nombre", "formato", "cuerpo", "folio_prefijo",
             "puesto_firmante", "firmante", "activo", "lleva_pago",
-            "acepta_planes_inactivos", "documentos", "campos", "variables",
+            "acepta_planes_inactivos", "lleva_validacion", "para_empleados",
+            "documentos", "campos", "variables",
             "de_fabrica",
         ]  # fmt: skip
         extra_kwargs = {"nombre": {"validators": []}}  # se revisa en validate_nombre
@@ -630,7 +634,8 @@ class TipoGestionSerializer(serializers.ModelSerializer):
                         "el control de pago."
                     }
                 )
-        cambios = {k: attrs[k] for k in ("cuerpo", "nombre", "formato") if k in attrs}
+        revisar = ("cuerpo", "nombre", "formato", "lleva_validacion")
+        cambios = {k: attrs[k] for k in revisar if k in attrs}
         if cambios:
             try:
                 plantillas.comprobar(tipo, **cambios)

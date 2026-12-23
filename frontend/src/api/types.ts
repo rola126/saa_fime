@@ -73,7 +73,12 @@ export interface Documento {
   /** Número de tipo con dos dígitos: «01». */
   tipo_clave: string
   destinatario: string
-  alumno: Alumno
+  /** `null` en los documentos de empleados. */
+  alumno: Alumno | null
+  /** Matrícula o expediente. */
+  identificador?: string
+  /** false: la hoja salió sin código ni QR. */
+  con_validacion?: boolean
   detalles: Detalle[]
   fecha: string
   emitido_por: string
@@ -109,6 +114,8 @@ export interface TipoDocumento {
   campos: CampoTipo[]
   /** false: quien entró no tiene permiso para este documento. */
   puede_emitir?: boolean
+  /** Se emite a un empleado (por expediente), no a un alumno. */
+  para_empleados?: boolean
 }
 
 export interface Perfil {
@@ -131,6 +138,8 @@ export interface Permisos {
   /** false: solo ve lo que emite. */
   ve_todo: boolean
   ve_reportes: boolean
+  /** Emitir y ver documentos de empleados. */
+  empleados: boolean
 }
 
 /** Lo que ve quien verifica: lo mismo que dice la hoja, sin datos de cobro. */
@@ -269,6 +278,9 @@ export interface TipoGestion {
   activo: boolean
   lleva_pago: boolean
   acepta_planes_inactivos: boolean
+  /** false: la hoja sale sin recuadro de validación. */
+  lleva_validacion?: boolean
+  para_empleados?: boolean
   documentos: number
   campos: CampoGestion[]
   variables: VariablePlantilla[]

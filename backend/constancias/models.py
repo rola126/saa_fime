@@ -18,7 +18,17 @@ from django.utils import timezone
 CLAVES_RESERVADAS = {
     "matricula", "nombre", "carrera", "plan", "duracion", "folio", "fecha",
     "institucion", "dependencia", "unidad", "rango_fechas",
+    "expediente", "puesto", "fecha_ingreso", "fecha_relacion_laboral", "antiguedad",
 }  # fmt: skip
+
+# Lo que el sistema pone en los documentos de empleados, además del nombre.
+DATOS_DE_EMPLEADO = (
+    ("expediente", "Expediente"),
+    ("puesto", "Puesto"),
+    ("fecha_ingreso", "Fecha de ingreso"),
+    ("fecha_relacion_laboral", "Inicio de relación laboral"),
+    ("antiguedad", "Antigüedad"),
+)
 
 
 ALFABETO_CODIGO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # sin 0/O ni 1/I/L (se confunden)
@@ -162,6 +172,14 @@ class TipoDocumento(models.Model):
         default=False,
         help_text="Permite emitir a alumnos de carreras o planes inactivos "
         "(p. ej. la constancia de terminación para egresados).",
+    )
+    # Se emite a un empleado (por expediente) en lugar de a un alumno.
+    para_empleados = models.BooleanField(default=False, editable=False)
+    lleva_validacion = models.BooleanField(
+        "lleva validación (QR y código)",
+        default=True,
+        help_text="Apagado, la hoja sale sin el recuadro de validación y se firma a "
+        "mano.",
     )
     numero = models.PositiveSmallIntegerField(
         "número de tipo",
@@ -425,6 +443,8 @@ class Permisos(models.Model):
     puede_cancelar = models.BooleanField(default=True)
     ve_todo = models.BooleanField(default=True)  # si no, solo lo que emite
     ve_reportes = models.BooleanField(default=True)
+    # Datos laborales: apagado hasta que el administrador lo dé.
+    empleados = models.BooleanField(default=False)
 
     class Meta:
         verbose_name_plural = "permisos"
@@ -434,18 +454,34 @@ class Permisos(models.Model):
 
     def puede_emitir(self, tipo) -> bool:
         """Puede emitir documentos de ese tipo."""
+        if tipo.para_empleados:
+            return self.empleados
         return self.todos_los_documentos or self.documentos.filter(pk=tipo.pk).exists()
 
     @property
     def emite_algo(self) -> bool:
         """Tiene al menos un documento que emitir."""
-        return self.todos_los_documentos or self.documentos.filter(activo=True).exists()
+        activos = TipoDocumento.objects.filter(activo=True)
+        if self.empleados and activos.filter(para_empleados=True).exists():
+            return True
+        return (
+            self.todos_los_documentos
+            or self.documentos.filter(activo=True, para_empleados=False).exists()
+        )
+
+    def filtrar(self, documentos, usuario):
+        """De esos documentos, los que quien tiene estos permisos puede ver."""
+        if not self.ve_todo:
+            documentos = documentos.filter(emitido_por=usuario)
+        if not self.empleados:
+            documentos = documentos.filter(empleado__isnull=True)
+        return documentos
 
 
 def permisos_de(usuario) -> Permisos:
     """Lo que puede hacer: el administrador, todo; los demás, lo que se les dejó."""
     if usuario.is_staff:
-        return Permisos()  # los valores de fábrica son «todo»
+        return Permisos(empleados=True)  # lo demás ya viene encendido
     # Sin permisos anotados (cuenta creada fuera de la app): lo mínimo.
     return Permisos.objects.filter(usuario=usuario).first() or Permisos(
         puede_cancelar=False, ve_todo=False, ve_reportes=False
@@ -468,7 +504,19 @@ class Documento(models.Model):
     tipo = models.ForeignKey(TipoDocumento, on_delete=models.PROTECT)
     # Nombre con que se emitió (es parte del sello): renombrar el tipo no lo cambia.
     tipo_nombre = models.CharField(max_length=120, blank=True, editable=False)
-    alumno = models.ForeignKey(Alumno, on_delete=models.PROTECT)
+    # Cada documento es de un alumno o de un empleado.
+    alumno = models.ForeignKey(
+        Alumno, on_delete=models.PROTECT, null=True, blank=True
+    )
+    empleado = models.ForeignKey(
+        Empleado,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="documentos",
+    )
+    # Si la hoja salió con el recuadro de validación (QR y código).
+    con_validacion = models.BooleanField(default=True, editable=False)
     # Instantánea de todos los datos al emitir (no cambia si el alumno cambia).
     datos = models.JSONField(default=dict, editable=False)
     emitido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
