@@ -439,6 +439,18 @@ class CarrerasTest(GestionBase):
 
 
 class TiposTest(GestionBase):
+    def test_renombrar_un_documento_no_invalida_lo_ya_emitido(self):
+        folio = self.emitir().data["folio"]
+        r = self.api("patch", f"/tipos/{self.tipo.pk}/", {"nombre": "Constancia nueva"})
+        self.assertEqual(r.status_code, 200, r.data)
+        codigo = Documento.objects.get(folio=folio).codigo
+        verificado = self.cliente().get(f"/api/verificar/{codigo}/").data
+        self.assertEqual(verificado["estado"], "vigente")
+        # la hoja dice el nombre con que se emitió, y así se muestra
+        self.assertEqual(verificado["documento"]["tipo"], "Constancia")
+        detalle = self.cliente(self.sec1).get(f"/api/documentos/{folio}/").data
+        self.assertEqual(detalle["tipo"], "Constancia")
+
     def test_la_lista_incluye_inactivos_y_cuenta_documentos(self):
         self.emitir()
         TipoDocumento.objects.create(nombre="Vieja", cuerpo="{nombre}", activo=False)

@@ -28,7 +28,7 @@ def registro(d):
     return {
         "folio": d.folio,
         "codigo": d.codigo,
-        "tipo": d.tipo.nombre,
+        "tipo": d.nombre_de_tipo,
         "tipo_clave": d.tipo.clave,
         "fecha": d.fecha.isoformat(),
         "nombre": d.datos.get("nombre", ""),

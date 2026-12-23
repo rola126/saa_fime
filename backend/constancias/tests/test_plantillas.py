@@ -44,7 +44,7 @@ ALUMNO = {
 }
 TERMINACION = "Constancia de Terminación de Estudios"
 ESTUDIOS = "Constancia de Estudios"
-PROMEDIO = "Constancia de Promedio"
+PROMEDIO = "Constancia de Estudios con Promedio"
 JUSTIFICANTE = "Justificante de Faltas"
 
 

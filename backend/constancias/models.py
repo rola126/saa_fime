@@ -413,6 +413,8 @@ class Documento(models.Model):
 
     folio = models.CharField(max_length=30, unique=True, editable=False)
     tipo = models.ForeignKey(TipoDocumento, on_delete=models.PROTECT)
+    # Nombre con que se emitió (es parte del sello): renombrar el tipo no lo cambia.
+    tipo_nombre = models.CharField(max_length=120, blank=True, editable=False)
     alumno = models.ForeignKey(Alumno, on_delete=models.PROTECT)
     # Instantánea de todos los datos al emitir (no cambia si el alumno cambia).
     datos = models.JSONField(default=dict, editable=False)
@@ -443,6 +445,11 @@ class Documento(models.Model):
 
     def __str__(self):
         return self.folio
+
+    @property
+    def nombre_de_tipo(self) -> str:
+        """El que dice la hoja: el del día en que se emitió."""
+        return self.tipo_nombre or self.tipo.nombre
 
     @property
     def pdf_disponible(self) -> bool:

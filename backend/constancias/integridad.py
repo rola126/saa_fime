@@ -19,7 +19,7 @@ def payload_canonico(doc) -> bytes:
     """Datos inmutables del documento, en una forma única para calcular su huella."""
     data = {
         "folio": doc.folio,
-        "tipo": doc.tipo.nombre,
+        "tipo": doc.nombre_de_tipo,
         "fecha": doc.fecha.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S%z"),
         "datos": doc.datos,
     }

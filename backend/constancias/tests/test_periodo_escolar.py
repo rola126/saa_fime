@@ -140,7 +140,7 @@ class PeriodoEnLosDocumentosDeFabricaTest(TestCase):
         call_command("cargar_inicial", stdout=io.StringIO())
 
     def test_estudios_y_promedio_lo_calculan_la_terminacion_no_lo_pide(self):
-        for nombre in ("Constancia de Estudios", "Constancia de Promedio"):
+        for nombre in ("Constancia de Estudios", "Constancia de Estudios con Promedio"):
             campo = TipoDocumento.objects.get(nombre=nombre).campos.get(clave="periodo")
             self.assertEqual(campo.tipo, T.PERIODO, nombre)
         terminacion = TipoDocumento.objects.get(

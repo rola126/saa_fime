@@ -137,6 +137,46 @@ class RenombrarMecatronicaTest(TestCase):
         self.assertEqual(Carrera.objects.get().nombre, M7.ANTES)
 
 
+class NombreEmitidoTest(TransactionTestCase):
+    """La 0022 renombra la constancia de promedio sin invalidar las ya emitidas."""
+
+    antes = [("constancias", "0021_quitar_firmante_escrito")]
+    despues = [("constancias", "0022_nombre_de_tipo_emitido")]
+
+    def migrar(self, destino):
+        ejecutor = MigrationExecutor(connection)
+        ejecutor.loader.build_graph()
+        ejecutor.migrate(destino)
+        return ejecutor.loader.project_state(destino).apps
+
+    def tearDown(self):
+        ejecutor = MigrationExecutor(connection)
+        ejecutor.loader.build_graph()
+        ejecutor.migrate(ejecutor.loader.graph.leaf_nodes())
+
+    def test_lo_emitido_conserva_su_nombre(self):
+        viejas = self.migrar(self.antes)
+
+        def modelo(app, nombre):
+            return viejas.get_model(app, nombre).objects
+
+        tipo = modelo("constancias", "TipoDocumento").create(
+            nombre="Constancia de Promedio", numero=3, cuerpo="x"
+        )
+        modelo("constancias", "Documento").create(
+            folio="SACAD-2026-00001", codigo="A" * 12, tipo=tipo, huella="h",
+            alumno=modelo("constancias", "Alumno").create(
+                matricula="1", nombre="A", carrera="C"
+            ),
+            emitido_por=modelo("auth", "User").create(username="u"),
+        )  # fmt: skip
+
+        nuevas = self.migrar(self.despues)
+        documento = nuevas.get_model("constancias", "Documento").objects.get()
+        self.assertEqual(documento.tipo_nombre, "Constancia de Promedio")
+        self.assertEqual(documento.tipo.nombre, "Constancia de Estudios con Promedio")
+
+
 class PuestosTest(TransactionTestCase):
     """La migración 0020 pasa el firmante escrito en cada tipo al catálogo de puestos."""
 

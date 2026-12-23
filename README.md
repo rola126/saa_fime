@@ -256,7 +256,7 @@ hecho en `/admin/` (prefijos). Para casi todos los casos conviene `vaciar_docume
   portal público, quien verifica el código ve esa foto para compararla con quien presenta el documento (solo
   si el documento está vigente e intacto); la web de la FIME que recibe `sincronizar_web` **no** la recibe.
 - **Número de tipo**: cada tipo de documento tiene un número de dos dígitos (01 Constancia de Estudios, 02
-  Constancia de Terminación, 03 Constancia de Promedio, 04 Justificante de Faltas…) que se asigna solo, se ve junto al nombre en la lista y el detalle y sirve para
+  Constancia de Terminación, 03 Constancia de Estudios con Promedio, 04 Justificante de Faltas…) que se asigna solo, se ve junto al nombre en la lista y el detalle y sirve para
   filtrar la lista por tipo. **No va en el folio** (que es un solo consecutivo por año). Una vez que hay
   documentos de ese tipo, su número ya no se puede cambiar.
 - **Texto de la plantilla**: variables `{nombre} {matricula} {carrera} {duracion} {fecha} {folio} {institucion}

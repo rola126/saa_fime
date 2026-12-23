@@ -158,7 +158,7 @@ def detalles_de(obj, *, con_plan=True) -> list[dict[str, str]]:
 class DocumentoSerializer(serializers.ModelSerializer):
     """Lectura de un documento emitido."""
 
-    tipo = serializers.StringRelatedField()
+    tipo = serializers.CharField(source="nombre_de_tipo", read_only=True)
     tipo_clave = serializers.CharField(source="tipo.clave", read_only=True)
     alumno = AlumnoSerializer(read_only=True)
     emitido_por = serializers.StringRelatedField()
@@ -591,7 +591,7 @@ class CancelarSerializer(serializers.Serializer):
 class DocumentoPublicoSerializer(serializers.ModelSerializer):
     """Lo que ve quien verifica: lo mismo que dice la hoja, sin datos de cobro."""
 
-    tipo = serializers.StringRelatedField()
+    tipo = serializers.CharField(source="nombre_de_tipo")
     codigo = serializers.CharField(source="codigo_visible")
     nombre = serializers.SerializerMethodField()
     emisor = serializers.SerializerMethodField()

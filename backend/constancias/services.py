@@ -87,6 +87,7 @@ def emitir_documento(
         folio=Documento.siguiente_folio(tipo),
         codigo=_codigo_libre(),
         tipo=tipo,
+        tipo_nombre=tipo.nombre,
         alumno=alumno,
         emitido_por=usuario,
         fecha=_fecha_de_expedicion(fecha),
@@ -138,7 +139,7 @@ def enviar_por_correo(documento: Documento, destinatario: str) -> None:
     pagado»). Lanza ``CorreoNoEnviadoError`` si el servidor de correo falla; no se
     guarda la dirección: el sistema no conserva correos de nadie.
     """
-    tipo = documento.tipo.nombre
+    tipo = documento.nombre_de_tipo
     mensaje = EmailMessage(
         subject=f"{tipo} {documento.folio}",
         body=(

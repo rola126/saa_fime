@@ -75,7 +75,7 @@ TIPOS = [
         {"acepta_planes_inactivos": True},
     ),
     (
-        "Constancia de Promedio",
+        "Constancia de Estudios con Promedio",
         "La {institucion}, a través de la {dependencia}, {unidad}, hace constar que "
         "el(la) estudiante:\n\n"
         "> {nombre}\n> Matrícula: {matricula}\n\n"

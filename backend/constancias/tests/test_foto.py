@@ -311,7 +311,7 @@ class FotoEnDocumentoTest(TestCase):
                 "fecha_egreso": "2026-06",
                 "promedio": "88.14",
             },
-            "Constancia de Promedio": {
+            "Constancia de Estudios con Promedio": {
                 "periodo": "Agosto – diciembre 2026",
                 "semestre": "7",
                 "promedio": "88.14",
