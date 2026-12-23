@@ -243,8 +243,10 @@ export interface TipoGestion {
   formato: FormatoHoja
   cuerpo: string
   folio_prefijo: string
-  firmante_cargo: string
-  firmante_nombre: string
+  /** Puesto elegido para firmar; `null` = el Director. */
+  puesto_firmante: number | null
+  /** Quién firma hoy (ya resuelto). */
+  firmante: { nombre: string; cargo: string }
   activo: boolean
   lleva_pago: boolean
   acepta_planes_inactivos: boolean
@@ -310,6 +312,14 @@ export interface ResumenAlumnos {
 }
 
 /** Qué hacer con quien dejó de aparecer en el padrón (el archivo no dice por qué). */
+export interface Puesto {
+  id: number
+  cargo: string
+  /** Vacío: en la hoja sale solo el puesto. */
+  nombre: string
+  es_director: boolean
+}
+
 export interface PeriodoVacacional {
   id: number
   inicio: string

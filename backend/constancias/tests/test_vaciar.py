@@ -16,6 +16,7 @@ from constancias.models import (
     Documento,
     FotoDocumento,
     PlanEstudios,
+    Puesto,
     TipoDocumento,
 )
 from constancias.services import emitir_documento
@@ -129,12 +130,13 @@ class VaciarDocumentosTest(TestCase):
         self.assertTrue(User.objects.filter(username="admin", is_staff=True).exists())
 
     def test_conserva_lo_editado_en_los_tipos(self):
+        ana = Puesto.objects.create(cargo="Jefa", nombre="Lic. Ana Pérez")
         TipoDocumento.objects.filter(pk=self.faltas.pk).update(
-            firmante_nombre="Lic. Ana Pérez", folio_prefijo="CESC"
+            puesto_firmante=ana, folio_prefijo="CESC"
         )
         ejecutar("--confirmar")
         faltas = TipoDocumento.objects.get(pk=self.faltas.pk)
-        self.assertEqual(faltas.firmante_nombre, "Lic. Ana Pérez")
+        self.assertEqual(faltas.puesto_firmante, ana)
         self.assertEqual(faltas.folio_prefijo, "CESC")
         self.assertEqual(faltas.clave, "04")  # el número de tipo no cambia
 

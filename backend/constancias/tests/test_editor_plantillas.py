@@ -5,6 +5,7 @@ from constancias.models import (
     ArchivoPdf,
     CampoTipo,
     Documento,
+    Puesto,
     TipoDocumento,
 )
 from constancias.pdf import render_cuerpo
@@ -242,9 +243,10 @@ class AltaTest(EditorBase):
         self.assertEqual([t["nombre"] for t in visibles], ["Constancia"])
 
     def test_copia_el_texto_los_campos_y_los_ajustes_de_otro(self):
+        jefe = Puesto.objects.create(cargo="Jefe")
         TipoDocumento.objects.filter(pk=self.tipo.pk).update(
             folio_prefijo="CE",
-            firmante_cargo="Jefe",
+            puesto_firmante=jefe,
             lleva_pago=False,
             formato="sencillo",
         )
@@ -256,9 +258,9 @@ class AltaTest(EditorBase):
             [("semestre", 0), ("situacion", 1), ("vacaciones", 2)],
         )
         self.assertEqual(
-            (r.data["folio_prefijo"], r.data["firmante_cargo"], r.data["lleva_pago"],
+            (r.data["folio_prefijo"], r.data["puesto_firmante"], r.data["lleva_pago"],
              r.data["formato"]),
-            ("CE", "Jefe", False, "sencillo"),
+            ("CE", jefe.pk, False, "sencillo"),
         )  # fmt: skip
         self.assertFalse(r.data["activo"])
         # son independientes

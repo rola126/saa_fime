@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -7,6 +8,7 @@ from constancias.models import (
     Carrera,
     Documento,
     PlanEstudios,
+    Puesto,
     TipoDocumento,
 )
 
@@ -466,32 +468,49 @@ class TiposTest(GestionBase):
         self.tipo.refresh_from_db()
         self.assertEqual(self.tipo.folio_prefijo, "")
 
-    def test_firmante_propio(self):
+    def test_cada_documento_elige_quien_firma(self):
+        nuevo = {"cargo": " Jefe de Control Escolar ", "nombre": "Luis Paz"}
+        puesto = self.api("post", "/puestos/", nuevo).data
         ruta = f"/tipos/{self.tipo.pk}/"
-        r = self.api(
-            "patch",
-            ruta,
-            {
-                "firmante_cargo": "Jefe de Control Escolar",
-                "firmante_nombre": "Luis Paz",
-            },
-        )
+        r = self.api("patch", ruta, {"puesto_firmante": puesto["id"]})
         self.assertEqual(r.status_code, 200, r.data)
-        self.tipo.refresh_from_db()
-        self.assertEqual(self.tipo.firmante, ("Luis Paz", "Jefe de Control Escolar"))
-        # solo el cargo, también vale
-        r = self.api("patch", ruta, {"firmante_nombre": ""})
-        self.assertEqual(r.status_code, 200)
-        # volver al Director: se vacían los dos
-        r = self.api("patch", ruta, {"firmante_cargo": "", "firmante_nombre": ""})
-        self.assertEqual(r.status_code, 200)
-
-    def test_el_nombre_del_firmante_exige_su_cargo(self):
-        r = self.api(
-            "patch", f"/tipos/{self.tipo.pk}/", {"firmante_nombre": "Luis Paz"}
+        self.assertEqual(
+            r.data["firmante"],
+            {"nombre": "Luis Paz", "cargo": "Jefe de Control Escolar"},
         )
+        # y de vuelta al Director
+        r = self.api("patch", ruta, {"puesto_firmante": None})
+        self.assertEqual(r.data["firmante"]["cargo"], settings.FIRMANTE_CARGO)
+
+    def test_los_puestos_de_fabrica_y_el_nombre_del_director(self):
+        puestos = self.api("get", "/puestos/").data
+        self.assertEqual(
+            [p["cargo"].split(" de la ")[0] for p in puestos],
+            [
+                "Director",
+                "Secretario Académico",
+                "Secretario Administrativo",
+                "Control Escolar",
+            ],
+        )
+        director = puestos[0]
+        self.assertTrue(director["es_director"])
+        ruta = f"/puestos/{director['id']}/"
+        self.api("patch", ruta, {"nombre": "Dra. Nueva"})
+        self.assertEqual(self.tipo.firmante[0], "Dra. Nueva")
+        r = self.api("delete", ruta)
         self.assertEqual(r.status_code, 400)
-        self.assertIn("firmante_cargo", r.data)
+        self.assertIn("Director", r.data["detail"])
+
+    def test_no_se_borra_un_puesto_que_firma_y_la_secretaria_no_entra(self):
+        puesto = Puesto.objects.create(cargo="Jefe")
+        TipoDocumento.objects.filter(pk=self.tipo.pk).update(puesto_firmante=puesto)
+        ruta = f"/puestos/{puesto.pk}/"
+        self.assertEqual(self.api("delete", ruta).status_code, 400)
+        r = self.api("patch", ruta, {"nombre": "Yo"}, usuario=self.sec1)
+        self.assertEqual(r.status_code, 403)
+        TipoDocumento.objects.filter(pk=self.tipo.pk).update(puesto_firmante=None)
+        self.assertEqual(self.api("delete", ruta).status_code, 204)
 
     def test_un_tipo_inactivo_deja_de_ofrecerse_al_emitir(self):
         visibles = lambda: [  # noqa: E731

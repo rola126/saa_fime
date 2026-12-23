@@ -1,6 +1,7 @@
 from importlib import import_module
 
 from django.apps import apps
+from django.conf import settings
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
@@ -134,6 +135,55 @@ class RenombrarMecatronicaTest(TestCase):
         Carrera.objects.create(nombre=M7.DESPUES, siglas="IMTC")
         M7.restaurar_carrera(apps, None)
         self.assertEqual(Carrera.objects.get().nombre, M7.ANTES)
+
+
+class PuestosTest(TransactionTestCase):
+    """La migración 0020 pasa el firmante escrito en cada tipo al catálogo de puestos."""
+
+    antes = [("constancias", "0019_periodos_vacacionales")]
+    despues = [("constancias", "0021_quitar_firmante_escrito")]
+
+    def migrar(self, destino):
+        ejecutor = MigrationExecutor(connection)
+        ejecutor.loader.build_graph()
+        ejecutor.migrate(destino)
+        return ejecutor.loader.project_state(destino).apps
+
+    def tearDown(self):
+        ejecutor = MigrationExecutor(connection)
+        ejecutor.loader.build_graph()
+        ejecutor.migrate(ejecutor.loader.graph.leaf_nodes())
+
+    def test_cada_tipo_queda_con_quien_ya_firmaba(self):
+        viejas = self.migrar(self.antes)
+        tipos = viejas.get_model("constancias", "TipoDocumento").objects
+        control = f"Control Escolar de la {settings.DEPENDENCIA}, {settings.UNIDAD}"
+        for numero, (nombre, cargo, firmante) in enumerate(
+            [
+                ("A", "", ""),
+                ("B", control, "Lic. Ana"),
+                ("C", "Jefa de área", "Eva"),
+            ],
+            1,
+        ):
+            tipos.create(
+                nombre=nombre, numero=numero, cuerpo="x",
+                firmante_cargo=cargo, firmante_nombre=firmante,
+            )  # fmt: skip
+
+        nuevas = self.migrar(self.despues)
+        firma = {
+            t.nombre: t.puesto_firmante
+            and (t.puesto_firmante.cargo, t.puesto_firmante.nombre)
+            for t in nuevas.get_model("constancias", "TipoDocumento").objects.all()
+        }
+        self.assertEqual(
+            firma,
+            {"A": None, "B": (control, "Lic. Ana"), "C": ("Jefa de área", "Eva")},
+        )
+        puestos = nuevas.get_model("constancias", "Puesto").objects
+        self.assertEqual(puestos.filter(cargo=control).count(), 1)  # no se duplica
+        self.assertEqual(puestos.count(), 5)
 
 
 class NumeroDeTipoTest(TransactionTestCase):

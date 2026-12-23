@@ -3,6 +3,7 @@ import { AuthProvider } from './auth/AuthContext'
 import Layout from './components/Layout'
 import Administracion from './pages/administracion/Administracion'
 import Carreras from './pages/administracion/Carreras'
+import Puestos from './pages/administracion/Puestos'
 import Reportes from './pages/administracion/Reportes'
 import TiposDocumento from './pages/administracion/TiposDocumento'
 import Usuarios from './pages/administracion/Usuarios'
@@ -31,6 +32,7 @@ export default function App() {
               <Route path="reportes" element={<Reportes />} />
               <Route path="usuarios" element={<Usuarios />} />
               <Route path="vacaciones" element={<Vacaciones />} />
+              <Route path="puestos" element={<Puestos />} />
               <Route path="alumnos" element={<Alumnos />} />
               <Route path="carreras" element={<Carreras />} />
               <Route path="tipos" element={<TiposDocumento />} />

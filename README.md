@@ -168,7 +168,7 @@ base, y a la aplicación solo se entra con usuario y contraseña.
 | Se borra | Se conserva |
 |---|---|
 | Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio |
-| Alumnos capturados (se crean solos al emitir) | Tipos de documento: texto, campos, prefijo de folio, firmante |
+| Alumnos capturados (se crean solos al emitir) | Tipos de documento (texto, campos, prefijo de folio) y puestos y firmas |
 | Los folios vuelven a empezar en `00001` (se cuentan con los documentos que existen) | Usuarios y contraseñas (también el administrador) |
 
 Sin `--confirmar` solo **muestra** lo que borraría; con `--confirmar` lo borra en una sola operación (todo o nada),
@@ -190,7 +190,7 @@ docker compose exec web python manage.py vaciar_documentos --confirmar
 Empezar **totalmente** de cero (borrar también usuarios y lo editado en el panel) es borrar el archivo
 `backend/db.sqlite3` (desarrollo) o el volumen `/data` (`docker compose down -v`); al arrancar se recrean las
 carreras y plantillas iniciales, pero hay que volver a crear al administrador y reescribir cualquier cambio
-hecho en `/admin/` (firmante, prefijos). Para casi todos los casos conviene `vaciar_documentos`.
+hecho en `/admin/` (prefijos). Para casi todos los casos conviene `vaciar_documentos`.
 
 ## Carreras, documentos y campos (se administran en `/admin/`)
 
@@ -236,11 +236,11 @@ hecho en `/admin/` (firmante, prefijos). Para casi todos los casos conviene `vac
   Justificante de Faltas (Control Escolar) lleva `CE-2026-00001, 00002…` aparte. Los tipos con el mismo prefijo
   comparten consecutivo; un tipo sin prefijo usa el general. Cambiar el prefijo de un tipo solo afecta a los
   documentos que se emitan después. `cargar_inicial --actualizar` restaura `CE` en el justificante.
-- **Firmante por tipo** (`/admin/` → Tipos de documento → «Cargo del firmante» y «Nombre del firmante»): si un
-  tipo define un cargo propio, el documento cierra con ese cargo (y el nombre, si se escribe; sin nombre solo
-  sale el cargo). Si el cargo está vacío firma el Director, como las constancias. Un nombre sin cargo se
-  ignora. Para el Justificante el cargo es «Control Escolar de la Facultad…» y **falta capturar el nombre**.
-  `cargar_inicial --actualizar` restaura el cargo pero no borra el nombre capturado en el panel.
+- **Puestos y firmas** (Administración → Puestos y firmas): catálogo de puestos con el nombre de quien los
+  ocupa. Vienen Director, Secretario Académico, Secretario Administrativo y Control Escolar, y se pueden agregar
+  más. Cada documento elige quién firma (Tipos de documento → «Configurar»); si no se elige, firma el Director.
+  Sin nombre, la hoja imprime solo el puesto. Los cambios salen en los documentos que se emitan después; los ya
+  emitidos conservan su PDF. Para el Justificante firma Control Escolar y **falta capturar el nombre**.
 - **Formato de la hoja** (campo «Formato» de cada tipo, en `/admin/`): *Oficial* (las constancias) o
   *Sencillo*. Solo cambia el aspecto de los documentos que se emitan después; los ya emitidos conservan su
   PDF. En la plantilla, un bloque cuyas líneas empiezan con `! Etiqueta | valor` dibuja el recuadro de datos
@@ -277,8 +277,8 @@ hecho en `/admin/` (firmante, prefijos). Para casi todos los casos conviene `vac
 - **Cuerpo (diseño premium)**: fecha a la derecha, título en Times con el folio al costado y filete dorado,
   nombre del interesado destacado, ficha de datos académicos, receso vacacional opcional y, tras
   «ATENTAMENTE», el lema «En el bien fincamos el saber» (variable `LEMA`; vacía = sin lema). Los documentos son
-  **digitales: no llevan renglón ni espacio de firma**; bajo el lema solo van el nombre y cargo de quien expide
-  (`FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, que incluye la **Unidad Norte**, variable `UNIDAD`).
+  **digitales: no llevan renglón ni espacio de firma**; bajo el lema solo van el nombre y puesto de quien firma
+  (ver «Puestos y firmas»).
 - **Validación al emitir**: el nombre y los campos solo admiten caracteres que el PDF dibuja (letras con
   acentos, ñ, ü… pero no `Ł`, `Ő`, etc.; se avisa en lugar de imprimir un recuadro negro). Si el texto no cabe
   en una hoja, el documento **no se emite** ni gasta folio. El folio usa el año de la hora local.
@@ -323,7 +323,7 @@ La plantilla propia está en `backend/templates/admin/base_site.html`.
 
 ### Administración (en el sistema)
 
-El administrador ve en la barra el enlace **Administración**, con cinco secciones. Todo se actualiza solo
+El administrador ve en la barra el enlace **Administración**, con siete secciones. Todo se actualiza solo
 (cada 30–60 s y al volver a la pestaña) y los cambios sencillos se guardan **al instante**, sin recargar.
 
 - **Reportes**: documentos emitidos por periodo (atajos «Este mes», «Mes anterior», «Este año», «Todo», o
@@ -343,7 +343,7 @@ El administrador ve en la barra el enlace **Administración**, con cinco seccion
   un plan no cambia; renombrar una carrera actualiza a los alumnos ya registrados.
 - **Tipos de documento**: interruptores de «Disponible para emitir», «Lleva control de pago» y «Acepta
   egresados» (no deja quitar el pago si hay documentos de ese tipo sin pagar); «Configurar» abre el nombre,
-  el prefijo del folio, el firmante y el formato de la hoja. **«Texto y campos»** abre el editor del
+  el prefijo del folio, quién firma y el formato de la hoja. **«Texto y campos»** abre el editor del
   documento:
   - **Texto de la hoja** con las variables como botones (tocar una la escribe donde está el cursor),
     Negrita/Cursiva, una guía de la sintaxis y **vista previa en vivo** (con datos de ejemplo) más «Ver PDF de
@@ -357,6 +357,9 @@ El administrador ve en la barra el enlace **Administración**, con cinco seccion
     secretarias no lo ven hasta que se enciende «Disponible para emitir». Los documentos de fábrica
     conservan su nombre (el arranque los busca por él); los propios sí se pueden renombrar.
   - Los cambios solo aplican a los documentos que se emitan después: el PDF ya emitido no se toca.
+- **Vacaciones**: alta y **validación** de los periodos vacacionales; los documentos solo muestran los
+  validados.
+- **Puestos y firmas**: puesto y nombre de quienes firman; se pueden agregar puestos.
 
 El enlace **Panel avanzado** lleva a `/admin/` para la edición completa de los datos del sistema.
 
@@ -453,7 +456,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `FRONTEND_DIST` | Carpeta del frontend compilado; si se define, Django lo sirve junto con la API (así corre la imagen de Docker) |
 | `DJANGO_DB_PATH` | Ubicación de la base SQLite (no aplica con `DATABASE_URL`) |
 | `FOLIO_PREFIJO` | Prefijo general del folio (por defecto `SACAD`: Secretaría Académica). El folio queda `SACAD-2026-00001`: prefijo, año y consecutivo de 5 dígitos que reinicia cada año. Un tipo de documento puede tener su propio prefijo (p. ej. el Justificante usa `CE`: Control Escolar). Con `FOLIO_PREFIJO=FIME-SACAD` sería `FIME-SACAD-2026-00001` |
-| `UNIDAD`, `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova) |
+| `UNIDAD`, `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova). `FIRMANTE_*` solo se usan al crear la base |
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |
 | `VERIFY_BASE_URL` | URL del portal de verificación que lleva el QR (p. ej. `https://tramites.fimemonclova.edu.mx/verificar`); el código se agrega al final. En Docker se arma sola con `DOMINIO` |
 | `FIME_SYNC_URL`, `FIME_SYNC_SECRET` | Endpoint receptor en la web de la FIME y secreto HMAC |

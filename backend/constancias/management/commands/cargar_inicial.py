@@ -5,7 +5,7 @@ from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from constancias.models import CampoTipo, Carrera, PlanEstudios, TipoDocumento
+from constancias.models import CampoTipo, Carrera, PlanEstudios, Puesto, TipoDocumento
 
 # (nombre, siglas, [(clave del plan, semestres)]). Datos dados por la FIME.
 # Los planes que ya no reciben alumnos nuevos siguen activos mientras haya
@@ -22,9 +22,9 @@ T = CampoTipo.Tipo
 
 # (nombre, cuerpo,
 #  [(clave, etiqueta, tipo, opciones, requerido[, valor inicial])][, extras])
-# extras: valores opcionales del tipo (formato, folio_prefijo, firmante_cargo,
-# firmante_nombre, acepta_planes_inactivos, lleva_pago). Solo lo que se declara se
-# escribe: un nombre capturado en el panel no se pierde al actualizar las plantillas.
+# extras: valores opcionales del tipo (formato, folio_prefijo, acepta_planes_inactivos,
+# lleva_pago) y «firma»: el puesto que firma si no es el Director. Los nombres se
+# capturan en Administración → Puestos y firmas; actualizar plantillas no los toca.
 TIPOS = [
     (
         "Constancia de Estudios",
@@ -115,9 +115,9 @@ TIPOS = [
             "lleva_pago": False,  # siempre es gratis: no se pide el pago al emitir
             # Consecutivo propio, independiente del de Secretaría Académica (SACAD).
             "folio_prefijo": "CE",
-            # Firma Control Escolar, no el Director. Falta el nombre de la persona:
-            # mientras no se declare aquí (o en /admin/) la hoja imprime solo el cargo.
-            "firmante_cargo": f"Control Escolar de la {settings.DEPENDENCIA}, "
+            # Firma Control Escolar, no el Director. Mientras no se capture su nombre
+            # en el sistema, la hoja imprime solo el puesto.
+            "firma": f"Control Escolar de la {settings.DEPENDENCIA}, "
             f"{settings.UNIDAD}",
         },
     ),
@@ -157,13 +157,19 @@ class Command(BaseCommand):
                     defaults={"duracion_semestres": semestres},
                 )
         for nombre, cuerpo, campos, *resto in TIPOS:
-            extras = resto[0] if resto else {}
+            extras = dict(resto[0]) if resto else {}
+            firma = extras.pop("firma", None)
             tipo, creado = TipoDocumento.objects.get_or_create(
                 nombre=nombre, defaults={"cuerpo": cuerpo, **extras}
             )
             if not (creado or options["actualizar"]):
                 continue
             tipo.cuerpo = cuerpo
+            if firma:
+                tipo.puesto_firmante = (
+                    Puesto.objects.filter(cargo=firma).first()
+                    or Puesto.objects.create(cargo=firma)
+                )
             for atributo, valor in extras.items():
                 setattr(tipo, atributo, valor)
             tipo.save()

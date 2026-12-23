@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api } from '../../api/client'
 import { erroresDeFormulario, primerMensaje } from '../../api/errores'
 import type { ErroresDeFormulario } from '../../api/errores'
-import type { FormatoHoja, TipoGestion } from '../../api/types'
+import type { FormatoHoja, Puesto, TipoGestion } from '../../api/types'
 import { useDatos } from '../../api/useDatos'
 import { useAvisar } from '../../components/administracion/contextoAvisos'
 import { Campo, MarcoDeFormulario } from '../../components/administracion/Formulario'
@@ -101,8 +101,8 @@ export default function TiposDocumento() {
               </h3>
             </header>
             <p className="ayuda">
-              Folio: {t.folio_prefijo || 'general'} · Firma: {t.firmante_cargo || 'Director'} ·{' '}
-              {t.campos.length} {t.campos.length === 1 ? 'campo' : 'campos'} · {t.documentos}{' '}
+              Folio: {t.folio_prefijo || 'general'} · Firma: {t.firmante.nombre || t.firmante.cargo}{' '}
+              · {t.campos.length} {t.campos.length === 1 ? 'campo' : 'campos'} · {t.documentos}{' '}
               {t.documentos === 1 ? 'emitido' : 'emitidos'}
             </p>
             <div className="acciones-tarjeta">
@@ -241,8 +241,8 @@ function FormTipo({ tipo, onGuardado, onCancelar }: FormTipoProps) {
   const [nombre, setNombre] = useState(tipo.nombre)
   const [formato, setFormato] = useState<FormatoHoja>(tipo.formato)
   const [prefijo, setPrefijo] = useState(tipo.folio_prefijo)
-  const [cargo, setCargo] = useState(tipo.firmante_cargo)
-  const [firmante, setFirmante] = useState(tipo.firmante_nombre)
+  const [puesto, setPuesto] = useState(tipo.puesto_firmante)
+  const puestos = useDatos<Puesto[]>('/gestion/puestos/', 'No se pudieron cargar los puestos.')
   const [errores, setErrores] = useState(SIN_ERRORES)
   const [guardando, setGuardando] = useState(false)
 
@@ -255,8 +255,7 @@ function FormTipo({ tipo, onGuardado, onCancelar }: FormTipoProps) {
         ...(tipo.de_fabrica || nombre.trim() === tipo.nombre ? {} : { nombre: nombre.trim() }),
         formato,
         folio_prefijo: prefijo.trim(),
-        firmante_cargo: cargo.trim(),
-        firmante_nombre: firmante.trim(),
+        puesto_firmante: puesto,
       })
       onGuardado(`Se guardó «${tipo.nombre}».`)
     } catch (e) {
@@ -305,18 +304,23 @@ function FormTipo({ tipo, onGuardado, onCancelar }: FormTipoProps) {
         <input value={prefijo} maxLength={15} onChange={(e) => setPrefijo(e.target.value)} />
       </Campo>
       <Campo
-        etiqueta="Cargo del firmante"
-        error={campo.firmante_cargo}
-        ayuda="Vacío = firma el Director de la Facultad."
+        etiqueta="Quién firma"
+        error={campo.puesto_firmante || puestos.error}
+        ayuda="Los puestos y sus nombres se cambian en Puestos y firmas."
       >
-        <input value={cargo} onChange={(e) => setCargo(e.target.value)} />
-      </Campo>
-      <Campo
-        etiqueta="Nombre del firmante"
-        error={campo.firmante_nombre}
-        ayuda="Solo con un cargo propio."
-      >
-        <input value={firmante} maxLength={120} onChange={(e) => setFirmante(e.target.value)} />
+        <select
+          value={puesto ?? ''}
+          onChange={(e) => setPuesto(e.target.value ? Number(e.target.value) : null)}
+        >
+          <option value="">El Director (por defecto)</option>
+          {puestos.datos
+            ?.filter((p) => !p.es_director || p.id === tipo.puesto_firmante)
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre ? `${p.cargo} — ${p.nombre}` : `${p.cargo} (sin nombre)`}
+              </option>
+            ))}
+        </select>
       </Campo>
     </MarcoDeFormulario>
   )

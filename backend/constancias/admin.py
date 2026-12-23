@@ -87,7 +87,7 @@ class TipoAdmin(admin.ModelAdmin):
         ("Texto de la hoja", {"fields": ("cuerpo",)}),
         (
             "Folio y firma",
-            {"fields": ("folio_prefijo", "firmante_cargo", "firmante_nombre")},
+            {"fields": ("folio_prefijo", "puesto_firmante")},
         ),
         ("Reglas", {"fields": ("lleva_pago", "acepta_planes_inactivos")}),
     )

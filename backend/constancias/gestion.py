@@ -30,6 +30,7 @@ from .models import (
     Documento,
     PeriodoVacacional,
     PlanEstudios,
+    Puesto,
     TipoDocumento,
 )
 from .pdf import rango_de_fechas
@@ -273,8 +274,7 @@ TEXTO_NUEVO = (
 AJUSTES_QUE_SE_COPIAN = (
     "formato",
     "folio_prefijo",
-    "firmante_cargo",
-    "firmante_nombre",
+    "puesto_firmante",
     "lleva_pago",
     "acepta_planes_inactivos",
 )
@@ -513,12 +513,13 @@ class TipoGestionSerializer(serializers.ModelSerializer):
     campos = CampoGestionSerializer(many=True, read_only=True)
     variables = serializers.SerializerMethodField()
     de_fabrica = serializers.SerializerMethodField()
+    firmante = serializers.SerializerMethodField()
 
     class Meta:
         model = TipoDocumento
         fields = [
             "id", "clave", "nombre", "formato", "cuerpo", "folio_prefijo",
-            "firmante_cargo", "firmante_nombre", "activo", "lleva_pago",
+            "puesto_firmante", "firmante", "activo", "lleva_pago",
             "acepta_planes_inactivos", "documentos", "campos", "variables",
             "de_fabrica",
         ]  # fmt: skip
@@ -553,23 +554,14 @@ class TipoGestionSerializer(serializers.ModelSerializer):
         """Saltos de línea normales y sin espacios ni líneas vacías en los extremos."""
         return valor.replace("\r\n", "\n").strip()
 
-    def validate_firmante_cargo(self, valor: str) -> str:
-        """El cargo se imprime en la hoja."""
-        return _imprimible(valor.strip())
-
-    def validate_firmante_nombre(self, valor: str) -> str:
-        """El nombre del firmante se imprime en la hoja."""
-        return _imprimible(valor.strip())
+    def get_firmante(self, obj) -> dict:
+        """Quién firma hoy este documento (el Director si no se eligió otro)."""
+        nombre, cargo = obj.firmante
+        return {"nombre": nombre, "cargo": cargo}
 
     def validate(self, attrs):
-        """Firma completa, pago sin dejar cobros colgados y texto que sí se imprime."""
+        """Pago sin dejar cobros colgados y texto que sí se imprime."""
         tipo = self.instance
-        cargo = attrs.get("firmante_cargo", tipo.firmante_cargo)
-        nombre = attrs.get("firmante_nombre", tipo.firmante_nombre)
-        if nombre and not cargo:
-            raise serializers.ValidationError(
-                {"firmante_cargo": "Escribe también el cargo del firmante."}
-            )
         if tipo.lleva_pago and attrs.get("lleva_pago") is False:
             pendientes = Documento.objects.filter(
                 tipo=tipo, estado_pago=Documento.Pago.PENDIENTE
@@ -996,3 +988,54 @@ class PeriodoVacacionalViewSet(viewsets.ModelViewSet):
             periodo.validado,
             self.request.user,
         )
+
+
+# --- Puestos y firmantes ---------------------------------------------------------
+
+
+class PuestoSerializer(serializers.ModelSerializer):
+    """Puesto y nombre de quien lo ocupa; ambos se imprimen al pie de los documentos."""
+
+    class Meta:
+        model = Puesto
+        fields = ["id", "cargo", "nombre", "es_director"]
+
+    def validate_cargo(self, valor: str) -> str:
+        """Solo caracteres que el PDF dibuja."""
+        return _imprimible(valor.strip())
+
+    def validate_nombre(self, valor: str) -> str:
+        """Solo caracteres que el PDF dibuja."""
+        return _imprimible(valor.strip())
+
+
+class PuestoViewSet(viewsets.ModelViewSet):
+    """Los documentos ya emitidos guardan su PDF: cambiar un nombre no los altera."""
+
+    permission_classes = [EsAdministrador]
+    pagination_class = None
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    serializer_class = PuestoSerializer
+    queryset = Puesto.objects.all()
+
+    def perform_create(self, serializer):
+        """Deja constancia de quién dio de alta un puesto."""
+        puesto = serializer.save()
+        logger.info("Puesto «%s» creado por %s", puesto, self.request.user)
+
+    def perform_update(self, serializer):
+        """Deja constancia de quién cambió un nombre que firma documentos."""
+        puesto = serializer.save()
+        logger.info("Puesto «%s» cambiado por %s", puesto, self.request.user)
+
+    def perform_destroy(self, instance):
+        """El Director se queda, y también quien firma algún documento."""
+        if instance.es_director:
+            msg = "El puesto del Director no se borra: cambia su nombre."
+            raise serializers.ValidationError({"detail": msg})
+        if instance.tipos.exists():
+            msg = "Firma algún documento: cambia primero quién lo firma."
+            raise serializers.ValidationError({"detail": msg})
+        logger.info("Puesto «%s» borrado por %s", instance, self.request.user)
+        instance.delete()
+

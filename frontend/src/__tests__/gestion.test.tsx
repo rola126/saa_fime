@@ -415,8 +415,8 @@ const tipo = (extra: Partial<TipoGestion> = {}): TipoGestion => ({
   nombre: 'Constancia de Estudios',
   formato: 'oficial',
   folio_prefijo: '',
-  firmante_cargo: '',
-  firmante_nombre: '',
+  puesto_firmante: null,
+  firmante: { nombre: '', cargo: 'Director' },
   activo: true,
   lleva_pago: true,
   acepta_planes_inactivos: false,
@@ -481,43 +481,41 @@ describe('Tipos de documento', () => {
     await waitFor(() => expect(interruptor).toBeChecked())
   })
 
-  it('Configurar edita prefijo y firmante en un panel', async () => {
-    const llamadas = simular((m, r, c) =>
-      m === 'PATCH' ? json(tipo({ folio_prefijo: 'CE' })) : lista(m, r, c),
-    )
+  const puestos = [{ id: 7, cargo: 'Control Escolar', nombre: 'Luis Paz', es_director: false }]
+
+  it('Configurar edita prefijo y quién firma en un panel', async () => {
+    const llamadas = simular((m, r, c) => {
+      if (m === 'PATCH') return json(tipo({ folio_prefijo: 'CE' }))
+      return r === '/gestion/puestos/' ? json(puestos) : lista(m, r, c)
+    })
     pintar(<TiposDocumento />)
     fireEvent.click(
       await screen.findByRole('button', { name: 'Configurar Constancia de Estudios' }),
     )
     const panel = within(screen.getByRole('dialog', { name: 'Editar Constancia de Estudios' }))
     fireEvent.change(panel.getByLabelText('Prefijo del folio'), { target: { value: ' CE ' } })
-    fireEvent.change(panel.getByLabelText('Cargo del firmante'), {
-      target: { value: 'Jefe de Control Escolar' },
-    })
-    fireEvent.change(panel.getByLabelText('Nombre del firmante'), { target: { value: 'Luis Paz' } })
+    await panel.findByRole('option', { name: 'Control Escolar — Luis Paz' })
+    fireEvent.change(panel.getByLabelText('Quién firma'), { target: { value: '7' } })
     fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
     expect(await screen.findByText('Se guardó «Constancia de Estudios».')).toBeInTheDocument()
     expect(llamadas[0].cuerpo).toEqual({
       formato: 'oficial',
       folio_prefijo: 'CE',
-      firmante_cargo: 'Jefe de Control Escolar',
-      firmante_nombre: 'Luis Paz',
+      puesto_firmante: 7,
     })
   })
 
   it('el error de un campo sale junto a él', async () => {
-    simular((m, r, c) =>
-      m === 'PATCH'
-        ? json({ firmante_cargo: ['Escribe también el cargo del firmante.'] }, 400)
-        : lista(m, r, c),
-    )
+    simular((m, r, c) => {
+      if (m === 'PATCH') return json({ puesto_firmante: ['Ese puesto ya no existe.'] }, 400)
+      return r === '/gestion/puestos/' ? json(puestos) : lista(m, r, c)
+    })
     pintar(<TiposDocumento />)
     fireEvent.click(
       await screen.findByRole('button', { name: 'Configurar Constancia de Estudios' }),
     )
     const panel = within(screen.getByRole('dialog'))
-    fireEvent.change(panel.getByLabelText('Nombre del firmante'), { target: { value: 'Luis' } })
     fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
-    expect(await panel.findByText('Escribe también el cargo del firmante.')).toBeInTheDocument()
+    expect(await panel.findByText('Ese puesto ya no existe.')).toBeInTheDocument()
   })
 })

@@ -86,6 +86,22 @@ class PlanEstudios(models.Model):
         return f"{self.carrera} · plan {self.clave} ({self.duracion_semestres} sem.)"
 
 
+class Puesto(models.Model):
+    """Puesto de la Facultad y quién lo ocupa; cada tipo de documento elige quién firma."""
+
+    cargo = models.CharField("puesto", max_length=200)  # se imprime bajo la firma
+    nombre = models.CharField(max_length=120, blank=True)  # vacío = solo el puesto
+    es_director = models.BooleanField(default=False, editable=False)
+
+    class Meta:
+        ordering = ["id"]
+        verbose_name = "puesto y firmante"
+        verbose_name_plural = "puestos y firmantes"
+
+    def __str__(self):
+        return f"{self.cargo} — {self.nombre}" if self.nombre else self.cargo
+
+
 class TipoDocumento(models.Model):
     """Plantilla de documento. El administrador puede crear nuevos tipos."""
 
@@ -119,19 +135,14 @@ class TipoDocumento(models.Model):
         "queda CE-2026-00001, con su propio consecutivo. Vacío = el general (SACAD). "
         "Los tipos con el mismo prefijo comparten consecutivo.",
     )
-    firmante_cargo = models.CharField(
-        "cargo del firmante",
-        max_length=200,
+    puesto_firmante = models.ForeignKey(
+        Puesto,
+        verbose_name="quién firma",
+        on_delete=models.PROTECT,
+        null=True,
         blank=True,
-        help_text="Vacío = firma el Director de la Facultad (de la configuración). Si "
-        "escribes un cargo, el documento lo imprime con el nombre de abajo.",
-    )
-    firmante_nombre = models.CharField(
-        "nombre del firmante",
-        max_length=120,
-        blank=True,
-        help_text="Solo con un cargo propio. Si lo dejas vacío se imprime únicamente "
-        "el cargo.",
+        related_name="tipos",
+        help_text="Vacío = firma el Director de la Facultad.",
     )
     cuerpo = models.TextField(
         help_text="Texto del documento. Variables: {nombre} {matricula} {carrera} "
@@ -206,9 +217,10 @@ class TipoDocumento(models.Model):
     @property
     def firmante(self) -> tuple[str, str]:
         """(nombre, cargo) que cierra el documento: el del tipo o el del Director."""
-        if self.firmante_cargo:
-            return self.firmante_nombre, self.firmante_cargo
-        return settings.FIRMANTE_NOMBRE, settings.FIRMANTE_CARGO
+        puesto = self.puesto_firmante or Puesto.objects.filter(es_director=True).first()
+        if puesto is None:  # base sin puestos: lo de la configuración
+            return settings.FIRMANTE_NOMBRE, settings.FIRMANTE_CARGO
+        return puesto.nombre, puesto.cargo
 
 
 class CampoTipo(models.Model):

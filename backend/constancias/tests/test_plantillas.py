@@ -14,7 +14,12 @@ from reportlab.lib.units import cm
 from reportlab.platypus import Table
 
 from constancias.foto import procesar as procesar_foto
-from constancias.models import Carrera, Documento, TipoDocumento
+from constancias.models import (
+    Carrera,
+    Documento,
+    Puesto,
+    TipoDocumento,
+)
 from constancias.pdf import (
     ANCHO,
     MARGEN_X,
@@ -186,14 +191,13 @@ class PlantillasInicialesTest(TestCase):
 
     def test_cargar_inicial_no_duplica_ni_pisa_la_constancia_de_promedio(self):
         tipo = TipoDocumento.objects.get(nombre=PROMEDIO)
-        tipo.firmante_nombre = (
-            "Lic. Ana Pérez"  # ajustado por la secretaría en el panel
-        )
+        ana = Puesto.objects.create(cargo="Jefa", nombre="Lic. Ana Pérez")
+        tipo.puesto_firmante = ana  # ajustado en el panel
         tipo.save()
         call_command("cargar_inicial", stdout=io.StringIO())
         self.assertEqual(TipoDocumento.objects.filter(nombre=PROMEDIO).count(), 1)
         self.assertEqual(
-            TipoDocumento.objects.get(nombre=PROMEDIO).firmante_nombre, "Lic. Ana Pérez"
+            TipoDocumento.objects.get(nombre=PROMEDIO).puesto_firmante, ana
         )
 
     def justificante(self, **campos):
@@ -275,9 +279,9 @@ class PlantillasInicialesTest(TestCase):
         self.assertNotIn(settings.FIRMANTE_CARGO, textos)
 
     def test_con_el_nombre_de_control_escolar_se_imprime_antes_del_cargo(self):
-        TipoDocumento.objects.filter(nombre=JUSTIFICANTE).update(
-            firmante_nombre="Lic. Ana Pérez López"
-        )
+        puesto = TipoDocumento.objects.get(nombre=JUSTIFICANTE).puesto_firmante
+        puesto.nombre = "Lic. Ana Pérez López"
+        puesto.save()
         textos, _ = self.cierre(self.justificante())
         cierre = [t for t in textos if t]
         self.assertEqual(cierre[2], "Lic. Ana Pérez López")
@@ -287,14 +291,15 @@ class PlantillasInicialesTest(TestCase):
         _, piezas = self.cierre(self.justificante())
         self.assertIsInstance(piezas[-1], _CajaValidacion)
 
-    def test_actualizar_plantillas_restaura_el_cargo_pero_conserva_el_nombre(self):
-        TipoDocumento.objects.filter(nombre=JUSTIFICANTE).update(
-            firmante_nombre="Lic. Ana Pérez López", firmante_cargo="otro cargo"
-        )
+    def test_actualizar_plantillas_restaura_quien_firma_sin_borrar_nombres(self):
+        control = TipoDocumento.objects.get(nombre=JUSTIFICANTE).puesto_firmante
+        control.nombre = "Lic. Ana Pérez López"
+        control.save()
+        TipoDocumento.objects.filter(nombre=JUSTIFICANTE).update(puesto_firmante=None)
         call_command("cargar_inicial", "--actualizar", stdout=io.StringIO())
         tipo = TipoDocumento.objects.get(nombre=JUSTIFICANTE)
-        self.assertEqual(tipo.firmante_nombre, "Lic. Ana Pérez López")
-        self.assertTrue(tipo.firmante_cargo.startswith("Control Escolar"))
+        self.assertEqual(tipo.puesto_firmante, control)
+        self.assertEqual(tipo.firmante[0], "Lic. Ana Pérez López")
 
     def test_el_justificante_cabe_en_una_hoja_y_trae_el_codigo_de_validacion(self):
         doc = self.justificante(comprobante="Constancia médica")
@@ -574,19 +579,16 @@ class FirmanteDelTipoTest(TestCase):
             self.tipo().firmante, (settings.FIRMANTE_NOMBRE, settings.FIRMANTE_CARGO)
         )
 
-    def test_con_cargo_propio_sin_nombre_solo_sale_el_cargo(self):
-        self.assertEqual(self.tipo(firmante_cargo="Control Escolar").firmante,
-                         ("", "Control Escolar"))  # fmt: skip
-
-    def test_con_cargo_y_nombre_propios(self):
-        tipo = self.tipo(firmante_cargo="Control Escolar", firmante_nombre="Ana")
-        self.assertEqual(tipo.firmante, ("Ana", "Control Escolar"))
-
-    def test_un_nombre_sin_cargo_se_ignora_y_firma_el_director(self):
-        # Evita un documento con el nombre de una persona y el cargo del Director.
-        tipo = self.tipo(firmante_nombre="Ana")
+    def test_con_un_puesto_sin_nombre_solo_sale_el_puesto(self):
+        puesto = Puesto(cargo="Control Escolar")
         self.assertEqual(
-            tipo.firmante, (settings.FIRMANTE_NOMBRE, settings.FIRMANTE_CARGO)
+            self.tipo(puesto_firmante=puesto).firmante, ("", "Control Escolar")
+        )
+
+    def test_con_un_puesto_y_su_nombre(self):
+        puesto = Puesto(cargo="Control Escolar", nombre="Ana")
+        self.assertEqual(
+            self.tipo(puesto_firmante=puesto).firmante, ("Ana", "Control Escolar")
         )
 
 

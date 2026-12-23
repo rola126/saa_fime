@@ -1531,6 +1531,29 @@ h3 {
 }
 
 /* Campo que el sistema calcula solo (p. ej. el periodo escolar): se ve, no se escribe */
+.puesto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--borde);
+}
+
+.puesto label {
+  flex: 1 1 240px;
+}
+
+/* El puesto es largo («… de la Facultad de …, Unidad Norte»): va en su propio renglón. */
+.puesto label:first-of-type {
+  flex-basis: 100%;
+}
+
+.puesto .error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .campo-automatico {
   display: grid;
   gap: 0.2rem;

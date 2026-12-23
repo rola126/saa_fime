@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Avisos from '../components/administracion/Avisos'
 import Emitir from '../pages/Emitir'
+import Puestos from '../pages/administracion/Puestos'
 import Vacaciones from '../pages/administracion/Vacaciones'
 
 vi.mock('../auth/AuthContext', () => ({
@@ -56,6 +57,11 @@ const periodo = {
   texto: 'del 20 de diciembre de 2099 al 4 de enero de 2100',
 }
 
+const puestos = [
+  { id: 1, cargo: 'Director', nombre: 'Dr. Uno', es_director: true },
+  { id: 2, cargo: 'Control Escolar', nombre: '', es_director: false },
+]
+
 function simular() {
   return vi.spyOn(globalThis, 'fetch').mockImplementation((entrada, init) => {
     const ruta = String(entrada).replace(/^\/api/, '')
@@ -66,6 +72,7 @@ function simular() {
     if (ruta.startsWith('/alumnos/')) return Promise.resolve(json({}, 404))
     if (ruta.startsWith('/vacaciones/')) return Promise.resolve(json({ texto: periodo.texto }))
     if (ruta.startsWith('/gestion/vacaciones/')) return Promise.resolve(json([periodo]))
+    if (ruta === '/gestion/puestos/' && !init?.method) return Promise.resolve(json(puestos))
     if (init?.method === 'POST') return Promise.resolve(json({ folio: 'SACAD-2026-00001' }))
     return Promise.resolve(json({ cargado: false }))
   })
@@ -119,6 +126,44 @@ describe('Datos registrados al emitir', () => {
       nombre: 'ANA LOPEZ',
       carrera: 'IMTC',
       plan: 'A34',
+    })
+  })
+})
+
+describe('Puestos y firmas', () => {
+  it('el administrador cambia un nombre y agrega un puesto; el Director no se borra', async () => {
+    const fetchMock = simular()
+    render(
+      <Avisos>
+        <Puestos />
+      </Avisos>,
+    )
+    const director = within(await screen.findByRole('form', { name: 'Director' }))
+    expect(director.queryByRole('button', { name: 'Borrar' })).not.toBeInTheDocument()
+    expect(director.getByRole('button', { name: 'Guardar' })).toBeDisabled()
+    fireEvent.change(director.getByLabelText('Nombre'), { target: { value: 'Dra. Dos' } })
+    fireEvent.click(director.getByRole('button', { name: 'Guardar' }))
+
+    const nuevo = within(screen.getByRole('form', { name: 'Agregar puesto' }))
+    fireEvent.change(nuevo.getByLabelText('Puesto'), { target: { value: 'Secretario' } })
+    fireEvent.click(nuevo.getByRole('button', { name: 'Agregar puesto' }))
+
+    await waitFor(() => {
+      const hechas = fetchMock.mock.calls.map(([ruta, init]) => [
+        init?.method,
+        String(ruta),
+        init?.body,
+      ])
+      expect(hechas).toContainEqual([
+        'PATCH',
+        '/api/gestion/puestos/1/',
+        '{"cargo":"Director","nombre":"Dra. Dos"}',
+      ])
+      expect(hechas).toContainEqual([
+        'POST',
+        '/api/gestion/puestos/',
+        '{"cargo":"Secretario","nombre":""}',
+      ])
     })
   })
 })
