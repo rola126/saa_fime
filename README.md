@@ -323,7 +323,7 @@ La plantilla propia está en `backend/templates/admin/base_site.html`.
 
 ### Administración (en el sistema)
 
-El administrador ve en la barra el enlace **Administración**, con ocho secciones. Todo se actualiza solo
+El administrador ve en la barra el enlace **Administración**, con siete secciones. Todo se actualiza solo
 (cada 30–60 s y al volver a la pestaña) y los cambios sencillos se guardan **al instante**, sin recargar.
 
 - **Reportes**: documentos emitidos por periodo (atajos «Este mes», «Mes anterior», «Este año», «Todo», o
@@ -332,11 +332,10 @@ El administrador ve en la barra el enlace **Administración**, con ocho seccione
   cobrarlos) y barras por tipo, por quien emitió y por carrera. **Nunca hay montos.** «Descargar Excel» baja
   un `.xlsx` con la hoja «Resumen» y la hoja «Documentos» (una fila por documento); lo que alguien escribió
   (observaciones, recibo…) se guarda como texto, nunca como fórmula.
-- **Perfiles**: qué puede hacer quien no es administrador: qué documentos emite, si puede cancelar, ver
-  los documentos de todos (o solo los suyos) y ver reportes. Vienen «Secretaria» (emite todo, ve solo lo
-  suyo; es el de quien no tiene otro) y «Directivo» (cancela, ve todo y reportes; los documentos se marcan).
-  El pago lo registra quien emitió el documento o el administrador.
-- **Usuarios**: búsqueda en vivo y filtros (administradores, con perfil, inactivos). El **interruptor**
+- **Usuarios**: búsqueda en vivo y filtros (administradores, secretarias, inactivos). Una secretaria nace
+  con todos los permisos y en «Editar» se le quitan: qué documentos emite, cancelar, ver los documentos de
+  todos (o solo los suyos) y ver reportes. El pago lo registra quien emitió el documento o el administrador.
+  Una cuenta creada fuera de la app no cancela ni ve reportes hasta que se le den. El **interruptor**
   activa o desactiva la cuenta al instante; «Editar» abre un panel lateral (nombre, correo, rol y contraseña
   nueva opcional). Nadie se borra: sus documentos quedan a su nombre. Uno no puede quitarse su propio rol ni
   desactivarse. Las contraseñas pasan por las mismas reglas que en `/admin/` (mínimo 10, no comunes…).
@@ -533,7 +532,7 @@ sistema podía incrustarse en un marco ajeno (no había `X-Frame-Options` ni CSP
 **Defensas que trae:**
 
 - Todo exige sesión, salvo el portal de verificación (código de 12 caracteres no adivinable, con límite de
-  consultas). Cada usuario ve y hace lo que permite su perfil; solo el administrador configura o cambia la fecha.
+  consultas). Cada secretaria ve y hace lo que se le permite; solo el administrador configura o cambia la fecha.
 - Tokens de 15 min (renovables 8 h); los sin firma o firmados con otra clave se rechazan. Límite de intentos de
   inicio de sesión **por IP y por usuario**, también en el formulario de `/admin/login/` (10 por minuto);
   `X-Forwarded-For` se ignora salvo que declares `NUM_PROXIES`.

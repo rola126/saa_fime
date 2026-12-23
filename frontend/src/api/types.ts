@@ -107,7 +107,7 @@ export interface TipoDocumento {
   /** Permite emitir a alumnos de carreras o planes inactivos (p. ej. egresados). */
   acepta_planes_inactivos: boolean
   campos: CampoTipo[]
-  /** false: el perfil de quien entró no incluye este documento. */
+  /** false: quien entró no tiene permiso para este documento. */
   puede_emitir?: boolean
 }
 
@@ -118,13 +118,12 @@ export interface Perfil {
   correo_configurado: boolean
   /** Dominio al que se puede enviar un documento (p. ej. «uadec.edu.mx»). */
   correo_dominio: string
-  /** Lo que permite su perfil (el administrador puede todo). */
+  /** Lo que se le permite (el administrador puede todo). */
   permisos?: { emite: boolean; cancela: boolean; ve_reportes: boolean }
 }
 
-export interface PerfilDeAcceso {
-  id: number
-  nombre: string
+/** Lo que puede una secretaria: nace con todo y se le quita. */
+export interface Permisos {
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -132,9 +131,6 @@ export interface PerfilDeAcceso {
   /** false: solo ve lo que emite. */
   ve_todo: boolean
   ve_reportes: boolean
-  /** El de quien no tiene otro asignado: no se borra. */
-  predeterminado: boolean
-  usuarios: number
 }
 
 /** Lo que ve quien verifica: lo mismo que dice la hoja, sin datos de cobro. */
@@ -196,10 +192,10 @@ export interface UsuarioGestion {
   first_name: string
   last_name: string
   email: string
-  /** false = puede lo que diga su perfil. */
+  /** true = administrador; false = secretaria. */
   es_admin: boolean
-  /** Id de su perfil; `null` en los administradores. */
-  perfil?: number | null
+  /** `null` en los administradores (pueden todo). */
+  permisos?: Permisos | null
   is_active: boolean
   last_login: string | null
   documentos: number

@@ -219,6 +219,26 @@ describe('Usuarios', () => {
     })
   })
 
+  it('a una secretaria se le quitan permisos desde Editar', async () => {
+    const llamadas = simular((m, r, c) =>
+      m === 'PATCH' ? json(usuario({ id: 2 })) : lista(m, r, c),
+    )
+    pintar(<Usuarios />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar sec1' }))
+    const panel = within(screen.getByRole('dialog'))
+    expect(panel.getByLabelText('Cancelar documentos')).toBeChecked()
+    fireEvent.click(panel.getByLabelText('Cancelar documentos'))
+    fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
+    await screen.findByText('Se guardaron los cambios de «sec1».')
+    expect(llamadas[0].cuerpo.permisos).toEqual({
+      todos_los_documentos: true,
+      documentos: [],
+      puede_cancelar: false,
+      ve_todo: true,
+      ve_reportes: true,
+    })
+  })
+
   it('restablece la contraseña cuando se escribe una nueva', async () => {
     const llamadas = simular((m, r, c) =>
       m === 'PATCH' ? json(usuario({ id: 2 })) : lista(m, r, c),
@@ -260,11 +280,9 @@ describe('Usuarios', () => {
       .mockImplementation(() => Promise.resolve(json(USUARIOS)))
     pintar(<Usuarios />)
     await screen.findByText('Rosa Díaz')
-    // La pantalla también pide los perfiles una vez: aquí se cuenta la lista.
-    const veces = () => f.mock.calls.filter(([r]) => String(r).includes('/usuarios/')).length
-    expect(veces()).toBe(1)
+    expect(f).toHaveBeenCalledTimes(1)
     vi.advanceTimersByTime(30_000)
-    await waitFor(() => expect(veces()).toBe(2))
+    await waitFor(() => expect(f).toHaveBeenCalledTimes(2))
   })
 })
 

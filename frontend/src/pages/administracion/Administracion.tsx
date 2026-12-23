@@ -20,7 +20,6 @@ export default function Administracion() {
       <nav className="subnav" aria-label="Secciones de administración">
         <NavLink to="/administracion/reportes">Reportes</NavLink>
         <NavLink to="/administracion/usuarios">Usuarios</NavLink>
-        <NavLink to="/administracion/perfiles">Perfiles</NavLink>
         <NavLink to="/administracion/alumnos">Alumnos</NavLink>
         <NavLink to="/administracion/carreras">Carreras y planes</NavLink>
         <NavLink to="/administracion/tipos">Tipos de documento</NavLink>

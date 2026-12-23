@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import { erroresDeFormulario, primerMensaje } from '../../api/errores'
 import type { ErroresDeFormulario } from '../../api/errores'
-import type { PerfilDeAcceso, UsuarioGestion } from '../../api/types'
+import type { Permisos, TipoGestion, UsuarioGestion } from '../../api/types'
 import { useDatos } from '../../api/useDatos'
 import { useAuth } from '../../auth/AuthContext'
 import { useAvisar } from '../../components/administracion/contextoAvisos'
@@ -12,12 +12,27 @@ import { contiene, iniciales } from '../../utils/texto'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
 
+/** Una secretaria nace con todo; aquí se le quita lo que no deba tener. */
+const TODOS: Permisos = {
+  todos_los_documentos: true,
+  documentos: [],
+  puede_cancelar: true,
+  ve_todo: true,
+  ve_reportes: true,
+}
+
+const PERMISOS = [
+  ['puede_cancelar', 'Cancelar documentos'],
+  ['ve_todo', 'Ver los documentos de todos (si no, solo los que emite)'],
+  ['ve_reportes', 'Ver reportes y descargar Excel'],
+] as const
+
 type Filtro = 'todos' | 'admin' | 'secretaria' | 'inactivos'
 
 const FILTROS: { clave: Filtro; texto: string; cuenta: (u: UsuarioGestion) => boolean }[] = [
   { clave: 'todos', texto: 'Todos', cuenta: () => true },
   { clave: 'admin', texto: 'Administradores', cuenta: (u) => u.es_admin },
-  { clave: 'secretaria', texto: 'Con perfil', cuenta: (u) => !u.es_admin },
+  { clave: 'secretaria', texto: 'Secretarias', cuenta: (u) => !u.es_admin },
   { clave: 'inactivos', texto: 'Inactivos', cuenta: (u) => !u.is_active },
 ]
 
@@ -30,10 +45,6 @@ export default function Usuarios() {
     '/gestion/usuarios/',
     'No se pudo cargar la lista de usuarios.',
     30_000,
-  )
-  const perfiles = useDatos<PerfilDeAcceso[]>(
-    '/gestion/perfiles/',
-    'No se pudieron cargar los perfiles.',
   )
   const [editando, setEditando] = useState<UsuarioGestion | 'nuevo' | null>(null)
   const [busqueda, setBusqueda] = useState('')
@@ -76,9 +87,9 @@ export default function Usuarios() {
         </button>
       </div>
       <p className="ayuda">
-        Cada usuario puede lo que diga su <strong>perfil</strong> (Perfiles); los{' '}
-        <strong>administradores</strong> ven todo, cancelan y administran. Un usuario no se borra
-        (sus documentos quedan a su nombre): se apaga su interruptor.
+        Las <strong>secretarias</strong> nacen con todos los permisos: en Editar se les quita lo que
+        no deban tener. Los <strong>administradores</strong> ven todo, cancelan y administran. Un
+        usuario no se borra (sus documentos quedan a su nombre): se apaga su interruptor.
       </p>
       {error && <p className="error">{error}</p>}
       {datos && (
@@ -127,9 +138,7 @@ export default function Usuarios() {
                     </div>
                   </div>
                   <span className={u.es_admin ? 'etiqueta beca' : 'etiqueta'}>
-                    {u.es_admin
-                      ? 'Administrador'
-                      : (perfiles.datos?.find((p) => p.id === u.perfil)?.nombre ?? 'Secretaria')}
+                    {u.es_admin ? 'Administrador' : 'Secretaria'}
                   </span>
                   <span className="fila-interruptor">
                     <Interruptor
@@ -159,7 +168,6 @@ export default function Usuarios() {
         <FormUsuario
           key={editando === 'nuevo' ? 'nuevo' : editando.id}
           usuario={editando === 'nuevo' ? null : editando}
-          perfiles={perfiles.datos ?? []}
           esYo={editando !== 'nuevo' && editando.username === perfil?.username}
           onGuardado={guardado}
           onCancelar={() => setEditando(null)}
@@ -171,16 +179,12 @@ export default function Usuarios() {
 
 interface FormUsuarioProps {
   usuario: UsuarioGestion | null
-  perfiles: PerfilDeAcceso[]
   esYo: boolean
   onGuardado: (aviso: string) => void
   onCancelar: () => void
 }
 
-function FormUsuario({ usuario, perfiles, esYo, onGuardado, onCancelar }: FormUsuarioProps) {
-  const [elegido, setElegido] = useState(usuario?.perfil ?? null)
-  // Sin elegir, el predeterminado (el servidor aplica el mismo).
-  const perfilId = elegido ?? perfiles.find((p) => p.predeterminado)?.id
+function FormUsuario({ usuario, esYo, onGuardado, onCancelar }: FormUsuarioProps) {
   const [username, setUsername] = useState(usuario?.username ?? '')
   const [nombre, setNombre] = useState(usuario?.first_name ?? '')
   const [apellido, setApellido] = useState(usuario?.last_name ?? '')
@@ -190,6 +194,11 @@ function FormUsuario({ usuario, perfiles, esYo, onGuardado, onCancelar }: FormUs
   const [password, setPassword] = useState('')
   const [errores, setErrores] = useState(SIN_ERRORES)
   const [guardando, setGuardando] = useState(false)
+  const tipos = useDatos<TipoGestion[]>('/gestion/tipos/', 'No se pudieron cargar los documentos.')
+  // `null` = sin tocar: al editar no se mandan y al crear nace con todos.
+  const [cambiados, setCambiados] = useState<Permisos | null>(null)
+  const permisos = cambiados ?? usuario?.permisos ?? TODOS
+  const poner = (cambio: Partial<Permisos>) => setCambiados({ ...permisos, ...cambio })
 
   async function guardar() {
     setGuardando(true)
@@ -199,7 +208,7 @@ function FormUsuario({ usuario, perfiles, esYo, onGuardado, onCancelar }: FormUs
       last_name: apellido.trim(),
       email: correo.trim(),
       es_admin: esAdmin,
-      ...(!esAdmin && elegido ? { perfil: elegido } : {}),
+      ...(!esAdmin && cambiados ? { permisos: cambiados } : {}),
       ...(password ? { password } : {}),
     }
     try {
@@ -258,20 +267,49 @@ function FormUsuario({ usuario, perfiles, esYo, onGuardado, onCancelar }: FormUs
           onChange={(e) => setEsAdmin(e.target.value === 'admin')}
           disabled={esYo}
         >
-          <option value="secretaria">Usuario: puede lo que diga su perfil</option>
+          <option value="secretaria">Secretaria: con los permisos de abajo</option>
           <option value="admin">Administrador: ve todo, cancela y administra</option>
         </select>
       </Campo>
       {!esAdmin && (
-        <Campo etiqueta="Perfil" error={campo.perfil} ayuda="Qué emite y qué puede hacer.">
-          <select value={perfilId ?? ''} onChange={(e) => setElegido(Number(e.target.value))}>
-            {perfiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nombre}
-              </option>
+        <fieldset>
+          <legend>Permisos</legend>
+          <Casilla
+            etiqueta="Emitir todos los documentos (también los nuevos)"
+            marcada={permisos.todos_los_documentos}
+            // Al desmarcar quedan marcados uno por uno, para quitar solo los que sobren.
+            onCambio={(si) =>
+              poner({
+                todos_los_documentos: si,
+                documentos: si ? [] : (tipos.datos ?? []).map((t) => t.id),
+              })
+            }
+          />
+          {!permisos.todos_los_documentos &&
+            tipos.datos?.map((t) => (
+              <Casilla
+                key={t.id}
+                etiqueta={`Emitir ${t.nombre}`}
+                marcada={permisos.documentos.includes(t.id)}
+                onCambio={(si) =>
+                  poner({
+                    documentos: si
+                      ? [...permisos.documentos, t.id]
+                      : permisos.documentos.filter((id) => id !== t.id),
+                  })
+                }
+              />
             ))}
-          </select>
-        </Campo>
+          {PERMISOS.map(([clave, texto]) => (
+            <Casilla
+              key={clave}
+              etiqueta={texto}
+              marcada={permisos[clave]}
+              onCambio={(si) => poner({ [clave]: si })}
+            />
+          ))}
+          {tipos.error && <p className="error">{tipos.error}</p>}
+        </fieldset>
       )}
       {usuario && (
         <Casilla

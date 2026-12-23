@@ -3,7 +3,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Avisos from '../components/administracion/Avisos'
 import Emitir from '../pages/Emitir'
-import Perfiles from '../pages/administracion/Perfiles'
 import Puestos from '../pages/administracion/Puestos'
 import Vacaciones from '../pages/administracion/Vacaciones'
 
@@ -63,20 +62,6 @@ const puestos = [
   { id: 2, cargo: 'Control Escolar', nombre: '', es_director: false },
 ]
 
-const perfiles = [
-  {
-    id: 1,
-    nombre: 'Secretaria',
-    todos_los_documentos: true,
-    documentos: [],
-    puede_cancelar: false,
-    ve_todo: false,
-    ve_reportes: false,
-    predeterminado: true,
-    usuarios: 0,
-  },
-]
-
 function simular() {
   return vi.spyOn(globalThis, 'fetch').mockImplementation((entrada, init) => {
     const ruta = String(entrada).replace(/^\/api/, '')
@@ -88,8 +73,6 @@ function simular() {
     if (ruta.startsWith('/vacaciones/')) return Promise.resolve(json({ texto: periodo.texto }))
     if (ruta.startsWith('/gestion/vacaciones/')) return Promise.resolve(json([periodo]))
     if (ruta === '/gestion/puestos/' && !init?.method) return Promise.resolve(json(puestos))
-    if (ruta === '/gestion/perfiles/' && !init?.method) return Promise.resolve(json(perfiles))
-    if (ruta === '/gestion/tipos/') return Promise.resolve(json([{ id: 7, nombre: 'Constancia' }]))
     if (init?.method === 'POST') return Promise.resolve(json({ folio: 'SACAD-2026-00001' }))
     return Promise.resolve(json({ cargado: false }))
   })
@@ -182,38 +165,6 @@ describe('Puestos y firmas', () => {
         '{"cargo":"Secretario","nombre":""}',
       ])
     })
-  })
-})
-
-describe('Perfiles', () => {
-  it('el administrador marca documentos y permisos de un perfil nuevo', async () => {
-    const fetchMock = simular()
-    render(
-      <Avisos>
-        <Perfiles />
-      </Avisos>,
-    )
-    const nuevo = within(await screen.findByRole('form', { name: 'Nuevo perfil' }))
-    fireEvent.change(nuevo.getByLabelText('Nombre del perfil'), { target: { value: 'Jefatura' } })
-    fireEvent.click(nuevo.getByLabelText('Constancia'))
-    fireEvent.click(nuevo.getByLabelText('Cancelar documentos'))
-    fireEvent.click(nuevo.getByRole('button', { name: 'Crear perfil' }))
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.map(([ruta, init]) => [init?.method, String(ruta), init?.body]),
-      ).toContainEqual([
-        'POST',
-        '/api/gestion/perfiles/',
-        JSON.stringify({
-          nombre: 'Jefatura',
-          todos_los_documentos: false,
-          documentos: [7],
-          puede_cancelar: true,
-          ve_todo: false,
-          ve_reportes: false,
-        }),
-      ]),
-    )
   })
 })
 

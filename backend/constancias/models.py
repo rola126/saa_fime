@@ -395,28 +395,27 @@ class CargaPadron(models.Model):
         return f"Padrón {self.ciclo or '?'} · {self.fecha:%d/%m/%Y}"
 
 
-class Perfil(models.Model):
-    """Qué puede hacer un usuario que no es administrador."""
+class Permisos(models.Model):
+    """Lo que puede una secretaria (quien no es administrador): se le quita lo que no deba."""
 
-    nombre = models.CharField(max_length=60, unique=True)
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="permisos"
+    )
     # Incluye los tipos que se creen después; si no, solo los marcados.
-    todos_los_documentos = models.BooleanField(default=False)
-    documentos = models.ManyToManyField(TipoDocumento, blank=True, related_name="perfiles")
-    puede_cancelar = models.BooleanField(default=False)
-    ve_todo = models.BooleanField(default=False)  # si no, solo lo que el usuario emite
-    ve_reportes = models.BooleanField(default=False)
-    # El de quien no tiene otro asignado (no se borra).
-    predeterminado = models.BooleanField(default=False, editable=False)
+    todos_los_documentos = models.BooleanField(default=True)
+    documentos = models.ManyToManyField(TipoDocumento, blank=True, related_name="+")
+    puede_cancelar = models.BooleanField(default=True)
+    ve_todo = models.BooleanField(default=True)  # si no, solo lo que emite
+    ve_reportes = models.BooleanField(default=True)
 
     class Meta:
-        ordering = ["id"]
-        verbose_name_plural = "perfiles"
+        verbose_name_plural = "permisos"
 
     def __str__(self):
-        return self.nombre
+        return f"Permisos de {self.usuario}"
 
     def puede_emitir(self, tipo) -> bool:
-        """Este perfil emite documentos de ese tipo."""
+        """Puede emitir documentos de ese tipo."""
         return self.todos_los_documentos or self.documentos.filter(pk=tipo.pk).exists()
 
     @property
@@ -425,34 +424,13 @@ class Perfil(models.Model):
         return self.todos_los_documentos or self.documentos.filter(activo=True).exists()
 
 
-class Acceso(models.Model):
-    """El perfil asignado a un usuario; quien no tiene, usa el predeterminado."""
-
-    usuario = models.OneToOneField(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="acceso"
-    )
-    perfil = models.ForeignKey(Perfil, on_delete=models.PROTECT, related_name="accesos")
-
-    def __str__(self):
-        return f"{self.usuario}: {self.perfil}"
-
-
-def permisos_de(usuario) -> Perfil:
-    """Lo que puede hacer: el administrador, todo; los demás, lo de su perfil."""
+def permisos_de(usuario) -> Permisos:
+    """Lo que puede hacer: el administrador, todo; los demás, lo que se les dejó."""
     if usuario.is_staff:
-        return Perfil(
-            nombre="Administrador",
-            todos_los_documentos=True,
-            puede_cancelar=True,
-            ve_todo=True,
-            ve_reportes=True,
-        )
-    acceso = Acceso.objects.select_related("perfil").filter(usuario=usuario).first()
-    if acceso:
-        return acceso.perfil
-    # El último caso es una base sin perfiles: como una secretaria de siempre.
-    return Perfil.objects.filter(predeterminado=True).first() or Perfil(
-        nombre="Secretaria", todos_los_documentos=True
+        return Permisos()  # los valores de fábrica son «todo»
+    # Sin permisos anotados (cuenta creada fuera de la app): lo mínimo.
+    return Permisos.objects.filter(usuario=usuario).first() or Permisos(
+        puede_cancelar=False, ve_todo=False, ve_reportes=False
     )
 
 

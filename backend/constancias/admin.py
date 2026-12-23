@@ -13,7 +13,6 @@ from .models import (
     Documento,
     PlanEstudios,
     TipoDocumento,
-    permisos_de,
 )
 
 admin.site.site_header = "Constancias FIME · Administración"
@@ -181,7 +180,7 @@ class RolFilter(admin.SimpleListFilter):
 
     def lookups(self, request, model_admin):
         """Los dos roles que existen."""
-        return [("administrador", "Administrador"), ("secretaria", "Con perfil")]
+        return [("administrador", "Administrador"), ("secretaria", "Secretaria")]
 
     def queryset(self, request, queryset):
         """Administrador = ``is_staff``."""
@@ -219,8 +218,8 @@ class UsuarioAdmin(UserAdmin):
 
     @admin.display(description="Rol", ordering="is_staff")
     def rol(self, obj):
-        """Administrador o el nombre de su perfil, como en el resto del sistema."""
-        return permisos_de(obj).nombre
+        """Administrador o secretaria, como en el resto del sistema."""
+        return "Administrador" if obj.is_staff else "Secretaria"
 
     def formfield_for_dbfield(self, db_field, request, **kwargs):
         """Nombres y ayudas con el vocabulario del sistema, no el de Django."""
@@ -229,8 +228,8 @@ class UsuarioAdmin(UserAdmin):
             campo.label = "Administrador"
             campo.help_text = (
                 "Marcado: administra el sistema (usuarios, catálogos, cancelar y ver "
-                "todos los documentos). Sin marcar: puede lo que permita su perfil, "
-                "que se asigna en la app."
+                "todos los documentos). Sin marcar: secretaria, con los permisos que "
+                "se le dejen en la app."
             )
         elif db_field.name == "is_active":
             campo.help_text = (
