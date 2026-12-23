@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, urlApi } from '../api/client'
 import { normalizarCodigo } from '../api/codigo'
+import logoFime from '../assets/logo-fime.png'
+import logoUadec from '../assets/logo-uadec.png'
 import type { Verificacion } from '../api/types'
 
 function Fecha({ valor }: { valor: string }) {
@@ -110,6 +112,10 @@ export default function Verificar() {
 
   return (
     <main className="contenido medio">
+      <header className="logos">
+        <img src={logoFime} alt="FIME Unidad Norte" width={480} height={291} />
+        <img src={logoUadec} alt="Universidad Autónoma de Coahuila" width={440} height={183} />
+      </header>
       <h1>Verificación de documentos</h1>
       <p>
         Los documentos de la Facultad son digitales y no llevan firma. Para comprobar que uno es

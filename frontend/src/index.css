@@ -1,14 +1,25 @@
+/* Identidad FIME: marino y dorado salen del logotipo. El dorado solo adorna (no es legible como texto). */
 :root {
-  --azul: #0b3d6b;
-  --fondo: #f4f5f7;
-  --borde: #d9dde3;
+  --azul: #1c395c;
+  --azul-oscuro: #132a45;
+  --azul-tenue: #e9eef5;
+  --oro: #b8923a;
+  --fondo: #f2f4f7;
+  --borde: #dbe1e9;
+  --borde-campo: #b9c3d1;
+  --suave: #566274;
   --error: #a11;
+  --radio: 10px;
+  --radio-grande: 16px;
+  --sombra: 0 1px 2px #172b4614, 0 8px 24px -12px #172b4630;
   font-family:
+    'Segoe UI Variable Text',
+    'Segoe UI',
     system-ui,
     -apple-system,
-    'Segoe UI',
     sans-serif;
-  color: #1c1f24;
+  line-height: 1.45;
+  color: #172233;
   background: var(--fondo);
 }
 
@@ -20,14 +31,27 @@ body {
   margin: 0;
 }
 
+img {
+  max-width: 100%;
+}
+
+h1,
+h2,
+h3 {
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: var(--azul);
+}
+
 h1 {
-  font-size: 1.5rem;
-  margin: 0 0 1rem;
+  font-size: clamp(1.4rem, 1.15rem + 1.1vw, 1.85rem);
+  margin: 0 0 1.2rem;
 }
 
 h2 {
-  font-size: 1.15rem;
-  margin: 1.8rem 0 0.6rem;
+  font-size: 1.2rem;
+  margin: 1.8rem 0 0.7rem;
 }
 
 a {
@@ -36,55 +60,89 @@ a {
 
 /* --- Barra de navegación (mobile-first) --- */
 .barra {
-  background: var(--azul);
-  color: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: #fff;
+  border-bottom: 3px solid var(--oro);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  padding: 0.6rem 1rem;
-  gap: 0.5rem;
+  padding: 0.55rem max(1rem, calc((100% - 1100px) / 2));
+  gap: 0.5rem 1rem;
 }
 
 .barra a {
-  color: #fff;
   text-decoration: none;
 }
 
 .marca {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
   font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.marca img {
+  height: 32px;
+  width: auto;
+}
+
+.marca span {
+  border-left: 1px solid var(--borde);
+  padding-left: 0.7rem;
 }
 
 .menu-toggle {
   background: transparent;
-  color: #fff;
-  border: 1px solid #fff8;
-  border-radius: 6px;
+  color: var(--azul);
+  border: 1px solid var(--borde-campo);
+  border-radius: var(--radio);
   padding: 0.4rem 0.8rem;
-  font-size: 1rem;
+  min-height: 44px;
+  font: inherit;
 }
 
 .menu {
   display: none;
   flex-direction: column;
   width: 100%;
-  gap: 0.7rem;
-  padding: 0.5rem 0;
+  gap: 0.3rem;
+  padding: 0.3rem 0;
 }
 
 .menu.abierto {
   display: flex;
 }
 
+.menu a {
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radio);
+  font-weight: 600;
+}
+
+.menu a:hover,
 .menu a.active {
-  text-decoration: underline;
+  background: var(--azul-tenue);
 }
 
 .usuario {
-  opacity: 0.85;
+  color: var(--suave);
+  padding: 0 0.4rem;
+  overflow-wrap: anywhere;
 }
 
-@media (min-width: 760px) {
+/* En celular angosto queda solo el logotipo, para que la barra no se parta en dos. */
+@media (max-width: 349px) {
+  .marca span {
+    display: none;
+  }
+}
+
+/* A lo ancho solo si caben el logotipo y el menú completo del administrador. */
+@media (min-width: 900px) {
   .menu-toggle {
     display: none;
   }
@@ -94,22 +152,24 @@ a {
     flex-direction: row;
     align-items: center;
     width: auto;
-    gap: 1.2rem;
+    gap: 0.4rem;
     padding: 0;
   }
 }
 
 /* --- Contenido --- */
 .contenido {
-  max-width: 1050px;
-  margin: 1rem auto;
+  max-width: 1100px;
+  margin: 0.75rem;
   padding: 1rem;
   background: #fff;
-  border-radius: 8px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-grande);
+  box-shadow: var(--sombra);
 }
 
 .contenido.angosto {
-  max-width: 440px;
+  max-width: 420px;
 }
 
 .centrado {
@@ -120,75 +180,181 @@ a {
 @media (min-width: 760px) {
   .contenido {
     margin: 1.5rem auto;
-    padding: 1.5rem;
+    padding: 2rem;
   }
 }
 
+@media (min-width: 760px) and (max-width: 1139px) {
+  .contenido:not(.angosto, .medio) {
+    margin-inline: 1rem;
+  }
+}
+
+/* --- Entrada: fondo marino y logotipos --- */
+.portada {
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+  padding: 1rem;
+  background: var(--azul);
+}
+
+.portada .contenido {
+  width: 100%;
+  margin: 0 auto;
+  padding: 2rem 1.5rem;
+  border: 0;
+  border-top: 5px solid var(--oro);
+}
+
+.portada h1 {
+  text-align: center;
+  font-size: 1.25rem;
+}
+
+.logo-principal {
+  display: block;
+  width: 210px;
+  height: auto;
+  margin: 0 auto 1.2rem;
+}
+
+.logo-uadec {
+  display: block;
+  width: 170px;
+  height: auto;
+  margin: 1.5rem auto 0;
+}
+
+.logos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  margin-bottom: 1.2rem;
+  border-bottom: 3px solid var(--oro);
+}
+
+.logos img {
+  width: min(150px, 42%);
+  height: auto;
+}
+
 /* --- Formularios --- */
+.pagina-forma {
+  max-width: 680px;
+  margin-inline: auto;
+}
+
 .formulario {
   display: grid;
-  gap: 0.9rem;
+  gap: 1rem;
   max-width: 560px;
+}
+
+.pagina-forma .formulario {
+  max-width: none;
 }
 
 fieldset {
   border: 1px solid var(--borde);
-  border-radius: 8px;
+  border-radius: var(--radio-grande);
   display: grid;
-  gap: 0.7rem;
+  gap: 0.8rem;
   margin: 0;
+  padding: 1rem;
+  min-width: 0;
+}
+
+/* Flotada dentro de una cuadrícula, la leyenda queda como título dentro del recuadro. */
+legend {
+  float: left;
+  padding: 0;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--azul);
 }
 
 label {
   display: grid;
-  gap: 0.25rem;
+  gap: 0.3rem;
   font-size: 0.92rem;
+  font-weight: 500;
 }
 
 input,
 select,
 textarea {
   width: 100%;
-  padding: 0.6rem;
+  padding: 0.6rem 0.75rem;
   font: inherit;
-  border: 1px solid var(--borde);
-  border-radius: 6px;
+  font-size: 1rem; /* menos de 16px hace que el iPhone acerque la pantalla al escribir */
+  border: 1px solid var(--borde-campo);
+  border-radius: var(--radio);
+  background-color: #fff;
+  color: inherit;
   min-height: 44px; /* objetivo táctil cómodo en celular */
+}
+
+input:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--azul);
+}
+
+input:disabled,
+select:disabled {
+  background-color: var(--fondo);
+  border-color: var(--borde);
 }
 
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
-.btn:focus-visible,
+button:focus-visible,
 a:focus-visible {
   outline: 3px solid #4b8bd1;
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 .btn {
   background: var(--azul);
   color: #fff;
-  border: 0;
-  border-radius: 6px;
+  border: 1px solid var(--azul);
+  border-radius: var(--radio);
   padding: 0.65rem 1.2rem;
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
   min-height: 44px;
+  transition: background-color 0.15s;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--azul-oscuro);
 }
 
 .btn:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
 .btn.secundario {
   background: #fff;
   color: var(--azul);
-  border: 1px solid var(--azul);
+  border-color: var(--borde-campo);
 }
 
-.btn.peligro {
+.btn.secundario:hover:not(:disabled) {
+  background: var(--azul-tenue);
+}
+
+.btn.peligro,
+.btn.peligro:hover:not(:disabled) {
   background: var(--error);
+  border-color: var(--error);
 }
 
 .btn.pequeno {
@@ -203,8 +369,8 @@ a:focus-visible {
 
 .aviso {
   background: #e6f2e6;
-  padding: 0.6rem;
-  border-radius: 6px;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radio);
 }
 
 .aviso.alerta {
@@ -215,6 +381,7 @@ a:focus-visible {
   border-left: 5px solid #1b7a1b;
   background: #f1f9f1;
   padding: 0.5rem 1rem;
+  border-radius: var(--radio);
 }
 
 /* --- Lista --- */
@@ -244,6 +411,8 @@ a:focus-visible {
   padding: 0.1rem 0.6rem;
   border-radius: 999px;
   font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
   background: #ddd;
   margin-right: 0.3rem;
 }
@@ -276,6 +445,22 @@ a:focus-visible {
   border-bottom: 1px solid var(--borde);
   text-align: left;
   font-size: 0.92rem;
+}
+
+.tabla-responsiva th {
+  background: var(--azul-tenue);
+  color: var(--azul);
+}
+
+.tabla-responsiva tbody tr:hover {
+  background: #f7f9fc;
+}
+
+/* Segundo dato de una celda (la matrícula bajo el nombre) */
+.sub {
+  display: block;
+  color: var(--suave);
+  font-size: 0.85rem;
 }
 
 @media (max-width: 759px) {
@@ -865,7 +1050,7 @@ h3 {
 .tarjetas {
   display: grid;
   gap: 0.8rem;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
 }
 
 .tarjeta-tipo {
@@ -1110,7 +1295,7 @@ h3 {
 .reparto {
   display: grid;
   gap: 0 1.5rem;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1505,4 +1690,10 @@ label.casilla-linea {
 .aviso-padron.error {
   background: #fbeaea;
   color: var(--error);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
 }

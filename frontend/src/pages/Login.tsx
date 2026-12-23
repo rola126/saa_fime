@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { ApiError } from '../api/client'
+import logoFime from '../assets/logo-fime.png'
+import logoUadec from '../assets/logo-uadec.png'
 import { useAuth } from '../auth/AuthContext'
 
 export default function Login() {
@@ -37,42 +39,58 @@ export default function Login() {
   }
 
   return (
-    <main className="contenido angosto">
-      <h1>Constancias FIME</h1>
-      {caducada && (
-        <p className="aviso alerta" role="status">
-          Tu sesión terminó. Vuelve a entrar para continuar{perfil ? ' donde te quedaste' : ''}.
-        </p>
-      )}
-      <form onSubmit={enviar} className="formulario">
-        <label>
-          Usuario
-          <input
-            value={usuario}
-            onChange={(e) => setUsuario(e.target.value)}
-            autoComplete="username"
-            required
-          />
-        </label>
-        <label>
-          Contraseña
-          <input
-            type="password"
-            value={clave}
-            onChange={(e) => setClave(e.target.value)}
-            autoComplete="current-password"
-            required
-          />
-        </label>
-        {error && (
-          <p className="error" role="alert">
-            {error}
+    <div className="portada">
+      <main className="contenido angosto">
+        <img
+          className="logo-principal"
+          src={logoFime}
+          alt="FIME Unidad Norte, UAdeC"
+          width={480}
+          height={291}
+        />
+        <h1>Constancias digitales</h1>
+        {caducada && (
+          <p className="aviso alerta" role="status">
+            Tu sesión terminó. Vuelve a entrar para continuar{perfil ? ' donde te quedaste' : ''}.
           </p>
         )}
-        <button className="btn" disabled={enviando}>
-          {enviando ? 'Entrando…' : 'Entrar'}
-        </button>
-      </form>
-    </main>
+        <form onSubmit={enviar} className="formulario">
+          <label>
+            Usuario
+            <input
+              value={usuario}
+              onChange={(e) => setUsuario(e.target.value)}
+              autoComplete="username"
+              required
+            />
+          </label>
+          <label>
+            Contraseña
+            <input
+              type="password"
+              value={clave}
+              onChange={(e) => setClave(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+          </label>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="btn" disabled={enviando}>
+            {enviando ? 'Entrando…' : 'Entrar'}
+          </button>
+        </form>
+        <img
+          className="logo-uadec"
+          src={logoUadec}
+          alt="Universidad Autónoma de Coahuila"
+          width={440}
+          height={183}
+        />
+      </main>
+    </div>
   )
 }

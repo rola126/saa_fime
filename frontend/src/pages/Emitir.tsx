@@ -137,7 +137,7 @@ export default function Emitir() {
   }
 
   return (
-    <>
+    <div className="pagina-forma">
       <h1>Nuevo documento</h1>
       <form onSubmit={enviar} className="formulario">
         <fieldset>
@@ -283,6 +283,6 @@ export default function Emitir() {
           {enviando ? 'Generando…' : 'Generar documento'}
         </button>
       </form>
-    </>
+    </div>
   )
 }

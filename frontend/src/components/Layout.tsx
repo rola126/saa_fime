@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
+import logoSiglas from '../assets/logo-fime-siglas.png'
 import { useAuth } from '../auth/AuthContext'
 import Login from '../pages/Login'
 import Avisos from './administracion/Avisos'
@@ -20,8 +21,9 @@ export default function Layout() {
       {caducada && <Login />}
       <div hidden={caducada}>
         <header className="barra">
-          <Link to="/" className="marca">
-            Constancias FIME
+          <Link to="/" className="marca" aria-label="Constancias FIME">
+            <img src={logoSiglas} alt="" width={240} height={96} />
+            <span>Constancias</span>
           </Link>
           <button
             className="menu-toggle"

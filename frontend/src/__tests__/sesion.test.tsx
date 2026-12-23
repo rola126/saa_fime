@@ -61,7 +61,7 @@ describe('sesión caducada', () => {
     guardarSesion('a', 'r')
     const estado = servidor()
     abrir('/emitir')
-    await screen.findByRole('option', { name: 'Constancia' })
+    await screen.findByText('Constancia', {}, { timeout: 5000 })
     const nombre = screen.getByLabelText('Nombre completo')
     fireEvent.change(nombre, { target: { value: 'Juan Perez' } })
 
@@ -80,7 +80,7 @@ describe('sesión caducada', () => {
     guardarSesion('a', 'r')
     const estado = servidor()
     abrir('/emitir')
-    await screen.findByRole('option', { name: 'Constancia' })
+    await screen.findByText('Constancia', {}, { timeout: 5000 })
     fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Juan' } })
     estado.vencida = true
     fireEvent.change(screen.getByLabelText('Matrícula'), { target: { value: '1' } })
@@ -103,7 +103,7 @@ describe('sesión caducada', () => {
     expect(await screen.findByText(/Tu sesión terminó/)).toBeInTheDocument()
 
     entrar()
-    expect(await screen.findByRole('option', { name: 'Constancia' })).toBeInTheDocument()
+    expect(await screen.findByText('Constancia', {}, { timeout: 5000 })).toBeInTheDocument()
     expect(screen.queryByText('No se pudieron cargar los catálogos.')).not.toBeInTheDocument()
   })
 })

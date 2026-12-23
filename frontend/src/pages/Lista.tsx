@@ -109,7 +109,10 @@ export default function Lista() {
                     <Link to={`/documento/${d.folio}`}>{d.folio}</Link>
                   </td>
                   <td data-label="Alumno">
-                    {d.alumno.matricula} {d.destinatario}
+                    <div>
+                      {d.destinatario}
+                      <span className="sub">{d.alumno.matricula}</span>
+                    </div>
                   </td>
                   <td data-label="Documento">
                     <span className="clave">{d.tipo_clave}</span> {d.tipo}

@@ -72,7 +72,7 @@ describe('Verificar', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(respuesta({}))
     pagina()
     await screen.findByText(/Documento emitido y vigente/)
-    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.queryByAltText(/Fotografía/)).toBeNull()
   })
 
   it('un documento cancelado con foto no la muestra', async () => {
@@ -85,7 +85,7 @@ describe('Verificar', () => {
     )
     pagina()
     await screen.findByText(/Documento cancelado/)
-    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.queryByAltText(/Fotografía/)).toBeNull()
   })
 
   it('al escribir el código lo consulta aunque lleve guiones y minúsculas', async () => {
