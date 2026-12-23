@@ -11,6 +11,7 @@ from .models import (
     CargaPadron,
     Carrera,
     Documento,
+    Empleado,
     PlanEstudios,
     TipoDocumento,
 )
@@ -112,6 +113,14 @@ class AlumnoAdmin(admin.ModelAdmin):
     list_display = ("matricula", "nombre", "carrera", "plan", "estatus", "estado")
     list_filter = ("estado", "carrera", "estatus")
     search_fields = ("matricula", "nombre")
+
+
+@admin.register(Empleado)
+class EmpleadoAdmin(admin.ModelAdmin):
+    """Para corregir o borrar a un empleado; se cargan con el machote."""
+
+    list_display = ("expediente", "nombre", "puesto", "fecha_ingreso")
+    search_fields = ("expediente", "nombre", "puesto")
 
 
 @admin.register(CargaPadron)

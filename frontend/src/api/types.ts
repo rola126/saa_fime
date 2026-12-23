@@ -331,6 +331,22 @@ export interface ResumenAlumnos {
 }
 
 /** Qué hacer con quien dejó de aparecer en el padrón (el archivo no dice por qué). */
+export interface Empleado {
+  id: number
+  expediente: string
+  nombre: string
+  /** AAAA-MM-DD; `null` si no venía en el machote. */
+  fecha_ingreso: string | null
+  fecha_relacion_laboral: string | null
+  puesto: string
+}
+
+export interface CargaEmpleados {
+  nuevos: number
+  actualizados: number
+  sin_cambios: number
+}
+
 export interface Puesto {
   id: number
   cargo: string

@@ -56,15 +56,20 @@ export function nombreExcel(desde: string, hasta: string): string {
   return `documentos_${desde || 'inicio'}_${hasta || 'hoy'}.xlsx`
 }
 
-/** Descarga el reporte en Excel (con la sesión del usuario) y lo guarda en el equipo. */
-export async function descargarExcel(desde: string, hasta: string, tipo: string): Promise<void> {
-  const blob = await api.blob(`/reportes/documentos.xlsx${consultaReporte(desde, hasta, tipo)}`)
+/** Guarda en el equipo un archivo ya descargado. */
+export function guardarArchivo(blob: Blob, nombre: string): void {
   const url = URL.createObjectURL(blob)
   const enlace = document.createElement('a')
   enlace.href = url
-  enlace.download = nombreExcel(desde, hasta)
+  enlace.download = nombre
   document.body.appendChild(enlace)
   enlace.click()
   enlace.remove()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+/** Descarga el reporte en Excel (con la sesión del usuario) y lo guarda en el equipo. */
+export async function descargarExcel(desde: string, hasta: string, tipo: string): Promise<void> {
+  const blob = await api.blob(`/reportes/documentos.xlsx${consultaReporte(desde, hasta, tipo)}`)
+  guardarArchivo(blob, nombreExcel(desde, hasta))
 }

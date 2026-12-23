@@ -395,6 +395,24 @@ class CargaPadron(models.Model):
         return f"Padrón {self.ciclo or '?'} · {self.fecha:%d/%m/%Y}"
 
 
+class Empleado(models.Model):
+    """Empleado de la Facultad; se carga con el machote de Excel."""
+
+    expediente = models.CharField(max_length=20, unique=True)
+    nombre = models.CharField(max_length=200)
+    fecha_ingreso = models.DateField("fecha de ingreso", null=True, blank=True)
+    fecha_relacion_laboral = models.DateField(
+        "inicio de relación laboral", null=True, blank=True
+    )
+    puesto = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return f"{self.expediente} - {self.nombre}"
+
+
 class Permisos(models.Model):
     """Lo que puede una secretaria (quien no es administrador): se le quita lo que no deba."""
 

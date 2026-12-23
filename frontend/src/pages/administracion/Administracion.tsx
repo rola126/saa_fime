@@ -21,6 +21,7 @@ export default function Administracion() {
         <NavLink to="/administracion/reportes">Reportes</NavLink>
         <NavLink to="/administracion/usuarios">Usuarios</NavLink>
         <NavLink to="/administracion/alumnos">Alumnos</NavLink>
+        <NavLink to="/administracion/empleados">Empleados</NavLink>
         <NavLink to="/administracion/carreras">Carreras y planes</NavLink>
         <NavLink to="/administracion/tipos">Tipos de documento</NavLink>
         <NavLink to="/administracion/vacaciones">Vacaciones</NavLink>

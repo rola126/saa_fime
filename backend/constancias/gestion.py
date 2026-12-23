@@ -21,13 +21,14 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
-from . import padron, plantillas
+from . import empleados, padron, plantillas
 from .models import (
     Alumno,
     CampoTipo,
     CargaPadron,
     Carrera,
     Documento,
+    Empleado,
     PeriodoVacacional,
     Permisos,
     PlanEstudios,
@@ -1093,4 +1094,64 @@ class PuestoViewSet(viewsets.ModelViewSet):
             raise serializers.ValidationError({"detail": msg})
         logger.info("Puesto «%s» borrado por %s", instance, self.request.user)
         instance.delete()
+
+
+# --- Empleados -------------------------------------------------------------------
+
+
+class EmpleadoSerializer(serializers.ModelSerializer):
+    """Un empleado tal como se cargó."""
+
+    class Meta:
+        model = Empleado
+        fields = [
+            "id", "expediente", "nombre", "fecha_ingreso", "fecha_relacion_laboral",
+            "puesto",
+        ]  # fmt: skip
+
+
+class EmpleadoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """Lista de empleados, el machote para llenarlos y su carga."""
+
+    permission_classes = [EsAdministrador]
+    serializer_class = EmpleadoSerializer
+    pagination_class = PaginaDeAlumnos
+
+    def get_queryset(self):
+        """Busca por expediente o por nombre (sin importar acentos)."""
+        consulta = Empleado.objects.order_by("nombre", "expediente")
+        texto = self.request.query_params.get("q", "").strip()[:60]
+        if texto:
+            consulta = consulta.filter(
+                Q(expediente__startswith=texto)
+                | Q(nombre__iregex=_patron_de_nombre(texto))
+            )
+        return consulta
+
+    @action(detail=False, methods=["get"])
+    def machote(self, request):
+        """El Excel vacío para llenar."""
+        respuesta = HttpResponse(
+            empleados.machote(),
+            content_type="application/vnd.openxmlformats-officedocument."
+            "spreadsheetml.sheet",
+        )
+        respuesta["Content-Disposition"] = (
+            'attachment; filename="machote_empleados.xlsx"'
+        )
+        return respuesta
+
+    @action(detail=False, methods=["post"], parser_classes=[MultiPartParser])
+    def importar(self, request):
+        """Carga el machote lleno."""
+        subido = request.FILES.get("archivo")
+        if subido is None or subido.size > padron.TAMANO_MAXIMO:
+            msg = "Elige el machote lleno (máximo 5 MB)."
+            raise serializers.ValidationError({"archivo": [msg]})
+        try:
+            resultado = empleados.cargar(subido.read())
+        except empleados.MachoteInvalidoError as error:
+            raise serializers.ValidationError({"archivo": error.errores}) from error
+        logger.info("Empleados cargados por %s: %s", request.user, resultado)
+        return Response(resultado)
 

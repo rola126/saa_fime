@@ -22,6 +22,9 @@ gestion_router.register("campos", gestion.CampoViewSet, basename="gestion-campo"
 gestion_router.register("alumnos", gestion.AlumnoViewSet, basename="gestion-alumno")
 gestion_router.register("puestos", gestion.PuestoViewSet, basename="gestion-puesto")
 gestion_router.register(
+    "empleados", gestion.EmpleadoViewSet, basename="gestion-empleado"
+)
+gestion_router.register(
     "vacaciones", gestion.PeriodoVacacionalViewSet, basename="gestion-vacaciones"
 )
 

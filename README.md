@@ -323,7 +323,7 @@ La plantilla propia está en `backend/templates/admin/base_site.html`.
 
 ### Administración (en el sistema)
 
-El administrador ve en la barra el enlace **Administración**, con siete secciones. Todo se actualiza solo
+El administrador ve en la barra el enlace **Administración**, con ocho secciones. Todo se actualiza solo
 (cada 30–60 s y al volver a la pestaña) y los cambios sencillos se guardan **al instante**, sin recargar.
 
 - **Reportes**: documentos emitidos por periodo (atajos «Este mes», «Mes anterior», «Este año», «Todo», o
@@ -341,6 +341,10 @@ El administrador ve en la barra el enlace **Administración**, con siete seccion
   desactivarse. Las contraseñas pasan por las mismas reglas que en `/admin/` (mínimo 10, no comunes…).
 - **Alumnos**: el **padrón de estudiantes** (la lista de alumnos activos que exporta el sistema escolar,
   `.xls` o `.xlsx`). Ver «Padrón de estudiantes» más abajo.
+- **Empleados**: «Descargar machote» baja un Excel con Expediente, Nombre, Fecha de ingreso, Fecha de inicio
+  de relación laboral y Puesto; lleno, se sube ahí mismo. Agrega y actualiza por expediente; no borra, una
+  celda vacía no borra lo que había y, si una fila está mal, no se carga ninguna. Para corregir o borrar
+  uno: panel avanzado.
 - **Carreras y planes**: alta de carreras y planes; interruptores para activar o apagar una carrera o un
   plan (ya no se ofrece al emitir, salvo en los tipos que aceptan egresados); duración del plan. La clave de
   un plan no cambia; renombrar una carrera actualiza a los alumnos ya registrados.

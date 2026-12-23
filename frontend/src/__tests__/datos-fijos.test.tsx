@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Avisos from '../components/administracion/Avisos'
 import Emitir from '../pages/Emitir'
+import Empleados from '../pages/administracion/Empleados'
 import Puestos from '../pages/administracion/Puestos'
 import Vacaciones from '../pages/administracion/Vacaciones'
 
@@ -165,6 +166,34 @@ describe('Puestos y firmas', () => {
         '{"cargo":"Secretario","nombre":""}',
       ])
     })
+  })
+})
+
+describe('Empleados', () => {
+  it('sube el machote lleno y muestra qué fila está mal', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((_, init) =>
+      Promise.resolve(
+        init?.method === 'POST'
+          ? new Response(JSON.stringify({ archivo: ['Fila 3: falta el nombre.'] }), {
+              status: 400,
+            })
+          : json({ count: 0, results: [] }),
+      ),
+    )
+    render(
+      <Avisos>
+        <Empleados />
+      </Avisos>,
+    )
+    expect(await screen.findByText('Sin empleados.')).toBeInTheDocument()
+    const archivo = new File(['x'], 'machote.xlsx')
+    fireEvent.change(screen.getByLabelText('Machote lleno'), { target: { files: [archivo] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cargar empleados' }))
+    expect(await screen.findByText('Fila 3: falta el nombre.')).toBeInTheDocument()
+    const subida = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
+    expect(String(subida?.[0])).toBe('/api/gestion/empleados/importar/')
+    const enviado = subida?.[1]?.body as FormData | undefined
+    expect(enviado?.get('archivo')).toBe(archivo)
   })
 })
 
