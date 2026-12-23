@@ -120,13 +120,18 @@ export default function Detalle() {
           dominioCorreo={perfil?.correo_dominio}
         />
       )}
+      {doc.cancelado && doc.cancelado_por && (
+        <p className="ayuda">
+          Cancelado por {doc.cancelado_por}: {doc.motivo_cancelacion}
+        </p>
+      )}
       {errores.general && (
         <p className="error" role="alert">
           {errores.general}
         </p>
       )}
 
-      {doc.lleva_pago && (
+      {doc.lleva_pago && (perfil?.es_admin || doc.emitido_por === perfil?.username) && (
         <>
           <h2>Control de pago</h2>
           <form onSubmit={guardar} className="formulario">
@@ -140,7 +145,7 @@ export default function Detalle() {
         </>
       )}
 
-      {perfil?.es_admin && !doc.cancelado && (
+      {(perfil?.es_admin || perfil?.permisos?.cancela) && !doc.cancelado && (
         <>
           <h2>Cancelar documento</h2>
           <form onSubmit={cancelar} className="formulario">

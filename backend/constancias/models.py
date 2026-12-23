@@ -395,6 +395,67 @@ class CargaPadron(models.Model):
         return f"Padrón {self.ciclo or '?'} · {self.fecha:%d/%m/%Y}"
 
 
+class Perfil(models.Model):
+    """Qué puede hacer un usuario que no es administrador."""
+
+    nombre = models.CharField(max_length=60, unique=True)
+    # Incluye los tipos que se creen después; si no, solo los marcados.
+    todos_los_documentos = models.BooleanField(default=False)
+    documentos = models.ManyToManyField(TipoDocumento, blank=True, related_name="perfiles")
+    puede_cancelar = models.BooleanField(default=False)
+    ve_todo = models.BooleanField(default=False)  # si no, solo lo que el usuario emite
+    ve_reportes = models.BooleanField(default=False)
+    # El de quien no tiene otro asignado (no se borra).
+    predeterminado = models.BooleanField(default=False, editable=False)
+
+    class Meta:
+        ordering = ["id"]
+        verbose_name_plural = "perfiles"
+
+    def __str__(self):
+        return self.nombre
+
+    def puede_emitir(self, tipo) -> bool:
+        """Este perfil emite documentos de ese tipo."""
+        return self.todos_los_documentos or self.documentos.filter(pk=tipo.pk).exists()
+
+    @property
+    def emite_algo(self) -> bool:
+        """Tiene al menos un documento que emitir."""
+        return self.todos_los_documentos or self.documentos.filter(activo=True).exists()
+
+
+class Acceso(models.Model):
+    """El perfil asignado a un usuario; quien no tiene, usa el predeterminado."""
+
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="acceso"
+    )
+    perfil = models.ForeignKey(Perfil, on_delete=models.PROTECT, related_name="accesos")
+
+    def __str__(self):
+        return f"{self.usuario}: {self.perfil}"
+
+
+def permisos_de(usuario) -> Perfil:
+    """Lo que puede hacer: el administrador, todo; los demás, lo de su perfil."""
+    if usuario.is_staff:
+        return Perfil(
+            nombre="Administrador",
+            todos_los_documentos=True,
+            puede_cancelar=True,
+            ve_todo=True,
+            ve_reportes=True,
+        )
+    acceso = Acceso.objects.select_related("perfil").filter(usuario=usuario).first()
+    if acceso:
+        return acceso.perfil
+    # El último caso es una base sin perfiles: como una secretaria de siempre.
+    return Perfil.objects.filter(predeterminado=True).first() or Perfil(
+        nombre="Secretaria", todos_los_documentos=True
+    )
+
+
 class Documento(models.Model):
     """Documento emitido, con su huella digital y su control de pago."""
 
@@ -434,6 +495,14 @@ class Documento(models.Model):
     huella_foto = models.CharField(max_length=64, blank=True, editable=False)
     cancelado = models.BooleanField(default=False)
     motivo_cancelacion = models.CharField(max_length=200, blank=True)
+    cancelado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     sincronizado = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:

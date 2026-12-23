@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import { erroresDeFormulario, primerMensaje } from '../../api/errores'
 import type { ErroresDeFormulario } from '../../api/errores'
-import type { UsuarioGestion } from '../../api/types'
+import type { PerfilDeAcceso, UsuarioGestion } from '../../api/types'
 import { useDatos } from '../../api/useDatos'
 import { useAuth } from '../../auth/AuthContext'
 import { useAvisar } from '../../components/administracion/contextoAvisos'
@@ -17,7 +17,7 @@ type Filtro = 'todos' | 'admin' | 'secretaria' | 'inactivos'
 const FILTROS: { clave: Filtro; texto: string; cuenta: (u: UsuarioGestion) => boolean }[] = [
   { clave: 'todos', texto: 'Todos', cuenta: () => true },
   { clave: 'admin', texto: 'Administradores', cuenta: (u) => u.es_admin },
-  { clave: 'secretaria', texto: 'Secretarias', cuenta: (u) => !u.es_admin },
+  { clave: 'secretaria', texto: 'Con perfil', cuenta: (u) => !u.es_admin },
   { clave: 'inactivos', texto: 'Inactivos', cuenta: (u) => !u.is_active },
 ]
 
@@ -30,6 +30,10 @@ export default function Usuarios() {
     '/gestion/usuarios/',
     'No se pudo cargar la lista de usuarios.',
     30_000,
+  )
+  const perfiles = useDatos<PerfilDeAcceso[]>(
+    '/gestion/perfiles/',
+    'No se pudieron cargar los perfiles.',
   )
   const [editando, setEditando] = useState<UsuarioGestion | 'nuevo' | null>(null)
   const [busqueda, setBusqueda] = useState('')
@@ -72,7 +76,7 @@ export default function Usuarios() {
         </button>
       </div>
       <p className="ayuda">
-        Las <strong>secretarias</strong> emiten y consultan solo sus documentos; los{' '}
+        Cada usuario puede lo que diga su <strong>perfil</strong> (Perfiles); los{' '}
         <strong>administradores</strong> ven todo, cancelan y administran. Un usuario no se borra
         (sus documentos quedan a su nombre): se apaga su interruptor.
       </p>
@@ -123,7 +127,9 @@ export default function Usuarios() {
                     </div>
                   </div>
                   <span className={u.es_admin ? 'etiqueta beca' : 'etiqueta'}>
-                    {u.es_admin ? 'Administrador' : 'Secretaria'}
+                    {u.es_admin
+                      ? 'Administrador'
+                      : (perfiles.datos?.find((p) => p.id === u.perfil)?.nombre ?? 'Secretaria')}
                   </span>
                   <span className="fila-interruptor">
                     <Interruptor
@@ -153,6 +159,7 @@ export default function Usuarios() {
         <FormUsuario
           key={editando === 'nuevo' ? 'nuevo' : editando.id}
           usuario={editando === 'nuevo' ? null : editando}
+          perfiles={perfiles.datos ?? []}
           esYo={editando !== 'nuevo' && editando.username === perfil?.username}
           onGuardado={guardado}
           onCancelar={() => setEditando(null)}
@@ -164,12 +171,16 @@ export default function Usuarios() {
 
 interface FormUsuarioProps {
   usuario: UsuarioGestion | null
+  perfiles: PerfilDeAcceso[]
   esYo: boolean
   onGuardado: (aviso: string) => void
   onCancelar: () => void
 }
 
-function FormUsuario({ usuario, esYo, onGuardado, onCancelar }: FormUsuarioProps) {
+function FormUsuario({ usuario, perfiles, esYo, onGuardado, onCancelar }: FormUsuarioProps) {
+  const [elegido, setElegido] = useState(usuario?.perfil ?? null)
+  // Sin elegir, el predeterminado (el servidor aplica el mismo).
+  const perfilId = elegido ?? perfiles.find((p) => p.predeterminado)?.id
   const [username, setUsername] = useState(usuario?.username ?? '')
   const [nombre, setNombre] = useState(usuario?.first_name ?? '')
   const [apellido, setApellido] = useState(usuario?.last_name ?? '')
@@ -188,6 +199,7 @@ function FormUsuario({ usuario, esYo, onGuardado, onCancelar }: FormUsuarioProps
       last_name: apellido.trim(),
       email: correo.trim(),
       es_admin: esAdmin,
+      ...(!esAdmin && elegido ? { perfil: elegido } : {}),
       ...(password ? { password } : {}),
     }
     try {
@@ -246,10 +258,21 @@ function FormUsuario({ usuario, esYo, onGuardado, onCancelar }: FormUsuarioProps
           onChange={(e) => setEsAdmin(e.target.value === 'admin')}
           disabled={esYo}
         >
-          <option value="secretaria">Secretaria: emite y ve sus documentos</option>
+          <option value="secretaria">Usuario: puede lo que diga su perfil</option>
           <option value="admin">Administrador: ve todo, cancela y administra</option>
         </select>
       </Campo>
+      {!esAdmin && (
+        <Campo etiqueta="Perfil" error={campo.perfil} ayuda="Qué emite y qué puede hacer.">
+          <select value={perfilId ?? ''} onChange={(e) => setElegido(Number(e.target.value))}>
+            {perfiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre}
+              </option>
+            ))}
+          </select>
+        </Campo>
+      )}
       {usuario && (
         <Casilla
           etiqueta="Cuenta activa"

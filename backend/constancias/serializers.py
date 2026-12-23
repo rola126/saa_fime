@@ -18,6 +18,7 @@ from .models import (
     Documento,
     PlanEstudios,
     TipoDocumento,
+    permisos_de,
 )
 from .pdf import TextoMuyLargoError, caracteres_no_imprimibles, mes_anio_largo
 from .periodos import periodo_escolar, texto_vacaciones
@@ -74,12 +75,18 @@ class TipoDocumentoSerializer(serializers.ModelSerializer):
 
     clave = serializers.CharField(read_only=True)
     campos = CampoTipoSerializer(many=True, read_only=True)
+    puede_emitir = serializers.SerializerMethodField()
 
     class Meta:
         model = TipoDocumento
         fields = [
             "id", "clave", "nombre", "lleva_pago", "acepta_planes_inactivos", "campos",
+            "puede_emitir",
         ]  # fmt: skip
+
+    def get_puede_emitir(self, obj) -> bool:
+        """El perfil de quien pregunta incluye este documento."""
+        return self.context["permisos"].puede_emitir(obj)
 
 
 class AlumnoSerializer(serializers.ModelSerializer):
@@ -162,6 +169,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
     tipo_clave = serializers.CharField(source="tipo.clave", read_only=True)
     alumno = AlumnoSerializer(read_only=True)
     emitido_por = serializers.StringRelatedField()
+    cancelado_por = serializers.StringRelatedField()
     lleva_pago = serializers.BooleanField(source="tipo.lleva_pago", read_only=True)
     pdf_disponible = serializers.BooleanField(read_only=True)
     destinatario = serializers.SerializerMethodField()
@@ -172,7 +180,8 @@ class DocumentoSerializer(serializers.ModelSerializer):
         fields = [
             "folio", "codigo", "tipo", "tipo_clave", "destinatario", "alumno",
             "detalles", "fecha", "emitido_por", "lleva_pago", "estado_pago", "recibo",
-            "observaciones", "cancelado", "motivo_cancelacion", "tiene_foto",
+            "observaciones", "cancelado", "motivo_cancelacion", "cancelado_por",
+            "tiene_foto",
             "pdf_disponible",
         ]  # fmt: skip
 
@@ -468,6 +477,9 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
 
     def validate(self, attrs):
         """Valida el pago y los campos propios según el tipo y la carrera elegidos."""
+        if not permisos_de(self.context["request"].user).puede_emitir(attrs["tipo"]):
+            msg = "Tu perfil no permite emitir este documento."
+            raise serializers.ValidationError({"general": msg})
         attrs = self._normalizar_pago(attrs)
         attrs = super().validate(attrs)
         registrado = self._fijar_alumno(attrs["alumno"])

@@ -260,9 +260,11 @@ describe('Usuarios', () => {
       .mockImplementation(() => Promise.resolve(json(USUARIOS)))
     pintar(<Usuarios />)
     await screen.findByText('Rosa Díaz')
-    expect(f).toHaveBeenCalledTimes(1)
+    // La pantalla también pide los perfiles una vez: aquí se cuenta la lista.
+    const veces = () => f.mock.calls.filter(([r]) => String(r).includes('/usuarios/')).length
+    expect(veces()).toBe(1)
     vi.advanceTimersByTime(30_000)
-    await waitFor(() => expect(f).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(veces()).toBe(2))
   })
 })
 

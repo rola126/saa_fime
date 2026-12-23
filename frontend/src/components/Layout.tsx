@@ -41,8 +41,11 @@ export default function Layout() {
             <NavLink to="/" end>
               Documentos
             </NavLink>
-            <NavLink to="/emitir">Nuevo documento</NavLink>
+            {perfil.permisos?.emite !== false && <NavLink to="/emitir">Nuevo documento</NavLink>}
             {perfil.es_admin && <NavLink to="/administracion">Administración</NavLink>}
+            {!perfil.es_admin && perfil.permisos?.ve_reportes && (
+              <NavLink to="/reportes">Reportes</NavLink>
+            )}
             <span className="usuario">{perfil.username}</span>
             <button className="btn secundario" onClick={salir}>
               Salir

@@ -76,7 +76,7 @@ class PanelAdminTest(TestCase):
             reverse("admin:auth_user_change", args=[self.secretaria.pk])
         )
         self.assertContains(r, "Administrador")
-        self.assertContains(r, "secretaria, que solo ve lo que ella emite")
+        self.assertContains(r, "puede lo que permita su perfil")
         self.assertNotContains(r, "Staff status")
         self.assertNotContains(r, "Superuser status")
 

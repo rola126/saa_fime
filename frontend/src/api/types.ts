@@ -84,6 +84,7 @@ export interface Documento {
   observaciones: string
   cancelado: boolean
   motivo_cancelacion: string
+  cancelado_por?: string | null
   /** El documento se emitió con la fotografía del interesado. */
   tiene_foto: boolean
   /** false si está cancelado o «No pagado»: el servidor no entrega su PDF. */
@@ -106,6 +107,8 @@ export interface TipoDocumento {
   /** Permite emitir a alumnos de carreras o planes inactivos (p. ej. egresados). */
   acepta_planes_inactivos: boolean
   campos: CampoTipo[]
+  /** false: el perfil de quien entró no incluye este documento. */
+  puede_emitir?: boolean
 }
 
 export interface Perfil {
@@ -115,6 +118,23 @@ export interface Perfil {
   correo_configurado: boolean
   /** Dominio al que se puede enviar un documento (p. ej. «uadec.edu.mx»). */
   correo_dominio: string
+  /** Lo que permite su perfil (el administrador puede todo). */
+  permisos?: { emite: boolean; cancela: boolean; ve_reportes: boolean }
+}
+
+export interface PerfilDeAcceso {
+  id: number
+  nombre: string
+  /** Emite todos, también los que se creen después. */
+  todos_los_documentos: boolean
+  documentos: number[]
+  puede_cancelar: boolean
+  /** false: solo ve lo que emite. */
+  ve_todo: boolean
+  ve_reportes: boolean
+  /** El de quien no tiene otro asignado: no se borra. */
+  predeterminado: boolean
+  usuarios: number
 }
 
 /** Lo que ve quien verifica: lo mismo que dice la hoja, sin datos de cobro. */
@@ -176,8 +196,10 @@ export interface UsuarioGestion {
   first_name: string
   last_name: string
   email: string
-  /** true = administrador; false = secretaria. */
+  /** false = puede lo que diga su perfil. */
   es_admin: boolean
+  /** Id de su perfil; `null` en los administradores. */
+  perfil?: number | null
   is_active: boolean
   last_login: string | null
   documentos: number

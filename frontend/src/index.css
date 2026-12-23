@@ -1554,6 +1554,13 @@ h3 {
   margin: 0;
 }
 
+.formulario.perfil {
+  align-content: start;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-grande);
+  padding: 1rem;
+}
+
 .campo-automatico {
   display: grid;
   gap: 0.2rem;

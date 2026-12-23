@@ -23,15 +23,18 @@ from rest_framework.response import Response
 
 from . import padron, plantillas
 from .models import (
+    Acceso,
     Alumno,
     CampoTipo,
     CargaPadron,
     Carrera,
     Documento,
+    Perfil,
     PeriodoVacacional,
     PlanEstudios,
     Puesto,
     TipoDocumento,
+    permisos_de,
 )
 from .pdf import rango_de_fechas
 from .permissions import EsAdministrador
@@ -59,7 +62,7 @@ class _SinBorrado(
 
 
 class UsuarioSerializer(serializers.ModelSerializer):
-    """Usuario con su rol: administrador (``is_staff``) o secretaria."""
+    """Usuario: administrador (``is_staff``) o con un perfil."""
 
     es_admin = serializers.BooleanField(
         source="is_staff", required=False, default=False
@@ -72,12 +75,15 @@ class UsuarioSerializer(serializers.ModelSerializer):
         style={"input_type": "password"},
     )
     documentos = serializers.SerializerMethodField()
+    perfil = serializers.PrimaryKeyRelatedField(
+        queryset=Perfil.objects.all(), required=False, write_only=True
+    )
 
     class Meta:
         model = User
         fields = [
             "id", "username", "first_name", "last_name", "email", "es_admin",
-            "is_active", "password", "last_login", "documentos",
+            "is_active", "password", "last_login", "documentos", "perfil",
         ]  # fmt: skip
         read_only_fields = ["last_login"]
         extra_kwargs = {
@@ -87,6 +93,22 @@ class UsuarioSerializer(serializers.ModelSerializer):
             "first_name": {"max_length": 100},
             "last_name": {"max_length": 100},
         }
+
+    def to_representation(self, instance):
+        """El perfil que lo rige; el administrador no tiene."""
+        datos = super().to_representation(instance)
+        datos["perfil"] = None if instance.is_staff else permisos_de(instance).pk
+        return datos
+
+    @staticmethod
+    def _asignar(usuario, perfil):
+        """Guarda el perfil elegido; un administrador no lleva ninguno."""
+        if usuario.is_staff:
+            Acceso.objects.filter(usuario=usuario).delete()
+        elif perfil:
+            Acceso.objects.update_or_create(
+                usuario=usuario, defaults={"perfil": perfil}
+            )
 
     def get_documentos(self, obj) -> int:
         """Cuántos documentos ha emitido (el listado ya lo trae calculado)."""
@@ -135,21 +157,25 @@ class UsuarioSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         """Crea el usuario; un administrador también es superusuario de /admin/."""
         password = validated_data.pop("password")
+        perfil = validated_data.pop("perfil", None)
         usuario = User(**validated_data)
         usuario.is_superuser = usuario.is_staff
         usuario.set_password(password)
         usuario.save()
+        self._asignar(usuario, perfil)
         return usuario
 
     def update(self, instance, validated_data):
         """Edita datos, rol y estado; con ``password`` la restablece."""
         password = validated_data.pop("password", None)
+        perfil = validated_data.pop("perfil", None)
         for campo, valor in validated_data.items():
             setattr(instance, campo, valor)
         instance.is_superuser = instance.is_staff
         if password:
             instance.set_password(password)
         instance.save()
+        self._asignar(instance, perfil)
         return instance
 
 
@@ -1037,5 +1063,70 @@ class PuestoViewSet(viewsets.ModelViewSet):
             msg = "Firma algún documento: cambia primero quién lo firma."
             raise serializers.ValidationError({"detail": msg})
         logger.info("Puesto «%s» borrado por %s", instance, self.request.user)
+        instance.delete()
+
+
+# --- Perfiles --------------------------------------------------------------------
+
+
+class PerfilDeAccesoSerializer(serializers.ModelSerializer):
+    """Un perfil: qué documentos emite y qué más puede hacer."""
+
+    documentos = serializers.PrimaryKeyRelatedField(
+        many=True, required=False, queryset=TipoDocumento.objects.all()
+    )
+    usuarios = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Perfil
+        fields = [
+            "id", "nombre", "todos_los_documentos", "documentos", "puede_cancelar",
+            "ve_todo", "ve_reportes", "predeterminado", "usuarios",
+        ]  # fmt: skip
+        read_only_fields = ["predeterminado"]
+
+    def get_usuarios(self, obj) -> int:
+        """Cuántos usuarios lo tienen asignado."""
+        return obj.accesos.count()
+
+    def validate_nombre(self, valor: str) -> str:
+        """No repetir un nombre ni confundirlo con el rol de administrador."""
+        valor = valor.strip()
+        otros = Perfil.objects.filter(nombre__iexact=valor)
+        if self.instance:
+            otros = otros.exclude(pk=self.instance.pk)
+        if otros.exists() or valor.lower() == "administrador":
+            raise serializers.ValidationError("Ya existe un perfil con ese nombre.")
+        return valor
+
+
+class PerfilViewSet(viewsets.ModelViewSet):
+    """Alta, edición y baja de perfiles."""
+
+    permission_classes = [EsAdministrador]
+    pagination_class = None
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    serializer_class = PerfilDeAccesoSerializer
+    queryset = Perfil.objects.prefetch_related("documentos")
+
+    def perform_create(self, serializer):
+        """Deja constancia de quién creó el perfil."""
+        perfil = serializer.save()
+        logger.info("Perfil «%s» creado por %s", perfil, self.request.user)
+
+    def perform_update(self, serializer):
+        """Deja constancia de quién cambió los permisos."""
+        perfil = serializer.save()
+        logger.info("Perfil «%s» cambiado por %s", perfil, self.request.user)
+
+    def perform_destroy(self, instance):
+        """El predeterminado se queda, y también el que alguien tiene."""
+        if instance.predeterminado:
+            msg = "Es el perfil de quien no tiene otro: no se borra."
+            raise serializers.ValidationError({"detail": msg})
+        if instance.accesos.exists():
+            msg = "Hay usuarios con este perfil: cámbiales el perfil primero."
+            raise serializers.ValidationError({"detail": msg})
+        logger.info("Perfil «%s» borrado por %s", instance, self.request.user)
         instance.delete()
 

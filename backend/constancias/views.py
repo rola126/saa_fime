@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
@@ -25,9 +26,10 @@ from .models import (
     FotoDocumento,
     TipoDocumento,
     normalizar_codigo,
+    permisos_de,
 )
 from .periodos import texto_vacaciones
-from .permissions import EsAdministrador
+from .permissions import PuedeCancelar, PuedeVerReportes
 from .serializers import (
     AlumnoConsultaSerializer,
     CancelarSerializer,
@@ -58,11 +60,17 @@ class PerfilView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        """Devuelve usuario y rol."""
+        """Devuelve usuario, rol y lo que puede hacer."""
+        perfil = permisos_de(request.user)
         return Response(
             {
                 "username": request.user.get_username(),
                 "es_admin": request.user.is_staff,
+                "permisos": {
+                    "emite": perfil.emite_algo,
+                    "cancela": perfil.puede_cancelar,
+                    "ve_reportes": perfil.ve_reportes,
+                },
                 "correo_configurado": settings.CORREO_ACTIVO,
                 "correo_dominio": settings.CORREO_DOMINIO,
             }
@@ -75,6 +83,11 @@ class TipoDocumentoViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = TipoDocumento.objects.filter(activo=True).prefetch_related("campos")
     serializer_class = TipoDocumentoSerializer
     pagination_class = None
+
+    def get_serializer_context(self):
+        """Cada tipo dice si el perfil de quien pregunta lo puede emitir."""
+        contexto = super().get_serializer_context()
+        return {**contexto, "permisos": permisos_de(self.request.user)}
 
 
 class CarreraViewSet(viewsets.ReadOnlyModelViewSet):
@@ -134,12 +147,12 @@ class DocumentoViewSet(
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_queryset(self):
-        """Admin ve todo; una secretaria solo lo que ella emitió."""
+        """Según el perfil: todos los documentos o solo los que emitió."""
         qs = Documento.objects.select_related(
             "alumno", "tipo", "emitido_por"
         ).prefetch_related("tipo__campos")
         user = self.request.user
-        if not user.is_staff:
+        if not permisos_de(user).ve_todo:
             qs = qs.filter(emitido_por=user)
         params = self.request.query_params
         if texto := params.get("q", "").strip():
@@ -172,9 +185,9 @@ class DocumentoViewSet(
         }.get(self.action, DocumentoSerializer)
 
     def get_permissions(self):
-        """Cancelar es exclusivo del administrador."""
+        """Cancelar lo decide el perfil."""
         if self.action == "cancelar":
-            return [EsAdministrador()]
+            return [IsAuthenticated(), PuedeCancelar()]
         return super().get_permissions()
 
     def create(self, request, *args, **kwargs):
@@ -190,13 +203,22 @@ class DocumentoViewSet(
         super().update(request, *args, **{**kwargs, "partial": True})
         return Response(DocumentoSerializer(self.get_object()).data)
 
+    def perform_update(self, serializer):
+        """El pago lo registra quien emitió el documento, o el administrador."""
+        usuario = self.request.user
+        if not usuario.is_staff and serializer.instance.emitido_por_id != usuario.pk:
+            msg = "El pago lo registra quien emitió el documento o el administrador."
+            raise PermissionDenied(msg)
+        serializer.save()
+
     @action(detail=True, methods=["post"])
     def cancelar(self, request, folio=None):
-        """Cancela el documento (solo administrador)."""
+        """Cancela el documento (según el perfil) y anota quién fue."""
         documento = self.get_object()
         entrada = CancelarSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
-        services.cancelar_documento(documento, entrada.validated_data["motivo"])
+        motivo = entrada.validated_data["motivo"]
+        services.cancelar_documento(documento, motivo, request.user)
         return Response(DocumentoSerializer(documento).data)
 
     @staticmethod
@@ -271,9 +293,19 @@ class DocumentoViewSet(
 
 
 class _ReporteView(APIView):
-    """Base de los reportes: solo administrador y con filtros validados."""
+    """Base de los reportes: según el perfil y con filtros validados."""
 
-    permission_classes = [EsAdministrador]
+    permission_classes = [PuedeVerReportes]
+
+    @staticmethod
+    def _documentos(request, filtros):
+        """Los del periodo y tipo pedidos, entre los que el usuario puede ver."""
+        docs = reportes.filtrar(
+            filtros.get("desde"), filtros.get("hasta"), filtros.get("tipo")
+        )
+        if permisos_de(request.user).ve_todo:
+            return docs
+        return docs.filter(emitido_por=request.user)
 
     @staticmethod
     def _filtros(request) -> dict:
@@ -289,9 +321,7 @@ class ReporteResumenView(_ReporteView):
     def get(self, request):
         """Resumen por pago, tipo, quien emitió y carrera."""
         filtros = self._filtros(request)
-        docs = reportes.filtrar(
-            filtros.get("desde"), filtros.get("hasta"), filtros.get("tipo")
-        )
+        docs = self._documentos(request, filtros)
         desde, hasta, tipo = (filtros.get(k) for k in ("desde", "hasta", "tipo"))
         return Response(
             {
@@ -311,7 +341,7 @@ class ReporteExcelView(_ReporteView):
         filtros = self._filtros(request)
         desde, hasta, tipo = (filtros.get(k) for k in ("desde", "hasta", "tipo"))
         contenido = reportes.libro_excel(
-            reportes.filtrar(desde, hasta, tipo),
+            self._documentos(request, filtros),
             desde,
             hasta,
             tipo.nombre if tipo else "",

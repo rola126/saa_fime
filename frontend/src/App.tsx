@@ -3,6 +3,7 @@ import { AuthProvider } from './auth/AuthContext'
 import Layout from './components/Layout'
 import Administracion from './pages/administracion/Administracion'
 import Carreras from './pages/administracion/Carreras'
+import Perfiles from './pages/administracion/Perfiles'
 import Puestos from './pages/administracion/Puestos'
 import Reportes from './pages/administracion/Reportes'
 import TiposDocumento from './pages/administracion/TiposDocumento'
@@ -27,12 +28,15 @@ export default function App() {
             <Route index element={<Lista />} />
             <Route path="emitir" element={<Emitir />} />
             <Route path="documento/:folio" element={<Detalle />} />
+            {/* Quien no es administrador y su perfil permite ver reportes. */}
+            <Route path="reportes" element={<Reportes />} />
             <Route path="administracion" element={<Administracion />}>
               <Route index element={<Navigate to="reportes" replace />} />
               <Route path="reportes" element={<Reportes />} />
               <Route path="usuarios" element={<Usuarios />} />
               <Route path="vacaciones" element={<Vacaciones />} />
               <Route path="puestos" element={<Puestos />} />
+              <Route path="perfiles" element={<Perfiles />} />
               <Route path="alumnos" element={<Alumnos />} />
               <Route path="carreras" element={<Carreras />} />
               <Route path="tipos" element={<TiposDocumento />} />

@@ -50,7 +50,7 @@ export default function Emitir() {
       api.get<PadronEstado>('/padron/').catch(() => null),
     ])
       .then(([t, c, p]) => {
-        setTipos(t)
+        setTipos(t.filter((x) => x.puede_emitir !== false))
         setCarreras(c)
         setPadron(p)
       })
