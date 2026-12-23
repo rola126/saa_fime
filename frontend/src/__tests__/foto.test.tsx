@@ -198,7 +198,7 @@ describe('FotoCampo con cámara', () => {
     vi.stubGlobal('navigator', { ...navigator, mediaDevices: undefined })
     render(<FotoCampo valor="" onChange={() => {}} />)
     expect(screen.queryByRole('button', { name: 'Usar cámara' })).toBeNull()
-    expect(screen.getByText(/conexión segura \(HTTPS\)/)).toBeInTheDocument()
+    expect(screen.getByText(/La cámara no está disponible aquí/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Fotografía del alumno/)).toBeInTheDocument() // el archivo sigue
   })
 

@@ -5,6 +5,9 @@
 const BASE = import.meta.env.VITE_API_URL ?? '/api'
 const REFRESH_KEY = 'refresh_token'
 
+/** Evento de `window`: el servidor ya no acepta la sesión y hay que volver a entrar. */
+export const SESION_CADUCADA = 'sesion-caducada'
+
 let accessToken: string | null = null
 
 export class ApiError extends Error {
@@ -12,6 +15,8 @@ export class ApiError extends Error {
   detalle: Record<string, unknown>
 
   constructor(status: number, detalle: Record<string, unknown>) {
+    // El 401 llega con textos en inglés y claves internas: se traduce aquí, para toda la app.
+    if (status === 401) detalle = { detail: 'Tu sesión había terminado. Vuelve a intentarlo.' }
     super(typeof detalle.detail === 'string' ? detalle.detail : `Error ${status}`)
     this.status = status
     this.detalle = detalle
@@ -32,6 +37,8 @@ export class ApiError extends Error {
         salida[clave] = texto(valor)
       }
     }
+    // Sin mensaje por campo (401, 403, 429, 500…) va uno general: nunca se falla en silencio.
+    if (Object.keys(salida).length === 0) salida.general = this.message
     return salida
   }
 }
@@ -59,7 +66,11 @@ async function renovar(): Promise<boolean> {
     body: JSON.stringify({ refresh }),
   })
   if (!r.ok) {
-    borrarSesion()
+    // Solo el 401 dice que la sesión ya no vale: con un 500 se conserva para reintentar.
+    if (r.status === 401) {
+      borrarSesion()
+      window.dispatchEvent(new Event(SESION_CADUCADA))
+    }
     return false
   }
   const datos = (await r.json()) as { access: string; refresh?: string }

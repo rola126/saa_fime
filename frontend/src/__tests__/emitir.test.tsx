@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Emitir from '../pages/Emitir'
 
 vi.mock('../auth/AuthContext', () => ({
@@ -53,6 +53,9 @@ async function abrirFormulario() {
   await screen.findByRole('option', { name: 'IME · Ingeniería Mecánica Eléctrica' })
 }
 
+beforeEach(() => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+})
 afterEach(() => vi.restoreAllMocks())
 
 describe('Emitir', () => {
@@ -117,5 +120,25 @@ describe('Emitir', () => {
     expect(cuerpo.estado_pago).toBe('pendiente')
     expect(cuerpo).not.toHaveProperty('monto')
     expect(cuerpo.tipo).toBe(2)
+  })
+})
+
+describe('Emitir: revisión antes de generar', () => {
+  it('muestra los datos y no emite si la secretaria cancela', async () => {
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const fetchMock = simular()
+    await abrirFormulario()
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Matrícula'), { target: { value: '1234567' } })
+    fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Juan Perez' } })
+    fireEvent.change(screen.getByLabelText('Carrera'), {
+      target: { value: 'Ingeniería Mecánica Eléctrica' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Generar documento' }))
+
+    expect(confirmar).toHaveBeenCalledWith(
+      expect.stringMatching(/Terminación de Estudios\nJuan Perez\nMatrícula: 1234567/),
+    )
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
   })
 })

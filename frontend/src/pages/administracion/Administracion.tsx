@@ -1,6 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
-import Avisos from '../../components/administracion/Avisos'
 
 /** Marco de las pantallas de administración: solo para el administrador. */
 export default function Administracion() {
@@ -28,9 +27,7 @@ export default function Administracion() {
           Panel avanzado ↗
         </a>
       </nav>
-      <Avisos>
-        <Outlet />
-      </Avisos>
+      <Outlet />
     </>
   )
 }

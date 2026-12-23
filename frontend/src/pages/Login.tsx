@@ -5,14 +5,14 @@ import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 
 export default function Login() {
-  const { perfil, entrar } = useAuth()
+  const { perfil, caducada, entrar } = useAuth()
   const navegar = useNavigate()
   const [usuario, setUsuario] = useState('')
   const [clave, setClave] = useState('')
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
 
-  if (perfil) return <Navigate to="/" replace />
+  if (perfil && !caducada) return <Navigate to="/" replace />
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
@@ -20,12 +20,16 @@ export default function Login() {
     setEnviando(true)
     try {
       await entrar(usuario, clave)
-      navegar('/')
+      // Al reingresar por sesión caducada (ya había perfil) se queda en la misma pantalla.
+      if (!perfil) navegar('/')
     } catch (err) {
+      const estado = err instanceof ApiError ? err.status : 0
       setError(
-        err instanceof ApiError && err.status === 429
+        estado === 429
           ? 'Demasiados intentos. Espera un minuto.'
-          : 'Usuario o contraseña incorrectos.',
+          : estado === 401
+            ? 'Usuario o contraseña incorrectos.'
+            : 'No se pudo conectar con el sistema. Revisa tu internet e inténtalo de nuevo.',
       )
     } finally {
       setEnviando(false)
@@ -35,6 +39,11 @@ export default function Login() {
   return (
     <main className="contenido angosto">
       <h1>Constancias FIME</h1>
+      {caducada && (
+        <p className="aviso alerta" role="status">
+          Tu sesión terminó. Vuelve a entrar para continuar{perfil ? ' donde te quedaste' : ''}.
+        </p>
+      )}
       <form onSubmit={enviar} className="formulario">
         <label>
           Usuario

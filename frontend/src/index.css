@@ -207,6 +207,10 @@ a:focus-visible {
   border-radius: 6px;
 }
 
+.aviso.alerta {
+  background: #fff8e1;
+}
+
 .tarjeta.valido {
   border-left: 5px solid #1b7a1b;
   background: #f1f9f1;

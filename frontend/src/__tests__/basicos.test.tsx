@@ -10,6 +10,15 @@ describe('ApiError', () => {
   })
 })
 
+describe('ApiError sin mensajes por campo', () => {
+  it('nunca queda en silencio y el 401 sale en español', () => {
+    expect(new ApiError(500, {}).campos()).toEqual({ general: 'Error 500' })
+    expect(new ApiError(401, { code: 'token_not_valid' }).campos()).toEqual({
+      general: 'Tu sesión había terminado. Vuelve a intentarlo.',
+    })
+  })
+})
+
 describe('PagoBadge', () => {
   it('muestra la etiqueta legible del estado', () => {
     render(<PagoBadge estado="pendiente" />)

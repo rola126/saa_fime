@@ -109,8 +109,7 @@ export default function EnviarDocumento({
         </form>
       ) : (
         <p className="ayuda">
-          El envío por correo no está configurado en el servidor (el administrador debe definir las
-          variables EMAIL_* en .env).
+          El envío por correo no está activado. Pídelo al administrador del sistema.
         </p>
       )}
       <form onSubmit={abrirWhatsapp} className="formulario">

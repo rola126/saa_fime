@@ -5,6 +5,7 @@ import { ApiError, api, urlApi } from '../api/client'
 import { AYUDA_PDF_NO_PAGADO, abrirPdf, mensajeDePdf } from '../api/pdf'
 import type { DatosPago, Documento } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { useAvisar } from '../components/administracion/contextoAvisos'
 import EnviarDocumento from '../components/EnviarDocumento'
 import PagoBadge from '../components/PagoBadge'
 import PagoCampos from '../components/PagoCampos'
@@ -23,7 +24,7 @@ export default function Detalle() {
   const [doc, setDoc] = useState<Documento | null>(null)
   const [pago, setPago] = useState<DatosPago | null>(null)
   const [errores, setErrores] = useState<Record<string, string>>({})
-  const [aviso, setAviso] = useState('')
+  const avisar = useAvisar()
   const [motivo, setMotivo] = useState('')
 
   useEffect(() => {
@@ -40,12 +41,11 @@ export default function Detalle() {
     e.preventDefault()
     if (!pago) return
     setErrores({})
-    setAviso('')
     try {
       const d = await api.patch<Documento>(`/documentos/${folio}/`, pago)
       setDoc(d)
       setPago(aPago(d))
-      setAviso('Datos de pago actualizados.')
+      avisar('Datos de pago actualizados.')
     } catch (err) {
       setErrores(err instanceof ApiError ? err.campos() : { general: 'Error de conexión.' })
     }
@@ -57,7 +57,7 @@ export default function Detalle() {
     try {
       const d = await api.post<Documento>(`/documentos/${folio}/cancelar/`, { motivo })
       setDoc(d)
-      setAviso('Documento cancelado.')
+      avisar('Documento cancelado.')
     } catch (err) {
       setErrores(err instanceof ApiError ? err.campos() : { general: 'Error de conexión.' })
     }
@@ -109,11 +109,6 @@ export default function Detalle() {
           </button>
           {!doc.pdf_disponible && <p className="ayuda">{AYUDA_PDF_NO_PAGADO}</p>}
         </>
-      )}
-      {aviso && (
-        <p className="aviso" role="status">
-          {aviso}
-        </p>
       )}
       {doc.pdf_disponible && (
         <EnviarDocumento

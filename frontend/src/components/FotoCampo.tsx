@@ -67,8 +67,7 @@ export default function FotoCampo({ valor, error, onChange }: Props) {
           </button>
         ) : (
           <span className="ayuda">
-            La cámara solo está disponible con conexión segura (HTTPS) o desde localhost: elige un
-            archivo.
+            La cámara no está disponible aquí: elige un archivo de foto.
           </span>
         )}
         {leyendo && <span className="ayuda">Preparando fotografía…</span>}

@@ -13,6 +13,7 @@ import type {
   TipoDocumento,
 } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { useAvisar } from '../components/administracion/contextoAvisos'
 import CampoDinamico from '../components/CampoDinamico'
 import FotoCampo from '../components/FotoCampo'
 import PagoCampos from '../components/PagoCampos'
@@ -26,6 +27,7 @@ const hoy = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD en hora l
 export default function Emitir() {
   const navegar = useNavigate()
   const { perfil } = useAuth()
+  const avisar = useAvisar()
   const [tipos, setTipos] = useState<TipoDocumento[]>([])
   const [carreras, setCarreras] = useState<Carrera[]>([])
   const [padron, setPadron] = useState<PadronEstado | null>(null)
@@ -98,13 +100,20 @@ export default function Emitir() {
       if (!alumno.nombre) setAlumno((x) => ({ ...x, nombre: a.nombre ?? '' }))
       if (!alumno.nombre) aplicarSeleccion(a.carrera ?? '', a.plan ?? '')
       if (tipo) setCampos((c) => ({ ...desdePadron(tipo.campos, a), ...c }))
-    } catch {
-      setConsulta('desconocido') // matrícula nueva: se captura a mano
+    } catch (e) {
+      // 404 es matrícula nueva (se captura a mano); otro error no dice nada del alumno.
+      setConsulta(e instanceof ApiError && e.status === 404 ? 'desconocido' : null)
     }
   }
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
+    // No se puede editar y solo el administrador cancela: se revisa antes de emitir.
+    const revisado = window.confirm(
+      `Revisa antes de generar:\n\n${tipo?.nombre}\n${alumno.nombre}\nMatrícula: ${alumno.matricula}` +
+        '\n\nDespués solo el administrador puede cancelarlo. ¿Generar el documento?',
+    )
+    if (!revisado) return
     setErrores({})
     setEnviando(true)
     try {
@@ -118,6 +127,7 @@ export default function Emitir() {
         ...(perfil?.es_admin && fecha !== hoy() ? { fecha } : {}),
         ...(llevaPago ? pago : {}),
       })
+      avisar(`Documento ${doc.folio} generado.`)
       navegar(`/documento/${doc.folio}`)
     } catch (err) {
       setErrores(err instanceof ApiError ? err.campos() : { general: 'Error de conexión.' })
@@ -264,7 +274,7 @@ export default function Emitir() {
           </fieldset>
         )}
 
-        {(errores.general || errores.campos || errores.alumno) && (
+        {Object.keys(errores).length > 0 && (
           <p className="error" role="alert">
             {errores.general ?? 'Revisa los datos marcados.'}
           </p>

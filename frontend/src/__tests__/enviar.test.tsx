@@ -100,7 +100,7 @@ describe('EnviarDocumento · correo', () => {
   it('sin correo configurado en el servidor lo explica y no ofrece el envío', () => {
     render(<EnviarDocumento doc={doc} correoConfigurado={false} />)
     expect(screen.queryByRole('button', { name: 'Enviar por correo' })).toBeNull()
-    expect(screen.getByText(/no está configurado en el servidor/)).toBeInTheDocument()
+    expect(screen.getByText(/El envío por correo no está activado/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Abrir WhatsApp' })).toBeInTheDocument()
   })
 })
