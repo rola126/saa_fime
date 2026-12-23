@@ -607,7 +607,7 @@ class TipoViewSet(
     serializer_class = TipoGestionSerializer
     queryset = TipoDocumento.objects.annotate(
         documentos=Count("documento")
-    ).prefetch_related("campos")
+    ).prefetch_related("campos").order_by("numero")
 
     def get_serializer_class(self):
         """Para dar de alta se piden solo el nombre y de quién copiar."""
