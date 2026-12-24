@@ -128,7 +128,9 @@ class EmitirConPeriodoTest(GestionBase):
         self.assertEqual(timezone.localdate(doc.fecha), date(2026, 6, 30))
 
     def test_un_documento_sin_campo_de_periodo_no_se_toca(self):
-        sin = TipoDocumento.objects.create(folio_prefijo="SACAD", nombre="Sin periodo", cuerpo="{nombre}")
+        sin = TipoDocumento.objects.create(
+            folio_prefijo="SACAD", nombre="Sin periodo", cuerpo="{nombre}"
+        )
         r = self.emitir(tipo=sin)
         self.assertEqual(r.status_code, 201, r.data)
         self.assertNotIn("periodo", Documento.objects.get().datos)
@@ -200,7 +202,9 @@ class CambiarElTipoDeUnCampoDePeriodoTest(GestionBase):
 
 class MigracionDelPeriodoTest(TestCase):
     def tipo_con_periodo(self, nombre, etiqueta, valor_inicial="", requerido=False):
-        tipo = TipoDocumento.objects.create(folio_prefijo="SACAD", nombre=nombre, cuerpo="{periodo}")
+        tipo = TipoDocumento.objects.create(
+            folio_prefijo="SACAD", nombre=nombre, cuerpo="{periodo}"
+        )
         return CampoTipo.objects.create(
             tipo_documento=tipo, clave="periodo", etiqueta=etiqueta,
             tipo=T.TEXTO, requerido=requerido, valor_inicial=valor_inicial,
@@ -241,7 +245,10 @@ class MigracionDelPeriodoTest(TestCase):
         )
         mismo_nombre = CampoTipo.objects.create(
             tipo_documento=TipoDocumento.objects.create(
-                folio_prefijo="SACAD", nombre="Constancia de Estudios", cuerpo="{nombre}", activo=False
+                folio_prefijo="SACAD",
+                nombre="Constancia de Estudios",
+                cuerpo="{nombre}",
+                activo=False,
             ),
             clave="grupo",
             etiqueta="Grupo",

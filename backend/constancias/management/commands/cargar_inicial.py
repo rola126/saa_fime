@@ -135,7 +135,7 @@ TIPOS = [
         "[si:contratacion]\n| Tipo de contratación | {contratacion} |[/si]"
         "[si:horario]\n| Horario | {horario} |[/si]"
         "[si:sueldo]\n| Sueldo mensual bruto | {sueldo} |[/si]\n\n"
-        "Se expide la presente a solicitud de la persona interesada, para los fines que "
+        "Se expide la presente a solicitud de la persona interesada, para los fines que "  # noqa: E501
         "a su derecho convengan.",
         [
             ("dirigida_a", "Dirigida a (déjalo vacío si no va dirigida a nadie)", T.TEXTO, "", False, "A quien corresponda"),  # noqa: E501
@@ -153,14 +153,14 @@ TIPOS = [
         "Oficio de Comisión",
         "<b>{nombre}</b>\n[si:puesto]{puesto}\n[/si]Expediente: {expediente}\n"
         "<b>PRESENTE.</b>\n\n"
-        "Por medio del presente se le comisiona, en representación de la {dependencia}, "
+        "Por medio del presente se le comisiona, en representación de la {dependencia}, "  # noqa: E501
         "{unidad}, para atender lo siguiente:\n\n"
         "| Comisión | {actividad} |\n"
         "| Lugar | {lugar} |\n"
         "| Fecha | {rango_fechas} |"
         "[si:hora]\n| Hora | {hora} |[/si]"
         "[si:apoyos]\n| Apoyos | {apoyos} |[/si]\n\n"
-        "Al concluir, le solicito entregar un informe de las actividades realizadas.\n\n"
+        "Al concluir, le solicito entregar un informe de las actividades realizadas.\n\n"  # noqa: E501
         "Sin otro particular, reciba un cordial saludo.",
         [
             ("actividad", "Comisión o actividad", T.PARRAFO, "", True),
@@ -223,10 +223,9 @@ class Command(BaseCommand):
                 continue
             tipo.cuerpo = cuerpo
             if firma:
-                tipo.puesto_firmante = (
-                    Puesto.objects.filter(cargo=firma).first()
-                    or Puesto.objects.create(cargo=firma)
-                )
+                tipo.puesto_firmante = Puesto.objects.filter(
+                    cargo=firma
+                ).first() or Puesto.objects.create(cargo=firma)
             for atributo, valor in extras.items():
                 setattr(tipo, atributo, valor)
             tipo.save()

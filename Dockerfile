@@ -30,18 +30,15 @@ COPY backend/ ./
 COPY --from=frontend /app/dist /app/frontend-dist
 COPY docker/entrypoint.sh /entrypoint.sh
 
-# Usuario sin privilegios; /data guarda la base de datos (volumen).
+# Usuario sin privilegios. La base de datos es Postgres, fuera de esta imagen.
 RUN useradd --uid 10001 --home-dir /app --no-create-home app \
     && sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh \
-    && mkdir -p /data && chown app:app /data \
     && DJANGO_DEBUG=1 python manage.py collectstatic --noinput
 
 # La dirección del QR (VERIFY_BASE_URL) no se fija aquí: sale de DOMINIO o la define cada despliegue.
-ENV FRONTEND_DIST=/app/frontend-dist \
-    DJANGO_DB_PATH=/data/db.sqlite3
+ENV FRONTEND_DIST=/app/frontend-dist
 
 USER app
-# Sin la instrucción VOLUME (Railway no la admite): el volumen lo declaran los docker-compose.
 EXPOSE 8000
 
 # PORT lo define Railway; sin él, 8000.

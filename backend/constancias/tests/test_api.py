@@ -48,7 +48,8 @@ class ApiTest(TestCase):
         otra = Carrera.objects.create(nombre="OTRA")
         PlanEstudios.objects.create(carrera=otra, clave="X1", duracion_semestres=6)
         cls.tipo = TipoDocumento.objects.create(
-            folio_prefijo="SACAD", nombre="Constancia",
+            folio_prefijo="SACAD",
+            nombre="Constancia",
             cuerpo=(
                 "{nombre} es {situacion}, semestre {semestre} de {duracion}."
                 "[si:vacaciones] Vacaciones: {vacaciones}.[/si] Egreso {egreso}."
@@ -495,7 +496,11 @@ class ApiTest(TestCase):
         # al «otro» tipo que algunas pruebas dan de alta.
         libre, _ = TipoDocumento.objects.get_or_create(
             nombre="Justificante",
-            defaults={"cuerpo": "{nombre}.", "lleva_pago": False, "folio_prefijo": "CE"},
+            defaults={
+                "cuerpo": "{nombre}.",
+                "lleva_pago": False,
+                "folio_prefijo": "CE",
+            },
         )
         cuerpo = {"alumno": ALUMNO, "tipo": libre.pk, **extra}
         return self.cliente(self.sec1).post("/api/documentos/", cuerpo, format="json")
@@ -545,7 +550,10 @@ class ApiTest(TestCase):
 
     def test_los_tipos_dicen_si_llevan_pago(self):
         TipoDocumento.objects.create(
-            folio_prefijo="SACAD", nombre="Justificante", cuerpo="{nombre}.", lleva_pago=False
+            folio_prefijo="SACAD",
+            nombre="Justificante",
+            cuerpo="{nombre}.",
+            lleva_pago=False,
         )
         r = self.cliente(self.sec1).get("/api/tipos/")
         lleva = {t["nombre"]: t["lleva_pago"] for t in r.data}
@@ -618,7 +626,9 @@ class ApiTest(TestCase):
 
     # --- número de tipo -----------------------------------------------
     def test_cada_tipo_lleva_su_numero_de_dos_digitos(self):
-        otro = TipoDocumento.objects.create(folio_prefijo="SACAD", nombre="Otro", cuerpo="x")
+        otro = TipoDocumento.objects.create(
+            folio_prefijo="SACAD", nombre="Otro", cuerpo="x"
+        )
         self.assertEqual((self.tipo.clave, otro.clave), ("01", "02"))
         tipos = self.cliente(self.sec1).get("/api/tipos/").data
         self.assertEqual([t["clave"] for t in tipos], ["01", "02"])
@@ -630,7 +640,9 @@ class ApiTest(TestCase):
         self.assertEqual(lista[0]["tipo_clave"], "01")
 
     def test_filtrar_la_lista_por_tipo(self):
-        otro = TipoDocumento.objects.create(folio_prefijo="SACAD", nombre="Otro", cuerpo="Hola {nombre}.")
+        otro = TipoDocumento.objects.create(
+            folio_prefijo="SACAD", nombre="Otro", cuerpo="Hola {nombre}."
+        )
         self.emitir()
         self.emitir_tipo(otro, {})
         api = self.cliente(self.admin)
@@ -649,16 +661,22 @@ class ApiTest(TestCase):
         self.assertEqual(self.tipo.numero, 1)
 
     def test_el_numero_de_un_tipo_sin_documentos_si_se_puede_cambiar(self):
-        otro = TipoDocumento.objects.create(folio_prefijo="SACAD", nombre="Otro", cuerpo="x")
+        otro = TipoDocumento.objects.create(
+            folio_prefijo="SACAD", nombre="Otro", cuerpo="x"
+        )
         otro.numero = 7
         otro.save()
         self.assertEqual(TipoDocumento.objects.get(pk=otro.pk).clave, "07")
-        siguiente = TipoDocumento.objects.create(folio_prefijo="SACAD", nombre="Siguiente", cuerpo="x")
+        siguiente = TipoDocumento.objects.create(
+            folio_prefijo="SACAD", nombre="Siguiente", cuerpo="x"
+        )
         self.assertEqual(siguiente.clave, "08")
 
     def test_el_panel_bloquea_el_numero_si_hay_documentos(self):
         admin_tipo = TipoAdmin(TipoDocumento, AdminSite())
-        otro = TipoDocumento.objects.create(folio_prefijo="SACAD", nombre="Otro", cuerpo="x")
+        otro = TipoDocumento.objects.create(
+            folio_prefijo="SACAD", nombre="Otro", cuerpo="x"
+        )
         self.emitir()
         self.assertEqual(admin_tipo.get_readonly_fields(None, self.tipo), ("numero",))
         self.assertEqual(admin_tipo.get_readonly_fields(None, otro), ())
@@ -677,7 +695,9 @@ class ApiTest(TestCase):
         del_proximo = date(timezone.localdate().year + 1, 1, 15)
         anio = del_proximo.year
         with patch("constancias.models.timezone.localdate", return_value=del_proximo):
-            self.assertEqual(Documento.siguiente_folio(self.tipo), f"SACAD-{anio}-00001")
+            self.assertEqual(
+                Documento.siguiente_folio(self.tipo), f"SACAD-{anio}-00001"
+            )
 
     def test_los_folios_con_el_formato_anterior_no_cuentan(self):
         self.emitir()
@@ -686,9 +706,7 @@ class ApiTest(TestCase):
 
     def test_el_prefijo_se_configura(self):
         self.tipo.folio_prefijo = "FIME-SACAD"
-        self.assertTrue(
-            Documento.siguiente_folio(self.tipo).startswith("FIME-SACAD-")
-        )
+        self.assertTrue(Documento.siguiente_folio(self.tipo).startswith("FIME-SACAD-"))
 
     def test_texto_que_no_cabe_en_la_hoja_no_emite_ni_gasta_folio(self):
         self.tipo.cuerpo = "{vacaciones}\n\n" * 4
@@ -706,7 +724,8 @@ class ApiTest(TestCase):
     # --- campo con valor inicial («A quien corresponda») -------------
     def tipo_con_destinatario(self, con_campo=True):
         tipo = TipoDocumento.objects.create(
-            folio_prefijo="SACAD", nombre="Con destinatario",
+            folio_prefijo="SACAD",
+            nombre="Con destinatario",
             cuerpo="[si:dirigida_a]{dirigida_a}:\n\n[/si]Hola {nombre}.",
         )
         if con_campo:
@@ -728,7 +747,9 @@ class ApiTest(TestCase):
     # --- campo «mes y año» ---------------------------------------------
     def tipo_con_mes(self):
         tipo = TipoDocumento.objects.create(
-            folio_prefijo="SACAD", nombre="Con mes", cuerpo="{nombre} egresó en {egreso}."
+            folio_prefijo="SACAD",
+            nombre="Con mes",
+            cuerpo="{nombre} egresó en {egreso}.",
         )
         CampoTipo.objects.create(
             tipo_documento=tipo, clave="egreso", etiqueta="Mes y año de egreso",
@@ -783,7 +804,9 @@ class ApiTest(TestCase):
     # --- periodo de fechas (justificante de faltas) -----------------------
     def tipo_con_periodo(self):
         tipo = TipoDocumento.objects.create(
-            folio_prefijo="SACAD", nombre="Con periodo", cuerpo="{nombre}: {rango_fechas}."
+            folio_prefijo="SACAD",
+            nombre="Con periodo",
+            cuerpo="{nombre}: {rango_fechas}.",
         )
         for orden, (clave, requerido) in enumerate(
             [("fecha_inicio", True), ("fecha_fin", False)]
@@ -832,7 +855,9 @@ class ApiTest(TestCase):
     # --- campo «promedio» -----------------------------------------------
     def tipo_con_promedio(self):
         tipo = TipoDocumento.objects.create(
-            folio_prefijo="SACAD", nombre="Con promedio", cuerpo="{nombre} tiene {promedio}."
+            folio_prefijo="SACAD",
+            nombre="Con promedio",
+            cuerpo="{nombre} tiene {promedio}.",
         )
         CampoTipo.objects.create(
             tipo_documento=tipo, clave="promedio", etiqueta="Promedio general",

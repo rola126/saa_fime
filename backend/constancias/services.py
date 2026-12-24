@@ -197,9 +197,7 @@ def enviar_por_correo(documento: Documento, destinatario: str) -> None:
         raise CorreoNoEnviadoError from error
 
 
-def cancelar_documento(
-    documento: Documento, motivo: str, usuario=None
-) -> Documento:
+def cancelar_documento(documento: Documento, motivo: str, usuario=None) -> Documento:
     """Marca el documento como cancelado y lo deja pendiente de sincronizar."""
     documento.cancelado = True
     documento.motivo_cancelacion = motivo[:200]

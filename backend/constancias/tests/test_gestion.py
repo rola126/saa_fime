@@ -23,7 +23,9 @@ class GestionBase(TestCase):
         cls.plan = PlanEstudios.objects.create(
             carrera=cls.carrera, clave="A34", duracion_semestres=9
         )
-        cls.tipo = TipoDocumento.objects.create(folio_prefijo="SACAD", nombre="Constancia", cuerpo="{nombre}")
+        cls.tipo = TipoDocumento.objects.create(
+            folio_prefijo="SACAD", nombre="Constancia", cuerpo="{nombre}"
+        )
         cls.admin = User.objects.create_user(
             "admin", password="x", is_staff=True, is_superuser=True
         )
@@ -474,7 +476,9 @@ class TiposTest(GestionBase):
 
     def test_la_lista_incluye_inactivos_y_cuenta_documentos(self):
         self.emitir()
-        TipoDocumento.objects.create(folio_prefijo="SACAD", nombre="Vieja", cuerpo="{nombre}", activo=False)
+        TipoDocumento.objects.create(
+            folio_prefijo="SACAD", nombre="Vieja", cuerpo="{nombre}", activo=False
+        )
         r = self.api("get", "/tipos/")
         self.assertEqual(r.status_code, 200)
         self.assertEqual([t["clave"] for t in r.data], ["01", "02"])

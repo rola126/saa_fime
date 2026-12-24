@@ -138,23 +138,16 @@ TEMPLATES = [
     },
 ]
 
-# Con DATABASE_URL (postgresql://…, p. ej. la que da Railway) se usa Postgres; sin ella,
-# SQLite en un archivo (desarrollo, pruebas locales y el servidor propio con Docker).
-if os.environ.get("DATABASE_URL"):
-    DATABASES = {"default": base_de_datos_desde_url(os.environ["DATABASE_URL"])}
-else:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": os.environ.get("DJANGO_DB_PATH", BASE_DIR / "db.sqlite3"),
-            "OPTIONS": {
-                # Varias secretarias emitiendo a la vez: las escrituras se serializan
-                # (así dos peticiones nunca calculan el mismo folio) y esperan su turno.
-                "transaction_mode": "IMMEDIATE",
-                "timeout": 20,
-            },
-        }
-    }
+# Solo Postgres. En el servidor, DATABASE_URL es obligatoria (Railway la da). En
+# desarrollo, sin ella, se usa el servicio «db» de docker-compose.local.yml.
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+if not DATABASE_URL:
+    if not DEBUG:
+        raise RuntimeError(
+            "Define DATABASE_URL (postgresql://usuario:clave@host/base)."
+        )
+    DATABASE_URL = "postgresql://constancias:solo-local@127.0.0.1:55433/constancias"
+DATABASES = {"default": base_de_datos_desde_url(DATABASE_URL)}
 
 # Dónde se guardan los contadores de los límites de intentos. En producción gunicorn
 # corre varios procesos: con la memoria de cada uno (la caché por defecto) cada proceso

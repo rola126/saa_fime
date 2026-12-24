@@ -145,7 +145,9 @@ class VacacionesTest(Base):
         pendiente = self.periodo(0, 5, validado=False)
         enviado = {"periodos_vacacionales": "lo que yo quiera"}
         campos = {"semestre": "3", "situacion": "regular", **enviado}
-        self.assertNotIn("periodos_vacacionales", self.datos_emitidos(self.pedir(campos)))
+        self.assertNotIn(
+            "periodos_vacacionales", self.datos_emitidos(self.pedir(campos))
+        )
         self.assertEqual(self.texto(), "")
 
         pendiente.validado = True

@@ -198,7 +198,8 @@ class DocumentoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Documento
         fields = [
-            "identificador", "con_validacion", "folio", "codigo", "tipo", "tipo_clave", "destinatario", "alumno",
+            "identificador", "con_validacion", "folio", "codigo",
+            "tipo", "tipo_clave", "destinatario", "alumno",
             "detalles", "fecha", "emitido_por", "lleva_pago", "estado_pago", "recibo",
             "observaciones", "cancelado", "motivo_cancelacion", "cancelado_por",
             "tiene_foto",
@@ -315,13 +316,15 @@ def _no_cambia(enviado: str, registrado: str) -> str:
     """El dato registrado; rechaza que se mande otro distinto."""
     limpio = " ".join(enviado.split()).upper()
     if limpio and limpio != " ".join(registrado.split()).upper():
-        msg = f"Ya está registrado como «{registrado}»; solo el administrador lo cambia."
+        msg = (
+            f"Ya está registrado como «{registrado}»; solo el administrador lo cambia."
+        )
         raise serializers.ValidationError(msg)
     return registrado
 
 
 def _del_padron(campo: CampoTipo, alumno: Alumno | None) -> str:
-    """Semestre o regular/irregular que trae el padrón para este campo; vacío si no hay."""
+    """Semestre o regular/irregular del padrón para este campo; vacío si no hay."""
     if alumno is None:
         return ""
     if campo.tipo == CampoTipo.Tipo.SEMESTRE:
@@ -405,7 +408,7 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
         if registrado is None:
             return None
         fijos = {"nombre": registrado.nombre}
-        # Carrera y plan solo si siguen en el catálogo (si se renombró, se eligen otra vez).
+        # Carrera y plan solo si siguen en el catálogo (si no, se eligen otra vez).
         if PlanEstudios.objects.filter(
             carrera__nombre=registrado.carrera, clave=registrado.plan
         ).exists():

@@ -97,7 +97,7 @@ class PlanEstudios(models.Model):
 
 
 class Puesto(models.Model):
-    """Puesto de la Facultad y quién lo ocupa; cada tipo de documento elige quién firma."""
+    """Puesto de la Facultad y quién lo ocupa; cada documento elige quién firma."""
 
     cargo = models.CharField("puesto", max_length=200)  # se imprime bajo la firma
     nombre = models.CharField(max_length=120, blank=True)  # vacío = solo el puesto
@@ -365,7 +365,7 @@ class Alumno(models.Model):
 
 
 class PeriodoVacacional(models.Model):
-    """Vacaciones que define el administrador; en los documentos solo salen las validadas."""
+    """Vacaciones que define el administrador; solo salen las validadas."""
 
     inicio = models.DateField("primer día")
     fin = models.DateField("último día")
@@ -432,7 +432,7 @@ class Empleado(models.Model):
 
 
 class Permisos(models.Model):
-    """Lo que puede una secretaria (quien no es administrador): se le quita lo que no deba."""
+    """Lo que puede quien no es administrador: se le quita lo que no deba."""
 
     usuario = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="permisos"
@@ -500,14 +500,14 @@ class Documento(models.Model):
         GRATIS = "gratis", "Sin costo"  # solo para tipos que no llevan pago
 
     # Nulo = su tipo no tiene prefijo (varios nulos no chocan con «unique»).
-    folio = models.CharField(max_length=30, unique=True, null=True, editable=False)
+    folio = models.CharField(  # noqa: DJ001
+        max_length=30, unique=True, null=True, editable=False
+    )
     tipo = models.ForeignKey(TipoDocumento, on_delete=models.PROTECT)
     # Nombre con que se emitió (es parte del sello): renombrar el tipo no lo cambia.
     tipo_nombre = models.CharField(max_length=120, blank=True, editable=False)
     # Cada documento es de un alumno o de un empleado.
-    alumno = models.ForeignKey(
-        Alumno, on_delete=models.PROTECT, null=True, blank=True
-    )
+    alumno = models.ForeignKey(Alumno, on_delete=models.PROTECT, null=True, blank=True)
     empleado = models.ForeignKey(
         Empleado,
         on_delete=models.PROTECT,
@@ -584,24 +584,21 @@ class Documento(models.Model):
         propio consecutivo, que reinicia cada año; los tipos que comparten prefijo
         comparten consecutivo.
 
-        Dos emisiones a la vez nunca deben recibir el mismo folio. En SQLite lo
-        garantiza que las escrituras se serializan (``transaction_mode=IMMEDIATE``). En
-        Postgres no (un ``SELECT … FOR UPDATE`` no se puede combinar con ``COUNT``), así
-        que se toma un candado por prefijo y año que se suelta al terminar la
-        transacción de la emisión: la segunda espera a que la primera guarde su
-        documento y entonces cuenta uno más. Debe llamarse dentro de esa transacción.
+        Dos emisiones a la vez nunca deben recibir el mismo folio: se toma un candado
+        por prefijo y año que se suelta al terminar la transacción de la emisión, así la
+        segunda espera a que la primera guarde su documento y cuenta uno más. Debe
+        llamarse dentro de esa transacción.
         """
         if not tipo.folio_prefijo:
             return None
         anio = timezone.localdate().year  # coherente con la fecha impresa
         base = f"{tipo.folio_prefijo}-{anio}-"
         with transaction.atomic():
-            if connection.vendor == "postgresql":
-                clave = int.from_bytes(
-                    hashlib.sha256(base.encode()).digest()[:8], "big", signed=True
-                )
-                with connection.cursor() as cursor:
-                    cursor.execute("SELECT pg_advisory_xact_lock(%s)", [clave])
+            clave = int.from_bytes(
+                hashlib.sha256(base.encode()).digest()[:8], "big", signed=True
+            )
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(%s)", [clave])
             n = Documento.objects.filter(folio__startswith=base).count() + 1
         return f"{base}{n:05d}"
 

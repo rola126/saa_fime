@@ -5,12 +5,12 @@ Facultad, p. ej. `tramites.fimemonclova.edu.mx`. La verificación de documentos 
 el QR de cada documento abre `https://tramites.fimemonclova.edu.mx/verificar/CÓDIGO`.
 
 ```
-Internet ──► Caddy (puertos 80 y 443, HTTPS automático) ──► aplicación (Django + React) ──► base de datos (archivo SQLite)
+Internet ──► Caddy (puertos 80 y 443, HTTPS automático) ──► aplicación (Django + React) ──► base de datos (Postgres)
                                                               sin puerto público              en un volumen de Docker
 ```
 
-- **Solo Caddy escucha en internet.** La aplicación no publica ningún puerto y la base de datos es un archivo:
-  no hay puerto de base de datos que alguien pueda alcanzar.
+- **Solo Caddy escucha en internet.** Ni la aplicación ni la base de datos publican puertos: desde fuera no se
+  puede alcanzar Postgres.
 - El certificado HTTPS (Let's Encrypt) lo pide y lo renueva Caddy solo.
 - Hostinger **no** da soporte técnico en un VPS: las actualizaciones y los respaldos son responsabilidad nuestra
   (esta guía los cubre).
@@ -82,6 +82,7 @@ En `.env` pon:
 
 - `DJANGO_SECRET_KEY=` la cadena que generaste (obligatoria; guárdala también en tu gestor de contraseñas).
 - `DOMINIO=tramites.fimemonclova.edu.mx` (sin `https://`).
+- `POSTGRES_PASSWORD=` otra cadena larga, solo letras y números (es la clave de la base).
 
 De `DOMINIO` salen solos el certificado, los hosts permitidos y la dirección del QR. Los textos del PDF y el
 correo son opcionales (ver los comentarios de `.env.example`).
@@ -90,7 +91,7 @@ correo son opcionales (ver los comentarios de `.env.example`).
 
 ```bash
 docker compose up -d --build
-docker compose ps                  # los dos servicios deben estar «running» (la aplicación, «healthy»)
+docker compose ps                  # los tres servicios deben estar «running»
 docker compose logs -f caddy       # debe decir que obtuvo el certificado; Ctrl+C para salir
 ```
 
@@ -124,8 +125,8 @@ exigen HTTPS siempre. Es difícil de deshacer, por eso se activa al final.
 
 ## Respaldos (obligatorio)
 
-Todo —documentos, PDF, usuarios, padrón— está en un solo archivo. El script hace una copia coherente, verifica
-que no esté dañada y borra las de más de 14 días:
+Todo —documentos, PDF, usuarios, padrón— está en la base Postgres. El script hace una copia coherente, verifica
+que se pueda leer y borra las de más de 14 días:
 
 ```bash
 sh docker/respaldar.sh                 # respaldo ahora, en ./respaldo
@@ -137,7 +138,7 @@ crontab -e                             # y añade esta línea para uno cada noch
 pierde.** Cada semana, descarga los respaldos a una computadora o disco que no esté siempre conectado:
 
 ```powershell
-scp "root@IP-DEL-VPS:/root/Generador-de_Constancias_FIME/respaldo/db-*.sqlite3" .
+scp "root@IP-DEL-VPS:/root/Generador-de_Constancias_FIME/respaldo/db-*.dump" .
 ```
 
 Además, activa las copias del propio VPS en el panel de Hostinger si el plan las ofrece. Los respaldos tienen
@@ -146,8 +147,7 @@ ni en GitHub. Prueba de vez en cuando que se pueden restaurar:
 
 ```bash
 docker compose stop web
-docker compose cp ./respaldo/db-AAAAMMDD-HHMMSS.sqlite3 web:/data/db.sqlite3
-docker compose run --rm --no-deps -u root --entrypoint sh web -c "chown app:app /data/db.sqlite3"
+docker compose exec -T db pg_restore -U constancias -d constancias --clean --if-exists --no-owner < respaldo/db-AAAAMMDD-HHMMSS.dump
 docker compose start web
 ```
 

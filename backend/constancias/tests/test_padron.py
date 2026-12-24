@@ -307,7 +307,10 @@ class CargaTest(TestCase):
         # (sin semestre alto y sin elegir: igual se sabe que terminó)
         self.cargar([fila(1), fila(2, grado=3.0)])
         terminacion = TipoDocumento.objects.create(
-            folio_prefijo="SACAD", nombre="Terminación", cuerpo="{nombre}", acepta_planes_inactivos=True
+            folio_prefijo="SACAD",
+            nombre="Terminación",
+            cuerpo="{nombre}",
+            acepta_planes_inactivos=True,
         )
         from django.contrib.auth.models import User
 
@@ -695,7 +698,8 @@ class EmitirConPadronTest(SinLimites, GestionBase):
     def setUpTestData(cls):
         super().setUpTestData()
         cls.terminacion = TipoDocumento.objects.create(
-            folio_prefijo="SACAD", nombre="Terminación", cuerpo="{nombre}", acepta_planes_inactivos=True,
+            folio_prefijo="SACAD", nombre="Terminación", cuerpo="{nombre}",
+            acepta_planes_inactivos=True,
             lleva_pago=False,
         )  # fmt: skip
         cls.tipo.lleva_pago = False

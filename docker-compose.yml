@@ -3,12 +3,31 @@
 name: constancias-fime
 
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: constancias-fime-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: constancias
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env (ver .env.example)}"
+      POSTGRES_DB: constancias
+    volumes:
+      - pgdatos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U constancias"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
   # La aplicación (API + frontend). No publica ningún puerto: solo Caddy puede llegar a ella.
   web:
     build: .
     image: constancias-fime
     container_name: constancias-fime
     restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
     expose:
       - "8000"
     env_file:
@@ -17,6 +36,7 @@ services:
     environment:
       DJANGO_DEBUG: "0"
       DJANGO_HTTPS: "1"
+      DATABASE_URL: "postgresql://constancias:${POSTGRES_PASSWORD}@db:5432/constancias"
       # Hay un proxy delante (Caddy): se confía en su X-Forwarded-For y X-Forwarded-Proto.
       NUM_PROXIES: "1"
       # 127.0.0.1 y localhost son para la revisión de salud del propio contenedor.
@@ -24,8 +44,6 @@ services:
       CSRF_TRUSTED_ORIGINS: "https://${DOMINIO}"
       # La dirección que abre el QR de cada documento.
       VERIFY_BASE_URL: "https://${DOMINIO}/verificar"
-    volumes:
-      - datos:/data
 
   # Proxy con HTTPS automático: lo único que escucha en internet (puertos 80 y 443).
   caddy:
@@ -46,6 +64,6 @@ services:
       - caddy_config:/config
 
 volumes:
-  datos:
+  pgdatos:
   caddy_datos:
   caddy_config:

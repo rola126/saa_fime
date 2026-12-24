@@ -16,7 +16,7 @@ Internet ──► Railway (HTTPS y proxy) ──► servicio «web» (este repo
 - **No hay volumen que cuidar**: la base de datos está en el servicio Postgres, y la aplicación no guarda nada en su
   disco (el disco del contenedor se borra en cada despliegue). Si por error se despliega sin `DATABASE_URL`, el
   arranque se niega a continuar en vez de usar un archivo que se perdería.
-- Postgres solo es para Railway. El desarrollo local y la prueba con Docker siguen usando SQLite.
+- El sistema usa solo Postgres, también en desarrollo y en la prueba local con Docker.
 
 ## Qué necesitas antes de empezar
 

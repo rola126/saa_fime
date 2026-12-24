@@ -15,6 +15,11 @@ if (-not (Test-Path $python)) {
     Write-Error "Falta el entorno virtual. Sigue 'Puesta en marcha' del README."
     exit 1
 }
+# La base es Postgres: el servicio «db» de Docker (o el de DATABASE_URL, si ya la definiste).
+if (-not $env:DATABASE_URL) {
+    docker compose -f "$raiz\docker-compose.local.yml" up -d --wait db
+    if ($LASTEXITCODE -ne 0) { Write-Error "No arrancó Postgres. ¿Está abierto Docker Desktop?"; exit 1 }
+}
 & $python "$raiz\backend\manage.py" migrate -v 0
 if ($ActualizarPlantillas) {
     & $python "$raiz\backend\manage.py" cargar_inicial --actualizar

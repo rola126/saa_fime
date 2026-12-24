@@ -1,15 +1,12 @@
 """Dos secretarias emitiendo a la vez nunca reciben el mismo folio.
 
-En SQLite lo garantiza que las escrituras se serializan; en Postgres, el candado que
-toma ``Documento.siguiente_folio``. Esta prueba solo corre con Postgres
-(``DATABASE_URL``).
+Lo garantiza el candado que toma ``Documento.siguiente_folio``.
 """
 
 import threading
-from unittest import skipUnless
 
 from django.contrib.auth.models import User
-from django.db import connection, connections
+from django.db import connections
 from django.test import TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -17,7 +14,6 @@ from rest_framework.test import APIClient
 from constancias.models import Carrera, Documento, PlanEstudios, TipoDocumento
 
 
-@skipUnless(connection.vendor == "postgresql", "El candado del folio es de Postgres")
 class FolioConcurrenteTest(TransactionTestCase):
     HILOS = 8
 
@@ -25,7 +21,10 @@ class FolioConcurrenteTest(TransactionTestCase):
         carrera = Carrera.objects.create(nombre="IMTC", siglas="IMTC")
         PlanEstudios.objects.create(carrera=carrera, clave="A34", duracion_semestres=9)
         self.tipo = TipoDocumento.objects.create(
-            folio_prefijo="SACAD", nombre="Constancia", cuerpo="{nombre}", lleva_pago=False
+            folio_prefijo="SACAD",
+            nombre="Constancia",
+            cuerpo="{nombre}",
+            lleva_pago=False,
         )
         self.usuarios = [
             User.objects.create_user(f"sec{n}", password="x") for n in range(self.HILOS)

@@ -4,29 +4,49 @@
 #   docker compose -f docker-compose.local.yml up -d --build
 #   docker compose -f docker-compose.local.yml exec web python manage.py createsuperuser   # primer administrador
 #
-# Solo escucha en 127.0.0.1 (nadie más de la red puede conectarse). Su base de datos es un volumen
-# propio y vacío: no toca la de desarrollo (backend/db.sqlite3). Para borrar todo y empezar de cero:
+# Solo escucha en 127.0.0.1. La base es un Postgres propio (volumen «pgdatos»), que también
+# se usa al desarrollar y probar sin Docker (puerto 55433). Para borrar todo y empezar de cero:
 #   docker compose -f docker-compose.local.yml down -v
 name: constancias-fime-local
 
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: constancias-fime-local-db
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:55433:5432"
+    environment:
+      POSTGRES_USER: constancias
+      POSTGRES_PASSWORD: solo-local
+      POSTGRES_DB: constancias
+    volumes:
+      - pgdatos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U constancias"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
   web:
     build: .
     image: constancias-fime
     container_name: constancias-fime-local
     restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
     environment:
       DJANGO_DEBUG: "0"
       DJANGO_SECRET_KEY: "solo-para-probar-en-local-no-usar-en-el-servidor"
       DJANGO_HTTPS: "0"
+      DATABASE_URL: "postgresql://constancias:solo-local@db:5432/constancias"
       DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
       CSRF_TRUSTED_ORIGINS: "http://localhost:8000"
       # La dirección que abre el QR de cada documento.
       VERIFY_BASE_URL: "http://localhost:8000/verificar"
-    volumes:
-      - datos:/data
 
 volumes:
-  datos:
+  pgdatos:

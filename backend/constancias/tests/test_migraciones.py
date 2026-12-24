@@ -178,7 +178,7 @@ class NombreEmitidoTest(TransactionTestCase):
 
 
 class PuestosTest(TransactionTestCase):
-    """La migración 0020 pasa el firmante escrito en cada tipo al catálogo de puestos."""
+    """La migración 0020 pasa el firmante de cada tipo al catálogo de puestos."""
 
     antes = [("constancias", "0019_periodos_vacacionales")]
     despues = [("constancias", "0021_quitar_firmante_escrito")]

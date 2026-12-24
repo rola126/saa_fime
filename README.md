@@ -17,7 +17,10 @@ Lo siguiente es para desarrollar en una computadora Windows.
 
 ### Backend
 
+La base de datos es **Postgres**; en desarrollo corre en Docker (abre Docker Desktop):
+
 ```powershell
+docker compose -f docker-compose.local.yml up -d db
 cd backend
 python -m venv .venv
 .\.venv\Scripts\pip install -r requirements-dev.txt
@@ -46,7 +49,7 @@ docker compose -f docker-compose.local.yml up -d --build
 docker compose -f docker-compose.local.yml exec web python manage.py createsuperuser   # primer administrador
 ```
 
-Solo escucha en `127.0.0.1`. Su base de datos es un volumen propio y **vacío** (no toca `backend/db.sqlite3`): el
+Solo escucha en `127.0.0.1`. Su base de datos es un Postgres propio (volumen `pgdatos`), que empieza **vacío**: el
 padrón se sube desde Administración → Alumnos. Detener: `docker compose -f docker-compose.local.yml stop`; borrar todo y
 empezar de cero: `docker compose -f docker-compose.local.yml down -v`. Tras cambiar código: repetir el `up -d --build`.
 (El `docker-compose.yml` sin sufijo es el del servidor en internet; ver «Instalación en el servidor».)
@@ -86,8 +89,7 @@ Hay dos formas, las dos con la verificación de documentos en el mismo sitio (`/
 
 - **Railway con Postgres** (la que se va a usar): [docs/despliegue-railway.md](docs/despliegue-railway.md). Railway pone el HTTPS
   y el proxy, y la base de datos es un servicio Postgres suyo (en su red privada, sin acceso público). Se despliega de la
-  rama `main`. Si hay `DATABASE_URL` el sistema usa Postgres; **sin ella usa SQLite** (desarrollo y la prueba local con
-  Docker). Respaldos: `python manage.py respaldar` (funciona con las dos bases).
+  rama `main`. Respaldos: `python manage.py respaldar`.
 - **VPS propio con Docker y Caddy** (descrito abajo y en [docs/despliegue-vps.md](docs/despliegue-vps.md)).
 
 ### VPS propio con Docker
@@ -95,7 +97,7 @@ Hay dos formas, las dos con la verificación de documentos en el mismo sitio (`/
 El sistema corre en un **VPS** con Docker, en un subdominio de la Facultad (p. ej. `tramites.fimemonclova.edu.mx`),
 y **la verificación de documentos vive en el mismo sitio** (`/verificar/CÓDIGO`, la dirección del QR). Son dos
 contenedores: **Caddy** (el único que escucha en internet, puertos 80 y 443, con HTTPS automático) y la aplicación
-(API + frontend, sin puerto público). La base de datos (con todos los PDF emitidos) está en un volumen (`datos`), así
+(API + frontend, sin puerto público). La base de datos Postgres (con todos los PDF emitidos) es un tercer contenedor con su volumen (`pgdatos`), así
 que se puede recrear el contenedor sin perder nada.
 
 **Guía completa, paso a paso (DNS, firewall, arranque, respaldos, actualización): [docs/despliegue-vps.md](docs/despliegue-vps.md).**
@@ -122,16 +124,15 @@ la aplicación con `GET /salud/`.
 | Restaurar el texto de las plantillas | poner `ACTUALIZAR_PLANTILLAS=1` en `.env` y `docker compose up -d` (pierde ediciones; quítalo después) |
 | Detener / volver a arrancar | `docker compose stop` · `docker compose start` |
 
-**Respaldo** (a diario; todo —documentos, PDF emitidos y usuarios— está en un solo archivo, la base de datos).
+**Respaldo** (a diario; todo —documentos, PDF emitidos y usuarios— está en la base de datos).
 `sh docker/respaldar.sh` hace una copia coherente, comprueba que no esté dañada y borra las de más de 14 días
 (cómo programarlo cada noche y copiarlo fuera del servidor: ver la guía). **Restauración** en un servidor nuevo o
 tras perder el volumen:
 
 ```bash
-docker compose up -d --no-start
-docker compose cp ./respaldo/db-AAAAMMDD-HHMMSS.sqlite3 web:/data/db.sqlite3
-docker compose run --rm --no-deps -u root --entrypoint sh web -c "chown -R app:app /data"
-docker compose start
+docker compose up -d db
+docker compose exec -T db pg_restore -U constancias -d constancias --clean --if-exists --no-owner < respaldo/db-AAAAMMDD-HHMMSS.dump
+docker compose up -d
 ```
 
 Notas: `DOMINIO` es lo único que hay que poner para la red: de ahí salen el certificado, `DJANGO_ALLOWED_HOSTS`,
@@ -146,15 +147,15 @@ base, y a la aplicación solo se entra con usuario y contraseña.
 
 | Dónde está | Quién llega a ella |
 |---|---|
-| Desarrollo: `backend/db.sqlite3` (SQLite: un archivo, **sin puerto de base de datos**) | Quien use esa computadora |
-| VPS propio: volumen Docker `datos` (`/data/db.sqlite3`) | Quien administre el servidor (cuentas del sistema y grupo `docker`) |
+| Desarrollo: Postgres en Docker, solo en `127.0.0.1:55433` | Quien use esa computadora |
+| VPS propio: Postgres en Docker (volumen `pgdatos`, sin puerto público) | Quien administre el servidor (cuentas del sistema y grupo `docker`) |
 | **Railway: servicio Postgres** (`DATABASE_URL`) | Solo el servicio «web», por la red privada de Railway. **Quita su acceso público** (TCP Proxy / `DATABASE_PUBLIC_URL`) y no la uses en ninguna variable (ver [docs/despliegue-railway.md](docs/despliegue-railway.md)) |
 
 - **No se sube por error**: `.gitignore` excluye `*.sqlite3*`, `*.db`, `respaldo/`, `.env` y los `.xls/.xlsx`
   (los padrones reales; solo se versiona el de ejemplo de pruebas), y `.dockerignore` los deja fuera de la imagen.
 - **Los respaldos contienen todo** (alumnos, documentos, PDF y usuarios): guárdalos en un disco o USB fuera de línea
-  (ver «Contra ransomware»), nunca en una carpeta compartida o sincronizada ni en git. Un archivo `.sqlite3` o
-  `.dump` suelto vale lo mismo que la base. Se hacen con `python manage.py respaldar` (SQLite y Postgres).
+  (ver «Contra ransomware»), nunca en una carpeta compartida o sincronizada ni en git. Un archivo
+  `.dump` suelto vale lo mismo que la base. Se hacen con `python manage.py respaldar`.
 - **Lo que sí hay que cuidar** es quién administra el lugar donde corre: en un VPS propio, quién tiene cuenta en él
   (SSH por llave, firewall con solo los puertos 22, 80 y 443; ver [docs/despliegue-vps.md](docs/despliegue-vps.md)); en
   Railway, quién tiene acceso al proyecto (activa la verificación en dos pasos). En ambos, que los respaldos no se
@@ -187,8 +188,8 @@ $env:DJANGO_DEBUG = "1"
 docker compose exec web python manage.py vaciar_documentos --confirmar
 ```
 
-Empezar **totalmente** de cero (borrar también usuarios y lo editado en el panel) es borrar el archivo
-`backend/db.sqlite3` (desarrollo) o el volumen `/data` (`docker compose down -v`); al arrancar se recrean las
+Empezar **totalmente** de cero (borrar también usuarios y lo editado en el panel) es borrar el volumen
+de la base (`docker compose down -v`; en desarrollo, con `-f docker-compose.local.yml`); al arrancar se recrean las
 carreras y plantillas iniciales, pero hay que volver a crear al administrador y reescribir cualquier cambio
 hecho en `/admin/` (prefijos). Para casi todos los casos conviene `vaciar_documentos`.
 
@@ -457,7 +458,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 |---|---|
 | `DJANGO_SECRET_KEY` | **Obligatoria** si `DJANGO_DEBUG` no es `1` |
 | `DOMINIO` | **Obligatoria en Railway y en Docker/VPS.** El subdominio con el que se entra (p. ej. `tramites.fimemonclova.edu.mx`). De aquí salen el host permitido, `CSRF_TRUSTED_ORIGINS`, `VERIFY_BASE_URL` (la dirección del QR) y, en el VPS, el certificado HTTPS de Caddy |
-| `DATABASE_URL` | `postgresql://usuario:clave@host:5432/base`. Con ella el sistema usa **Postgres** (en Railway: `${{Postgres.DATABASE_URL}}`); sin ella, SQLite (`DJANGO_DB_PATH`). En Railway es obligatoria: sin ella el arranque se detiene en vez de usar un disco que se borra |
+| `DATABASE_URL` | `postgresql://usuario:clave@host:5432/base`. **Obligatoria** si `DJANGO_DEBUG` no es `1` (en Railway: `${{Postgres.DATABASE_URL}}`). En desarrollo, sin ella se usa el Postgres de `docker-compose.local.yml` |
 | `CLIENT_IP_HEADER` | Cabecera donde el proxy deja la IP del visitante (en Railway `X-Real-IP`, que ya viene por defecto). Sin ella, detrás de ese proxy todos compartirían los límites de intentos |
 | `CACHE_DIR` | Carpeta de los contadores de los límites de intentos en producción (por defecto, una carpeta temporal del sistema). Es una caché en archivos para que la compartan los procesos de gunicorn; en desarrollo y pruebas se usa la memoria |
 | `RAILWAY_ENVIRONMENT`, `RAILWAY_PUBLIC_DOMAIN`, `PORT` | Las define Railway. Con ellas el sistema cuenta 1 proxy, acepta las comprobaciones de salud, permite el dominio `*.up.railway.app` y escucha en el puerto que le asignan |
@@ -467,7 +468,6 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `CORS_ALLOWED_ORIGINS` | Origen(es) del frontend, si se sirve desde otro dominio |
 | `CSRF_TRUSTED_ORIGINS` | Orígenes `https://…` de formularios cuando hay un proxy con HTTPS delante |
 | `FRONTEND_DIST` | Carpeta del frontend compilado; si se define, Django lo sirve junto con la API (así corre la imagen de Docker) |
-| `DJANGO_DB_PATH` | Ubicación de la base SQLite (no aplica con `DATABASE_URL`) |
 | `UNIDAD`, `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova). `FIRMANTE_*` solo se usan al crear la base |
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |
 | `VERIFY_BASE_URL` | URL del portal de verificación que lleva el QR (p. ej. `https://tramites.fimemonclova.edu.mx/verificar`); el código se agrega al final. En Docker se arma sola con `DOMINIO` |
@@ -600,4 +600,4 @@ cd frontend; npm run lint; npm run format:check; npm test; npm run build
 
 ## Respaldos
 
-Programar copias periódicas de `backend/db.sqlite3`.
+Programar copias periódicas con `python manage.py respaldar` y guardarlas fuera del servidor.

@@ -34,7 +34,9 @@ class PermisosTest(TestCase):
     def nueva(self, **extra):
         """La crea el administrador en la app."""
         datos = {"username": "sec", "password": CLAVE, **extra}
-        r = self.cliente(self.admin).post("/api/gestion/usuarios/", datos, format="json")
+        r = self.cliente(self.admin).post(
+            "/api/gestion/usuarios/", datos, format="json"
+        )
         self.assertEqual(r.status_code, 201, r.data)
         return User.objects.get(username="sec"), r.data
 

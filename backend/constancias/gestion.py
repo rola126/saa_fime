@@ -658,9 +658,11 @@ class TipoViewSet(
     pagination_class = None
     http_method_names = ["get", "post", "patch", "head", "options"]
     serializer_class = TipoGestionSerializer
-    queryset = TipoDocumento.objects.annotate(
-        documentos=Count("documento")
-    ).prefetch_related("campos").order_by("numero")
+    queryset = (
+        TipoDocumento.objects.annotate(documentos=Count("documento"))
+        .prefetch_related("campos")
+        .order_by("numero")
+    )
 
     def get_serializer_class(self):
         """Para dar de alta se piden solo el nombre y de quién copiar."""
@@ -1159,4 +1161,3 @@ class EmpleadoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             raise serializers.ValidationError({"archivo": error.errores}) from error
         logger.info("Empleados cargados por %s: %s", request.user, resultado)
         return Response(resultado)
-

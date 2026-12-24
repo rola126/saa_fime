@@ -25,7 +25,9 @@ class ReportesBase(TestCase):
         PlanEstudios.objects.create(carrera=carrera, clave="A34", duracion_semestres=9)
         otra = Carrera.objects.create(nombre="IAS", siglas="IAS")
         PlanEstudios.objects.create(carrera=otra, clave="B1", duracion_semestres=9)
-        cls.tipo = TipoDocumento.objects.create(folio_prefijo="SACAD", nombre="Constancia", cuerpo="{nombre}")
+        cls.tipo = TipoDocumento.objects.create(
+            folio_prefijo="SACAD", nombre="Constancia", cuerpo="{nombre}"
+        )
         cls.admin = User.objects.create_user("admin", password="x", is_staff=True)
         cls.sec1 = User.objects.create_user(
             "sec1", password="x", first_name="Ana", last_name="López"
@@ -186,7 +188,9 @@ class ResumenTest(ReportesBase):
         self.assertEqual((sin["desde"], sin["hasta"], sin["tipo"]), (None, None, None))
 
     def test_filtra_por_tipo(self):
-        otro = TipoDocumento.objects.create(folio_prefijo="SACAD", nombre="Otro", cuerpo="{nombre}")
+        otro = TipoDocumento.objects.create(
+            folio_prefijo="SACAD", nombre="Otro", cuerpo="{nombre}"
+        )
         self.emitir(self.sec1)
         self.emitir(self.sec1, tipo=otro)
         self.emitir(self.sec1, tipo=otro)

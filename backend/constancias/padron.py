@@ -336,7 +336,8 @@ def _aplicar(alumno: Alumno, fila: FilaPadron) -> list[str]:
     """Pone en ``alumno`` los datos del padrón y dice qué campos cambiaron a la vista.
 
     El nombre solo se pisa si el padrón lo cambió desde la última carga y no es el
-    mismo con otros acentos: así no se pierde una corrección del administrador. El correo
+    mismo con otros acentos: así no se pierde una corrección del administrador.
+    El correo
     no se borra si el padrón no lo trae (viene «-»).
     """
     cambios = []

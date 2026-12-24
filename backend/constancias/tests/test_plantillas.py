@@ -397,7 +397,7 @@ class PlantillasInicialesTest(TestCase):
             "semestre": "9",
             "situacion": "irregular",
             # El receso vacacional agrega un párrafo: el caso más apretado.
-            "periodos_vacacionales": "del 29 de marzo al 9 de abril de 2027 y del 28 de junio al 30 de julio de 2027",
+            "periodos_vacacionales": "del 29 de marzo al 9 de abril de 2027 y del 28 de junio al 30 de julio de 2027",  # noqa: E501
         }
         terminacion = {"fecha_egreso": "2026-06", "promedio": "88.14"}
         for tipo, campos in ((ESTUDIOS, estudios), (TERMINACION, terminacion)):
