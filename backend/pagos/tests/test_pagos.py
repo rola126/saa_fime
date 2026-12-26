@@ -90,6 +90,8 @@ class BaseDePagos(TestCase):
         cls.caja = User.objects.create_user("caja", password="x")
         Permisos.objects.create(usuario=cls.sec, usa_pagos=True)
         Permisos.objects.create(usuario=cls.caja, usa_pagos=True, confirma_pagos=True)
+        cls.conta = User.objects.create_user("conta", password="x")
+        Permisos.objects.create(usuario=cls.conta, usa_pagos=True, concilia_pagos=True)
         cls.alumno = Alumno.objects.create(matricula="25059812", nombre="Ana Peña Ruiz")
         cls.otro = Alumno.objects.create(matricula="25059813", nombre="Luis Mora")
         cls.concepto = Concepto.objects.create(

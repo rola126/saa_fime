@@ -25,6 +25,8 @@ vi.mock('../api/foto', () => ({
 
 const NADA = { emite: false, cancela: false, ve_reportes: false, mantenimiento: false }
 const CAJA = { modulos: ['pagos'], permisos: { ...NADA, confirma_pagos: true } }
+/** Valida y además concilia. */
+const CONTA = { modulos: ['pagos'], permisos: { ...CAJA.permisos, concilia_pagos: true } }
 const CONCEPTO = {
   id: 3,
   clave: 5,
@@ -455,7 +457,7 @@ describe('Fichas de pago', () => {
   })
 
   it('una pagada cuenta lo que pasó, ya no se imprime y se anula con su motivo', async () => {
-    perfil = CAJA
+    perfil = CONTA
     const enviadas = abrir('/pagos/1', PAGADA)
     const panel = within(await screen.findByRole('dialog', { name: 'Ana Peña' }))
     const pasos = panel.getAllByRole('listitem').filter((li) => li.closest('.circuito'))
@@ -474,6 +476,18 @@ describe('Fichas de pago', () => {
     expect(enviadas).toEqual([
       { ruta: '/pagos/fichas/1/anular/', cuerpo: { pago: 9, motivo: 'Me equivoqué' } },
     ])
+  })
+
+  it('caja no anula lo que ya está conciliado con el banco', async () => {
+    perfil = CAJA
+    abrir('/pagos/1', PAGADA)
+    expect(await screen.findByText(/quien concilia tiene que deshacerlo/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Anular esta validación' })).not.toBeInTheDocument()
+    cleanup()
+    abrir('/pagos/1', { ...PAGADA, pagos: [{ ...PAGADA.pagos[0], deposito: null }] })
+    expect(
+      await screen.findByRole('button', { name: 'Anular esta validación' }),
+    ).toBeInTheDocument()
   })
 
   it('a un externo le cobra varios servicios con su cantidad, y nunca una constancia', async () => {
@@ -589,7 +603,7 @@ describe('Fichas de pago', () => {
   })
 
   it('si el recibo ya es de otra ficha lo dice; quien no valida solo lo ve', async () => {
-    perfil = CAJA
+    perfil = CONTA
     const conRecibo = { ...PAGADA, pagos: [{ ...PAGADA.pagos[0], recibo: RECIBO }] }
     abrir('/pagos/1', conRecibo, (metodo) =>
       metodo === 'POST' ? [{ folio: ['Ese recibo ya está en la ficha 26.'] }, 400] : undefined,
@@ -618,13 +632,15 @@ describe('Fichas de pago', () => {
     expect(screen.queryByRole('button', { name: 'Validar pago' })).not.toBeInTheDocument()
   })
 
-  it('la conciliación y el corte son de caja y los precios, del administrador', () => {
+  it('caja valida, contabilidad concilia y los precios son del administrador', () => {
     const enlaces = (cambios: Partial<Perfil>) =>
       areasDe({ ...CAJA, es_admin: false, ...cambios } as Perfil)
         .find((a) => a.clave === 'pagos')
         ?.enlaces.map((e) => e.texto)
     expect(enlaces({ permisos: NADA })).toEqual(['Fichas de pago'])
-    expect(enlaces({})).toEqual(['Fichas de pago', 'Conciliación', 'Corte de caja'])
+    expect(enlaces({})).toEqual(['Fichas de pago', 'Corte de caja'])
+    const concilia = { permisos: { ...NADA, concilia_pagos: true } } as unknown as Partial<Perfil>
+    expect(enlaces(concilia)).toEqual(['Fichas de pago', 'Conciliación', 'Corte de caja'])
     expect(enlaces({ es_admin: true })).toEqual([
       'Fichas de pago',
       'Conciliación',

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
@@ -11,6 +11,7 @@ import type {
   Pagina,
   Producto,
   Proveedor,
+  Requerido,
   SituacionOrden,
 } from '../api/types'
 import { useDatos } from '../api/useDatos'
@@ -66,7 +67,16 @@ function pasosDe(o: OrdenDeCompra): Paso[] {
     </p>
   )
   const pasos: Paso[] = [
-    { contacto: 'cerrado', titulo: 'Hecha', contenido: quien(o.creada_por, conHora(o.creada)) },
+    {
+      contacto: 'cerrado',
+      titulo: 'Hecha',
+      contenido: (
+        <>
+          {quien(o.creada_por, conHora(o.creada))}
+          {o.cambiada_por && <p className="ayuda">La cambió {o.cambiada_por}</p>}
+        </>
+      ),
+    },
   ]
   if (o.autorizada)
     pasos.push({
@@ -136,7 +146,6 @@ function pasosDe(o: OrdenDeCompra): Paso[] {
 export default function Compras() {
   const { id } = useParams()
   const navegar = useNavigate()
-  const { perfil } = useAuth()
   const avisar = useAvisar()
   const [estado, setEstado] = useState<string>('por_autorizar')
   const [busqueda, setBusqueda] = useState('')
@@ -157,8 +166,9 @@ export default function Compras() {
         </Link>
       </div>
       <p className="ayuda">
-        Se hace la orden, alguien con permiso la autoriza, se le manda su hoja al proveedor y, al
-        llegar, se confirma cuánto se recibió de cada cosa.
+        La orden sale de una <Link to="/requisiciones">solicitud de compra</Link> o se hace aquí. La
+        autoriza otra persona, se le manda su hoja al proveedor y, al llegar, se confirma cuánto se
+        recibió.
       </p>
       <div className="herramientas">
         <input
@@ -229,20 +239,13 @@ export default function Compras() {
           onCancelar={cerrar}
         />
       )}
-      {id && id !== 'nueva' && (
-        <Orden
-          key={id}
-          id={id}
-          autoriza={perfil?.es_admin || perfil?.permisos?.autoriza_compras === true}
-          onCambio={recargar}
-          onCerrar={cerrar}
-        />
-      )}
+      {id && id !== 'nueva' && <Orden key={id} id={id} onCambio={recargar} onCerrar={cerrar} />}
     </>
   )
 }
 
 const RENGLON = {
+  requerido: null as number | null,
   nombre: '',
   numero: '',
   numero_proveedor: '',
@@ -251,6 +254,19 @@ const RENGLON = {
   costo: '',
 }
 type RenglonEscrito = typeof RENGLON
+
+/** Lo que ya se sabe de algo: del catálogo, y de la última vez que se le compró a ese proveedor. */
+function loConocido(nombre: string, catalogo?: Producto[], comprados?: Comprado[] | null) {
+  const p = catalogo?.find((c) => sinAcentos(c.nombre) === sinAcentos(nombre.trim()))
+  const antes = p && comprados?.find((c) => c.producto === p.id)
+  return {
+    numero: p?.numero ?? '',
+    unidad: p?.unidad ?? '',
+    numero_proveedor: antes?.numero_proveedor ?? '',
+    costo: antes?.costo ?? '',
+  }
+}
+const LLENADOS = ['numero', 'unidad', 'numero_proveedor', 'costo'] as const
 
 interface FormOrdenProps {
   /** La que se cambia; sin ella, es nueva. */
@@ -264,12 +280,16 @@ function FormOrden({ orden, onGuardada, onCancelar }: FormOrdenProps) {
     '/compras/productos/',
     'No se pudo cargar la lista de productos.',
   )
+  // Lo que falta comprar de una solicitud, si la orden se hace desde ella.
+  const pedidos = (useLocation().state as { pedidos?: Requerido[] } | null)?.pedidos
   const [proveedor, setProveedor] = useState(orden?.proveedor.nombre ?? '')
   const [renglones, setRenglones] = useState(
-    orden?.renglones.map((r): RenglonEscrito => ({
-      ...r,
-      cantidad: String(Number(r.cantidad)),
-    })) ?? [RENGLON],
+    () =>
+      (orden?.renglones ?? pedidos)?.map((r): RenglonEscrito => {
+        const { nombre, unidad } = r
+        const pedido = { ...RENGLON, requerido: r.id, nombre, unidad }
+        return { ...('costo' in r ? r : pedido), cantidad: String(Number(r.cantidad)) }
+      }) ?? [RENGLON],
   )
   const [iva, setIva] = useState(String(orden?.iva ?? 16))
   const [notas, setNotas] = useState(orden?.notas ?? '')
@@ -287,32 +307,35 @@ function FormOrden({ orden, onGuardada, onCancelar }: FormOrdenProps) {
     'No se pudo ver lo que ya se le ha comprado.',
   )
   const seCompran = productos.datos?.filter((p) => p.se_compra)
+  const suyos = escrito && !comprados.enCurso ? comprados.datos : null
   const subtotal = renglones.reduce((suma, r) => suma + Number(r.cantidad) * Number(r.costo), 0)
 
   const poner = (n: number, cambio: Partial<RenglonEscrito>) =>
     setRenglones(renglones.map((r, i) => (i === n ? { ...r, ...cambio } : r)))
 
-  const delCatalogo = (nombre: string) =>
-    seCompran?.find((p) => sinAcentos(p.nombre) === sinAcentos(nombre.trim()))
-
-  /** Lo que ya se sabe de algo: del catálogo, y de la última vez que se le compró a este proveedor. */
-  function loConocido(nombre: string) {
-    const p = delCatalogo(nombre)
-    const antes = p && comprados.datos?.find((c) => c.producto === p.id)
-    return {
-      numero: p?.numero ?? '',
-      unidad: p?.unidad ?? '',
-      numero_proveedor: antes?.numero_proveedor ?? '',
-      costo: antes?.costo ?? '',
-    }
-  }
+  // Con otro proveedor cambian su número y su costo, menos lo que ya se escribió a mano.
+  const sabido = useRef<Parameters<typeof loConocido>[2]>(null)
+  const catalogo = useRef<Producto[]>(undefined)
+  useEffect(() => {
+    const antes = [catalogo.current, sabido.current] as const
+    catalogo.current = productos.datos?.filter((p) => p.se_compra)
+    sabido.current = suyos
+    setRenglones((todos) =>
+      todos.map((r) => {
+        const viejo = loConocido(r.nombre, ...antes)
+        const nuevo = loConocido(r.nombre, catalogo.current, suyos)
+        const cambia = LLENADOS.filter((c) => r[c] === viejo[c] && nuevo[c] !== viejo[c])
+        return cambia.reduce((fila, c) => ({ ...fila, [c]: nuevo[c] }), r)
+      }),
+    )
+  }, [productos.datos, suyos])
 
   /** Al elegir algo conocido se llena lo demás; si deja de serlo, se quita lo que se había llenado. */
   function ponerNombre(n: number, nombre: string) {
     const nuevo = { ...renglones[n], nombre }
-    const antes = loConocido(renglones[n].nombre)
-    const ahora = loConocido(nombre)
-    for (const campo of ['numero', 'unidad', 'numero_proveedor', 'costo'] as const)
+    const antes = loConocido(renglones[n].nombre, seCompran, suyos)
+    const ahora = loConocido(nombre, seCompran, suyos)
+    for (const campo of LLENADOS)
       if (ahora[campo] || nuevo[campo] === antes[campo]) nuevo[campo] = ahora[campo]
     poner(n, nuevo)
   }
@@ -391,7 +414,7 @@ function FormOrden({ orden, onGuardada, onCancelar }: FormOrdenProps) {
               placeholder="Opcional"
               autoComplete="off"
               // El del catálogo lo cambia el administrador, en Productos y servicios.
-              readOnly={Boolean(delCatalogo(r.nombre)?.numero)}
+              readOnly={Boolean(loConocido(r.nombre, seCompran).numero)}
               onChange={(e) => poner(n, { numero: e.target.value })}
             />
           </Campo>
@@ -483,13 +506,14 @@ function FormOrden({ orden, onGuardada, onCancelar }: FormOrdenProps) {
 
 interface OrdenProps {
   id: string
-  autoriza: boolean
   onCambio: () => void
   onCerrar: () => void
 }
 
 /** La orden con su recorrido y lo que sigue. */
-function Orden({ id, autoriza, onCambio, onCerrar }: OrdenProps) {
+function Orden({ id, onCambio, onCerrar }: OrdenProps) {
+  const { perfil } = useAuth()
+  const autoriza = perfil?.es_admin || perfil?.permisos?.autoriza_compras === true
   const avisar = useAvisar()
   const {
     datos: o,
@@ -535,7 +559,19 @@ function Orden({ id, autoriza, onCambio, onCerrar }: OrdenProps) {
   const pendiente = o?.situacion === 'por_autorizar'
   const sinLlegar = o?.situacion === 'autorizada' || o?.situacion === 'pedida'
   const cancelable = pendiente || (sinLlegar && autoriza)
-  const porRecibir = o?.situacion === 'pedida' || o?.situacion === 'parcial'
+  const suya =
+    !perfil?.es_admin &&
+    (o?.creada_por === perfil?.username ||
+      o?.cambiada_por === perfil?.username ||
+      o?.renglones.some((r) => r.pedido?.pidio === perfil?.username))
+  const faltan = o?.renglones.filter((r) => Number(r.recibido) < Number(r.cantidad)) ?? []
+  // Lo que alguien pidió lo confirma esa persona; si no está, quien autoriza.
+  const meToca = faltan.filter((r) => autoriza || !r.pedido || r.pedido.pidio === perfil?.username)
+  const deOtros = [
+    ...new Set(faltan.filter((r) => !meToca.includes(r)).map((r) => r.pedido?.pidio)),
+  ]
+  const enCamino = o?.situacion === 'pedida' || o?.situacion === 'parcial'
+  const porRecibir = enCamino && (meToca.length > 0 || o.situacion === 'parcial')
   return (
     <Panel titulo={o ? `${o.folio} ${o.proveedor.nombre}` : 'Orden de compra'} onCerrar={onCerrar}>
       {error && <p className="error">{error}</p>}
@@ -558,6 +594,12 @@ function Orden({ id, autoriza, onCambio, onCerrar }: OrdenProps) {
                     {r.numero_proveedor && (
                       <span className="sub">N.º del proveedor: {r.numero_proveedor}</span>
                     )}
+                    {r.pedido && (
+                      <span className="sub">
+                        <Link to={`/requisiciones/${r.pedido.id}`}>{r.pedido.folio}</Link>, lo pidió{' '}
+                        {r.pedido.pidio}: {r.pedido.motivo}
+                      </span>
+                    )}
                     {o.recepciones.length > 0 && (
                       <span className="sub">
                         Llegó {cantidad(r.recibido)} de {cantidad(r.cantidad)}
@@ -578,7 +620,7 @@ function Orden({ id, autoriza, onCambio, onCerrar }: OrdenProps) {
           </dl>
           {o.notas && <p className="texto-libre">{o.notas}</p>}
           <p className="acciones">
-            {pendiente && autoriza && (
+            {pendiente && autoriza && !suya && (
               <button
                 className="btn"
                 disabled={ocupado}
@@ -600,7 +642,7 @@ function Orden({ id, autoriza, onCambio, onCerrar }: OrdenProps) {
             )}
             {porRecibir && (
               <button className="btn" onClick={() => setHaciendo('recibir')}>
-                Confirmar recepción
+                {meToca.length > 0 ? 'Confirmar recepción' : 'No va a llegar lo demás'}
               </button>
             )}
             {o.autorizada && !o.cancelada && (
@@ -647,11 +689,30 @@ function Orden({ id, autoriza, onCambio, onCerrar }: OrdenProps) {
           {pendiente && !autoriza && (
             <p className="ayuda">Falta que la autorice alguien con ese permiso.</p>
           )}
+          {pendiente && autoriza && suya && (
+            <p className="ayuda">
+              Tú la hiciste, la cambiaste o la pediste: la autoriza otra persona con ese permiso, o
+              el administrador.
+            </p>
+          )}
+          {enCamino && deOtros.length > 0 && (
+            <p className="ayuda">
+              Lo que se pidió lo confirma quien lo pidió: {deOtros.join(', ')}.
+            </p>
+          )}
           {haciendo === 'pedir' && sinLlegar && (
             <MarcarPedida orden={o} onGuardada={listo} onVolver={() => setHaciendo(null)} />
           )}
           {haciendo === 'recibir' && porRecibir && (
-            <ConfirmarRecepcion orden={o} onConfirmada={listo} onVolver={() => setHaciendo(null)} />
+            <ConfirmarRecepcion
+              folio={o.folio}
+              ruta={`/compras/ordenes/${o.id}/recibir/`}
+              renglones={meToca}
+              cierra
+              faltaMas={deOtros.length > 0}
+              onConfirmada={listo}
+              onVolver={() => setHaciendo(null)}
+            />
           )}
           {haciendo === 'cancelar' && cancelable && (
             <form

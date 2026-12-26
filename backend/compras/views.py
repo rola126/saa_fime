@@ -2,6 +2,7 @@
 
 from django.db.models import Q
 from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
@@ -15,7 +16,7 @@ from pagos.views import ConceptoViewSet
 
 from . import services
 from .hoja import generar_orden
-from .models import Orden, Renglon
+from .models import Orden, Renglon, Requerido, Requisicion
 from .serializers import (
     AutorizarSerializer,
     CancelarSerializer,
@@ -24,7 +25,9 @@ from .serializers import (
     OrdenSerializer,
     PedirSerializer,
     ProveedorSerializer,
+    RecibirLoPedidoSerializer,
     RecibirSerializer,
+    RequisicionSerializer,
 )
 
 
@@ -39,6 +42,38 @@ class AutorizaCompras(IsAuthenticated):
             super().has_permission(request, view)
             and permisos_de(request.user).autoriza_compras
         )
+
+
+def _maneja(usuario) -> bool:
+    """Ve las órdenes y lo que piden todos: quien compra o quien autoriza."""
+    permisos = permisos_de(usuario)
+    return permisos.maneja_compras or permisos.autoriza_compras
+
+
+class ManejaCompras(IsAuthenticated):
+    """Las órdenes y los proveedores no son de quien solo pide."""
+
+    message = "No tienes permiso para manejar las compras."
+
+    def has_permission(self, request, view) -> bool:
+        """Lo deciden los permisos del usuario."""
+        return super().has_permission(request, view) and _maneja(request.user)
+
+
+class _AccionesDeCompra(viewsets.GenericViewSet):
+    """Lo que comparten las solicitudes y las órdenes: leer lo mandado y contestar."""
+
+    lookup_value_regex = r"\d+"
+
+    def _respuesta(self, pk, codigo=status.HTTP_200_OK) -> Response:
+        """Como quedó."""
+        fila = self.get_queryset().get(pk=pk)
+        return Response(self.get_serializer(fila).data, status=codigo)
+
+    def _entrada(self, clase) -> dict:
+        entrada = clase(data=self.request.data)
+        entrada.is_valid(raise_exception=True)
+        return entrada.validated_data
 
 
 def _ultimas_compras(por: str, **de) -> Response:
@@ -68,6 +103,7 @@ class ProveedorViewSet(
 ):
     """A quién se le compra, y sus datos."""
 
+    permission_classes = [ManejaCompras]
     lookup_value_regex = r"\d+"
     serializer_class = ProveedorSerializer
     http_method_names = ["get", "post", "patch", "head", "options"]
@@ -92,20 +128,82 @@ class ProveedorViewSet(
         return _ultimas_compras("producto_id", orden__proveedor=self.get_object())
 
 
-class OrdenViewSet(
-    mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
+class RequisicionViewSet(
+    mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDeCompra
 ):
-    """Cualquiera del módulo la hace y la recibe; autorizarla lleva su permiso."""
+    """Cualquiera del módulo pide y sigue lo suyo; quien compra ve lo de todos."""
 
-    lookup_value_regex = r"\d+"
+    serializer_class = RequisicionSerializer
+
+    def get_queryset(self):
+        """Las que puede ver; en la lista, las que se buscan."""
+        qs = Requisicion.objects.select_related("creada_por").prefetch_related(
+            "renglones__descarto",
+            "renglones__comprados__recibidos",
+            "renglones__comprados__orden__proveedor",
+            "renglones__comprados__orden__recepciones",
+        )
+        if not _maneja(self.request.user):
+            qs = qs.filter(creada_por=self.request.user)
+        if self.action != "list":
+            return qs
+        params = self.request.query_params
+        qs = qs.en(params.get("estado", ""))
+        if texto := params.get("q", "").strip()[:60]:
+            renglones = Requerido.objects.filter(busca_nombre("nombre", texto))
+            busca = busca_nombre("motivo", texto) | Q(
+                pk__in=renglones.values("requisicion")
+            )
+            busca |= Q(creada_por__username__icontains=texto)
+            numero = texto.upper().removeprefix("SC-")
+            if numero.isascii() and numero.isdigit():
+                busca |= Q(pk=numero)
+            qs = qs.filter(busca)
+        return qs
+
+    def create(self, request):
+        """Queda a nombre de quien la pide."""
+        datos = self._entrada(RequisicionSerializer)
+        requisicion = services.solicitar(request.user, **datos)
+        return self._respuesta(requisicion.pk, status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"])
+    def descartar(self, request, pk=None):
+        """Lo que falta ya no se compra: lo dice quien lo pidió o quien compra."""
+        datos = self._entrada(CancelarSerializer)
+        services.descartar(self.get_object(), request.user, datos["motivo"])
+        return self._respuesta(pk)
+
+    @action(detail=True, methods=["post"])
+    def recibir(self, request, pk=None):
+        """Quien lo pidió confirma lo que llegó, sin tener que ver la orden."""
+        ordenes = Orden.objects.filter(
+            renglones__requerido__requisicion=self.get_object()
+        ).distinct()
+        datos = self._entrada(RecibirLoPedidoSerializer)
+        orden = get_object_or_404(ordenes, pk=datos.pop("orden"))
+        services.recibir(orden, request.user, **datos)
+        return self._respuesta(pk)
+
+
+class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDeCompra):
+    """Es de quien compra; autorizarla lleva su propio permiso."""
+
+    permission_classes = [ManejaCompras]
     serializer_class = OrdenSerializer
 
     def get_queryset(self):
         """Todas; en la lista, las que se buscan."""
         qs = Orden.objects.select_related(
-            "proveedor", "creada_por", "autorizada_por", "pedida_por", "cancelada_por"
+            "proveedor",
+            "creada_por",
+            "cambiada_por",
+            "autorizada_por",
+            "pedida_por",
+            "cancelada_por",
         ).prefetch_related(
             "renglones__recibidos",
+            "renglones__requerido__requisicion__creada_por",
             "recepciones__recibio",
             "recepciones__recibidos__renglon",
         )
@@ -129,16 +227,6 @@ class OrdenViewSet(
                 busca |= Q(pk=numero)
             qs = qs.filter(busca)
         return qs
-
-    def _respuesta(self, pk, codigo=status.HTTP_200_OK) -> Response:
-        """Como quedó."""
-        orden = self.get_queryset().get(pk=pk)
-        return Response(self.get_serializer(orden).data, status=codigo)
-
-    def _entrada(self, clase) -> dict:
-        entrada = clase(data=self.request.data)
-        entrada.is_valid(raise_exception=True)
-        return entrada.validated_data
 
     def create(self, request):
         """Queda por autorizar."""

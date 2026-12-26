@@ -18,6 +18,7 @@ en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de
 | Hecho, falta su visto bueno | Productos y compras (sección 10) | Lo que se vende y lo que se compra en una sola lista, proveedores y órdenes de compra | Pagos |
 | 7 | Cursos en línea y diplomados | Inscribirse, estudiar y terminar con constancia | Pagos, Trámites y el portal |
 | 8 | Badges | Insignias que cualquiera puede comprobar | La verificación con QR de Trámites |
+| Por acordar | Atención y seguimiento (CRM) | Saber quién se interesa en los cursos y servicios de la FIME, y darle seguimiento | La lista de clientes de Pagos |
 | Por acordar | Contabilidad de la FIME | Conciliar los ingresos **y los egresos** de la cuenta, como el banco de Dolibarr | La conciliación de Pagos |
 
 **Por qué este orden.** Pagos y Extracurriculares ya están resueltos en otros sistemas y no dependen de nada. Docentes va
@@ -99,8 +100,9 @@ planeó al principio; donde dice «recibo» u «orden» es la ficha.
 - **Documentos por elaborar:** lo ya pagado que falta entregar.
 - **Conceptos y precios:** solo el administrador.
 
-**Permisos:** `usa_pagos` (hacer recibos y ver lo que hay por elaborar) y `confirma_pagos` (confirmar, depósitos y sin
-pagar). Van separados porque quien confirma el pago no debería ser quien entrega el documento.
+**Permisos:** `usa_pagos` (hacer fichas), `confirma_pagos` (caja: validar, anular y ver el corte) y `concilia_pagos` (contabilidad:
+cotejar con el banco y ver el corte). Van separados para que quien recibe el dinero no sea quien lo coteja; lo conciliado, caja
+no lo anula.
 
 **Reglas que ya están decididas** (en `docs/requisitos.md` del portal):
 
@@ -240,14 +242,28 @@ de compra.
   número de pedido de él) → llegó una parte → recibida, o cancelada con su motivo. Lo autorizado ya no se cambia. Si alguien la
   cambia mientras otra persona la ve, no se autoriza lo que no se vio. Lo que se escribe por primera vez (proveedor o
   producto) se registra solo.
-- **Permisos:** `usa_compras` (hacer órdenes y confirmar lo que llega) y `autoriza_compras` (autorizar, y cancelar lo ya autorizado). Van
-  separados para que quien pide no sea quien autoriza. Por lo mismo, con una orden autorizada los datos del proveedor solo los
-  cambia quien autoriza.
+- **Solicitud de compra**, para que el flujo empiece donde nace la necesidad (la persona lo aprobó ese día): el área dice qué y para qué, la
+  orden sale de ahí sin volver a capturar, y lo confirma al llegar quien lo pidió.
+- **Permisos:** `usa_compras` (pedir y confirmar lo suyo), `maneja_compras` (hacer las órdenes) y `autoriza_compras` (autorizar, y
+  cancelar lo ya autorizado). Nadie autoriza lo que él mismo pidió, hizo o cambió, salvo el administrador. Por lo mismo, con una orden
+  autorizada los datos del proveedor solo los cambia quien autoriza.
 
-**Se dejó fuera, por ahora:** existencias (sección 3), guardar la factura del proveedor y ligar la
-compra con el retiro del banco (sección 9).
+**Quién hace qué** (100 trabajadores; administran tres personas):
 
-**Por confirmar:** quién autoriza y si depende del monto; si la Universidad pide su propio formato o folio; qué comprobante
+| Persona | Le toca |
+|---|---|
+| Jefes de área | Pedir y confirmar que llegó |
+| Contadora | Hacer las órdenes, guardar la factura, pagar y conciliar con el banco |
+| Secretario administrativo | Autorizar todas las compras, sin importar el monto |
+| Secretaria de caja | Validar lo que pagan los alumnos y los externos |
+
+**Lo que sigue, en este orden:** 1) la factura del proveedor y su pago; 2) conciliar los retiros del banco (sección 9); 3) la pantalla del
+secretario: qué falta autorizar, qué entró, qué salió y qué no cuadra.
+
+**Se dejó fuera, por ahora:** existencias (sección 3), comprar una misma cosa pedida en dos órdenes, cambiar una solicitud ya enviada (se
+cierra y se hace otra) y avisarle por correo a quien pidió.
+
+**Por confirmar:** quién autoriza cuando no está el secretario administrativo; si la Universidad pide su propio formato o folio; qué comprobante
 se guarda de cada compra; si hay cosas con IVA y sin IVA en una misma orden.
 
 ## Cuándo está terminado un módulo

@@ -70,6 +70,19 @@ class ConfirmaPagos(IsAuthenticated):
         )
 
 
+class ConciliaPagos(IsAuthenticated):
+    """El administrador o quien coteja los pagos con el banco."""
+
+    message = "No tienes permiso para conciliar pagos."
+
+    def has_permission(self, request, view) -> bool:
+        """Lo deciden los permisos del usuario."""
+        return (
+            super().has_permission(request, view)
+            and permisos_de(request.user).concilia_pagos
+        )
+
+
 def _quien(ficha: Ficha) -> str:
     """Quién usó el código de esa ficha, para la bitácora."""
     return f"{ficha.tipo} {ficha.pagador.matricula}".strip()
@@ -372,9 +385,9 @@ class HistorialView(APIView):
 
 
 class CorteView(APIView):
-    """Cuánto se cobró en un periodo; es de quien valida los pagos."""
+    """Cuánto se cobró en un periodo; es de quien valida o concilia los pagos."""
 
-    permission_classes = [ConfirmaPagos]
+    permission_classes = [ConfirmaPagos | ConciliaPagos]
 
     def get(self, request):
         """Por concepto, y por mes con sus días."""
@@ -386,7 +399,7 @@ class CorteView(APIView):
 class ConciliacionView(APIView):
     """Qué pagos ya están en la cuenta del banco, y cuáles solo se validaron."""
 
-    permission_classes = [ConfirmaPagos]
+    permission_classes = [ConciliaPagos]
     parser_classes = [MultiPartParser]
 
     def get(self, request):
@@ -412,7 +425,7 @@ class ConciliacionView(APIView):
 class DepositoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """Los depósitos ya conciliados; y conciliar uno, o deshacerlo."""
 
-    permission_classes = [ConfirmaPagos]
+    permission_classes = [ConciliaPagos]
     serializer_class = ConciliadoSerializer
     lookup_value_regex = r"\d+"
 

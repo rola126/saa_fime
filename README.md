@@ -463,7 +463,7 @@ Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siemp
    quedó. Con ese código no se ve su nombre ni sus fotos, y nada se da por pagado. También puede ir a la ventanilla de su
    secretaria, que anota el aviso (con la clave, si la trae) o sube las fotos (hasta 4 por ficha; solo las ve quien entra a
    Pagos). La ficha queda **por validar**, aunque venza mientras tanto.
-4. Quien tenga el permiso de caja **valida** que se pagó: escribe el folio del ticket o la clave de rastreo, la fecha y el
+4. Quien tenga el permiso de caja (`confirma_pagos`) **valida** que se pagó: escribe el folio del ticket o la clave de rastreo, la fecha y el
    monto. El que dio el alumno ya viene puesto, para compararlo. Si pagó tarde u otra
    cantidad, hay que decir por qué se acepta.
    Si el aviso no se puede validar, lo **rechaza** con un motivo de la lista o escrito a mano: el alumno lo lee en la misma
@@ -505,7 +505,8 @@ en Trámites sale aparte, sin monto, y cada quien ve ahí los mismos documentos 
 - **Validado:** una persona revisó que se pagó, con el ticket o el comprobante. Con eso se libera la constancia.
 - **Conciliado:** su depósito ya aparece en la cuenta del banco.
 
-La **conciliación** (`/conciliacion`) es de quien valida pagos. Se bajan del banco los movimientos en Excel (`.csv`, `.xlsx`,
+La **conciliación** (`/conciliacion`) es de contabilidad (`concilia_pagos`), un permiso aparte del de caja: quien recibe el dinero no
+es quien lo coteja con el banco. Lo ya conciliado, caja no lo puede anular: antes lo deshace quien concilia. Se bajan del banco los movimientos en Excel (`.csv`, `.xlsx`,
 `.xls`) o texto y se suben ahí; el PDF no sirve. Busca las columnas por su título: una que empiece con «Fecha» y una de
 depósitos, abonos o créditos. Guarda solo los ingresos, nunca los retiros ni el saldo, y el mismo periodo se puede subir
 muchas veces sin repetirlos. De cada ingreso **propone** de quién es, por el folio o la clave que dio el alumno, su número de
@@ -515,7 +516,7 @@ Lo ya validado se concilia solo cuando coinciden día, monto y folio. Lo que sig
 conciliación equivocada se puede deshacer: la ficha sigue validada. Cada pago guarda como evidencia el renglón del banco, el
 archivo, quién lo subió y quién lo concilió.
 
-El **corte de caja** (`/corte`) es de quien valida pagos: cuánto se cobró en un periodo, por concepto, por quién pagó, y por mes con sus días,
+El **corte de caja** (`/corte`) es de quien valida y de quien concilia: cuánto se cobró en un periodo, por concepto, por quién pagó, y por mes con sus días,
 con lo conciliado en una columna y lo solo validado en otra. Va por la fecha del depósito, para compararlo con el estado de
 cuenta, y no cuenta lo anulado ni lo marcado a mano en Trámites.
 
@@ -566,17 +567,26 @@ su contraseña. Para quitarle la cuenta a alguien: `/admin/`, Cuentas.
 
 Llega apagado: se enciende en Módulos. Sirve para lo que se compra y para tener en una sola lista lo que se vende.
 
-1. **Se hace la orden:** el proveedor, qué se pide, cuánto y su costo sin IVA. El proveedor o el producto que se escribe por primera
-   vez se registra solo; después se elige de la lista. Cada renglón lleva dos **números de parte**, opcionales: el nuestro, que
+| Quién | Permiso | Qué hace |
+|---|---|---|
+| Las áreas | `usa_compras` | Piden lo que necesitan, ven en qué va lo suyo y confirman que llegó. No ven costos ni lo de otros |
+| Quien compra | `maneja_compras` | Hace las órdenes y las manda al proveedor; recibe lo que nadie pidió con solicitud |
+| Quien autoriza | `autoriza_compras` | Autoriza lo que hicieron otros. Lo que uno mismo pidió, hizo o cambió lo autoriza otra persona, o el administrador |
+
+1. **El área lo pide** (`/requisiciones`): para qué lo necesita, qué y cuánto. Queda con su folio (`SC-0001`) y ahí mismo se ve en qué va
+   cada cosa. Si no se va a comprar, o ya no hace falta, se cierra con su motivo.
+2. **Se hace la orden**, desde la solicitud y sin volver a capturar, o directo: el proveedor, qué se pide, cuánto y su costo sin IVA. El
+   proveedor o el producto que se escribe por primera vez se registra solo; después se elige de la lista. Cada renglón lleva dos **números de parte**, opcionales: el nuestro, que
    queda en el catálogo y no se repite, y el del proveedor. Al volver a comprarle lo mismo salen los dos, con el último costo.
-2. **Alguien con permiso la autoriza.** Mientras tanto se puede cambiar; autorizada, ya no.
-3. **Se le pide al proveedor:** sale su hoja en PDF, con su folio (`OC-0001`), y se marca como pedida: qué día, cómo (correo, WhatsApp,
+3. **Otra persona, con permiso, la autoriza.** Mientras tanto se puede cambiar; autorizada, ya no.
+4. **Se le pide al proveedor:** sale su hoja en PDF, con su folio (`OC-0001`), y se marca como pedida: qué día, cómo (correo, WhatsApp,
    teléfono, en persona o en su página) y el número de pedido que le puso él, aunque lo dé después.
-4. **Se confirma la recepción**, producto por producto: cuánto llegó, qué día, con qué remisión o factura, y si algo venía mal. Si llega
+5. **Se confirma la recepción**, producto por producto: lo que salió de una solicitud lo confirma quien lo pidió (o quien autoriza, si
+   no está), y lo demás, quien compra. Se anota cuánto llegó, qué día, con qué remisión o factura, y si algo venía mal. Si llega
    en partes, la orden sigue abierta hasta que llegue lo demás, o hasta que se marque que ya no va a llegar y por qué. Queda
    quién recibió cada entrega. Si se anotó mal, quien autoriza quita la última.
-5. **Si ya no se va a comprar**, se cancela con su motivo, siempre que no haya llegado nada; lo ya autorizado solo lo cancela quien
-   autoriza.
+6. **Si ya no se va a comprar**, la orden se cancela con su motivo, siempre que no haya llegado nada; lo ya autorizado solo lo cancela
+   quien autoriza. Lo que venía de una solicitud vuelve a quedar por atender.
 
 En **Productos y servicios** (solo el administrador) está todo el catálogo: cada cosa dice si se vende, si se compra o las dos, y a
 quién se le ha comprado, con qué número de parte y a cuánto. Lo que
@@ -651,7 +661,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien valida pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
 | `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra, y `para` quién; crear y cambiar, **solo admin** |
 | `GET /api/pagos/alumnos/{matricula}/` | Nombre del alumno, para no hacerle la ficha a otro, y si ya egresó |
-| `GET/POST /api/pagos/conciliacion/` | **Quien valida pagos**: los ingresos del banco contra los pagos entre `desde` y `hasta`, y subir los movimientos (`archivo`, multipart, 5 MB) |
+| `GET/POST /api/pagos/conciliacion/` | **Quien concilia**: los ingresos del banco contra los pagos entre `desde` y `hasta`, y subir los movimientos (`archivo`, multipart, 5 MB) |
 | `GET /api/pagos/depositos/` | **Quien valida pagos**: los ya conciliados entre `desde` y `hasta` (`page`) |
 | `POST /api/pagos/depositos/{id}/conciliar/`, `…/deshacer/` | **Quien valida pagos**: de qué `ficha` es ese ingreso (y `motivo` si no cuadra) o, si no tiene ficha, `concepto`: qué fue. Si la ficha no estaba validada, la valida. Deshacer no quita la validación |
 | `GET /api/pagos/corte/` | **Quien valida pagos**: lo cobrado entre `desde` y `hasta` (días de depósito, inclusivos; opcionales): `conciliado` y `validado` aparte, igual en `por_concepto`, en `por_tipo` y en `por_mes` con sus `dias` |
@@ -664,7 +674,9 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/solicitudes/`, `…/{id}/`, `…/{id}/captura/` | Lo que piden los alumnos (`estado=atendidas` para lo ya atendido, `q`, `page`) y sus datos para «Nuevo documento» |
 | `POST /api/solicitudes/{id}/emitir/`, `…/rechazar/` | Hacer el documento, con lo mismo que `POST /api/documentos/`, o rechazarla con `motivo` |
 | `POST /api/solicitudes/codigos/` | Dar a un alumno (`matricula`) su código para entrar; solo se ve en esa respuesta |
-| `GET/POST /api/compras/ordenes/`, `GET/PATCH …/{id}/` | Órdenes de compra (`estado`, `q`, `page`): `proveedor`, `renglones` (`nombre`, `numero`, `numero_proveedor`, `unidad`, `cantidad`, `costo`), `iva` (16, 8 o 0) y `notas`. Autorizada ya no se cambia |
+| `GET/POST /api/compras/requisiciones/`, `GET …/{id}/` | Lo que piden las áreas (`estado`, `q`, `page`): `motivo` y `renglones` (`nombre`, `cantidad`, `unidad`). Quien solo pide ve las suyas |
+| `POST /api/compras/requisiciones/{id}/descartar/`, `…/recibir/` | Cerrar con `motivo` lo que no tiene orden; y quien lo pidió confirma lo que llegó de una `orden`, con los datos de una recepción |
+| `GET/POST /api/compras/ordenes/`, `GET/PATCH …/{id}/` | **Quien compra o autoriza**, igual que todo lo de órdenes y proveedores (`estado`, `q`, `page`): `proveedor`, `renglones` (`requerido`, lo que alguien pidió; `nombre`, `numero`, `numero_proveedor`, `unidad`, `cantidad`, `costo`), `iva` (16, 8 o 0) y `notas`. Autorizada ya no se cambia |
 | `POST /api/compras/ordenes/{id}/autorizar/` | **Quien autoriza compras**: `cambiada`, la de la orden que vio |
 | `POST /api/compras/ordenes/{id}/pedir/` | Ya se le pidió al proveedor: `fecha`, `medio` y `pedido_proveedor`, su número. Otra vez, lo corrige |
 | `POST /api/compras/ordenes/{id}/recibir/`, `…/cancelar/`, `GET …/pdf/` | Confirmar una entrega: `renglones` (`id`, `cantidad`), `fecha`, `remision`, `notas` y `cerrar` si lo que falta ya no va a llegar; cancelar con `motivo` (lo autorizado, solo quien autoriza); y la hoja, solo de lo autorizado |

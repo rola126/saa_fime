@@ -73,6 +73,8 @@ class PerfilView(APIView):
                     "configura": perfil.configura_tramites,
                     "mantenimiento": perfil.mantenimiento,
                     "confirma_pagos": perfil.confirma_pagos,
+                    "concilia_pagos": perfil.concilia_pagos,
+                    "maneja_compras": perfil.maneja_compras,
                     "autoriza_compras": perfil.autoriza_compras,
                 },
                 "correo_configurado": settings.CORREO_ACTIVO,

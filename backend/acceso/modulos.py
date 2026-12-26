@@ -88,7 +88,11 @@ MODULOS = (
             ("usa_pagos", "Entrar: hacer fichas de pago y ver si ya se pagaron"),
             (
                 "confirma_pagos",
-                "Caja: validar pagos, conciliarlos, anularlos y ver el corte",
+                "Caja: validar pagos, anularlos y ver el corte",
+            ),
+            (
+                "concilia_pagos",
+                "Contabilidad: conciliar los pagos con el banco y ver el corte",
             ),
         ),
     ),
@@ -107,13 +111,18 @@ MODULOS = (
     Modulo(
         clave="compras",
         nombre="Productos y compras",
-        descripcion="Lo que se compra y se vende, proveedores y órdenes de compra.",
+        descripcion="Pedir lo que hace falta, órdenes de compra y proveedores.",
         rutas=("/api/compras",),
         permisos=(
-            ("usa_compras", "Entrar: hacer órdenes de compra y confirmar lo que llega"),
+            ("usa_compras", "Entrar: pedir lo que necesita y confirmar que le llegó"),
+            (
+                "maneja_compras",
+                "Comprar: hacer las órdenes, mandarlas al proveedor y recibir",
+            ),
             (
                 "autoriza_compras",
-                "Autorizar órdenes, cancelar las ya autorizadas y corregir recepciones",
+                "Autorizar órdenes de otros, cancelar las ya autorizadas y corregir "
+                "recepciones",
             ),
         ),
     ),

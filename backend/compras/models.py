@@ -1,4 +1,4 @@
-"""Las órdenes de compra y lo que lleva cada una.
+"""Lo que se pide comprar, las órdenes que salen de ahí y lo que lleva cada una.
 
 Los productos y servicios están en ``pagos.Concepto`` y los proveedores en
 ``pagos.Tercero``: son los mismos que se venden y los mismos clientes, como en Dolibarr.
@@ -8,7 +8,8 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
+from django.db.models import Exists, F, OuterRef, Q, Sum
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from pagos.models import Concepto, Tercero
@@ -65,6 +66,7 @@ class Orden(models.Model):
     creada_por = models.ForeignKey(**USUARIO)
     # Con ella se sabe si cambió mientras alguien la veía para autorizarla.
     cambiada = models.DateTimeField(auto_now=True)
+    cambiada_por = models.ForeignKey(**USUARIO, null=True)
     autorizada = models.DateTimeField(null=True)
     autorizada_por = models.ForeignKey(**USUARIO, null=True)
     pedida = models.DateField(null=True)
@@ -118,10 +120,104 @@ class Orden(models.Model):
         return self.subtotal + self.monto_iva
 
 
+class RequisicionQuerySet(models.QuerySet):
+    """Las busca según en qué van; dice lo mismo que ``Requisicion.situacion``."""
+
+    def en(self, situacion: str):
+        """Con otra cosa, todas."""
+        suyos = Requerido.objects.filter(requisicion=OuterRef("pk"))
+        vivos = Renglon.objects.filter(orden__cancelada=None)
+        falta = Exists(
+            suyos.filter(~Exists(vivos.filter(requerido=OuterRef("pk"))), motivo="")
+        )
+        llego = Coalesce(Sum("recibidos__cantidad"), Decimal(0))
+        en_camino = Exists(
+            vivos.filter(orden__recibida=None, requerido__requisicion=OuterRef("pk"))
+            .annotate(llego=llego)
+            .filter(llego__lt=F("cantidad"))
+        )
+        filtros = {
+            "por_atender": [falta],
+            "en_compra": [~falta, en_camino],
+            "terminada": [~falta, ~en_camino],
+        }
+        return self.filter(*filtros.get(situacion, []))
+
+
+class Requisicion(models.Model):
+    """Una solicitud de compra: qué necesita alguien y para qué. No lleva costos."""
+
+    motivo = models.CharField("para qué se necesita", max_length=300)
+    creada = models.DateTimeField(default=timezone.now)
+    creada_por = models.ForeignKey(**USUARIO)
+
+    objects = RequisicionQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-id"]
+        verbose_name_plural = "requisiciones"
+
+    def __str__(self):
+        return self.folio
+
+    @property
+    def folio(self) -> str:
+        """Número con el que se le nombra: ``SC-0001``."""
+        return f"SC-{self.pk:04d}"
+
+    @property
+    def situacion(self) -> str:
+        """Lo más atrasado de lo que lleva es lo que cuenta."""
+        van = {r.situacion for r in self.renglones.all()}
+        if "por_atender" in van:
+            return "por_atender"
+        if van <= {"recibida", "descartada"}:
+            return "terminada" if "recibida" in van else "descartada"
+        return "en_compra"
+
+
+class Requerido(models.Model):
+    """Una de las cosas que se necesitan; va en una sola orden a la vez."""
+
+    requisicion = models.ForeignKey(
+        Requisicion, on_delete=models.CASCADE, related_name="renglones"
+    )
+    nombre = models.CharField(max_length=120)
+    unidad = models.CharField(max_length=20, blank=True)
+    cantidad = models.DecimalField(max_digits=8, decimal_places=2)
+    # Si no se va a comprar: por qué, quién lo decidió y cuándo.
+    motivo = models.CharField(max_length=300, blank=True)
+    descarto = models.ForeignKey(**USUARIO, null=True)
+    descartado = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"{self.cantidad} × {self.nombre}"  # noqa: RUF001
+
+    @property
+    def comprado(self) -> "Renglon | None":
+        """En qué orden va; si esa se cancela, vuelve a faltar."""
+        vivos = (r for r in self.comprados.all() if not r.orden.cancelada)
+        return next(vivos, None)
+
+    @property
+    def situacion(self) -> str:
+        """En qué va, solo esto."""
+        if comprado := self.comprado:
+            return comprado.situacion
+        return "descartada" if self.motivo else "por_atender"
+
+
 class Renglon(models.Model):
     """Una cosa de las que se piden, con su costo sin IVA."""
 
     orden = models.ForeignKey(Orden, on_delete=models.CASCADE, related_name="renglones")
+    # Lo que alguien pidió y aquí se compra; vacío si nadie lo pidió en el sistema.
+    requerido = models.ForeignKey(
+        Requerido, on_delete=models.PROTECT, null=True, related_name="comprados"
+    )
     producto = models.ForeignKey(Concepto, on_delete=models.PROTECT, related_name="+")
     # Copias: si el catálogo cambia, lo ya autorizado dice lo mismo.
     nombre = models.CharField(max_length=120)
@@ -148,6 +244,15 @@ class Renglon(models.Model):
     def recibido(self) -> Decimal:
         """Cuánto ha llegado, en todas sus entregas."""
         return sum((r.cantidad for r in self.recibidos.all()), Decimal("0.00"))
+
+    @property
+    def situacion(self) -> str:
+        """Como la de su orden, pero contando solo lo que ha llegado de esto."""
+        if self.orden.situacion not in ("parcial", "recibida"):
+            return self.orden.situacion
+        if self.orden.recibida or self.recibido >= self.cantidad:
+            return "recibida"
+        return "parcial" if self.recibido else "pedida"
 
 
 class Recepcion(models.Model):

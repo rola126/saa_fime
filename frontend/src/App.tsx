@@ -27,6 +27,7 @@ import Login from './pages/Login'
 import Mantenimiento from './pages/Mantenimiento'
 import Pagos from './pages/Pagos'
 import Proveedores from './pages/Proveedores'
+import Requisiciones from './pages/Requisiciones'
 import Servicios from './pages/Servicios'
 import Solicitudes from './pages/Solicitudes'
 import Verificar from './pages/Verificar'
@@ -51,6 +52,7 @@ export default function App() {
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="pagos/:id?" element={<Pagos />} />
             <Route path="solicitudes/:id?" element={<Solicitudes />} />
+            <Route path="requisiciones/:id?" element={<Requisiciones />} />
             <Route path="compras/:id?" element={<Compras />} />
             <Route path="productos" element={<Conceptos completo />} />
             <Route path="proveedores" element={<Proveedores />} />

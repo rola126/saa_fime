@@ -142,6 +142,8 @@ export interface Perfil {
     configura?: boolean
     mantenimiento: boolean
     confirma_pagos?: boolean
+    concilia_pagos?: boolean
+    maneja_compras?: boolean
     autoriza_compras?: boolean
   }
 }
@@ -168,8 +170,12 @@ export interface Permisos {
   configura_tramites: boolean
   /** Ver y atender las fallas de todos. */
   mantenimiento: boolean
-  /** Validar pagos, conciliarlos, anularlos y ver el corte. */
+  /** Validar pagos, anularlos y ver el corte. */
   confirma_pagos: boolean
+  /** Cotejar los pagos con el banco. */
+  concilia_pagos: boolean
+  /** Hacer las órdenes de compra; pedir lo que hace falta va con entrar. */
+  maneja_compras: boolean
   /** Autorizar órdenes de compra, y cancelar las ya autorizadas. */
   autoriza_compras: boolean
   /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
@@ -618,8 +624,44 @@ export interface RenglonDeOrden {
   cantidad: string
   costo: string
   importe: string
+  /** Lo que alguien pidió y aquí se compra. */
+  requerido: number | null
+  pedido?: Pick<Requisicion, 'id' | 'folio' | 'motivo'> & { pidio: string }
   /** Cuánto ha llegado, en todas sus entregas. */
   recibido: string
+}
+
+/** Una de las cosas que alguien necesita, y en qué va. */
+export interface Requerido {
+  id: number
+  nombre: string
+  unidad: string
+  cantidad: string
+  situacion: Exclude<SituacionOrden, 'cancelada'> | 'por_atender' | 'descartada'
+  /** Cómo se está comprando, sin costos. */
+  comprado:
+    | (Pick<RenglonDeOrden, 'id' | 'nombre' | 'unidad' | 'cantidad' | 'recibido'> & {
+        orden: number
+        folio: string
+        proveedor: string
+      })
+    | null
+  /** Por qué no se va a comprar. */
+  motivo: string
+  descarto: string | null
+  descartado: string | null
+}
+
+/** Una solicitud de compra: qué se necesita y para qué. */
+export interface Requisicion {
+  id: number
+  /** «SC-0001». */
+  folio: string
+  motivo: string
+  renglones: Requerido[]
+  situacion: 'por_atender' | 'en_compra' | 'terminada' | 'descartada'
+  creada: string
+  creada_por: string
 }
 
 export interface Recepcion {
@@ -648,6 +690,7 @@ export interface OrdenDeCompra {
   situacion: SituacionOrden
   /** Se regresa al autorizar, para no autorizar algo que cambió mientras se veía. */
   cambiada: string
+  cambiada_por: string | null
   creada: string
   creada_por: string
   autorizada: string | null

@@ -7,6 +7,7 @@ import type {
   FichaDePago,
   OrdenDeCompra,
   Pagina,
+  Requisicion,
   ResumenAlumnos,
   ResumenReporte,
   SolicitudEnLinea,
@@ -15,7 +16,7 @@ import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import { Tendencia } from '../components/administracion/Graficas'
 import { Interruptor } from '../components/Circuito'
-import { usa } from '../modulos'
+import { manejaCompras, usa } from '../modulos'
 import { haceCuanto, hoyEnTexto } from '../utils/fecha'
 
 const CADA_MINUTO = 60_000
@@ -80,6 +81,8 @@ export default function Inicio() {
   const tramites = usa(perfil, 'tramites')
   const mantenimiento = usa(perfil, 'mantenimiento')
   const pagos = usa(perfil, 'pagos')
+  const compras = usa(perfil, 'compras')
+  const compra = perfil !== null && manejaCompras(perfil)
   const rastrea = perfil?.es_admin || perfil?.permisos?.confirma_pagos
   const veReportes = tramites && (perfil?.es_admin || perfil?.permisos?.ve_reportes)
   const emite = tramites && perfil?.permisos?.emite !== false
@@ -105,8 +108,13 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
-  const compras = useDatos<Pagina<OrdenDeCompra>>(
-    usa(perfil, 'compras') ? '/compras/ordenes/?estado=por_autorizar' : null,
+  const pedidos = useDatos<Pagina<Requisicion>>(
+    compras ? '/compras/requisiciones/?estado=por_atender' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
+  const ordenes = useDatos<Pagina<OrdenDeCompra>>(
+    compras && compra ? '/compras/ordenes/?estado=por_autorizar' : null,
     ERROR,
     CADA_MINUTO,
   )
@@ -120,7 +128,7 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
-  const error = [cobrar, fallas, fichas, solicitudes, compras, reporte, alumnos].find(
+  const error = [cobrar, fallas, fichas, solicitudes, pedidos, ordenes, reporte, alumnos].find(
     (d) => d.error,
   )?.error
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
@@ -143,6 +151,11 @@ export default function Inicio() {
           {pagos && (
             <Link className="btn secundario" to="/pagos/nueva">
               Nueva ficha de pago
+            </Link>
+          )}
+          {compras && (
+            <Link className="btn secundario" to="/requisiciones/nueva">
+              Pedir una compra
             </Link>
           )}
         </div>
@@ -201,14 +214,23 @@ export default function Inicio() {
             atencion={rastrea && fichas.datos.count > 0}
           />
         )}
-        {compras.datos && (
+        {pedidos.datos && (
+          <Ramal
+            a="/requisiciones"
+            valor={pedidos.datos.count}
+            texto="Compras pedidas"
+            nota={pedidos.datos.count ? 'Falta hacer su orden' : 'Ninguna pendiente'}
+            atencion={compra && pedidos.datos.count > 0}
+          />
+        )}
+        {ordenes.datos && (
           <Ramal
             a="/compras"
-            valor={compras.datos.count}
+            valor={ordenes.datos.count}
             texto="Compras por autorizar"
-            nota={compras.datos.count ? 'Falta autorizarlas' : 'Ninguna pendiente'}
+            nota={ordenes.datos.count ? 'Falta autorizarlas' : 'Ninguna pendiente'}
             atencion={
-              (perfil?.es_admin || perfil?.permisos?.autoriza_compras) && compras.datos.count > 0
+              (perfil?.es_admin || perfil?.permisos?.autoriza_compras) && ordenes.datos.count > 0
             }
           />
         )}

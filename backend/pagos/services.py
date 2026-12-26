@@ -15,6 +15,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.serializers import ValidationError
 
 from constancias.models import Alumno, Documento, permisos_de
@@ -273,6 +274,11 @@ def confirmar_pago(
 def anular_pago(ficha: Ficha, usuario, *, pago: int, motivo: str) -> None:
     """Anula una confirmación equivocada y conserva su registro."""
     ficha = Ficha.objects.select_for_update().get(pk=ficha.pk)
+    # Lo que ya se cotejó con el banco no lo cambia quien cobra.
+    conciliado = Deposito.objects.filter(pago=pago, pago__ficha=ficha).exists()
+    if conciliado and not permisos_de(usuario).concilia_pagos:
+        msg = "Ya está conciliado: antes, quien concilia tiene que deshacerlo."
+        raise PermissionDenied(msg)
     # Se anula la que se vio en pantalla, no otra que llegó después.
     if not ficha.pagos.filter(pk=pago, anulado=None).update(
         motivo_anulacion=motivo, anulado_por=usuario, anulado=timezone.now()

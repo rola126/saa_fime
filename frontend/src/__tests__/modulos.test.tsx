@@ -96,6 +96,14 @@ describe('Inicio', () => {
     expect(pedidas.map((p) => p.ruta)).toEqual(['/api/pagos/fichas/?estado=por_rastrear'])
   })
 
+  it('quien solo pide una compra no ve las órdenes', async () => {
+    perfil = { modulos: ['compras'], permisos: PERMISOS }
+    const pedidas = abrir('/')
+    expect(await screen.findByText('Compras pedidas')).toBeInTheDocument()
+    expect(screen.queryByText('Compras por autorizar')).not.toBeInTheDocument()
+    expect(pedidas.map((p) => p.ruta)).toEqual(['/api/compras/requisiciones/?estado=por_atender'])
+  })
+
   it('no pregunta nada de un módulo apagado', () => {
     perfil = { es_admin: true, modulos: [], permisos: PERMISOS }
     const pedidas = abrir('/')

@@ -318,6 +318,7 @@ export default function Pagos() {
           id={id}
           onCambio={recargar}
           confirma={perfil?.es_admin || perfil?.permisos?.confirma_pagos === true}
+          concilia={perfil?.es_admin || perfil?.permisos?.concilia_pagos === true}
           onGuardada={guardada}
           onCerrar={cerrar}
         />
@@ -478,6 +479,7 @@ function FormNueva({ documento, onHecha, onCancelar }: FormNuevaProps) {
 interface FichaProps {
   id: string
   confirma: boolean
+  concilia: boolean
   /** Cambió, pero el panel sigue abierto. */
   onCambio: () => void
   onGuardada: (aviso: string) => void
@@ -485,7 +487,7 @@ interface FichaProps {
 }
 
 /** La ficha con su recorrido y, para quien valida, los datos del pago. */
-function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
+function Ficha({ id, confirma, concilia, onCambio, onGuardada, onCerrar }: FichaProps) {
   const {
     datos: f,
     error,
@@ -618,7 +620,15 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
           {confirma && f.situacion === 'por_rastrear' && (
             <FormRechazar ficha={f} onGuardada={onGuardada} />
           )}
-          {confirma && vigente && <FormAnular ficha={f} pago={vigente} onGuardada={onGuardada} />}
+          {confirma && vigente && (concilia || !vigente.deposito) && (
+            <FormAnular ficha={f} pago={vigente} onGuardada={onGuardada} />
+          )}
+          {confirma && vigente?.deposito && !concilia && (
+            <p className="ayuda">
+              Ya está conciliado con el banco. Para anularlo, quien concilia tiene que deshacerlo
+              antes.
+            </p>
+          )}
         </>
       )}
     </Panel>

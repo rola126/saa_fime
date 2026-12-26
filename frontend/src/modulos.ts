@@ -18,6 +18,9 @@ export interface Area {
 }
 
 const admin = (p: Perfil) => p.es_admin
+/** Ve las órdenes y lo que piden todos; quien solo pide, lo suyo. */
+export const manejaCompras = (p: Perfil) =>
+  p.es_admin || p.permisos?.maneja_compras || p.permisos?.autoriza_compras
 const configura = (p: Perfil) => p.es_admin || p.permisos?.configura
 
 /** El menú: un área por módulo, con la misma clave que en `acceso/modulos.py`. */
@@ -49,9 +52,13 @@ const AREAS: Area[] = [
       {
         a: '/conciliacion',
         texto: 'Conciliación',
-        ve: (p) => p.es_admin || p.permisos?.confirma_pagos,
+        ve: (p) => p.es_admin || p.permisos?.concilia_pagos,
       },
-      { a: '/corte', texto: 'Corte de caja', ve: (p) => p.es_admin || p.permisos?.confirma_pagos },
+      {
+        a: '/corte',
+        texto: 'Corte de caja',
+        ve: (p) => p.es_admin || p.permisos?.confirma_pagos || p.permisos?.concilia_pagos,
+      },
       { a: '/administracion/conceptos', texto: 'Conceptos y precios', ve: admin },
     ],
   },
@@ -64,9 +71,10 @@ const AREAS: Area[] = [
     clave: 'compras',
     nombre: 'Compras',
     enlaces: [
-      { a: '/compras', texto: 'Órdenes de compra' },
+      { a: '/requisiciones', texto: 'Solicitudes de compra' },
+      { a: '/compras', texto: 'Órdenes de compra', ve: manejaCompras },
       { a: '/productos', texto: 'Productos y servicios', ve: admin },
-      { a: '/proveedores', texto: 'Proveedores' },
+      { a: '/proveedores', texto: 'Proveedores', ve: manejaCompras },
     ],
   },
   {
@@ -126,6 +134,8 @@ export const NINGUNO: Permisos = {
   configura_tramites: false,
   mantenimiento: false,
   confirma_pagos: false,
+  concilia_pagos: false,
+  maneja_compras: false,
   autoriza_compras: false,
   quitados: [],
   documentos_quitados: [],

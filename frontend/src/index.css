@@ -1432,6 +1432,23 @@ h3 {
   margin-top: 0.4rem;
 }
 
+/* Lo que se pidió, cada cosa con su propio circuito */
+.caminos {
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.caminos > li {
+  padding: 0.8rem 0 1rem;
+  border-top: 2px solid var(--borde);
+}
+
+.caminos .circuito-corto {
+  display: block;
+  margin: 0.5rem 0;
+}
+
 .herramientas {
   display: flex;
   flex-wrap: wrap;

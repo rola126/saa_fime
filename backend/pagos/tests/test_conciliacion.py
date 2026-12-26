@@ -90,17 +90,17 @@ class ArchivoDelBancoTest(SimpleTestCase):
 class ConciliacionTest(BaseDePagos):
     def subir_banco(self, *renglones, usuario=None, contenido=None):
         archivo = SimpleUploadedFile("dic.csv", contenido or csv(*renglones))
-        return self.cliente(usuario or self.caja).post(
+        return self.cliente(usuario or self.conta).post(
             CONCILIACION, {"archivo": archivo}
         )
 
     def estado(self, **periodo):
-        r = self.cliente(self.caja).get(CONCILIACION, periodo)
+        r = self.cliente(self.conta).get(CONCILIACION, periodo)
         self.assertEqual(r.status_code, 200, r.data)
         return r.data
 
     def conciliar(self, deposito, ficha, usuario=None, **extra):
-        return self.cliente(usuario or self.caja).post(
+        return self.cliente(usuario or self.conta).post(
             f"{DEPOSITOS}{deposito.pk}/conciliar/",
             {"ficha": ficha["id"], **extra},
             format="json",
@@ -115,7 +115,25 @@ class ConciliacionTest(BaseDePagos):
     def propuestas(self):
         return [(d["propuesta"], d["porque"]) for d in self.estado()["por_conciliar"]]
 
-    def test_solo_es_de_quien_confirma_pagos(self):
+    def test_caja_valida_y_contabilidad_concilia(self):
+        ficha = self.ficha()
+        pago = self.confirmar(ficha, clave="TICKET-1").data["pagos"][0]["id"]
+        self.assertEqual(self.confirmar(self.ficha(), self.conta).status_code, 403)
+        self.assertEqual(self.anular(ficha, pago, self.conta).status_code, 403)
+        caja = self.cliente(self.caja)
+        self.assertEqual(caja.get(CONCILIACION).status_code, 403)
+        self.assertEqual(self.subir_banco((0, "SPEI TICKET-1", "80")).status_code, 200)
+        ruta = f"{DEPOSITOS}{Deposito.objects.get().pk}/deshacer/"
+        self.assertEqual(caja.post(ruta).status_code, 403)
+        for usuario in (self.caja, self.conta):
+            r = self.cliente(usuario).get("/api/pagos/corte/")
+            self.assertEqual(r.status_code, 200)
+        # Lo ya cotejado con el banco, caja no lo anula hasta que se deshaga.
+        self.assertEqual(self.anular(ficha, pago).status_code, 403)
+        self.assertEqual(self.cliente(self.conta).post(ruta).status_code, 200)
+        self.assertEqual(self.anular(ficha, pago).status_code, 200)
+
+    def test_solo_es_de_quien_concilia_pagos(self):
         ficha = self.ficha()
         self.assertEqual(self.subir_banco((0, "A", "80")).status_code, 200)
         deposito = Deposito.objects.get()
@@ -151,7 +169,7 @@ class ConciliacionTest(BaseDePagos):
         self.assertEqual(pago["clave"], "MBAN-0123")
         self.assertEqual(pago["deposito"]["descripcion"], "SPEI RASTREO MBAN0123")
         self.assertEqual(pago["deposito"]["archivo"], "dic.csv")
-        self.assertEqual(pago["deposito"]["subido_por"], "caja")
+        self.assertEqual(pago["deposito"]["subido_por"], "conta")
         estado = self.estado()
         self.assertEqual(estado["conciliado"], {"pagos": 1, "total": "80.00"})
         self.assertEqual(estado["falta"], {"pagos": 0, "total": "0.00"})
@@ -296,32 +314,32 @@ class ConciliacionTest(BaseDePagos):
         ficha = self.ficha()
         self.subir_banco((0, "EFECTIVO", "80"))
         self.conciliar(Deposito.objects.get(), ficha)
-        r = self.anular(ficha, Pago.objects.get().pk)
+        r = self.anular(ficha, Pago.objects.get().pk, self.admin)
         self.assertEqual(r.status_code, 200)
         self.assertEqual(self.estado()["falta"]["pagos"], 1)
         r = self.conciliar(Deposito.objects.get(), ficha)
         self.assertEqual(r.status_code, 200)
 
     def conciliados(self, usuario=None, **periodo):
-        return self.cliente(usuario or self.caja).get(DEPOSITOS, periodo)
+        return self.cliente(usuario or self.conta).get(DEPOSITOS, periodo)
 
     def test_un_ingreso_que_no_es_de_un_alumno_se_concilia_diciendo_que_fue(self):
         self.subir_banco((0, "TRASPASO RECTORIA", "5000"), (0, "EFECTIVO", "80"))
         ingreso = Deposito.objects.get(monto=5000)
         ruta = f"{DEPOSITOS}{ingreso.pk}/conciliar/"
-        caja = self.cliente(self.caja)
+        conta = self.cliente(self.conta)
         for datos in ({}, {"concepto": " "}, {"concepto": "A", "ficha": 1}):
             with self.subTest(datos):
-                self.assertEqual(caja.post(ruta, datos).status_code, 400)
-        r = caja.post(ruta, {"concepto": "Apoyo de rectoría"})
+                self.assertEqual(conta.post(ruta, datos).status_code, 400)
+        r = conta.post(ruta, {"concepto": "Apoyo de rectoría"})
         self.assertEqual((r.status_code, r.data["ficha"]), (200, None))
-        self.assertEqual(caja.post(ruta, {"concepto": "Otra"}).status_code, 400)
+        self.assertEqual(conta.post(ruta, {"concepto": "Otra"}).status_code, 400)
 
         self.assertFalse(Pago.objects.exists())  # no se cobró nada a un alumno
         self.assertEqual(self.estado()["conciliado"]["total"], "5000.00")
         fila = self.conciliados().data["results"][0]
         self.assertEqual(fila["concepto"], "Apoyo de rectoría")
-        self.assertEqual(fila["conciliado_por"], "caja")
+        self.assertEqual(fila["conciliado_por"], "conta")
         antes = (HOY - timedelta(1)).isoformat()
         self.assertEqual(self.conciliados(hasta=antes).data["count"], 0)
         self.assertEqual(self.conciliados(self.sec).status_code, 403)
@@ -337,7 +355,7 @@ class ConciliacionTest(BaseDePagos):
         self.assertIsNone(fila["conciliado_por"])  # se ligó solo, por su folio
         ruta = f"{DEPOSITOS}{fila['id']}/deshacer/"
         self.assertEqual(self.cliente(self.sec).post(ruta).status_code, 403)
-        self.assertEqual(self.cliente(self.caja).post(ruta).status_code, 200)
+        self.assertEqual(self.cliente(self.conta).post(ruta).status_code, 200)
         self.assertEqual(self.situaciones(ficha), (["validada"], "80.00", "0.00"))
         self.assertEqual(self.estado()["falta"]["pagos"], 1)
 
@@ -363,6 +381,6 @@ class ConciliacionTest(BaseDePagos):
         for contenido in (b"%PDF-1.7", b"nada"):
             r = self.subir_banco(contenido=contenido)
             self.assertEqual((r.status_code, list(r.data)), (400, ["archivo"]))
-        r = self.cliente(self.caja).post(CONCILIACION, {})
+        r = self.cliente(self.conta).post(CONCILIACION, {})
         self.assertEqual(r.status_code, 400)
         self.assertEqual(Deposito.objects.count(), 2)

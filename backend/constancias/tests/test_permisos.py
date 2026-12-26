@@ -93,6 +93,8 @@ class PermisosTest(TestCase):
                 "configura_tramites": False,
                 "mantenimiento": False,
                 "confirma_pagos": False,
+                "concilia_pagos": False,
+                "maneja_compras": False,
                 "autoriza_compras": False,
                 "quitados": [],
                 "documentos_quitados": [],

@@ -1,4 +1,4 @@
-"""Hacer órdenes de compra y moverlas: por autorizar, autorizada, pedida y recibida.
+"""Pedir una compra, hacer su orden y moverla hasta que llega.
 
 Lo que no se puede hacer sale como ``ValidationError``, junto a su campo.
 """
@@ -7,11 +7,13 @@ from datetime import date, datetime
 
 from django.db import transaction
 from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.serializers import ValidationError
 
+from constancias.models import permisos_de
 from pagos.models import Concepto, Tercero
 
-from .models import Orden, Recepcion, Recibido, Renglon
+from .models import Orden, Recepcion, Recibido, Renglon, Requerido, Requisicion
 
 
 def _proveedor(nombre: str) -> Tercero:
@@ -66,6 +68,41 @@ def _apartar(orden: Orden, *situaciones: str) -> Orden:
 
 
 @transaction.atomic
+def solicitar(usuario, *, motivo: str, renglones: list[dict]) -> Requisicion:
+    """Pide que se compre algo; de ahí se hace su orden."""
+    requisicion = Requisicion.objects.create(creada_por=usuario, motivo=motivo)
+    for r in renglones:
+        Requerido.objects.create(requisicion=requisicion, **r)
+    return requisicion
+
+
+@transaction.atomic
+def descartar(requisicion: Requisicion, usuario, motivo: str) -> None:
+    """Lo que todavía no está en una orden ya no se compra; lo demás sigue."""
+    suyos = requisicion.renglones.select_for_update()
+    faltan = [r.pk for r in suyos if r.situacion == "por_atender"]
+    if not faltan:
+        msg = "Todo ya está en una orden. Ciérrala y vuelve a abrirla."
+        raise ValidationError({"detail": msg})
+    requisicion.renglones.filter(pk__in=faltan).update(
+        motivo=motivo, descarto=usuario, descartado=timezone.now()
+    )
+
+
+def _comprobar_pedidos(renglones: list[dict]) -> None:
+    """Lo que alguien pidió se compra una sola vez."""
+    claves = [r["requerido"].pk for r in renglones if r["requerido"]]
+    # Apartados: dos personas no hacen la orden de lo mismo a la vez.
+    pedidos = list(Requerido.objects.select_for_update().filter(pk__in=claves))
+    if len(pedidos) < len(claves) or any(p.situacion != "por_atender" for p in pedidos):
+        msg = (
+            "Algo de lo que se pidió ya está en otra orden o ya no se va a comprar. "
+            "Abre otra vez la solicitud."
+        )
+        raise ValidationError({"renglones": msg})
+
+
+@transaction.atomic
 def guardar(
     usuario,
     *,
@@ -79,11 +116,13 @@ def guardar(
     if orden:
         orden = _apartar(orden, "por_autorizar")
         orden.renglones.all().delete()
+        orden.cambiada_por = usuario
     else:
         orden = Orden(creada_por=usuario)
     orden.proveedor = _proveedor(proveedor)
     orden.iva, orden.notas = iva, notas
     orden.save()
+    _comprobar_pedidos(renglones)
     for r in renglones:
         producto = _producto(r["nombre"], r["unidad"], r["numero"])
         datos = {**r, "numero": producto.numero}
@@ -98,6 +137,16 @@ def autorizar(orden: Orden, usuario, vista: datetime) -> None:
     if orden.cambiada != vista:
         msg = "Alguien la cambió mientras la veías. Ábrela otra vez y revísala."
         raise ValidationError({"detail": msg})
+    pidieron = orden.renglones.values_list(
+        "requerido__requisicion__creada_por", flat=True
+    )
+    suya = {orden.creada_por_id, orden.cambiada_por_id, *pidieron}
+    if not usuario.is_staff and usuario.pk in suya:
+        msg = (
+            "Tú la hiciste, la cambiaste o la pediste: la autoriza otra persona con "
+            "ese permiso, o el administrador."
+        )
+        raise PermissionDenied(msg)
     orden.autorizada, orden.autorizada_por = timezone.now(), usuario
     orden.save()
 
@@ -112,6 +161,20 @@ def pedir(
     orden.pedida, orden.pedida_por = fecha, usuario
     orden.medio, orden.pedido_proveedor = medio, pedido_proveedor
     orden.save()
+
+
+def _comprobar_quien_recibe(renglones: list[Renglon], usuario) -> None:
+    """Lo que alguien pidió lo confirma esa persona; si no está, quien autoriza."""
+    permisos = permisos_de(usuario)
+    if permisos.autoriza_compras:
+        return
+    for r in renglones:
+        if r.requerido is None:
+            if not permisos.maneja_compras:
+                msg = f"«{r.nombre}» lo confirma quien maneja las compras."
+                raise PermissionDenied(msg)
+        elif (pidio := r.requerido.requisicion.creada_por) != usuario:
+            raise PermissionDenied(f"«{r.nombre}» lo confirma quien lo pidió: {pidio}.")
 
 
 @transaction.atomic
@@ -137,6 +200,7 @@ def recibir(
     if not llego and not (cerrar and orden.situacion == "parcial"):
         msg = "Escribe cuánto llegó. Si no va a llegar nada, cancela la orden."
         raise ValidationError({"renglones": msg})
+    _comprobar_quien_recibe([r for r in falta if r.pk in llego], usuario)
     completa = all(llego.get(r.pk, 0) == n for r, n in falta.items())
     if cerrar and not completa and not notas:
         msg = "Escribe por qué ya no va a llegar lo demás."

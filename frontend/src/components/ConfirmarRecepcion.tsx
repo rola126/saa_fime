@@ -2,21 +2,39 @@ import { useState } from 'react'
 import { api } from '../api/client'
 import { erroresDeFormulario } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
-import type { OrdenDeCompra } from '../api/types'
+import type { RenglonDeOrden } from '../api/types'
 import { comoCampo } from '../utils/fecha'
 import { cantidad } from '../utils/pesos'
 import { Campo, Casilla } from './administracion/Formulario'
 
 interface Props {
-  orden: OrdenDeCompra
+  /** El de la orden. */
+  folio: string
+  ruta: string
+  /** Si se confirma desde la solicitud, de cuál orden es. */
+  orden?: number
+  /** Lo que le toca confirmar a esta persona. */
+  renglones: Pick<RenglonDeOrden, 'id' | 'nombre' | 'unidad' | 'cantidad' | 'recibido'>[]
+  /** Puede cerrar la orden aunque no llegue todo; `faltaMas`, que otros esperan algo. */
+  cierra?: boolean
+  faltaMas?: boolean
   onConfirmada: (aviso: string) => void
   onVolver: () => void
 }
 
 /** Se cuenta lo que llegó, producto por producto; ya sale escrito lo que falta. */
-export default function ConfirmarRecepcion({ orden, onConfirmada, onVolver }: Props) {
+export default function ConfirmarRecepcion({
+  folio,
+  ruta,
+  orden,
+  renglones: esperados,
+  cierra = false,
+  faltaMas = false,
+  onConfirmada,
+  onVolver,
+}: Props) {
   const [renglones, setRenglones] = useState(() =>
-    orden.renglones
+    esperados
       .map((r) => ({ ...r, falta: Number((Number(r.cantidad) - Number(r.recibido)).toFixed(2)) }))
       .filter((r) => r.falta > 0)
       .map((r) => ({ ...r, llego: String(r.falta) })),
@@ -30,21 +48,20 @@ export default function ConfirmarRecepcion({ orden, onConfirmada, onVolver }: Pr
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
   const [guardando, setGuardando] = useState(false)
   const poner = (cambio: Partial<typeof datos>) => setDatos({ ...datos, ...cambio })
-  const incompleta = renglones.some((r) => Number(r.llego) < r.falta)
+  const soloCierra = renglones.length === 0
+  const incompleta = faltaMas || renglones.some((r) => Number(r.llego) < r.falta)
+  const cerrar = soloCierra || (cierra && incompleta && datos.cerrar)
 
   async function confirmar() {
     setGuardando(true)
     try {
-      const o = await api.post<OrdenDeCompra>(`/compras/ordenes/${orden.id}/recibir/`, {
+      await api.post(ruta, {
         ...datos,
-        cerrar: incompleta && datos.cerrar,
+        orden,
+        cerrar,
         renglones: renglones.map((r) => ({ id: r.id, cantidad: r.llego })),
       })
-      onConfirmada(
-        o.situacion === 'recibida'
-          ? `Quedó recibida ${o.folio}.`
-          : `Se anotó lo que llegó de ${o.folio}. Falta lo demás.`,
-      )
+      onConfirmada(soloCierra ? `Se cerró ${folio}.` : `Se anotó lo que llegó de ${folio}.`)
     } catch (e) {
       setErrores(erroresDeFormulario(e))
       setGuardando(false)
@@ -60,7 +77,7 @@ export default function ConfirmarRecepcion({ orden, onConfirmada, onVolver }: Pr
         void confirmar()
       }}
     >
-      <h4>¿Cuánto llegó?</h4>
+      <h4>{soloCierra ? 'Cerrar la orden: no va a llegar lo demás' : '¿Cuánto llegó?'}</h4>
       <div className="edicion-campos">
         {renglones.map((r, n) => (
           <Campo
@@ -88,7 +105,10 @@ export default function ConfirmarRecepcion({ orden, onConfirmada, onVolver }: Pr
             {errores.campos.renglones}
           </p>
         )}
-        <Campo etiqueta="Qué día llegó" error={errores.campos.fecha}>
+        <Campo
+          etiqueta={soloCierra ? 'Qué día se supo' : 'Qué día llegó'}
+          error={errores.campos.fecha}
+        >
           <input
             type="date"
             value={datos.fecha}
@@ -97,27 +117,27 @@ export default function ConfirmarRecepcion({ orden, onConfirmada, onVolver }: Pr
             required
           />
         </Campo>
-        <Campo etiqueta="Número de remisión o factura (opcional)" error={errores.campos.remision}>
-          <input
-            value={datos.remision}
-            maxLength={40}
-            autoComplete="off"
-            onChange={(e) => poner({ remision: e.target.value })}
-          />
-        </Campo>
-        {incompleta && (
+        {!soloCierra && (
+          <Campo etiqueta="Número de remisión o factura (opcional)" error={errores.campos.remision}>
+            <input
+              value={datos.remision}
+              maxLength={40}
+              autoComplete="off"
+              onChange={(e) => poner({ remision: e.target.value })}
+            />
+          </Campo>
+        )}
+        {cierra && incompleta && !soloCierra && (
           <Casilla
             etiqueta="Lo que falta ya no va a llegar"
             ayuda="Cierra la orden como está. Escribe por qué en las notas."
             marcada={datos.cerrar}
-            onCambio={(cerrar) => poner({ cerrar })}
+            onCambio={(marcada) => poner({ cerrar: marcada })}
           />
         )}
         <Campo
           etiqueta={
-            incompleta && datos.cerrar
-              ? '¿Por qué ya no va a llegar?'
-              : 'Notas (opcional): si algo llegó mal o dañado'
+            cerrar ? '¿Por qué ya no va a llegar?' : 'Notas (opcional): si algo llegó mal o dañado'
           }
           error={errores.campos.notas}
         >
@@ -125,7 +145,7 @@ export default function ConfirmarRecepcion({ orden, onConfirmada, onVolver }: Pr
             value={datos.notas}
             maxLength={300}
             onChange={(e) => poner({ notas: e.target.value })}
-            required={incompleta && datos.cerrar}
+            required={cerrar}
           />
         </Campo>
       </div>

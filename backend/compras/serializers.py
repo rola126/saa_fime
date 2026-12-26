@@ -5,7 +5,15 @@ from rest_framework import serializers
 from constancias.serializers import _imprimible
 from pagos.models import Tercero
 
-from .models import CENTAVO, Orden, Recepcion, Recibido, Renglon
+from .models import (
+    CENTAVO,
+    Orden,
+    Recepcion,
+    Recibido,
+    Renglon,
+    Requerido,
+    Requisicion,
+)
 
 
 class _Texto(serializers.CharField):
@@ -60,6 +68,17 @@ class ProveedorSerializer(serializers.ModelSerializer):
         return proveedor
 
 
+class _PedidoSerializer(serializers.ModelSerializer):
+    """Quién lo pidió y para qué: con eso se decide si se autoriza."""
+
+    folio = serializers.CharField()
+    pidio = serializers.StringRelatedField(source="creada_por")
+
+    class Meta:
+        model = Requisicion
+        fields = ["id", "folio", "pidio", "motivo"]
+
+
 class RenglonSerializer(serializers.ModelSerializer):
     """Una cosa de las que se piden."""
 
@@ -71,6 +90,10 @@ class RenglonSerializer(serializers.ModelSerializer):
         max_digits=8, decimal_places=2, min_value=CENTAVO
     )
     costo = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=CENTAVO)
+    requerido = serializers.PrimaryKeyRelatedField(
+        queryset=Requerido.objects.all(), allow_null=True, default=None
+    )
+    pedido = _PedidoSerializer(source="requerido.requisicion", read_only=True)
     importe = serializers.DecimalField(max_digits=16, decimal_places=2, read_only=True)
     recibido = serializers.DecimalField(max_digits=16, decimal_places=2, read_only=True)
 
@@ -78,7 +101,7 @@ class RenglonSerializer(serializers.ModelSerializer):
         model = Renglon
         fields = [
             "id", "nombre", "numero", "numero_proveedor", "unidad", "cantidad", "costo",
-            "importe", "recibido",
+            "requerido", "pedido", "importe", "recibido",
         ]  # fmt: skip
 
 
@@ -141,6 +164,7 @@ class OrdenSerializer(serializers.ModelSerializer):
     monto_iva = serializers.DecimalField(max_digits=18, decimal_places=2)
     total = serializers.DecimalField(max_digits=18, decimal_places=2)
     creada_por = serializers.StringRelatedField()
+    cambiada_por = serializers.StringRelatedField()
     autorizada_por = serializers.StringRelatedField()
     pedida_por = serializers.StringRelatedField()
     recepciones = RecepcionSerializer(many=True)
@@ -150,8 +174,8 @@ class OrdenSerializer(serializers.ModelSerializer):
         model = Orden
         fields = [
             "id", "folio", "proveedor", "renglones", "iva", "subtotal", "monto_iva",
-            "total", "notas", "situacion", "cambiada", "creada", "creada_por",
-            "autorizada", "autorizada_por", "pedida", "pedida_por",
+            "total", "notas", "situacion", "cambiada", "cambiada_por", "creada",
+            "creada_por", "autorizada", "autorizada_por", "pedida", "pedida_por",
             "medio", "pedido_proveedor", "recibida", "recepciones", "cancelada",
             "cancelada_por", "motivo",
         ]  # fmt: skip
@@ -190,6 +214,66 @@ class RecibirSerializer(serializers.Serializer):
     remision = _Texto(max_length=40, allow_blank=True, default="")
     notas = _Texto(max_length=300, allow_blank=True, default="")
     cerrar = serializers.BooleanField(default=False)
+
+
+class RecibirLoPedidoSerializer(RecibirSerializer):
+    """Lo mismo, de quien lo pidió: dice de cuál orden, y no la cierra."""
+
+    orden = serializers.IntegerField(min_value=1)
+    cerrar = None
+
+
+class EnOrdenSerializer(serializers.ModelSerializer):
+    """Cómo se está comprando algo que se pidió; sin costos."""
+
+    folio = serializers.CharField(source="orden.folio")
+    proveedor = serializers.CharField(source="orden.proveedor.nombre")
+    recibido = serializers.DecimalField(max_digits=16, decimal_places=2)
+
+    class Meta:
+        model = Renglon
+        fields = [
+            "id", "orden", "folio", "proveedor", "nombre", "unidad", "cantidad",
+            "recibido",
+        ]  # fmt: skip
+
+
+class RequeridoSerializer(serializers.ModelSerializer):
+    """Una de las cosas que se necesitan, y en qué va."""
+
+    nombre = _Texto(max_length=120)
+    unidad = _Texto(max_length=20, allow_blank=True, default="")
+    cantidad = serializers.DecimalField(
+        max_digits=8, decimal_places=2, min_value=CENTAVO
+    )
+    situacion = serializers.CharField(read_only=True)
+    comprado = EnOrdenSerializer(read_only=True)
+    descarto = serializers.StringRelatedField()
+
+    class Meta:
+        model = Requerido
+        fields = [
+            "id", "nombre", "unidad", "cantidad", "situacion", "comprado", "motivo",
+            "descarto", "descartado",
+        ]  # fmt: skip
+        read_only_fields = ["motivo", "descartado"]
+
+
+class RequisicionSerializer(serializers.ModelSerializer):
+    """La solicitud de compra: para qué, y qué."""
+
+    folio = serializers.CharField(read_only=True)
+    motivo = _Texto(max_length=300)
+    renglones = RequeridoSerializer(many=True, allow_empty=False, max_length=40)
+    situacion = serializers.CharField(read_only=True)
+    creada_por = serializers.StringRelatedField()
+
+    class Meta:
+        model = Requisicion
+        fields = [
+            "id", "folio", "motivo", "renglones", "situacion", "creada", "creada_por",
+        ]  # fmt: skip
+        read_only_fields = ["creada"]
 
 
 class CancelarSerializer(serializers.Serializer):

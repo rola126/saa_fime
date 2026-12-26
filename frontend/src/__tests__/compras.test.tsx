@@ -1,16 +1,24 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { OrdenDeCompra, Producto } from '../api/types'
+import type { OrdenDeCompra, Producto, Requisicion } from '../api/types'
 import Avisos from '../components/administracion/Avisos'
 import Conceptos from '../pages/administracion/Conceptos'
 import Compras from '../pages/Compras'
 import Proveedores from '../pages/Proveedores'
+import Requisiciones from '../pages/Requisiciones'
 
 let autoriza: boolean
+let maneja = true
+let yo = 'sec'
 vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({
-    perfil: { es_admin: false, modulos: ['compras'], permisos: { autoriza_compras: autoriza } },
+    perfil: {
+      username: yo,
+      es_admin: false,
+      modulos: ['compras'],
+      permisos: { autoriza_compras: autoriza, maneja_compras: maneja },
+    },
   }),
 }))
 
@@ -29,6 +37,7 @@ const ORDEN: OrdenDeCompra = {
       cantidad: '3.00',
       costo: '210.00',
       importe: '630.00',
+      requerido: null,
       recibido: '0.00',
     },
   ],
@@ -39,6 +48,7 @@ const ORDEN: OrdenDeCompra = {
   notas: '',
   situacion: 'por_autorizar',
   cambiada: '2026-12-26T10:00:00.123456-06:00',
+  cambiada_por: null,
   creada: '2026-12-26T10:00:00-06:00',
   creada_por: 'sec',
   autorizada: null,
@@ -66,6 +76,49 @@ const PEDIDA: OrdenDeCompra = {
   pedida_por: 'sec',
   medio: 'whatsapp',
   pedido_proveedor: 'P-4471',
+}
+const PEDIDO = { id: 3, folio: 'SC-0003', motivo: 'Arreglar la banqueta', pidio: 'ana' }
+/** El cemento ya tiene orden; los guantes, no. */
+const REQUISICION: Requisicion = {
+  id: 3,
+  folio: 'SC-0003',
+  motivo: 'Arreglar la banqueta',
+  situacion: 'por_atender',
+  creada: ORDEN.creada,
+  creada_por: 'ana',
+  renglones: [
+    {
+      id: 51,
+      nombre: 'Cemento',
+      unidad: 'bulto',
+      cantidad: '3.00',
+      situacion: 'pedida',
+      comprado: {
+        id: 31,
+        orden: 7,
+        folio: 'OC-0007',
+        proveedor: 'Aceros del Norte',
+        nombre: 'Cemento gris',
+        unidad: 'bulto',
+        cantidad: '3.00',
+        recibido: '0.00',
+      },
+      motivo: '',
+      descarto: null,
+      descartado: null,
+    },
+    {
+      id: 52,
+      nombre: 'Guantes',
+      unidad: 'par',
+      cantidad: '4.00',
+      situacion: 'por_atender',
+      comprado: null,
+      motivo: '',
+      descarto: null,
+      descartado: null,
+    },
+  ],
 }
 const CEMENTO: Producto = {
   id: 1,
@@ -114,6 +167,8 @@ function abrir(ruta: string, orden = ORDEN, rechazo?: object) {
         },
       ]
     if (url.startsWith('/proveedores/?')) cuerpo = { count: 1, results: [PROVEEDOR] }
+    if (url.startsWith('/requisiciones/')) cuerpo = REQUISICION
+    if (url.startsWith('/requisiciones/?')) cuerpo = { count: 1, results: [REQUISICION] }
     if (url.startsWith('/ordenes/?')) cuerpo = { count: 1, results: [orden] }
     return Promise.resolve(new Response(JSON.stringify(cuerpo)))
   })
@@ -122,6 +177,7 @@ function abrir(ruta: string, orden = ORDEN, rechazo?: object) {
       <Avisos>
         <Routes>
           <Route path="/compras/:id?" element={<Compras />} />
+          <Route path="/requisiciones/:id?" element={<Requisiciones />} />
           <Route path="/productos" element={<Conceptos completo />} />
           <Route path="/proveedores" element={<Proveedores />} />
         </Routes>
@@ -134,7 +190,89 @@ function abrir(ruta: string, orden = ORDEN, rechazo?: object) {
 const escribir = (campo: string | RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(campo), { target: { value } })
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  maneja = true
+  yo = 'sec'
+})
+
+describe('Solicitudes de compra', () => {
+  it('un área pide lo que necesita y para qué', async () => {
+    maneja = autoriza = false
+    yo = 'ana'
+    const enviadas = abrir('/requisiciones/nueva')
+    await waitFor(() => expect(document.querySelector('#productos')?.children).toHaveLength(1))
+    escribir('Para qué se necesita', 'Arreglar la banqueta')
+    escribir('Qué se necesita', 'cemento')
+    expect(screen.getByLabelText('Unidad')).toHaveValue('bulto')
+    escribir('Cantidad', '3')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    // No compra: solo ve en qué va lo suyo.
+    expect(await screen.findByText('Ya la tiene el proveedor')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hacer la orden' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'OC-0007' })).not.toBeInTheDocument()
+    expect(enviadas).toEqual([
+      {
+        ruta: '/requisiciones/',
+        cuerpo: {
+          motivo: 'Arreglar la banqueta',
+          renglones: [{ nombre: 'cemento', cantidad: '3', unidad: 'bulto' }],
+        },
+      },
+    ])
+  })
+
+  it('quien lo pidió confirma lo que llegó, sin cerrar la orden', async () => {
+    maneja = autoriza = false
+    yo = 'ana'
+    const enviadas = abrir('/requisiciones/3')
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar lo que llegó' }))
+    escribir('Cemento gris', '2')
+    escribir('Qué día llegó', '2026-12-26')
+    expect(screen.queryByLabelText(/ya no va a llegar/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    await screen.findByText('Se anotó lo que llegó de OC-0007.')
+    expect(enviadas).toMatchObject([
+      {
+        ruta: '/requisiciones/3/recibir/',
+        cuerpo: { orden: 7, cerrar: false, renglones: [{ id: 31, cantidad: '2' }] },
+      },
+    ])
+  })
+
+  it('quien compra hace la orden con lo que falta, y solo pone proveedor y costo', async () => {
+    autoriza = false
+    const enviadas = abrir('/requisiciones/3')
+    fireEvent.click(await screen.findByRole('button', { name: 'Hacer la orden' }))
+    expect(await screen.findByLabelText('Producto o servicio')).toHaveValue('Guantes')
+    escribir('Proveedor', 'Ferretera')
+    escribir('Costo sin IVA', '45')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(enviadas).toHaveLength(1))
+    expect(enviadas[0]).toMatchObject({
+      ruta: '/ordenes/',
+      cuerpo: {
+        renglones: [
+          { requerido: 52, nombre: 'Guantes', unidad: 'par', cantidad: '4', costo: '45' },
+        ],
+      },
+    })
+  })
+
+  it('o dice por qué no se compra; lo que pidió otro, no lo recibe', async () => {
+    autoriza = false
+    const enviadas = abrir('/requisiciones/3')
+    fireEvent.click(await screen.findByRole('button', { name: 'No se va a comprar' }))
+    expect(screen.queryByRole('button', { name: /^Confirmar/ })).not.toBeInTheDocument()
+    expect(screen.getByText(/todavía no tiene orden: Guantes/)).toBeInTheDocument()
+    escribir('¿Por qué ya no se compra?', 'Hay en bodega')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await screen.findByText('Se anotó que ya no se va a comprar.')
+    expect(enviadas).toEqual([
+      { ruta: '/requisiciones/3/descartar/', cuerpo: { motivo: 'Hay en bodega' } },
+    ])
+  })
+})
 
 describe('Órdenes de compra', () => {
   it('se pide a un proveedor; lo que ya se le compró trae sus dos números y su costo', async () => {
@@ -169,6 +307,7 @@ describe('Órdenes de compra', () => {
           proveedor: 'Aceros del Norte',
           renglones: [
             {
+              requerido: null,
               nombre: 'CEMENTO',
               numero: 'CEM-01',
               numero_proveedor: 'AC-9',
@@ -184,6 +323,20 @@ describe('Órdenes de compra', () => {
     ])
   })
 
+  it('al cambiar de proveedor cambian su número y su costo, menos lo escrito a mano', async () => {
+    autoriza = false
+    abrir('/compras/nueva')
+    await waitFor(() => expect(document.querySelector('#productos')?.children).toHaveLength(1))
+    escribir('Producto o servicio', 'Cemento')
+    expect(screen.getByLabelText('Costo sin IVA')).toHaveValue(null)
+    escribir('Proveedor', 'Aceros del Norte')
+    await waitFor(() => expect(screen.getByLabelText('Costo sin IVA')).toHaveValue(210))
+    escribir('Costo sin IVA', '199')
+    escribir('Proveedor', 'Otro')
+    await waitFor(() => expect(screen.getByLabelText('N.º del proveedor')).toHaveValue(''))
+    expect(screen.getByLabelText('Costo sin IVA')).toHaveValue(199)
+  })
+
   it('dice qué está mal en un renglón, con palabras', async () => {
     abrir('/compras/nueva', ORDEN, { renglones: [{}, { nombre: ['No se puede imprimir: 🙂'] }] })
     escribir('Proveedor', 'x')
@@ -191,8 +344,42 @@ describe('Órdenes de compra', () => {
     expect(await screen.findByText('No se puede imprimir: 🙂')).toBeInTheDocument()
   })
 
+  it('nadie autoriza lo que hizo o pidió', async () => {
+    autoriza = true
+    abrir('/compras/7')
+    expect(await screen.findByText(/Tú la hiciste, la cambiaste o la pediste/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Autorizar' })).not.toBeInTheDocument()
+  })
+
+  it('lo que pidió otra persona no lo recibe quien compra', async () => {
+    autoriza = false
+    const suyo = { ...ORDEN.renglones[0], requerido: 51, pedido: PEDIDO }
+    abrir('/compras/7', { ...PEDIDA, renglones: [suyo] })
+    expect(
+      await screen.findByText('Lo que se pidió lo confirma quien lo pidió: ana.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'SC-0003' })).toHaveAttribute(
+      'href',
+      '/requisiciones/3',
+    )
+    expect(screen.queryByRole('button', { name: 'Confirmar recepción' })).not.toBeInTheDocument()
+  })
+
+  it('pero sí cierra la orden si lo demás no va a llegar', async () => {
+    autoriza = false
+    const suyo = { ...ORDEN.renglones[0], requerido: 51, pedido: PEDIDO, recibido: '1.00' }
+    const enviadas = abrir('/compras/7', { ...PEDIDA, situacion: 'parcial', renglones: [suyo] })
+    fireEvent.click(await screen.findByRole('button', { name: 'No va a llegar lo demás' }))
+    escribir('Qué día se supo', '2026-12-26')
+    escribir('¿Por qué ya no va a llegar?', 'Ya no lo fabrican')
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    await screen.findByText('Se cerró OC-0007.')
+    expect(enviadas[0].cuerpo).toMatchObject({ cerrar: true, renglones: [] })
+  })
+
   it('quien autoriza lo hace sobre lo que vio', async () => {
     autoriza = true
+    yo = 'jefa'
     const enviadas = abrir('/compras/7')
     fireEvent.click(await screen.findByRole('button', { name: 'Autorizar' }))
     await screen.findByText(/Quedó autorizada OC-0007/)

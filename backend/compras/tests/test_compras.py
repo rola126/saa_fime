@@ -10,11 +10,12 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from acceso.models import Evento
 from compras.hoja import generar_orden
-from compras.models import Orden
+from compras.models import Orden, Requisicion
 from constancias.models import Permisos
 from pagos.models import Concepto, Tercero
 
 RUTA = "/api/compras/ordenes/"
+REQUISICIONES = "/api/compras/requisiciones/"
 PROVEEDORES = "/api/compras/proveedores/"
 PRODUCTOS = "/api/compras/productos/"
 CEMENTO = {"nombre": "Cemento gris", "unidad": "bulto", "cantidad": "3", "costo": "210"}
@@ -27,7 +28,11 @@ class ComprasTest(TestCase):
         cls.pide = User.objects.create_user("pide", password="x")
         cls.jefa = User.objects.create_user("jefa", password="x", first_name="Eva Ruiz")
         cls.nadie = User.objects.create_user("nadie", password="x")
-        Permisos.objects.create(usuario=cls.pide, usa_compras=True)
+        cls.area = User.objects.create_user("area", password="x")
+        cls.otra = User.objects.create_user("otra", password="x")
+        for solo_pide in (cls.area, cls.otra):
+            Permisos.objects.create(usuario=solo_pide, usa_compras=True)
+        Permisos.objects.create(usuario=cls.pide, usa_compras=True, maneja_compras=True)
         Permisos.objects.create(
             usuario=cls.jefa, usa_compras=True, autoriza_compras=True
         )
@@ -376,8 +381,205 @@ class ComprasTest(TestCase):
         r = self.mandar(ruta, {"clave": None}, self.admin, "patch")
         self.assertEqual((r.status_code, list(r.data)), (400, ["clave"]))
 
+    def requerir(self, *renglones, usuario=None, motivo="Prácticas de soldadura"):
+        """El área pide lo que necesita."""
+        renglones = renglones or (
+            {"nombre": "Guantes", "cantidad": "4", "unidad": "par"},
+            {"nombre": "Careta", "cantidad": "1"},
+        )
+        cuerpo = {"motivo": motivo, "renglones": renglones}
+        return self.mandar(REQUISICIONES, cuerpo, usuario or self.area)
+
+    def comprar(self, *pedidos, usuario=None, **extra):
+        """La orden con lo que se pidió, ya con su costo."""
+        renglones = [
+            {**{c: p[c] for c in ("nombre", "cantidad")}, "costo": "10"}
+            | {"requerido": p["id"]}
+            for p in pedidos
+        ]
+        datos = {"proveedor": "Aceros", "renglones": renglones, "iva": 0, **extra}
+        return self.mandar(RUTA, datos, usuario)
+
+    def ver(self, requisicion, usuario=None):
+        """En qué va la solicitud, y que la lista la encuentre donde dice."""
+        r = self.cliente(usuario or self.area).get(
+            f"{REQUISICIONES}{requisicion['id']}/"
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        situacion = r.data["situacion"]
+        for estado in ("por_atender", "en_compra", "terminada"):
+            lista = self.cliente(self.area).get(REQUISICIONES, {"estado": estado})
+            esta = requisicion["id"] in [q["id"] for q in lista.data["results"]]
+            suyo = "terminada" if situacion == "descartada" else situacion
+            self.assertEqual(esta, estado == suyo, (estado, situacion))
+        return situacion, [x["situacion"] for x in r.data["renglones"]]
+
+    def confirmar(self, requisicion, orden, *llego, usuario=None):
+        """Quien lo pidió dice cuánto le llegó hoy."""
+        renglones = [{"id": i, "cantidad": n} for i, n in llego]
+        hoy = timezone.localdate().isoformat()
+        cuerpo = {"orden": orden["id"], "renglones": renglones, "fecha": hoy}
+        ruta = f"{REQUISICIONES}{requisicion['id']}/recibir/"
+        return self.mandar(ruta, cuerpo, usuario or self.area)
+
+    def test_lo_que_pide_un_area_llega_hasta_que_lo_confirma(self):
+        r = self.requerir()
+        self.assertEqual(r.status_code, 201, r.data)
+        pedida = r.data
+        self.assertEqual(pedida["folio"], f"SC-{pedida['id']:04d}")
+        self.assertEqual(
+            (pedida["creada_por"], self.ver(pedida)[0]), ("area", "por_atender")
+        )
+        guantes, careta = pedida["renglones"]
+        # Cada cosa puede ir con un proveedor distinto, pero una sola vez.
+        orden = self.comprar(guantes).data
+        self.assertEqual(
+            {
+                c: orden["renglones"][0]["pedido"][c]
+                for c in ("folio", "pidio", "motivo")
+            },
+            {
+                "folio": pedida["folio"],
+                "pidio": "area",
+                "motivo": "Prácticas de soldadura",
+            },
+        )
+        self.assertEqual(
+            self.ver(pedida), ("por_atender", ["por_autorizar", "por_atender"])
+        )
+        for repetido in ((guantes,), (careta, careta)):
+            r = self.comprar(*repetido)
+            self.assertEqual((r.status_code, list(r.data)), (400, ["renglones"]))
+        otra = self.comprar(careta).data
+        self.assertEqual(self.ver(pedida)[0], "en_compra")
+        # Si se cancela, vuelve a faltar.
+        self.mover(otra, "cancelar", motivo="Muy caro")
+        self.assertEqual(self.ver(pedida)[1], ["por_autorizar", "por_atender"])
+        otra = self.comprar(careta).data
+        for o in (orden, otra):
+            self.autorizar(o)
+            self.pedir(o)
+        # Quien compra no confirma lo que pidió otro.
+        r = self.llego(orden, 4)
+        self.assertEqual(r.status_code, 403)
+        self.assertIn("area", r.data["detail"])
+        suyo = orden["renglones"][0]["id"]
+        self.assertEqual(
+            self.confirmar(pedida, orden, (suyo, 1), usuario=self.otra).status_code, 404
+        )
+        r = self.confirmar(pedida, orden, (suyo, 3))
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data["renglones"][0]["comprado"]["recibido"], "3.00")
+        self.assertNotIn("costo", str(r.data))
+        self.assertEqual(self.ver(pedida), ("en_compra", ["parcial", "pedida"]))
+        self.assertEqual(self.confirmar(pedida, orden, (suyo, 1)).status_code, 200)
+        # Si esa persona no está, lo confirma quien autoriza.
+        r = self.mandar(
+            f"{RUTA}{otra['id']}/recibir/",
+            {
+                "renglones": [{"id": otra["renglones"][0]["id"], "cantidad": 1}],
+                "fecha": timezone.localdate().isoformat(),
+            },
+            self.jefa,
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(self.ver(pedida), ("terminada", ["recibida", "recibida"]))
+        self.assertTrue(
+            Evento.objects.filter(accion="Pidió una compra", objeto=pedida["folio"])
+        )
+
+    def test_una_orden_junta_lo_de_varios_y_cada_quien_confirma_lo_suyo(self):
+        guantes = {"nombre": "Guantes", "cantidad": "4"}
+        una = self.requerir(guantes).data
+        dos = self.requerir(
+            {"nombre": "Careta", "cantidad": "2"}, usuario=self.otra
+        ).data
+        orden = self.comprar(una["renglones"][0], dos["renglones"][0]).data
+        self.autorizar(orden)
+        self.pedir(orden)
+        suyo, ajeno = (r["id"] for r in orden["renglones"])
+        self.assertEqual(self.confirmar(una, orden, (ajeno, 2)).status_code, 403)
+        r = self.confirmar(una, orden, (suyo, 4))
+        self.assertEqual((r.status_code, r.data["situacion"]), (200, "terminada"))
+        self.assertEqual(self.ver(una)[0], "terminada")
+        r = self.cliente(self.otra).get(f"{REQUISICIONES}{dos['id']}/")
+        self.assertEqual(r.data["renglones"][0]["situacion"], "pedida")
+        # Una persona sin permiso de comprar no da por cerrada la orden de todos.
+        ruta = f"{REQUISICIONES}{una['id']}/recibir/"
+        cuerpo = {
+            "orden": orden["id"], "renglones": [], "cerrar": True, "notas": "Ya no",
+            "fecha": timezone.localdate().isoformat(),
+        }  # fmt: skip
+        self.assertEqual(self.mandar(ruta, cuerpo, self.area).status_code, 400)
+        # Y lo que falta lo cierra quien compra.
+        r = self.llego(orden, 0, 0, cerrar=True, notas="No hay")
+        self.assertEqual((r.status_code, r.data["situacion"]), (200, "recibida"))
+
+    def test_lo_que_no_se_va_a_comprar_lleva_su_motivo(self):
+        pedida = self.requerir().data
+        self.comprar(pedida["renglones"][0])
+        ruta = f"{REQUISICIONES}{pedida['id']}/descartar/"
+        r = self.mandar(ruta, {"motivo": " "}, self.area)
+        self.assertEqual((r.status_code, list(r.data)), (400, ["motivo"]))
+        self.assertEqual(self.mandar(ruta, {"motivo": "x"}, self.otra).status_code, 404)
+        r = self.mandar(ruta, {"motivo": "Hay en bodega"})
+        careta = r.data["renglones"][1]
+        self.assertEqual(
+            (r.status_code, careta["motivo"], careta["descarto"]),
+            (200, "Hay en bodega", "pide"),
+        )
+        self.assertEqual(
+            self.ver(pedida), ("en_compra", ["por_autorizar", "descartada"])
+        )
+        self.assertEqual(self.mandar(ruta, {"motivo": "x"}).status_code, 400)
+        self.assertEqual(self.comprar(careta).status_code, 400)
+        nada = self.requerir({"nombre": "Tinta", "cantidad": "1"}).data
+        self.mandar(
+            f"{REQUISICIONES}{nada['id']}/descartar/", {"motivo": "x"}, self.area
+        )
+        self.assertEqual(self.ver(nada), ("descartada", ["descartada"]))
+
+    def test_nadie_autoriza_lo_que_pidio_o_armo(self):
+        suya = self.mandar(
+            RUTA, {"proveedor": "A", "renglones": [CEMENTO], "iva": 16}, self.jefa
+        ).data
+        self.assertEqual(self.autorizar(suya).status_code, 403)
+        pedida = self.requerir(usuario=self.jefa).data
+        orden = self.comprar(*pedida["renglones"]).data
+        self.assertEqual(self.autorizar(orden).status_code, 403)
+        # Tampoco lo que cambió: sería autorizar sus propios cambios.
+        ajena = self.comprar(*self.requerir().data["renglones"]).data
+        cambio = {"proveedor": "Otro", "renglones": [CEMENTO], "iva": 16}
+        ruta = f"{RUTA}{ajena['id']}/"
+        r = self.mandar(ruta, cambio, self.jefa, metodo="patch")
+        self.assertEqual((r.status_code, r.data["cambiada_por"]), (200, "jefa"))
+        self.assertEqual(self.autorizar(r.data).status_code, 403)
+        for o in (suya, orden, r.data):
+            self.assertEqual(self.autorizar(o, self.admin).status_code, 200)
+
+    def test_quien_solo_pide_ve_lo_suyo_y_no_las_ordenes(self):
+        mia, ajena = self.requerir().data, self.requerir(usuario=self.otra).data
+        orden = self.comprar(mia["renglones"][0]).data
+        area = self.cliente(self.area)
+        vistas = [q["id"] for q in area.get(REQUISICIONES).data["results"]]
+        self.assertEqual(vistas, [mia["id"]])
+        self.assertEqual(area.get(f"{REQUISICIONES}{ajena['id']}/").status_code, 404)
+        for ruta in (RUTA, f"{RUTA}{orden['id']}/", PROVEEDORES):
+            self.assertEqual(area.get(ruta).status_code, 403)
+        self.assertEqual(self.comprar(usuario=self.area).status_code, 403)
+        for q in (ajena["folio"], "soldadura", "careta", "otra"):
+            r = self.cliente(self.pide).get(REQUISICIONES, {"q": q})
+            self.assertIn(ajena["id"], [x["id"] for x in r.data["results"]], q)
+        for campo, mal in (
+            ("renglones", self.mandar(REQUISICIONES, {"motivo": "x", "renglones": []})),
+            ("motivo", self.requerir(motivo=" ")),
+            ("renglones", self.requerir({"nombre": "Tinta", "cantidad": "0"})),
+        ):
+            self.assertEqual((mal.status_code, list(mal.data)), (400, [campo]))
+        self.assertEqual(Requisicion.objects.count(), 2)
+
     def test_apagado_o_sin_permiso_no_se_entra(self):
-        for ruta in (RUTA, PROVEEDORES, PRODUCTOS):
+        for ruta in (RUTA, PROVEEDORES, PRODUCTOS, REQUISICIONES):
             self.assertEqual(self.cliente(self.nadie).get(ruta).status_code, 403)
         orden = self.orden().data
         self.assertEqual(self.autorizar(orden, self.nadie).status_code, 403)
@@ -385,10 +587,10 @@ class ComprasTest(TestCase):
         self.assertEqual(self.cliente(self.admin).get(RUTA).status_code, 403)
 
     def test_vaciar_las_pruebas_borra_ordenes_y_proveedores_no_productos(self):
-        orden = self.orden().data
+        orden = self.comprar(self.requerir().data["renglones"][0]).data
         self.autorizar(orden)
         self.pedir(orden)
-        self.llego(orden, 1)
         call_command("vaciar_documentos", "--confirmar", stdout=StringIO())
         self.assertEqual((Orden.objects.count(), Tercero.objects.count()), (0, 0))
+        self.assertFalse(Requisicion.objects.exists())
         self.assertEqual(Concepto.objects.count(), 1)
