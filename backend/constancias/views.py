@@ -4,6 +4,7 @@ import logging
 from datetime import date
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
@@ -196,6 +197,7 @@ class DocumentoViewSet(
         """Elige el serializador según la acción."""
         return {
             "create": EmitirSerializer,
+            "vista_previa": EmitirSerializer,
             "partial_update": PagoSerializer,
             "update": PagoSerializer,
         }.get(self.action, DocumentoSerializer)
@@ -213,6 +215,18 @@ class DocumentoViewSet(
         documento = serializer.save()
         data = DocumentoSerializer(documento, context={"request": request}).data
         return Response(data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=["post"], url_path="vista-previa")
+    def vista_previa(self, request):
+        """La hoja que saldría con esos datos: ni se guarda nada ni se gasta folio."""
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            hoja = services.muestra_de(serializer.save())
+            transaction.set_rollback(True)
+        respuesta = HttpResponse(hoja, content_type="application/pdf")
+        respuesta["Cache-Control"] = "no-store"
+        return respuesta
 
     def update(self, request, *args, **kwargs):
         """Actualiza solo el pago y devuelve el documento completo."""

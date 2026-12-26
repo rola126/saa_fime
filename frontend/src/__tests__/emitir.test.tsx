@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import Emitir from '../pages/Emitir'
 
 vi.mock('../auth/AuthContext', () => ({
@@ -53,9 +53,6 @@ async function abrirFormulario() {
   await screen.findByRole('option', { name: 'IME · Ingeniería Mecánica Eléctrica' })
 }
 
-beforeEach(() => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
-})
 afterEach(() => vi.restoreAllMocks())
 
 describe('Emitir', () => {
@@ -89,7 +86,7 @@ describe('Emitir', () => {
     fireEvent.change(screen.getByLabelText('Carrera'), {
       target: { value: 'Ingeniería Mecánica Eléctrica' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Generar documento' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar la hoja' }))
 
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true),
@@ -110,7 +107,7 @@ describe('Emitir', () => {
     fireEvent.change(screen.getByLabelText('Carrera'), {
       target: { value: 'Ingeniería Mecánica Eléctrica' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Generar documento' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar la hoja' }))
 
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true),
@@ -124,21 +121,62 @@ describe('Emitir', () => {
 })
 
 describe('Emitir: revisión antes de generar', () => {
-  it('muestra los datos y no emite si la secretaria cancela', async () => {
-    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  it('enseña la hoja y genera justo lo que se revisó', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:hoja')
+    URL.revokeObjectURL = vi.fn()
     const fetchMock = simular()
+    const enviados = () =>
+      fetchMock.mock.calls
+        .filter(([, init]) => init?.method === 'POST')
+        .map(([ruta, init]) => [String(ruta), JSON.parse(String(init?.body))])
     await abrirFormulario()
     fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Matrícula'), { target: { value: '1234567' } })
+    fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Juan Peres' } })
+    fireEvent.change(screen.getByLabelText('Carrera'), {
+      target: { value: 'Ingeniería Mecánica Eléctrica' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar la hoja' }))
+    expect(await screen.findByRole('heading', { name: 'Revisa la hoja' })).toHaveFocus()
+    expect(screen.getByRole('link', { name: 'Abrir la hoja' })).toHaveAttribute('href', 'blob:hoja')
+    expect(enviados().map(([ruta]) => ruta)).toEqual(['/api/documentos/vista-previa/'])
+
+    // al corregir, lo capturado sigue ahí
+    fireEvent.click(screen.getByRole('button', { name: 'Corregir datos' }))
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:hoja')
+    expect(screen.getByLabelText('Matrícula')).toHaveValue('1234567')
+    fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Juan Perez' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar la hoja' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Generar documento' }))
+    await waitFor(() => expect(enviados()).toHaveLength(3))
+    const [, [, revisado], [ruta, generado]] = enviados()
+    expect(ruta).toBe('/api/documentos/')
+    expect(generado).toEqual(revisado)
+    expect(generado.alumno.nombre).toBe('Juan Perez')
+  })
+
+  it('si al generar algo está mal, vuelve al formulario y lo marca', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:hoja')
+    URL.revokeObjectURL = vi.fn()
+    const fetchMock = simular()
+    await abrirFormulario()
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '3' } })
     fireEvent.change(screen.getByLabelText('Matrícula'), { target: { value: '1234567' } })
     fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Juan Perez' } })
     fireEvent.change(screen.getByLabelText('Carrera'), {
       target: { value: 'Ingeniería Mecánica Eléctrica' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Generar documento' }))
-
-    expect(confirmar).toHaveBeenCalledWith(
-      expect.stringMatching(/Terminación de Estudios\nJuan Perez\nMatrícula: 1234567/),
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar la hoja' }))
+    const generar = await screen.findByRole('button', { name: 'Generar documento' })
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ alumno: { matricula: ['Está dado de baja.'] } }), {
+          status: 400,
+        }),
+      ),
     )
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    fireEvent.click(generar)
+    expect(await screen.findByText('Está dado de baja.')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Matrícula/)).toHaveValue('1234567')
   })
 })

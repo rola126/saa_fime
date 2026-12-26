@@ -97,6 +97,7 @@ class CabecerasSeguridadTest(SimpleTestCase):
             "default-src 'self'",
             "script-src 'self'",
             "object-src 'self' blob:",
+            "frame-src blob:",
             "frame-ancestors 'none'",
         ):
             self.assertIn(directiva, r["Content-Security-Policy"])

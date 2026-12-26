@@ -498,8 +498,9 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/gestion/modulos/`, `PATCH …/{clave}/` | **Solo admin**: el catálogo / `{"activo": true\|false}` |
 | `/api/gestion/grupos/` | **Solo admin**: grupos de permisos (listar, crear, `PATCH`, `DELETE`; 400 si tiene personas) |
 | `GET/POST /api/documentos/` | Listar (filtros `q`, `estado_pago`, `tipo`, paginado) / emitir. `q` busca por nombre (en cualquier orden y sin importar acentos), matrícula o expediente, folio, código o recibo |
+| `POST /api/documentos/vista-previa/` | Los mismos datos que al emitir; devuelve la hoja en PDF con un letrero «VISTA PREVIA · SIN VALIDEZ», sin folio ni código reales. No guarda nada ni gasta folio |
 | `GET/PATCH /api/documentos/{folio}/` | Detalle / actualizar pago |
-| `POST /api/documentos/{folio}/cancelar/` | Cancelar (solo admin) |
+| `POST /api/documentos/{folio}/cancelar/` | Cancelar (quien tenga ese permiso) |
 | `POST /api/documentos/{folio}/correo/` | Manda el PDF adjunto a `{"correo": "…@uadec.edu.mx"}`; otro dominio (o un subdominio) se rechaza con 400 (mismas reglas que la descarga: 402 si «No pagado», 409 si cancelado; 503 si el servidor no tiene correo configurado; máximo 30 por hora por usuario). No guarda la dirección |
 | `GET /api/documentos/{folio}/pdf/` | El PDF tal como se emitió (siempre el mismo archivo). **No se entrega** si el documento está «No pagado» (402) o cancelado (409); con Pagado, Beca o Sin costo sí. Al registrar el pago se habilita |
 | `GET /api/reportes/resumen/` | **Solo admin**: conteos del periodo (`desde`, `hasta` = `AAAA-MM-DD`, inclusivos; `tipo` = id; todo opcional). Fechas al revés o inválidas: 400 |

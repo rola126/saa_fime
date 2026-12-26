@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   AlumnoConsulta,
   AlumnoGestion,
@@ -54,9 +54,6 @@ function formulario(llamada: Llamada | undefined): FormData {
   return llamada.cuerpo
 }
 
-beforeEach(() => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
-})
 afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
@@ -756,7 +753,7 @@ describe('Emitir con padrón', () => {
     fireEvent.change(screen.getByLabelText(/^Carrera/), {
       target: { value: 'Ingeniería Mecánica Eléctrica' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Generar documento' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar la hoja' }))
     expect(
       await screen.findByText(/Está dado de baja: solo se emite a egresados/),
     ).toBeInTheDocument()

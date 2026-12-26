@@ -117,7 +117,7 @@ describe('Datos registrados al emitir', () => {
 
     escribirMatricula('1234567')
     await waitFor(() => expect(nombre).toHaveValue('ANA LOPEZ'))
-    fireEvent.click(screen.getByRole('button', { name: 'Generar documento' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar la hoja' }))
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true),
     )
@@ -224,7 +224,6 @@ describe('Constancia laboral', () => {
       }
       return Promise.resolve(json(ruta === '/padron/' ? null : []))
     })
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(
       <MemoryRouter>
         <Avisos>
@@ -241,7 +240,7 @@ describe('Constancia laboral', () => {
     expect(await screen.findByDisplayValue('ANA PRUEBA — Docente')).toBeInTheDocument()
     // En documentos de empleados las fechas pueden ser futuras.
     expect(screen.getByLabelText(/^Primer día/)).not.toHaveAttribute('max')
-    fireEvent.click(screen.getByRole('button', { name: 'Generar documento' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar la hoja' }))
     await waitFor(() => expect(enviados).toEqual([{ expediente: '00123', tipo: 9, campos: {} }]))
   })
 })

@@ -843,7 +843,19 @@ def _validacion(c, doc, qr):
     )
 
 
-def _componer(doc, qr, factor: float) -> bytes | None:
+def _marca_de_muestra(c):
+    """Letrero cruzado sobre toda la hoja, para que una muestra no se pueda entregar."""
+    c.saveState()
+    c.translate(ANCHO / 2, ALTO / 2)
+    c.rotate(50)
+    c.setFillColor(AZUL, alpha=0.18)
+    c.setFont("Helvetica-Bold", 66)
+    c.drawCentredString(0, 0.4 * cm, "VISTA PREVIA")
+    c.drawCentredString(0, -2.4 * cm, "SIN VALIDEZ")
+    c.restoreState()
+
+
+def _componer(doc, qr, factor: float, *, muestra: bool = False) -> bytes | None:
     """Dibuja la hoja con el interlineado ``factor``; ``None`` si el texto no cabe."""
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=letter)
@@ -874,6 +886,8 @@ def _componer(doc, qr, factor: float) -> bytes | None:
     marco.addFromList(elementos, c)
     if elementos:
         return None
+    if muestra:
+        _marca_de_muestra(c)
     c.showPage()
     c.save()
     return buf.getvalue()
@@ -884,15 +898,15 @@ def _qr_de(doc):
     return qrcode.make(url_verificacion(doc)).convert("RGB")
 
 
-def generar_pdf(doc) -> bytes:
-    """Dibuja el documento y devuelve los bytes del PDF.
+def generar_pdf(doc, *, muestra: bool = False) -> bytes:
+    """Dibuja el documento (o su ``muestra`` sin validez) y devuelve los bytes del PDF.
 
     Usa el interlineado del Word y, solo si el texto no cabe en la hoja, lo va
     apretando; si ni así cabe lanza ``TextoMuyLargoError``.
     """
     qr = _qr_de(doc)
     for factor in FACTORES_RENGLON:
-        pdf = _componer(doc, qr, factor)
+        pdf = _componer(doc, qr, factor, muestra=muestra)
         if pdf:
             return pdf
     msg = "El texto del documento no cabe en una página; acórtalo."

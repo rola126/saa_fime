@@ -11,11 +11,13 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from acceso.models import Evento
 from acceso.tests.base import codigo_de
-from constancias import integridad, services
+from constancias import integridad, pdf, services
 from constancias.admin import TipoAdmin
 from constancias.models import (
     ALFABETO_CODIGO,
+    Alumno,
     ArchivoPdf,
     CampoTipo,
     Carrera,
@@ -152,6 +154,36 @@ class ApiTest(TestCase):
 
     def pdf(self, doc):
         return self.cliente(self.sec1).get(f"/api/documentos/{doc.folio}/pdf/")
+
+    def test_la_vista_previa_no_guarda_nada_y_no_sirve_para_entregarse(self):
+        cuerpo = {
+            "alumno": ALUMNO,
+            "tipo": self.tipo.pk,
+            "campos": {"semestre": "3", "situacion": "regular"},
+            "estado_pago": "pendiente",
+        }
+        ruta = "/api/documentos/vista-previa/"
+        self.assertEqual(self.cliente().post(ruta, {}).status_code, 401)
+        letrero = patch.object(
+            pdf, "_marca_de_muestra", wraps=pdf._marca_de_muestra
+        ).start()
+        dibujar = patch.object(services, "generar_pdf", wraps=pdf.generar_pdf).start()
+        self.addCleanup(patch.stopall)
+        r = self.cliente(self.sec1).post(ruta, cuerpo, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        letrero.assert_called_once()
+        hoja = dibujar.call_args.args[0]  # la última dibujada es la que se manda
+        self.assertEqual((hoja.folio, hoja.codigo), ("VISTA-PREVIA", "VISTAPREVIAX"))
+        self.assertFalse(Documento.objects.exists())
+        self.assertFalse(Alumno.objects.filter(matricula=ALUMNO["matricula"]).exists())
+        self.assertFalse(Evento.objects.exists())
+        # los mismos avisos que al generar, y el folio sigue siendo el primero
+        cuerpo["campos"] = {}
+        mal = self.cliente(self.sec1).post(ruta, cuerpo, format="json")
+        self.assertIn("semestre", self.errores_campos(mal))
+        self.assertTrue(self.emitir().data["folio"].endswith("-00001"))
+        letrero.assert_called_once()  # el documento de verdad sale sin letrero
 
     def test_se_busca_como_la_gente_escribe(self):
         alumno = {**ALUMNO, "nombre": "NÚÑEZ GARZA ANA SOFÍA"}

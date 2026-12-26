@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { valoresIniciales } from '../api/campos'
 import type { CampoTipo } from '../api/types'
 import CampoDinamico from '../components/CampoDinamico'
@@ -22,9 +22,6 @@ const periodo: CampoTipo = {
   valor_inicial: '',
 }
 
-beforeEach(() => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
-})
 afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
@@ -159,7 +156,7 @@ describe('Emitir con periodo escolar', () => {
     fireEvent.change(screen.getByLabelText('Carrera'), {
       target: { value: 'Ingeniería Mecánica Eléctrica' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Generar documento' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar la hoja' }))
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true),
     )

@@ -36,6 +36,7 @@ POLITICA_CSP = "; ".join(
         "font-src 'self'",
         "connect-src 'self'",
         "object-src 'self' blob:",  # el visor de PDF abre el documento desde un blob:
+        "frame-src blob:",  # la hoja que se revisa antes de generar
         "base-uri 'self'",
         "form-action 'self'",
         "frame-ancestors 'none'",

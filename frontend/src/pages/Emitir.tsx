@@ -41,6 +41,9 @@ export default function Emitir() {
   const [pago, setPago] = useState(PAGO_VACIO)
   const [errores, setErrores] = useState<Record<string, string>>({})
   const [enviando, setEnviando] = useState(false)
+  // Lo que se revisa en la hoja es exactamente lo que después se genera.
+  const [hoja, setHoja] = useState<{ url: string; cuerpo: object } | null>(null)
+  const titulo = useRef<HTMLHeadingElement>(null)
   // Documentos de empleados: se piden por expediente.
   const [expediente, setExpediente] = useState('')
   const [empleado, setEmpleado] = useState<Empleado | 'desconocido' | null>(null)
@@ -60,6 +63,12 @@ export default function Emitir() {
       })
       .catch(() => setErrores({ general: 'No se pudieron cargar los catálogos.' }))
   }, [])
+
+  useEffect(() => {
+    if (!hoja) return
+    titulo.current?.focus() // el botón estaba hasta abajo: se empieza a ver desde arriba
+    return () => URL.revokeObjectURL(hoja.url)
+  }, [hoja])
 
   // Con la matrícula ya registrada sus datos mandan: se muestran y no se editan.
   const registrado = consulta !== 'desconocido' ? consulta : null
@@ -131,33 +140,39 @@ export default function Emitir() {
     }
   }
 
-  async function enviar(e: FormEvent) {
+  /** Ya emitido no se puede editar: antes se revisa la hoja tal como va a quedar. */
+  function revisar(e: FormEvent) {
     e.preventDefault()
-    // Ya emitido no se puede editar: se revisa antes.
-    const revisado = window.confirm(
-      `Revisa antes de generar:\n\n${tipo?.nombre}\n` +
-        (paraEmpleado
-          ? `${datosEmpleado?.nombre ?? ''}\nExpediente: ${expediente}`
-          : `${datosAlumno.nombre}\nMatrícula: ${alumno.matricula}`) +
-        '\n\nYa generado no se puede editar: si algo está mal, se cancela y se hace otro. ¿Generar?',
-    )
-    if (!revisado) return
+    const cuerpo = {
+      ...(paraEmpleado ? { expediente: expediente.trim() } : { alumno: datosAlumno }),
+      tipo: Number(tipoId),
+      campos: paraEmpleado ? campos : { ...campos, ...fijos },
+      ...(foto && !paraEmpleado ? { foto } : {}),
+      // Solo el administrador puede cambiar la fecha de expedición, y solo se envía si
+      // la cambió: si no, el servidor usa su propio «hoy» (evita choques de zona horaria).
+      ...(perfil?.es_admin && fecha !== hoy() ? { fecha } : {}),
+      ...(llevaPago ? pago : {}),
+    }
+    void enviar(async () => {
+      const pdf = await api.blob('/documentos/vista-previa/', cuerpo)
+      setHoja({ url: URL.createObjectURL(pdf), cuerpo })
+    })
+  }
+
+  const generar = () =>
+    enviar(async () => {
+      const doc = await api.post<Documento>('/documentos/', hoja?.cuerpo)
+      avisar(doc.folio ? `Documento ${doc.folio} generado.` : 'Documento generado.')
+      navegar(`/documento/${doc.folio ?? doc.codigo}`)
+    })
+
+  async function enviar(accion: () => Promise<void>) {
     setErrores({})
     setEnviando(true)
     try {
-      const doc = await api.post<Documento>('/documentos/', {
-        ...(paraEmpleado ? { expediente: expediente.trim() } : { alumno: datosAlumno }),
-        tipo: Number(tipoId),
-        campos: paraEmpleado ? campos : { ...campos, ...fijos },
-        ...(foto && !paraEmpleado ? { foto } : {}),
-        // Solo el administrador puede cambiar la fecha de expedición, y solo se envía si
-        // la cambió: si no, el servidor usa su propio «hoy» (evita choques de zona horaria).
-        ...(perfil?.es_admin && fecha !== hoy() ? { fecha } : {}),
-        ...(llevaPago ? pago : {}),
-      })
-      avisar(doc.folio ? `Documento ${doc.folio} generado.` : 'Documento generado.')
-      navegar(`/documento/${doc.folio ?? doc.codigo}`)
+      await accion()
     } catch (err) {
+      setHoja(null) // los errores se marcan en el formulario
       setErrores(err instanceof ApiError ? err.campos() : { general: 'Error de conexión.' })
       // Si el servidor rechazó un dato registrado, se vuelve a traer para mostrar el bueno.
       if (err instanceof ApiError && err.status === 400) void buscarAlumno()
@@ -166,10 +181,45 @@ export default function Emitir() {
     }
   }
 
+  if (hoja)
+    return (
+      <div className="pagina-forma">
+        <h1 ref={titulo} tabIndex={-1}>
+          Revisa la hoja
+        </h1>
+        <p>
+          Así va a quedar. Ya generada no se puede editar: si algo está mal, se cancela y se hace
+          otra.
+        </p>
+        <div className="acciones acciones-hoja">
+          {/* Los celulares con Android no muestran un PDF dentro de la página. */}
+          {!navigator.pdfViewerEnabled && (
+            <a className="btn" href={hoja.url} target="_blank" rel="noreferrer">
+              Abrir la hoja
+            </a>
+          )}
+          <button className="btn" disabled={enviando} onClick={() => void generar()}>
+            {enviando ? 'Generando…' : 'Generar documento'}
+          </button>
+          <button className="btn secundario" disabled={enviando} onClick={() => setHoja(null)}>
+            Corregir datos
+          </button>
+        </div>
+        {navigator.pdfViewerEnabled && (
+          <object
+            className="hoja-previa"
+            data={`${hoja.url}#toolbar=0&view=FitH`}
+            type="application/pdf"
+            aria-label="Hoja con los datos capturados"
+          />
+        )}
+      </div>
+    )
+
   return (
     <div className="pagina-forma">
       <h1>Nuevo documento</h1>
-      <form onSubmit={enviar} className="formulario">
+      <form onSubmit={revisar} className="formulario">
         <fieldset>
           <legend>Documento</legend>
           <label>
@@ -373,7 +423,7 @@ export default function Emitir() {
           </p>
         )}
         <button className="btn" disabled={enviando}>
-          {enviando ? 'Generando…' : 'Generar documento'}
+          {enviando ? 'Preparando la hoja…' : 'Revisar la hoja'}
         </button>
       </form>
     </div>

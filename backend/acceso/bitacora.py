@@ -53,6 +53,7 @@ ACCIONES = {
 SIN_ANOTAR = {
     "login",
     "refresh",
+    "documento-vista-previa",
     "gestion-tipo-vista-previa",
     "gestion-tipo-vista-previa-pdf",
     "gestion-alumno-padron-vista-previa",

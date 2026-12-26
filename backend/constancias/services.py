@@ -87,6 +87,17 @@ def emitir_documento(
     return documento
 
 
+def muestra_de(documento: Documento) -> bytes:
+    """La hoja de un documento que no se va a guardar, para revisarla antes.
+
+    Sin folio ni código reales y con un letrero cruzado: si no, serviría para entregar
+    un documento «No pagado».
+    """
+    documento.folio = documento.folio and "VISTA-PREVIA"
+    documento.codigo = "VISTAPREVIAX"
+    return generar_pdf(documento, muestra=True)
+
+
 def _datos_de_empleado(empleado, dia: date) -> dict[str, str]:
     """Lo que la hoja dice del empleado; lo que no se tiene, no se anota."""
     datos = {"nombre": empleado.nombre, "expediente": empleado.expediente}
