@@ -92,6 +92,18 @@ MODULOS = (
             ),
         ),
     ),
+    Modulo(
+        clave="solicitudes",
+        nombre="Solicitudes en línea",
+        descripcion="La página de los alumnos: su cuenta y los documentos que piden.",
+        rutas=("/api/solicitudes", "/api/portal"),
+        permisos=(
+            (
+                "usa_solicitudes",
+                "Entrar: atender lo que piden los alumnos y darles su código",
+            ),
+        ),
+    ),
 )
 
 

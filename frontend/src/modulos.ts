@@ -56,6 +56,11 @@ const AREAS: Area[] = [
     ],
   },
   {
+    clave: 'solicitudes',
+    nombre: 'Solicitudes',
+    enlaces: [{ a: '/solicitudes', texto: 'Solicitudes en línea' }],
+  },
+  {
     clave: 'personas',
     nombre: 'Personas',
     base: true,
@@ -100,6 +105,7 @@ export const NINGUNO: Permisos = {
   usa_tramites: false,
   usa_mantenimiento: false,
   usa_pagos: false,
+  usa_solicitudes: false,
   todos_los_documentos: false,
   documentos: [],
   puede_cancelar: false,

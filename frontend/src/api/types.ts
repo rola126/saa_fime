@@ -148,6 +148,7 @@ export interface Permisos {
   usa_tramites: boolean
   usa_mantenimiento: boolean
   usa_pagos: boolean
+  usa_solicitudes: boolean
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -358,6 +359,8 @@ export interface TipoGestion {
   acepta_planes_inactivos: boolean
   /** false: la hoja sale sin recuadro de validación. */
   lleva_validacion?: boolean
+  /** Los alumnos lo pueden pedir en su página. */
+  en_linea: boolean
   para_empleados?: boolean
   documentos: number
   campos: CampoGestion[]
@@ -763,4 +766,55 @@ export interface AvisoDePago extends Pick<
   documento: { nombre: string; listo: boolean } | null
   /** Si ya puede descargar su recibo oficial. */
   recibo: boolean
+}
+
+/** En qué va lo que pidió un alumno en su página. */
+export type SituacionSolicitud = 'pedida' | 'por_pagar' | 'lista' | 'rechazada'
+
+/** Lo que ve quien atiende. */
+export interface SolicitudEnLinea {
+  id: number
+  alumno: { matricula: string; nombre: string }
+  tipo: string
+  creada: string
+  situacion: SituacionSolicitud
+  detalles: { etiqueta: string; valor: string }[]
+  /** El folio o el código del que se le hizo. */
+  documento: string | null
+  rechazo: string
+  atendida: string | null
+  atendida_por: string | null
+}
+
+export type FichaDeAlumno = AvisoDePago & { codigo: string }
+
+/** Lo que ve el alumno en su página. */
+export interface SolicitudDeAlumno {
+  id: number
+  tipo: string
+  lleva_pago: boolean
+  creada: string
+  situacion: SituacionSolicitud
+  rechazo: string
+  /** Su código, solo si ya lo puede descargar. */
+  documento: string | null
+  ficha: FichaDeAlumno | null
+}
+
+export interface PaginaDeAlumno {
+  alumno: { matricula: string; nombre: string }
+  /** Semestres de su plan; 0 si no se sabe. */
+  duracion: number
+  /** Lo que puede pedir, solo con los campos que el sistema no sabe. */
+  tipos: Pick<TipoDocumento, 'id' | 'nombre' | 'lleva_pago' | 'campos'>[]
+  solicitudes: SolicitudDeAlumno[]
+  /** Lo que le cargó la Facultad sin que lo pidiera aquí. */
+  fichas: FichaDeAlumno[]
+}
+
+/** Su página antes de entrar. */
+export interface SinEntrar {
+  alumno: null
+  /** El sistema puede mandarle su código por correo. */
+  correo: boolean
 }

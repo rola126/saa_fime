@@ -655,6 +655,7 @@ class TipoGestionSerializer(serializers.ModelSerializer):
             "id", "clave", "nombre", "formato", "cuerpo", "folio_prefijo",
             "puesto_firmante", "firmante", "activo", "lleva_pago",
             "acepta_planes_inactivos", "lleva_validacion", "para_empleados",
+            "en_linea",
             "documentos", "campos", "variables",
             "de_fabrica",
         ]  # fmt: skip

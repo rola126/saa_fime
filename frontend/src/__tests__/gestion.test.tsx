@@ -635,6 +635,7 @@ const tipo = (extra: Partial<TipoGestion> = {}): TipoGestion => ({
   activo: true,
   lleva_pago: true,
   acepta_planes_inactivos: false,
+  en_linea: false,
   documentos: 5,
   cuerpo: 'Hola {nombre}',
   campos: [],

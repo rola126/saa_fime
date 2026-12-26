@@ -8,6 +8,7 @@ import type {
   Pagina,
   ResumenAlumnos,
   ResumenReporte,
+  SolicitudEnLinea,
 } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
@@ -98,6 +99,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const solicitudes = useDatos<Pagina<SolicitudEnLinea>>(
+    usa(perfil, 'solicitudes') ? '/solicitudes/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const reporte = useDatos<ResumenReporte>(
     veReportes ? `/reportes/resumen/${consultaReporte(mes.desde, mes.hasta, '')}` : null,
     ERROR,
@@ -108,7 +114,7 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
-  const error = cobrar.error || fallas.error || fichas.error || reporte.error || alumnos.error
+  const error = [cobrar, fallas, fichas, solicitudes, reporte, alumnos].find((d) => d.error)?.error
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
 
   return (
@@ -134,7 +140,7 @@ export default function Inicio() {
         </div>
       </div>
       {error && <p className="error">{error}</p>}
-      {!perfil?.es_admin && !tramites && !mantenimiento && !pagos && (
+      {!perfil?.es_admin && perfil?.modulos.length === 0 && (
         <p className="vacio">
           Todavía no puedes entrar a ningún módulo. Pídele al administrador que te agregue a un
           grupo.
@@ -167,6 +173,15 @@ export default function Inicio() {
               urgente ? 'Hay urgentes' : fallas.datos.count ? 'Ninguna urgente' : 'Todo funciona'
             }
             atencion={urgente}
+          />
+        )}
+        {solicitudes.datos && (
+          <Ramal
+            a="/solicitudes"
+            valor={solicitudes.datos.count}
+            texto="Solicitudes en línea"
+            nota={solicitudes.datos.count ? 'Falta atenderlas' : 'Ninguna pendiente'}
+            atencion={solicitudes.datos.count > 0}
           />
         )}
         {fichas.datos && (

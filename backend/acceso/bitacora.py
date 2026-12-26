@@ -33,6 +33,10 @@ ACCIONES = {
     ("pagos-conciliacion", "POST"): "Subió movimientos del banco",
     ("deposito-conciliar", "POST"): "Concilió un depósito",
     ("deposito-deshacer", "POST"): "Deshizo una conciliación",
+    ("solicitud-alumno-emitir", "POST"): "Hizo un documento pedido en línea",
+    ("solicitud-alumno-rechazar", "POST"): "Rechazó una solicitud en línea",
+    ("solicitud-alumno-codigos", "POST"): "Dio a un alumno su código para entrar",
+    ("portal-pedir", "POST"): "Pidió un documento en línea",
     ("concepto-list", "POST"): "Creó un concepto de pago",
     ("concepto-detail", "PATCH"): "Cambió un concepto de pago",
     ("gestion-usuario-list", "POST"): "Creó un usuario",
@@ -73,6 +77,10 @@ SIN_ANOTAR = {
     "gestion-tipo-vista-previa-pdf",
     "gestion-alumno-padron-vista-previa",
     "admin:logout",
+    "portal-codigo",
+    "portal-entrar",
+    "portal-contrasena",
+    "portal-salir",
 }
 LECTURAS = {"reporte-excel"}  # sacan muchos datos de una vez
 OCULTOS = {"password", "csrfmiddlewaretoken", "foto"}  # una foto son miles de letras
@@ -148,7 +156,7 @@ class BitacoraMiddleware:
             )
             api = (getattr(respuesta, "renderer_context", None) or {}).get("request")
             # Al crear basta el folio o el nombre: lo demás ya quedó guardado ahí.
-            crea = metodo == "POST" and ruta.view_name.endswith("-list")
+            crea = metodo == "POST" and ruta.view_name.endswith(("-list", "-emitir"))
             if seguro:
                 detalle = request.GET.urlencode()
             else:

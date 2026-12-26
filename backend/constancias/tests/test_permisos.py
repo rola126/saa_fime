@@ -86,6 +86,7 @@ class PermisosTest(TestCase):
                 "documentos": [],
                 "usa_mantenimiento": False,
                 "usa_pagos": False,
+                "usa_solicitudes": False,
                 "registra_pagos": False,
                 "empleados": False,
                 "configura_tramites": False,

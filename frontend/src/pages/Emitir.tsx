@@ -27,13 +27,21 @@ const PAGO_VACIO: DatosPago = { estado_pago: 'pendiente', recibo: '', observacio
 const hoy = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD en hora local
 
 export default function Emitir() {
-  const de = useSearchParams()[0].get('de')
+  const [consulta] = useSearchParams()
+  const de = consulta.get('de')
+  const solicitud = consulta.get('solicitud')
   // Con otra clave el formulario empieza de cero: no se mezclan datos de dos personas.
-  return <Formulario key={de} de={de} />
+  return <Formulario key={`${de} ${solicitud}`} de={de} solicitud={solicitud} />
 }
 
-/** `de`: folio o código del documento cancelado del que se toman los datos. */
-function Formulario({ de }: { de: string | null }) {
+interface FormularioProps {
+  /** Folio o código del documento cancelado del que se toman los datos. */
+  de: string | null
+  /** Número de la solicitud en línea que se está atendiendo. */
+  solicitud: string | null
+}
+
+function Formulario({ de, solicitud }: FormularioProps) {
   const navegar = useNavigate()
   const { perfil } = useAuth()
   const avisar = useAvisar()
@@ -69,16 +77,18 @@ function Formulario({ de }: { de: string | null }) {
         setTipos(emitibles)
         setCarreras(c)
         setPadron(p)
-        if (!de) return
+        if (!de && !solicitud) return
         try {
-          const ruta = `/documentos/${encodeURIComponent(de)}/captura/`
+          const ruta = solicitud
+            ? `/solicitudes/${encodeURIComponent(solicitud)}/captura/`
+            : `/documentos/${encodeURIComponent(de ?? '')}/captura/`
           copiar(await api.get<Captura>(ruta), emitibles, c)
         } catch (err) {
           setErrores(err instanceof ApiError ? err.campos() : { general: 'Error de conexión.' })
         }
       })
       .catch(() => setErrores({ general: 'No se pudieron cargar los catálogos.' }))
-  }, [de])
+  }, [de, solicitud])
 
   /** Llena el formulario; lo que ya no está en los catálogos se elige otra vez. */
   function copiar(anterior: Captura, emitibles: TipoDocumento[], catalogo: Carrera[]) {
@@ -206,7 +216,10 @@ function Formulario({ de }: { de: string | null }) {
 
   const generar = () =>
     enviar(async () => {
-      const doc = await api.post<Documento>('/documentos/', hoja?.cuerpo)
+      const doc = await api.post<Documento>(
+        solicitud ? `/solicitudes/${encodeURIComponent(solicitud)}/emitir/` : '/documentos/',
+        hoja?.cuerpo,
+      )
       avisar(doc.folio ? `Documento ${doc.folio} generado.` : 'Documento generado.')
       navegar(`/documento/${doc.folio ?? doc.codigo}`)
     })
@@ -265,10 +278,12 @@ function Formulario({ de }: { de: string | null }) {
   return (
     <div className="pagina-forma">
       <h1>Nuevo documento</h1>
-      {de && (
+      {(de || solicitud) && (
         <p className={errores.general && 'error'}>
           {errores.general ??
-            'Con los datos del documento cancelado. Corrige lo que estaba mal y revisa la hoja.'}
+            (solicitud
+              ? 'Con lo que pidió el alumno en su página. Comprueba lo que escribió y revisa la hoja.'
+              : 'Con los datos del documento cancelado. Corrige lo que estaba mal y revisa la hoja.')}
         </p>
       )}
       <form onSubmit={revisar} className="formulario">

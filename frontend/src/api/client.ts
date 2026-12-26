@@ -129,14 +129,20 @@ export const api = {
       throw new ApiError(r.status, (await r.json().catch(() => ({}))) as Record<string, unknown>)
     return r.blob()
   },
-  /** Petición pública sin credenciales; con `cuerpo`, por POST. */
+  /**
+   * Petición sin la sesión del personal; con `cuerpo`, por POST. La página de los alumnos va
+   * con su propia cookie, y al mandar algo Django pide repetir la otra (CSRF).
+   */
   async publico<T>(ruta: string, cuerpo?: unknown): Promise<T> {
     const init =
       cuerpo === undefined
         ? undefined
         : {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRFToken': document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1] ?? '',
+            },
             body: JSON.stringify(cuerpo),
           }
     return leer<T>(await fetch(`${BASE}${ruta}`, init))

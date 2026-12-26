@@ -1,0 +1,407 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { ApiError, api, urlApi } from '../api/client'
+import { valoresIniciales } from '../api/campos'
+import { erroresDeFormulario } from '../api/errores'
+import type { AvisoDePago, PaginaDeAlumno, SinEntrar, SolicitudDeAlumno } from '../api/types'
+import { Campo } from '../components/administracion/Formulario'
+import CampoDinamico from '../components/CampoDinamico'
+import { Circuito, CircuitoCorto } from '../components/Circuito'
+import type { Contacto } from '../components/Circuito'
+import Encabezado from '../components/Encabezado'
+import { haceCuanto } from '../utils/fecha'
+import { pesos } from '../utils/pesos'
+
+type Datos = PaginaDeAlumno | SinEntrar
+type Guardar = (datos: PaginaDeAlumno) => void
+
+/** La página de los alumnos: su propia entrada, aparte de la del personal. */
+export default function Alumno() {
+  const [datos, setDatos] = useState<Datos | null>(null)
+  const [aviso, setAviso] = useState('')
+  const [vuelta, setVuelta] = useState(0) // al salir se pregunta otra vez cómo se entra
+
+  useEffect(() => {
+    api
+      .publico<Datos>('/portal/')
+      .then(setDatos)
+      .catch((e: unknown) =>
+        setAviso(
+          e instanceof ApiError && e.status === 404
+            ? 'La página de alumnos está cerrada por ahora. Pregunta en ventanilla.'
+            : 'No se pudo abrir tu página. Revisa tu conexión y vuelve a cargarla.',
+        ),
+      )
+  }, [vuelta])
+
+  /** Terminó su sesión (dura una hora) o eligió salir. */
+  async function salir(motivo = '') {
+    setAviso(motivo)
+    if (!motivo) await api.publico('/portal/salir/', {}).catch(() => null)
+    setDatos(null)
+    setVuelta((v) => v + 1)
+  }
+
+  return (
+    <>
+      <Encabezado titulo="FIME Unidad Norte" />
+      {datos?.alumno ? (
+        <MiPagina datos={datos} onCambio={setDatos} onSalir={salir} />
+      ) : (
+        <main className="contenido portada">
+          {datos ? (
+            <Entrar
+              correo={datos.correo}
+              aviso={aviso}
+              onEntrar={(d) => {
+                setAviso('')
+                setDatos(d)
+              }}
+            />
+          ) : (
+            <p role="status">{aviso || 'Cargando…'}</p>
+          )}
+        </main>
+      )}
+    </>
+  )
+}
+
+interface EntrarProps {
+  /** El sistema puede mandarle su código por correo. */
+  correo: boolean
+  aviso: string
+  onEntrar: Guardar
+}
+
+function Entrar({ correo, aviso, onEntrar }: EntrarProps) {
+  const [nueva, setNueva] = useState(false) // va a crear su contraseña
+  const [datos, setDatos] = useState({ matricula: '', codigo: '', contrasena: '' })
+  const [errores, setErrores] = useState({ general: '', campos: {} as Record<string, string> })
+  const [enviando, setEnviando] = useState(false)
+  const [mandado, setMandado] = useState(false)
+  const poner = (cambio: Partial<typeof datos>) => setDatos({ ...datos, ...cambio })
+
+  async function hacer(accion: () => Promise<void>) {
+    setEnviando(true)
+    setErrores({ general: '', campos: {} })
+    try {
+      await accion()
+    } catch (e) {
+      setErrores(
+        e instanceof ApiError && e.status === 429
+          ? { general: 'Demasiados intentos. Prueba de nuevo más tarde.', campos: {} }
+          : erroresDeFormulario(e),
+      )
+    }
+    setEnviando(false)
+  }
+
+  function enviar(e: FormEvent) {
+    e.preventDefault()
+    const { codigo, ...suyos } = datos
+    void hacer(async () =>
+      onEntrar(
+        await api.publico<PaginaDeAlumno>(
+          nueva ? '/portal/contrasena/' : '/portal/entrar/',
+          nueva ? { ...suyos, codigo } : suyos,
+        ),
+      ),
+    )
+  }
+
+  const mandar = () =>
+    hacer(async () => {
+      await api.publico('/portal/codigo/', { matricula: datos.matricula })
+      setMandado(true)
+    })
+
+  return (
+    <>
+      <div>
+        <h1>{nueva ? 'Crea tu contraseña' : 'Tu página de alumno'}</h1>
+        {aviso && (
+          <p className="aviso alerta" role="status">
+            {aviso}
+          </p>
+        )}
+        {nueva && (
+          <p>
+            Pide tu código en la ventanilla de tu secretaria, con tu credencial
+            {correo && ', o que te llegue al correo que tienes registrado'}.
+          </p>
+        )}
+        <form onSubmit={enviar}>
+          <Campo etiqueta="Matrícula" error={errores.campos.matricula}>
+            <input
+              value={datos.matricula}
+              onChange={(e) => poner({ matricula: e.target.value })}
+              autoComplete="username"
+              inputMode="numeric"
+              maxLength={20}
+              required
+            />
+          </Campo>
+          {nueva && (
+            <>
+              {correo && (
+                <button
+                  className="btn secundario"
+                  type="button"
+                  disabled={enviando || !datos.matricula.trim()}
+                  onClick={() => void mandar()}
+                >
+                  Mandarme el código por correo
+                </button>
+              )}
+              {mandado && (
+                <p role="status">
+                  Si tu matrícula tiene un correo registrado, ahí te llega en unos minutos.
+                </p>
+              )}
+              <Campo etiqueta="Código de 8 números" error={errores.campos.codigo}>
+                <input
+                  value={datos.codigo}
+                  onChange={(e) => poner({ codigo: e.target.value.replace(/\D/g, '').slice(0, 8) })}
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  required
+                />
+              </Campo>
+            </>
+          )}
+          <Campo
+            etiqueta={nueva ? 'Tu contraseña nueva' : 'Contraseña'}
+            ayuda={nueva ? 'Al menos 8 caracteres, y que no sean solo números.' : undefined}
+            error={errores.campos.contrasena}
+          >
+            <input
+              type="password"
+              value={datos.contrasena}
+              onChange={(e) => poner({ contrasena: e.target.value })}
+              autoComplete={nueva ? 'new-password' : 'current-password'}
+              maxLength={128}
+              required
+            />
+          </Campo>
+          {errores.general && (
+            <p className="error" role="alert">
+              {errores.general}
+            </p>
+          )}
+          <button className="btn" disabled={enviando}>
+            {enviando ? 'Un momento…' : nueva ? 'Guardarla y entrar' : 'Entrar'}
+          </button>
+        </form>
+        <button
+          className="btn secundario"
+          onClick={() => {
+            setNueva(!nueva)
+            setErrores({ general: '', campos: {} })
+            poner({ contrasena: '' })
+          }}
+        >
+          {nueva ? 'Ya tengo contraseña' : 'Es mi primera vez, o la olvidé'}
+        </button>
+      </div>
+      <Circuito
+        pasos={[
+          {
+            contacto: nueva ? 'cerrado' : 'abierto',
+            titulo: 'Entras con tu matrícula',
+            contenido: <p>La primera vez creas tu contraseña con un código.</p>,
+          },
+          { contacto: 'apagado', titulo: 'Pides tu constancia' },
+          { contacto: 'apagado', titulo: 'La pagas con tu ficha' },
+          { contacto: 'apagado', titulo: 'La descargas aquí mismo' },
+        ]}
+      />
+    </>
+  )
+}
+
+interface MiPaginaProps {
+  datos: PaginaDeAlumno
+  onCambio: Guardar
+  onSalir: (motivo?: string) => Promise<void>
+}
+
+function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
+  return (
+    <main className="contenido medio">
+      <div className="encabezado-seccion">
+        <h1>Tus documentos</h1>
+        <button className="btn secundario" onClick={() => void onSalir()}>
+          Salir
+        </button>
+      </div>
+      <p>
+        {datos.alumno.nombre}, matrícula {datos.alumno.matricula}
+      </p>
+      <Pedir datos={datos} onCambio={onCambio} onSalir={onSalir} />
+      {datos.solicitudes.length > 0 && (
+        <section>
+          <h2>Lo que has pedido</h2>
+          <ul className="derivaciones con-circuito">
+            {datos.solicitudes.map((s) => (
+              <Pedido key={s.id} de={s} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {datos.fichas.length > 0 && (
+        <section>
+          <h2>Tus otros pagos</h2>
+          <p className="ayuda">Te los cargó la Facultad: revisa que estén bien antes de pagar.</p>
+          <ul className="derivaciones">
+            {datos.fichas.map((f) => (
+              <li key={f.codigo}>
+                <Link to={`/avisar/${f.codigo}`}>{f.concepto}</Link>
+                <span>{pesos(f.monto)}</span>
+                <span className="entero">{comoVa(f)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </main>
+  )
+}
+
+/** Lo que le toca hacer a él con esa ficha. */
+function comoVa(ficha: AvisoDePago): string {
+  if (ficha.situacion === 'por_rastrear') return 'La Facultad está revisando tu pago.'
+  if (ficha.situacion === 'pagada') return 'Tu pago ya está validado.'
+  if (ficha.situacion === 'vencida') return 'Se venció. Pide otra en ventanilla.'
+  if (ficha.rechazo) return 'No se pudo validar tu pago. Ábrela para ver por qué.'
+  if (ficha.objecion) return 'Dijiste que algo está mal: la Facultad lo va a revisar.'
+  return ficha.revisada
+    ? 'Falta que la pagues.'
+    : 'Falta que digas si está bien lo que se te cobra.'
+}
+
+/** Un documento que pidió: en qué va y qué sigue. */
+function Pedido({ de: s }: { de: SolicitudDeAlumno }) {
+  const paga: Contacto[] = s.lleva_pago ? ['apagado'] : []
+  const contactos: Record<SolicitudDeAlumno['situacion'], Contacto[]> = {
+    pedida: ['cerrado', 'abierto', ...paga, 'apagado'],
+    por_pagar: ['cerrado', 'cerrado', 'abierto', 'apagado'],
+    lista: ['cerrado', 'cerrado', ...paga.map(() => 'cerrado' as const), 'cerrado'],
+    rechazada: ['cerrado', 'fundido', ...paga, 'apagado'],
+  }
+  return (
+    <li>
+      <strong>{s.tipo}</strong>
+      <span>{haceCuanto(s.creada)}</span>
+      <CircuitoCorto contactos={contactos[s.situacion]} />
+      <span className="entero">
+        {s.situacion === 'pedida' && 'Ya lo tiene tu secretaria.'}
+        {s.situacion === 'rechazada' && `No se pudo hacer: ${s.rechazo}`}
+        {s.situacion === 'por_pagar' &&
+          (s.ficha ? comoVa(s.ficha) : 'Ya está hecho. Falta tu ficha: te la hace tu secretaria.')}
+      </span>
+      {s.situacion === 'lista' && s.documento && (
+        <span className="entero">
+          <a className="btn" href={urlApi(`/portal/documentos/${s.documento}/`)}>
+            Descargarlo
+          </a>
+        </span>
+      )}
+      {s.situacion === 'por_pagar' && s.ficha && (
+        <span className="entero">
+          <Link className="btn secundario" to={`/avisar/${s.ficha.codigo}`}>
+            Abrir mi ficha de pago
+          </Link>
+        </span>
+      )}
+    </li>
+  )
+}
+
+function Pedir({ datos, onCambio, onSalir }: MiPaginaProps) {
+  const [tipoId, setTipoId] = useState('')
+  const [campos, setCampos] = useState<Record<string, string>>({})
+  const [errores, setErrores] = useState<Record<string, string>>({})
+  const [enviando, setEnviando] = useState(false)
+  const [listo, setListo] = useState(false)
+  const tipo = datos.tipos.find((t) => String(t.id) === tipoId)
+
+  function elegir(id: string) {
+    setTipoId(id)
+    setCampos(valoresIniciales(datos.tipos.find((t) => String(t.id) === id)?.campos ?? []))
+    setErrores({})
+    setListo(false)
+  }
+
+  async function pedir(e: FormEvent) {
+    e.preventDefault()
+    setEnviando(true)
+    setErrores({})
+    try {
+      onCambio(
+        await api.publico<PaginaDeAlumno>('/portal/pedir/', { tipo: Number(tipoId), campos }),
+      )
+      elegir('')
+      setListo(true)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401)
+        return void onSalir('Tu sesión terminó. Vuelve a entrar para continuar.')
+      setErrores(err instanceof ApiError ? err.campos() : { general: 'Revisa tu conexión.' })
+    }
+    setEnviando(false)
+  }
+
+  return (
+    <section>
+      <h2>Pedir un documento</h2>
+      {datos.tipos.length === 0 ? (
+        <p className="vacio">Por ahora no hay documentos para pedir en línea.</p>
+      ) : (
+        <form className="formulario" onSubmit={(e) => void pedir(e)}>
+          <label>
+            ¿Qué necesitas?
+            <select value={tipoId} required onChange={(e) => elegir(e.target.value)}>
+              <option value="">Selecciona…</option>
+              {datos.tipos.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.nombre}
+                </option>
+              ))}
+            </select>
+            {errores.tipo && <span className="error">{errores.tipo}</span>}
+          </label>
+          {tipo?.campos.map((c) => (
+            <CampoDinamico
+              key={`${tipo.id}-${c.clave}`}
+              campo={c}
+              valor={campos[c.clave] ?? ''}
+              duracion={datos.duracion || undefined}
+              error={errores[`campos.${c.clave}`]}
+              onChange={(v) => setCampos({ ...campos, [c.clave]: v })}
+            />
+          ))}
+          {tipo && (
+            <p className="ayuda">
+              Tu nombre, tu carrera y lo demás ya los tenemos.{' '}
+              {tipo.lleva_pago ? 'Lo pagas cuando esté hecho.' : 'Este documento no tiene costo.'}
+            </p>
+          )}
+          {errores.general && (
+            <p className="error" role="alert">
+              {errores.general}
+            </p>
+          )}
+          {listo && (
+            <p className="aviso" role="status">
+              Listo, ya lo tiene tu secretaria. Aquí mismo ves en qué va.
+            </p>
+          )}
+          <button className="btn" disabled={enviando}>
+            {enviando ? 'Enviando…' : 'Pedirlo'}
+          </button>
+        </form>
+      )}
+    </section>
+  )
+}

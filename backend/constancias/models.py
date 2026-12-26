@@ -175,6 +175,8 @@ class TipoDocumento(models.Model):
     )
     # Se emite a un empleado (por expediente) en lugar de a un alumno.
     para_empleados = models.BooleanField(default=False, editable=False)
+    # Los alumnos lo pueden pedir en su página (módulo de solicitudes).
+    en_linea = models.BooleanField(default=False)
     lleva_validacion = models.BooleanField(
         "lleva validación (QR y código)",
         default=True,
@@ -440,6 +442,7 @@ class PermisosBase(models.Model):
     usa_tramites = models.BooleanField(default=False)
     usa_mantenimiento = models.BooleanField(default=False)
     usa_pagos = models.BooleanField(default=False)
+    usa_solicitudes = models.BooleanField(default=False)
     # Incluye los tipos que se creen después; si no, solo los marcados.
     todos_los_documentos = models.BooleanField(default=False)
     documentos = models.ManyToManyField(TipoDocumento, blank=True, related_name="+")

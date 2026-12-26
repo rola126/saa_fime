@@ -182,6 +182,41 @@ describe('Emitir: revisión antes de generar', () => {
   })
 })
 
+describe('Emitir lo que pidió un alumno en su página', () => {
+  it('llega lleno y se genera desde su solicitud', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:hoja')
+    URL.revokeObjectURL = vi.fn()
+    const alumno = {
+      matricula: '1234567',
+      nombre: 'ANA PEÑA',
+      carrera: 'Ingeniería Mecánica Eléctrica',
+      plan: '966',
+    }
+    const captura = { tipo: 2, alumno, campos: {}, foto: '', estado_pago: 'pendiente' }
+    const enviadas: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation((entrada, init) => {
+      const url = String(entrada)
+      if (init?.method === 'POST') enviadas.push(url)
+      if (url.includes('/tipos/')) return Promise.resolve(json(tipos))
+      if (url.includes('/carreras/')) return Promise.resolve(json(carreras))
+      if (url === '/api/solicitudes/9/captura/') return Promise.resolve(json(captura))
+      return Promise.resolve(json({ ...alumno, recientes: [], codigo: 'ABCD' }))
+    })
+    render(
+      <MemoryRouter initialEntries={['/emitir?solicitud=9']}>
+        <Emitir />
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(screen.getByLabelText('Matrícula')).toHaveValue('1234567'))
+    expect(screen.getByText(/Con lo que pidió el alumno/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar la hoja' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Generar documento' }))
+    await waitFor(() =>
+      expect(enviadas).toEqual(['/api/documentos/vista-previa/', '/api/solicitudes/9/emitir/']),
+    )
+  })
+})
+
 describe('Emitir con los datos de un documento cancelado', () => {
   const captura = {
     tipo: 2,

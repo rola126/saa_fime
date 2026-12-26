@@ -149,7 +149,7 @@ class AlumnoConsultaSerializer(serializers.ModelSerializer):
         ]
 
 
-def _mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:
+def mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:
     """Texto legible de un valor capturado."""
     if campo.tipo == CampoTipo.Tipo.FECHA:
         return date.fromisoformat(valor).strftime("%d/%m/%Y")
@@ -194,7 +194,7 @@ def detalles_de(obj, *, con_plan=True) -> list[dict[str, str]]:
             filas.append(
                 {
                     "etiqueta": etiqueta_corta(campo.etiqueta),
-                    "valor": _mostrar(campo, valor, obj.datos),
+                    "valor": mostrar(campo, valor, obj.datos),
                 }
             )
     return filas
@@ -342,7 +342,7 @@ def _no_cambia(enviado: str, registrado: str) -> str:
     return registrado
 
 
-def _del_padron(campo: CampoTipo, alumno: Alumno | None) -> str:
+def del_padron(campo: CampoTipo, alumno: Alumno | None) -> str:
     """Semestre o regular/irregular del padrón para este campo; vacío si no hay."""
     if alumno is None:
         return ""
@@ -352,6 +352,115 @@ def _del_padron(campo: CampoTipo, alumno: Alumno | None) -> str:
     if es_situacion and alumno.situacion in campo.lista_opciones():
         return alumno.situacion
     return ""
+
+
+def validar_padron(registrado: Alumno | None, tipo: TipoDocumento) -> None:
+    """Con un padrón cargado, cada documento se emite solo a quien le corresponde.
+
+    Los documentos normales, solo a alumnos activos. Los que aceptan egresados
+    («Acepta egresados», hoy la constancia de terminación), solo a egresados y a
+    quien el sistema no conoce (se presume egresado y queda registrado como tal);
+    no a un alumno activo (hasta que alguien lo marque egresado), ni a quien se dio
+    de baja, ni a quien dejó de aparecer sin que se sepa por qué (hay que
+    clasificarlo antes).
+    """
+    if not CargaPadron.objects.exists():
+        return
+    estado = registrado.estado if registrado else None
+    e = Alumno.Estado
+    if tipo.acepta_planes_inactivos:
+        if estado in (None, e.EGRESADO):
+            return
+        if estado == e.ACTIVO:
+            msg = (
+                f"Sigue como alumno activo: {tipo.nombre} solo se emite a "
+                "egresados. "
+                "Cuando termine, el administrador lo marca como egresado "
+                "(Administración → Alumnos)."
+            )
+        elif estado == e.BAJA:
+            msg = f"Está dado de baja: {tipo.nombre} solo se emite a egresados."
+        else:
+            msg = (
+                "Ya no aparece en el padrón y aún no está clasificado como "
+                "egresado o baja. Pide al administrador que lo clasifique "
+                "(Administración → Alumnos)."
+            )
+    else:
+        if estado == e.ACTIVO:
+            return
+        solo = f"{tipo.nombre} solo se emite a alumnos activos."
+        if estado == e.EGRESADO:
+            msg = f"Es egresado: {solo}"
+        elif estado == e.BAJA:
+            msg = f"Está dado de baja: {solo}"
+        else:
+            msg = (
+                f"No aparece en el padrón de estudiantes activos, y {solo} "
+                "Revisa la matrícula; si es correcta, pide al administrador que "
+                "actualice el padrón."
+            )
+    raise serializers.ValidationError({"alumno": {"matricula": msg}})
+
+
+# Los pone el sistema según la fecha de expedición.
+CAMPOS_AUTOMATICOS = (CampoTipo.Tipo.PERIODO, CampoTipo.Tipo.VACACIONES)
+
+
+def limpiar_campos(
+    campos,
+    recibidos: dict[str, str],
+    alumno: Alumno | None,
+    duracion: int,
+    fecha: date,
+) -> dict[str, str]:
+    """Valida lo capturado en los campos propios de un documento."""
+    definidos = {c.clave: c for c in campos}
+    errores, limpios = {}, {}
+    for clave in recibidos.keys() - definidos.keys():
+        errores[clave] = "Campo no permitido para este documento."
+    for clave, campo in definidos.items():
+        if campo.tipo == CampoTipo.Tipo.PERIODO:
+            # Lo pone el sistema según la fecha de expedición; lo enviado se ignora.
+            limpios[clave] = periodo_escolar(fecha)
+            continue
+        if campo.tipo == CampoTipo.Tipo.VACACIONES:
+            # Las define el administrador; lo enviado se ignora.
+            if texto := texto_vacaciones(fecha):
+                limpios[clave] = texto
+            continue
+        valor = (recibidos.get(clave) or "").strip()
+        fijo = del_padron(campo, alumno)
+        if fijo:
+            if valor and valor != fijo:
+                errores[clave] = (
+                    f"El padrón dice «{fijo}»; solo el administrador lo cambia."
+                )
+                continue
+            valor = fijo
+        if not valor:
+            if campo.requerido:
+                errores[clave] = "Este campo es obligatorio."
+            elif campo.valor_inicial:
+                # Vacío a propósito: se guarda para distinguirlo de «sin capturar»
+                # (que en el PDF equivale al valor inicial).
+                limpios[clave] = ""
+            continue
+        try:
+            limpios[clave] = _imprimible(_normalizar_campo(campo, valor, duracion))
+        except serializers.ValidationError as error:
+            errores[clave] = error.detail[0]
+            if fijo:  # solo el semestre puede no caber: el padrón y el plan chocan
+                errores[clave] = (
+                    f"El padrón dice semestre {fijo} y el plan tiene {duracion}: "
+                    "pide al administrador que lo corrija."
+                )
+    for inicio, fin in RANGOS_DE_FECHAS:
+        if limpios.get(inicio) and limpios.get(fin) and limpios[fin] < limpios[inicio]:
+            errores.setdefault(fin, "No puede ser anterior al primer día.")
+    if errores:
+        raise serializers.ValidationError({"campos": errores})
+    return limpios
 
 
 class EmitirSerializer(_PagoMixin, serializers.Serializer):
@@ -473,55 +582,6 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
             raise serializers.ValidationError({"alumno": {"plan": msg}})
         return plan
 
-    @staticmethod
-    def _validar_padron(registrado: Alumno | None, tipo: TipoDocumento) -> None:
-        """Con un padrón cargado, cada documento se emite solo a quien le corresponde.
-
-        Los documentos normales, solo a alumnos activos. Los que aceptan egresados
-        («Acepta egresados», hoy la constancia de terminación), solo a egresados y a
-        quien el sistema no conoce (se presume egresado y queda registrado como tal);
-        no a un alumno activo (hasta que alguien lo marque egresado), ni a quien se dio
-        de baja, ni a quien dejó de aparecer sin que se sepa por qué (hay que
-        clasificarlo antes).
-        """
-        if not CargaPadron.objects.exists():
-            return
-        estado = registrado.estado if registrado else None
-        e = Alumno.Estado
-        if tipo.acepta_planes_inactivos:
-            if estado in (None, e.EGRESADO):
-                return
-            if estado == e.ACTIVO:
-                msg = (
-                    f"Sigue como alumno activo: {tipo.nombre} solo se emite a "
-                    "egresados. "
-                    "Cuando termine, el administrador lo marca como egresado "
-                    "(Administración → Alumnos)."
-                )
-            elif estado == e.BAJA:
-                msg = f"Está dado de baja: {tipo.nombre} solo se emite a egresados."
-            else:
-                msg = (
-                    "Ya no aparece en el padrón y aún no está clasificado como "
-                    "egresado o baja. Pide al administrador que lo clasifique "
-                    "(Administración → Alumnos)."
-                )
-        else:
-            if estado == e.ACTIVO:
-                return
-            solo = f"{tipo.nombre} solo se emite a alumnos activos."
-            if estado == e.EGRESADO:
-                msg = f"Es egresado: {solo}"
-            elif estado == e.BAJA:
-                msg = f"Está dado de baja: {solo}"
-            else:
-                msg = (
-                    f"No aparece en el padrón de estudiantes activos, y {solo} "
-                    "Revisa la matrícula; si es correcta, pide al administrador que "
-                    "actualice el padrón."
-                )
-        raise serializers.ValidationError({"alumno": {"matricula": msg}})
-
     def validate(self, attrs):
         """Valida el pago y los campos propios según el tipo y la carrera elegidos."""
         if not permisos_de(self.context["request"].user).puede_emitir(attrs["tipo"]):
@@ -544,61 +604,14 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
             registrado = self._fijar_alumno(attrs["alumno"])
             plan = self._validar_plan(attrs["alumno"], attrs["tipo"], registrado)
             duracion = plan.duracion_semestres
-            self._validar_padron(registrado, attrs["tipo"])
-        definidos = {c.clave: c for c in attrs["tipo"].campos.all()}
-        recibidos = attrs.get("campos", {})
-        errores, limpios = {}, {}
-        for clave in recibidos.keys() - definidos.keys():
-            errores[clave] = "Campo no permitido para este documento."
+            validar_padron(registrado, attrs["tipo"])
         fecha = attrs.get("fecha") or timezone.localdate()
-        for clave, campo in definidos.items():
-            if campo.tipo == CampoTipo.Tipo.PERIODO:
-                # Lo pone el sistema según la fecha de expedición; lo enviado se ignora.
-                limpios[clave] = periodo_escolar(fecha)
-                attrs["fecha"] = fecha  # el documento usa el mismo día que el periodo
-                continue
-            if campo.tipo == CampoTipo.Tipo.VACACIONES:
-                # Las define el administrador; lo enviado se ignora.
-                if texto := texto_vacaciones(fecha):
-                    limpios[clave] = texto
-                attrs["fecha"] = fecha
-                continue
-            valor = (recibidos.get(clave) or "").strip()
-            fijo = _del_padron(campo, registrado)
-            if fijo:
-                if valor and valor != fijo:
-                    errores[clave] = (
-                        f"El padrón dice «{fijo}»; solo el administrador lo cambia."
-                    )
-                    continue
-                valor = fijo
-            if not valor:
-                if campo.requerido:
-                    errores[clave] = "Este campo es obligatorio."
-                elif campo.valor_inicial:
-                    # Vacío a propósito: se guarda para distinguirlo de «sin capturar»
-                    # (que en el PDF equivale al valor inicial).
-                    limpios[clave] = ""
-                continue
-            try:
-                limpios[clave] = _imprimible(_normalizar_campo(campo, valor, duracion))
-            except serializers.ValidationError as error:
-                errores[clave] = error.detail[0]
-                if fijo:  # solo el semestre puede no caber: el padrón y el plan chocan
-                    errores[clave] = (
-                        f"El padrón dice semestre {fijo} y el plan tiene {duracion}: "
-                        "pide al administrador que lo corrija."
-                    )
-        for inicio, fin in RANGOS_DE_FECHAS:
-            if (
-                limpios.get(inicio)
-                and limpios.get(fin)
-                and limpios[fin] < limpios[inicio]
-            ):
-                errores.setdefault(fin, "No puede ser anterior al primer día.")
-        if errores:
-            raise serializers.ValidationError({"campos": errores})
-        attrs["campos"] = limpios
+        campos = attrs["tipo"].campos.all()
+        attrs["campos"] = limpiar_campos(
+            campos, attrs.get("campos", {}), registrado, duracion, fecha
+        )
+        if any(c.tipo in CAMPOS_AUTOMATICOS for c in campos):
+            attrs["fecha"] = fecha  # el documento usa el mismo día que el periodo
         return attrs
 
     def create(self, validated_data):

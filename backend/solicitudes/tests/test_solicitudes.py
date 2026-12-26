@@ -1,0 +1,419 @@
+from unittest.mock import patch
+
+from django.contrib.auth.models import User
+from django.core import mail
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from acceso.models import Evento
+from constancias.models import (
+    Alumno,
+    CampoTipo,
+    CargaPadron,
+    Carrera,
+    Documento,
+    Permisos,
+    PlanEstudios,
+    TipoDocumento,
+)
+from constancias.tests.test_seguridad import HASH_RAPIDO
+from pagos.models import Concepto
+from solicitudes import acceso
+from solicitudes.models import CodigoDeEntrada, Cuenta, Solicitud
+
+PORTAL = "/api/portal/"
+RUTA = "/api/solicitudes/"
+CLAVE = "circuito-azul-94"
+T = CampoTipo.Tipo
+
+
+class EnHilo:
+    """El correo sale en el momento: así la prueba no espera a otro hilo."""
+
+    def __init__(self, target, args):
+        self.start = lambda: target(*args)
+
+
+@override_settings(PASSWORD_HASHERS=HASH_RAPIDO)
+class Base(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_user("admin", password="x", is_staff=True)
+        cls.sec = User.objects.create_user("sec", password="x")
+        cls.tipo = TipoDocumento.objects.create(
+            nombre="Constancia de prueba", en_linea=True,
+            cuerpo="<b>{nombre}</b>, {semestre}, {motivo}, {periodo}",
+        )  # fmt: skip
+        for orden, (clave, tipo, requerido) in enumerate(
+            [
+                ("semestre", T.SEMESTRE, True),
+                ("motivo", T.TEXTO, True),
+                ("periodo", T.PERIODO, True),
+            ]
+        ):
+            CampoTipo.objects.create(
+                tipo_documento=cls.tipo, clave=clave, etiqueta=clave.title(),
+                tipo=tipo, requerido=requerido, orden=orden,
+            )  # fmt: skip
+        cls.permisos = Permisos.objects.create(
+            usuario=cls.sec, usa_solicitudes=True, usa_tramites=True, usa_pagos=True
+        )
+        cls.permisos.documentos.add(cls.tipo)
+        carrera = Carrera.objects.create(nombre="CARRERA INVENTADA")
+        PlanEstudios.objects.create(carrera=carrera, clave="P1", duracion_semestres=9)
+        cls.ana = Alumno.objects.create(
+            matricula="25059812", nombre="ANA PEÑA RUIZ", carrera=carrera.nombre,
+            plan="P1", semestre=3, estado="activo", correo="ana@uadec.edu.mx",
+        )  # fmt: skip
+        cls.luis = Alumno.objects.create(
+            matricula="25059813", nombre="LUIS MORA", carrera=carrera.nombre,
+            plan="P1", semestre=5, estado="activo",
+        )  # fmt: skip
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.encender()
+
+    def encender(self, clave="solicitudes", activo=True):
+        ruta = f"/api/gestion/modulos/{clave}/"
+        r = self.cliente(self.admin).patch(ruta, {"activo": activo}, format="json")
+        self.assertEqual(r.status_code, 200)
+
+    def cliente(self, usuario):
+        """Con sesión de verdad: ``force_authenticate`` se salta el candado."""
+        cliente = APIClient()
+        token = RefreshToken.for_user(usuario).access_token
+        cliente.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        return cliente
+
+    def navegador(self):
+        """El de un alumno, que sí revisa CSRF, con su cookie ya puesta."""
+        cliente = APIClient(enforce_csrf_checks=True)
+        self.assertEqual(cliente.get(PORTAL).data["alumno"], None)
+        cliente.credentials(HTTP_X_CSRFTOKEN=cliente.cookies["csrftoken"].value)
+        return cliente
+
+    def mandar(self, cliente, ruta, **datos):
+        return cliente.post(f"{PORTAL}{ruta}/", datos, format="json")
+
+    def dentro(self, alumno=None, contrasena=CLAVE):
+        """Un alumno que ya creó su contraseña y entró."""
+        alumno = alumno or self.ana
+        cliente = self.navegador()
+        r = self.mandar(
+            cliente, "contrasena", matricula=alumno.matricula,
+            codigo=acceso.nuevo_codigo(alumno), contrasena=contrasena,
+        )  # fmt: skip
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data["alumno"]["matricula"], alumno.matricula)
+        return cliente
+
+    def pedir(self, cliente, **campos):
+        campos = campos or {"motivo": "Beca"}
+        return self.mandar(cliente, "pedir", tipo=self.tipo.pk, campos=campos)
+
+
+class EntradaTest(Base):
+    def test_con_el_codigo_de_ventanilla_crea_su_contrasena_y_entra(self):
+        r = self.cliente(self.sec).post(
+            f"{RUTA}codigos/", {"matricula": "25059812"}, format="json"
+        )
+        codigo = r.data["clave"]
+        self.assertEqual((r.status_code, len(codigo)), (200, 8))
+        self.assertEqual(r.data["nombre"], "ANA PEÑA RUIZ")
+        evento = Evento.objects.first()
+        self.assertEqual(evento.accion, "Dio a un alumno su código para entrar")
+        self.assertNotIn(codigo, evento.objeto + evento.detalle)
+        self.assertNotIn(codigo, CodigoDeEntrada.objects.get().huella)
+
+        nav = self.navegador()
+        datos = {"matricula": "25059812", "codigo": codigo}
+        for mala in ("corta", "1234567890"):
+            r = self.mandar(nav, "contrasena", **datos, contrasena=mala)
+            self.assertEqual((r.status_code, list(r.data)), (400, ["contrasena"]))
+        r = self.mandar(nav, "contrasena", **datos, contrasena=CLAVE)
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(nav.get(PORTAL).data["alumno"]["nombre"], "ANA PEÑA RUIZ")
+        self.assertNotIn(CLAVE, Cuenta.objects.get().contrasena)
+        # el código sirve una sola vez
+        r = self.mandar(nav, "contrasena", **datos, contrasena=CLAVE)
+        self.assertEqual((r.status_code, list(r.data)), (400, ["detail"]))
+        # sale, y vuelve a entrar con su contraseña
+        self.mandar(nav, "salir")
+        self.assertIsNone(nav.get(PORTAL).data["alumno"])
+        self.assertEqual(self.pedir(nav).status_code, 401)
+        r = self.mandar(nav, "entrar", matricula="25059812", contrasena=CLAVE)
+        self.assertEqual(r.data["alumno"]["matricula"], "25059812")
+        self.assertEqual(
+            list(Evento.objects.values_list("usuario", "accion")[:2]),
+            [
+                ("alumno 25059812", "Entró a su página"),
+                ("alumno 25059812", "Creó la contraseña de su página"),
+            ],
+        )
+        self.assertFalse(Evento.objects.filter(detalle__contains=CLAVE).exists())
+
+    def test_quien_se_equivoca_no_sabe_si_la_matricula_existe(self):
+        self.dentro()
+        nav = self.navegador()
+        respuestas = [
+            self.mandar(nav, "entrar", matricula=m, contrasena="otra-cosa-9")
+            for m in ("25059812", "25059813", "999")
+        ]
+        self.assertEqual({r.status_code for r in respuestas}, {400})
+        self.assertEqual(len({str(r.data) for r in respuestas}), 1)
+
+    def test_el_codigo_vence_y_tiene_cinco_intentos(self):
+        nav = self.navegador()
+
+        def probar(codigo):
+            datos = {"matricula": "25059812", "codigo": codigo, "contrasena": CLAVE}
+            return self.mandar(nav, "contrasena", **datos).status_code
+
+        codigo = acceso.nuevo_codigo(self.ana)
+        CodigoDeEntrada.objects.update(vence=timezone.now())
+        self.assertEqual(probar(codigo), 400)
+        codigo = acceso.nuevo_codigo(self.ana)
+        for _ in range(acceso.INTENTOS):
+            self.assertEqual(probar("0"), 400)
+        self.assertEqual(probar(codigo), 400)  # el bueno, pero ya tarde
+        # el de otro alumno no le sirve
+        self.assertEqual(probar(acceso.nuevo_codigo(self.luis)), 400)
+        viejo = acceso.nuevo_codigo(self.ana)
+        nuevo = acceso.nuevo_codigo(self.ana)
+        self.assertEqual(probar(viejo), 400)
+        self.assertEqual(probar(nuevo), 200)
+
+    @override_settings(CORREO_ACTIVO=True)
+    @patch("solicitudes.acceso.Thread", EnHilo)
+    def test_el_codigo_por_correo_solo_llega_al_del_padron(self):
+        nav = self.navegador()
+        for matricula in ("25059812", "25059813", "999"):  # Luis no tiene correo
+            r = self.mandar(nav, "codigo", matricula=matricula)
+            self.assertEqual((r.status_code, r.data), (200, {}))
+        [correo] = mail.outbox
+        self.assertEqual(correo.to, ["ana@uadec.edu.mx"])
+        self.assertFalse(CodigoDeEntrada.objects.filter(alumno=self.luis).exists())
+        [codigo] = [p for p in correo.body.split() if p.isdigit() and len(p) == 8]
+        r = self.mandar(
+            nav, "contrasena", matricula="25059812", codigo=codigo, contrasena=CLAVE
+        )
+        self.assertEqual(r.status_code, 200)
+
+    @override_settings(CORREO_ACTIVO=False)
+    def test_sin_correo_no_se_gasta_el_codigo_de_ventanilla(self):
+        nav = self.navegador()
+        self.assertFalse(nav.get(PORTAL).data["correo"])
+        codigo = acceso.nuevo_codigo(self.ana)
+        self.mandar(nav, "codigo", matricula="25059812")
+        self.assertIsNotNone(acceso.usar_codigo("25059812", codigo))
+
+    def test_cambiar_la_contrasena_cierra_las_otras_sesiones(self):
+        antes = self.dentro()
+        self.dentro(contrasena="otra-distinta-73")
+        self.assertIsNone(antes.get(PORTAL).data["alumno"])
+
+    def test_se_exige_csrf_tambien_para_entrar(self):
+        self.dentro()
+        nav = APIClient(enforce_csrf_checks=True)
+        datos = {"matricula": "25059812", "contrasena": CLAVE}
+        self.assertEqual(self.mandar(nav, "entrar", **datos).status_code, 403)
+
+    def test_hay_limite_de_intentos_por_matricula(self):
+        nav = self.navegador()
+
+        def intentar(matricula):
+            datos = {"matricula": matricula, "contrasena": "no-es-esta-1"}
+            return self.mandar(nav, "entrar", **datos).status_code
+
+        with patch(
+            "solicitudes.views.PorMatriculaThrottle.rate", "2/hour", create=True
+        ):
+            estados = [intentar("25059812") for _ in range(3)]
+            self.assertEqual(estados, [400, 400, 429])
+            self.assertEqual(intentar("25059813"), 400)
+
+    def test_ninguna_entrada_abre_la_otra(self):
+        alumno = self.dentro()
+        for ruta in (RUTA, "/api/documentos/", "/api/pagos/fichas/", "/api/auth/yo/"):
+            self.assertEqual(alumno.get(ruta).status_code, 401, ruta)
+        self.assertEqual(alumno.get("/admin/").status_code, 302)
+        for usuario in (self.sec, self.admin):
+            self.assertIsNone(self.cliente(usuario).get(PORTAL).data["alumno"])
+
+    def test_apagado_el_modulo_se_cierra_la_pagina(self):
+        alumno = self.dentro()
+        self.encender(activo=False)
+        self.assertEqual(alumno.get(PORTAL).status_code, 404)
+        self.assertEqual(self.pedir(alumno).status_code, 404)
+        self.assertEqual(self.cliente(self.sec).get(RUTA).status_code, 403)
+
+
+class PedirTest(Base):
+    def emitir(self, solicitud, usuario=None, **cambios):
+        cliente = self.cliente(usuario or self.sec)
+        captura = cliente.get(f"{RUTA}{solicitud.pk}/captura/")
+        self.assertEqual(captura.status_code, 200)
+        cuerpo = {**captura.data, **cambios}
+        cuerpo.pop("foto")
+        return cliente.post(f"{RUTA}{solicitud.pk}/emitir/", cuerpo, format="json")
+
+    def test_pide_la_secretaria_la_hace_y_al_pagar_la_descarga(self):
+        ana = self.dentro()
+        [tipo] = ana.get(PORTAL).data["tipos"]
+        # el semestre lo dice el padrón y el periodo lo pone el sistema
+        self.assertEqual([c["clave"] for c in tipo["campos"]], ["motivo"])
+        for campos in ({"motivo": ""}, {"motivo": "Beca", "semestre": "9"}):
+            r = self.pedir(ana, **campos)
+            self.assertEqual((r.status_code, list(r.data)), (400, ["campos"]))
+        r = self.pedir(ana)
+        self.assertEqual(r.data["solicitudes"][0]["situacion"], "pedida")
+        r = self.pedir(ana)
+        self.assertEqual((r.status_code, list(r.data)), (400, ["tipo"]))
+        self.assertEqual(
+            Evento.objects.filter(accion="Pidió un documento en línea").count(), 1
+        )
+
+        [suya] = self.cliente(self.sec).get(RUTA).data["results"]
+        self.assertEqual(suya["alumno"]["nombre"], "ANA PEÑA RUIZ")
+        self.assertEqual(suya["detalles"], [{"etiqueta": "Motivo", "valor": "Beca"}])
+        solicitud = Solicitud.objects.get()
+        r = self.emitir(solicitud)
+        self.assertEqual(r.status_code, 201, r.data)
+        documento = Documento.objects.get()
+        self.assertEqual(documento.datos["motivo"], "Beca")
+        self.assertEqual(self.cliente(self.sec).get(RUTA).data["results"], [])
+        [hecha] = self.cliente(self.sec).get(f"{RUTA}?estado=atendidas").data["results"]
+        self.assertEqual(hecha["atendida_por"], "sec")
+        # ya hecha no se hace otra vez, y sin pagar no se descarga
+        self.assertEqual(self.emitir(solicitud).status_code, 400)
+        self.assertEqual(Documento.objects.count(), 1)
+        [estado] = ana.get(PORTAL).data["solicitudes"]
+        self.assertEqual(
+            (estado["situacion"], estado["documento"]), ("por_pagar", None)
+        )
+        pdf = f"{PORTAL}documentos/{documento.codigo}/"
+        self.assertEqual(ana.get(pdf).status_code, 409)
+        Documento.objects.update(estado_pago="pagado")
+        [estado] = ana.get(PORTAL).data["solicitudes"]
+        self.assertEqual(estado["situacion"], "lista")
+        self.assertEqual(estado["documento"], documento.codigo)
+        r = ana.get(pdf)
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "application/pdf"))
+        self.assertIn("no-store", r["Cache-Control"])
+        # nadie más la baja
+        self.assertEqual(self.dentro(self.luis).get(pdf).status_code, 404)
+        self.assertEqual(self.navegador().get(pdf).status_code, 401)
+
+    def test_ve_su_ficha_y_lo_que_le_carga_otra_persona(self):
+        self.encender("pagos")
+        ana = self.dentro()
+        self.pedir(ana)
+        codigo = self.emitir(Solicitud.objects.get()).data["codigo"]
+        documento = Documento.objects.get()
+        self.assertEqual(codigo, documento.codigo)
+        sec = self.cliente(self.sec)
+        cuerpo = {
+            "tipo": "alumno",
+            "matricula": "25059812",
+        }
+        fichas = []
+        for extra in ({"documento": documento.codigo}, {}):
+            clave = 5 + len(fichas)
+            concepto = Concepto.objects.create(
+                clave=clave, nombre=f"C{clave}", precio=80
+            )
+            cuerpo["renglones"] = [{"concepto": concepto.pk}]
+            r = sec.post("/api/pagos/fichas/", {**cuerpo, **extra}, format="json")
+            self.assertEqual(r.status_code, 201, r.data)
+            fichas.append(r.data["codigo"])
+        datos = ana.get(PORTAL).data
+        self.assertEqual(datos["solicitudes"][0]["ficha"]["codigo"], fichas[0])
+        self.assertEqual([f["codigo"] for f in datos["fichas"]], [fichas[1]])
+        # lo de ella no lo ve nadie más; con Pagos apagado, tampoco ella
+        self.assertEqual(self.dentro(self.luis).get(PORTAL).data["fichas"], [])
+        self.encender("pagos", False)
+        datos = ana.get(PORTAL).data
+        self.assertEqual(
+            (datos["fichas"], datos["solicitudes"][0]["ficha"]), ([], None)
+        )
+
+    def test_se_rechaza_con_motivo_y_puede_pedirla_otra_vez(self):
+        ana = self.dentro()
+        self.pedir(ana)
+        ruta = f"{RUTA}{Solicitud.objects.get().pk}/rechazar/"
+        sec = self.cliente(self.sec)
+        self.assertEqual(sec.post(ruta, {"motivo": " "}).status_code, 400)
+        r = sec.post(ruta, {"motivo": "Falta tu credencial."})
+        self.assertEqual((r.status_code, r.data["situacion"]), (200, "rechazada"))
+        self.assertEqual(sec.post(ruta, {"motivo": "Otra vez"}).status_code, 400)
+        [suya] = ana.get(PORTAL).data["solicitudes"]
+        self.assertEqual(suya["rechazo"], "Falta tu credencial.")
+        self.assertEqual(self.pedir(ana).status_code, 200)
+
+    def test_si_se_cancela_su_documento_vuelve_a_la_lista(self):
+        ana = self.dentro()
+        self.pedir(ana)
+        solicitud = Solicitud.objects.get()
+        self.emitir(solicitud)
+        Documento.objects.update(cancelado=True)
+        self.assertEqual(self.pedir(ana).status_code, 400)
+        self.assertEqual(self.cliente(self.sec).get(RUTA).data["count"], 1)
+        self.assertEqual(self.emitir(solicitud).status_code, 201)
+        self.assertEqual(self.cliente(self.sec).get(RUTA).data["count"], 0)
+
+    def test_solo_se_ofrece_lo_que_esta_en_linea_y_le_corresponde(self):
+        CargaPadron.objects.create(usuario=self.admin)
+        egresados = TipoDocumento.objects.create(
+            nombre="Para egresados", en_linea=True, acepta_planes_inactivos=True
+        )
+        TipoDocumento.objects.create(nombre="No en línea")
+        TipoDocumento.objects.create(nombre="Apagado", en_linea=True, activo=False)
+        TipoDocumento.objects.create(
+            nombre="De empleados", en_linea=True, para_empleados=True
+        )
+        ana = self.dentro()
+
+        def ofrecidos():
+            return [t["id"] for t in ana.get(PORTAL).data["tipos"]]
+
+        self.assertEqual(ofrecidos(), [self.tipo.pk])
+        r = self.mandar(ana, "pedir", tipo=egresados.pk)
+        self.assertEqual((r.status_code, list(r.data)), (400, ["tipo"]))
+        Alumno.objects.filter(pk=self.ana.pk).update(estado="egresado")
+        self.assertEqual(ofrecidos(), [egresados.pk])
+
+    def test_la_atiende_solo_quien_puede_hacer_ese_documento(self):
+        self.pedir(self.dentro())
+        solicitud = Solicitud.objects.get()
+        otra = User.objects.create_user("otra", password="x")
+        permisos = Permisos.objects.create(usuario=otra, usa_solicitudes=True)
+        cliente = self.cliente(otra)
+        self.assertEqual(cliente.get(RUTA).data["count"], 0)
+        ruta = f"{RUTA}{solicitud.pk}/"
+        self.assertEqual(cliente.get(f"{ruta}captura/").status_code, 404)
+        # puede ese documento, pero no entra a Trámites
+        permisos.documentos.add(self.tipo)
+        self.assertEqual(self.emitir(solicitud, otra).status_code, 403)
+        Permisos.objects.filter(pk=self.permisos.pk).update(usa_solicitudes=False)
+        self.assertEqual(self.cliente(self.sec).get(RUTA).status_code, 403)
+
+    def test_no_se_le_hace_a_otro_ni_otro_documento(self):
+        self.pedir(self.dentro())
+        solicitud = Solicitud.objects.get()
+        otro = TipoDocumento.objects.create(nombre="Otro", cuerpo="{nombre}")
+        self.permisos.documentos.add(otro)
+        luis = {
+            "matricula": "25059813",
+            "nombre": "LUIS MORA",
+            "carrera": "CARRERA INVENTADA",
+            "plan": "P1",
+        }
+        for cambios in ({"alumno": luis}, {"tipo": otro.pk, "campos": {}}):
+            r = self.emitir(solicitud, **cambios)
+            self.assertEqual((r.status_code, list(r.data)), (400, ["general"]))
+        self.assertEqual(Documento.objects.count(), 0)  # no queda ninguno a medias

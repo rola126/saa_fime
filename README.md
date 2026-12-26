@@ -7,11 +7,14 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
   puede verificar en un portal público, con control de pago (pagado / no pagado / beca) y sincronización con la
   web de la FIME.
 - **Mantenimiento**: fallas de las instalaciones, de que se reportan a que se terminan.
+- **Pagos**: fichas de pago, validar que se pagaron y conciliarlas con el banco.
+- **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos.
 
 **Personas** (padrón de estudiantes y empleados) y **Configuración** (módulos, usuarios, grupos de permisos y bitácora) son
 la base y no se apagan.
 
-**Inicio** junta lo pendiente de los módulos de cada quien: documentos sin pagar, fallas abiertas y fichas por pagar.
+**Inicio** junta lo pendiente de los módulos de cada quien: documentos sin pagar, fallas abiertas, solicitudes en línea y
+fichas por pagar.
 
 **Hacia dónde va.** Todo lo de la facultad que la UAdeC no tiene ya en sus sistemas: extracurriculares, horarios,
 docentes, insumos, cursos y badges. Cada parte llegará como un módulo; **todavía no están hechos** (el orden, en
@@ -22,6 +25,7 @@ backend/    API REST (Django + Django REST Framework + JWT)
   constancias/     Trámites, personas y configuración
   mantenimiento/   Fallas y su seguimiento
   pagos/           Fichas de pago, validarlas, conciliarlas y los precios
+  solicitudes/     La página de los alumnos y lo que piden en ella
   acceso/          Entrada en dos pasos, bitácora y módulos
 frontend/   SPA responsiva (React + TypeScript + Vite)
 Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker
@@ -200,7 +204,7 @@ base, y a la aplicación solo se entra con usuario y contraseña.
 |---|---|
 | Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio |
 | Fichas de pago, sus validaciones, las fotos de los tickets, los recibos oficiales, los depósitos del banco y los clientes sin matrícula | Conceptos y precios |
-| Alumnos capturados (se crean solos al emitir) | Tipos de documento (texto, campos, prefijo de folio) y puestos y firmas |
+| Alumnos capturados (se crean solos al emitir), sus cuentas y lo que pidieron en línea | Tipos de documento (texto, campos, prefijo de folio) y puestos y firmas |
 | Los folios vuelven a empezar en `00001` (se cuentan con los documentos que existen) | Usuarios y contraseñas (también el administrador) |
 
 Sin `--confirmar` solo **muestra** lo que borraría; con `--confirmar` lo borra en una sola operación (todo o nada),
@@ -518,6 +522,27 @@ Una ficha no se paga dos veces y un depósito no paga dos fichas. Una validació
 borra, y el depósito queda libre para la ficha correcta. Quien solo hace fichas no puede validarlas. Para que la ficha se
 imprima deben estar los datos de la cuenta en `.env` (`CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE`).
 
+### Solicitudes en línea (la página de los alumnos)
+
+En `/alumnos` cada alumno entra con su propia cuenta y pide sus documentos. Es una entrada aparte de la del personal: su
+sesión no abre ninguna pantalla interna, ni la del personal abre la suya.
+
+1. En **Trámites → Tipos de documento** se enciende «Se pide en línea» en cada documento que se pueda pedir así. Ninguno lo
+   trae encendido.
+2. **Su cuenta.** La primera vez, o si olvidó su contraseña, la crea con un código de 8 números que dura 30 minutos y sirve
+   una vez. Se lo da una persona en ventanilla, viendo su credencial (**Solicitudes → Dar su código a un alumno**), o le
+   llega al correo que tiene en el padrón, si el servidor manda correos (`EMAIL_HOST`).
+3. **Pide.** Solo se le ofrecen los documentos que le corresponden según el padrón, y solo se le pregunta lo que el sistema
+   no sabe. No puede pedir dos veces el mismo mientras no se lo hayan hecho.
+4. **La secretaria lo hace**, como siempre: su solicitud abre «Nuevo documento» ya lleno, comprueba lo que escribió el
+   alumno, revisa la hoja y la genera. Si no se puede, la rechaza con un motivo que él lee. Cada quien ve solo las de los
+   documentos que puede emitir, y para hacerlos también necesita entrar a Trámites.
+5. **Paga y descarga.** Su ficha sale en su página: valida que esté bien, paga y avisa como siempre. Al validarse el pago, lo
+   descarga ahí mismo. También ve los demás pagos que la Facultad le haya cargado.
+
+Si se cancela el documento que se le hizo, su solicitud vuelve a la lista. Su sesión dura una hora y termina también al cambiar
+su contraseña. Para quitarle la cuenta a alguien: `/admin/`, Cuentas.
+
 ### Padrón de estudiantes (pestaña Alumnos)
 
 Sirve para tener a los alumnos en el sistema sin capturarlos uno por uno y para saber quién sigue activo.
@@ -591,6 +616,12 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/pagos/corte/` | **Quien valida pagos**: lo cobrado entre `desde` y `hasta` (días de depósito, inclusivos; opcionales): `conciliado` y `validado` aparte, igual en `por_concepto`, en `por_tipo` y en `por_mes` con sus `dias` |
 | `GET /api/pagos/terceros/` | Los clientes sin matrícula ya registrados (`q`; los primeros 10) |
 | `GET /api/pagos/alumnos/{matricula}/pagos/`, `GET /api/pagos/terceros/{id}/pagos/` | Su historial: `pagos` validados (cada uno dice si ya está `conciliado`), `total` y `a_mano` (lo marcado «Pagado» en Trámites sin ficha, que no trae monto) |
+| `GET /api/portal/` | **Del alumno**, con su cookie y no con el token: sus `solicitudes`, sus `fichas` y los `tipos` que puede pedir. Sin entrar, solo si puede recibir su código por `correo` |
+| `POST /api/portal/codigo/`, `…/contrasena/`, `…/entrar/`, `…/salir/` | **Del alumno**: `matricula` y, según el paso, `codigo` y `contrasena`. Pedir el código contesta siempre lo mismo |
+| `POST /api/portal/pedir/`, `GET /api/portal/documentos/{codigo}/` | **Del alumno**: pedir un documento (`tipo`, `campos`) y descargar el suyo ya liberado |
+| `GET /api/solicitudes/`, `…/{id}/`, `…/{id}/captura/` | Lo que piden los alumnos (`estado=atendidas` para lo ya atendido, `q`, `page`) y sus datos para «Nuevo documento» |
+| `POST /api/solicitudes/{id}/emitir/`, `…/rechazar/` | Hacer el documento, con lo mismo que `POST /api/documentos/`, o rechazarla con `motivo` |
+| `POST /api/solicitudes/codigos/` | Dar a un alumno (`matricula`) su código para entrar; solo se ve en esa respuesta |
 | `GET /api/gestion/bitacora/` | **Solo admin**: la bitácora (`q`, `page`) |
 | `POST /api/gestion/usuarios/{id}/quitar-codigo/` | **Solo admin**: le quita la app de códigos |
 | `GET /api/auth/yo/` | Usuario actual, rol, módulos a los que entra y permisos |
@@ -723,6 +754,9 @@ usa. Falta repetir la prueba en modo producción cuando se instale.
 - Bitácora de entradas, intentos fallidos y cambios.
 - Lo que nadie dio, no se puede: toda cuenta y todo grupo nacen sin permisos, y todo módulo nuevo llega apagado.
 - Cambiar la contraseña cierra las sesiones que esa cuenta tenga abiertas.
+- Los alumnos entran por otra puerta: su cuenta no es un usuario del sistema y no tiene permisos. De su contraseña y de su
+  código solo se guarda el hash; el código admite 5 intentos, y cada matrícula, 30 por hora. Nada de lo que contesta la
+  entrada dice si una matrícula existe.
 - Todo exige sesión, salvo el portal de verificación (código de 12 caracteres no adivinable, con límite de
   consultas). Los permisos y los módulos se revisan en el servidor, no solo en el menú; solo el administrador da permisos o
   cambia la fecha, y solo él o quien tenga «Configurar» cambia los tipos de documento, las vacaciones y quién firma.

@@ -1,0 +1,159 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { FichaDeAlumno, PaginaDeAlumno, SolicitudDeAlumno } from '../api/types'
+import Alumno from '../pages/Alumno'
+
+const FICHA: FichaDeAlumno = {
+  codigo: 'ABCDEFGHJKMN',
+  referencia: '260525059812013',
+  concepto: 'Credencial',
+  monto: '60.00',
+  vence: '2026-12-23T16:00:00Z',
+  avisada: null,
+  situacion: 'por_pagar',
+  documento: null,
+  rechazo: '',
+  revisada: null,
+  objecion: '',
+  recibo: false,
+}
+const PEDIDA: SolicitudDeAlumno = {
+  id: 1,
+  tipo: 'Constancia de Estudios',
+  lleva_pago: true,
+  creada: new Date().toISOString(),
+  situacion: 'pedida',
+  rechazo: '',
+  documento: null,
+  ficha: null,
+}
+const PAGINA: PaginaDeAlumno = {
+  alumno: { matricula: '25059812', nombre: 'ANA PEÑA RUIZ' },
+  duracion: 9,
+  tipos: [
+    {
+      id: 1,
+      nombre: 'Constancia de Estudios',
+      lleva_pago: true,
+      campos: [
+        {
+          clave: 'motivo',
+          etiqueta: 'Motivo',
+          tipo: 'texto',
+          requerido: true,
+          opciones: [],
+          valor_inicial: '',
+        },
+      ],
+    },
+  ],
+  solicitudes: [],
+  fichas: [],
+}
+const SIN_ENTRAR = { alumno: null, correo: false }
+
+/** Contesta en orden; guarda lo que se mandó. */
+function abrir(...respuestas: [object, number?][]) {
+  const enviadas: { ruta: string; cuerpo: unknown; csrf: string }[] = []
+  vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+    if (init?.method === 'POST')
+      enviadas.push({
+        ruta: String(url),
+        cuerpo: JSON.parse(init.body as string),
+        csrf: new Headers(init.headers).get('X-CSRFToken') ?? '',
+      })
+    const [cuerpo, status = 200] = respuestas.shift() ?? [{}, 500]
+    return Promise.resolve(new Response(JSON.stringify(cuerpo), { status }))
+  })
+  render(
+    <MemoryRouter initialEntries={['/alumnos']}>
+      <Routes>
+        <Route path="/alumnos" element={<Alumno />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  return enviadas
+}
+
+const escribir = (etiqueta: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(etiqueta), { target: { value } })
+const oprimir = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('La página de los alumnos', () => {
+  it('la primera vez crea su contraseña con el código de ventanilla', async () => {
+    document.cookie = 'csrftoken=sello123'
+    const enviadas = abrir(
+      [SIN_ENTRAR],
+      [{ detail: 'El código no es correcto o ya venció. Pide otro.' }, 400],
+      [PAGINA],
+    )
+    await screen.findByRole('heading', { name: 'Tu página de alumno' })
+    oprimir('Es mi primera vez, o la olvidé')
+    expect(screen.queryByRole('button', { name: /por correo/ })).toBeNull() // sin correo
+    escribir('Matrícula', '25059812')
+    escribir('Código de 8 números', '1234 5678') // así se lo dictan
+    escribir('Tu contraseña nueva', 'circuito-azul-94')
+    oprimir('Guardarla y entrar')
+    expect(await screen.findByRole('alert')).toHaveTextContent('ya venció')
+    oprimir('Guardarla y entrar')
+    expect(await screen.findByText('ANA PEÑA RUIZ, matrícula 25059812')).toBeInTheDocument()
+    expect(enviadas[1]).toEqual({
+      ruta: '/api/portal/contrasena/',
+      cuerpo: { matricula: '25059812', codigo: '12345678', contrasena: 'circuito-azul-94' },
+      csrf: 'sello123',
+    })
+  })
+
+  it('pide un documento y ve en qué va; si terminó su sesión, vuelve a entrar', async () => {
+    const enviadas = abrir(
+      [PAGINA],
+      [{ ...PAGINA, solicitudes: [PEDIDA] }],
+      [{}, 401],
+      [SIN_ENTRAR],
+    )
+    fireEvent.change(await screen.findByLabelText('¿Qué necesitas?'), { target: { value: '1' } })
+    escribir('Motivo', 'Beca')
+    oprimir('Pedirlo')
+    const lista = within(await screen.findByRole('list'))
+    expect(lista.getByText('Constancia de Estudios')).toBeInTheDocument()
+    expect(lista.getByText('Ya lo tiene tu secretaria.')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Listo')
+    expect(enviadas[0].cuerpo).toEqual({ tipo: 1, campos: { motivo: 'Beca' } })
+    fireEvent.change(screen.getByLabelText('¿Qué necesitas?'), { target: { value: '1' } })
+    escribir('Motivo', 'Otra')
+    oprimir('Pedirlo')
+    expect(await screen.findByRole('button', { name: 'Entrar' })).toBeInTheDocument()
+    expect(screen.getByText(/Tu sesión terminó/)).toBeInTheDocument()
+  })
+
+  it('abre su ficha para validarla y pagar, y descarga solo lo que ya está listo', async () => {
+    const ficha = { ...FICHA, revisada: '2026-12-20T16:00:00Z', codigo: 'ZYXW' }
+    abrir([
+      {
+        ...PAGINA,
+        solicitudes: [
+          { ...PEDIDA, id: 2, situacion: 'por_pagar', ficha },
+          { ...PEDIDA, id: 3, situacion: 'lista', documento: 'QRST' },
+          { ...PEDIDA, id: 4, situacion: 'rechazada', rechazo: 'Falta tu credencial.' },
+        ],
+        fichas: [FICHA],
+      },
+    ])
+    await screen.findByText('Falta que la pagues.')
+    const destino = (name: string) => screen.getByRole('link', { name }).getAttribute('href')
+    expect(destino('Abrir mi ficha de pago')).toBe('/avisar/ZYXW')
+    expect(destino('Descargarlo')).toBe('/api/portal/documentos/QRST/')
+    expect(screen.getByText(/No se pudo hacer: Falta tu credencial/)).toBeInTheDocument()
+    // lo que le cargó otra persona, primero lo valida
+    expect(destino('Credencial')).toBe('/avisar/ABCDEFGHJKMN')
+    expect(screen.getByText('Falta que digas si está bien lo que se te cobra.')).toBeInTheDocument()
+  })
+
+  it('con el módulo apagado dice que está cerrada', async () => {
+    abrir([{ detail: 'Cerrada' }, 404])
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('cerrada por ahora'))
+  })
+})

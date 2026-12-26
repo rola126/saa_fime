@@ -14,14 +14,14 @@ en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de
 | 3 | Mantenimiento: órdenes e insumos | Órdenes de trabajo y lo que se gasta en cada una | El módulo de fallas |
 | 4 | Horarios | Control escolar arma el horario de cada semestre | `sistema-horarios` |
 | 5 | Docentes | Sus materias, sus materiales, academias y asistencia | Sale del horario publicado |
-| 6 | Portal de los alumnos | Que el alumno entre con su propia cuenta | `servicios_alumnos-_fime` |
+| Hecho, falta su visto bueno | Portal de los alumnos (sección 6) | Que el alumno entre con su propia cuenta y pida su constancia | `servicios_alumnos-_fime` |
 | 7 | Cursos en línea y diplomados | Inscribirse, estudiar y terminar con constancia | Pagos, Trámites y el portal |
 | 8 | Badges | Insignias que cualquiera puede comprobar | La verificación con QR de Trámites |
 | Por acordar | Contabilidad de la FIME | Conciliar los ingresos **y los egresos** de la cuenta, como el banco de Dolibarr | La conciliación de Pagos |
 
 **Por qué este orden.** Pagos y Extracurriculares ya están resueltos en otros sistemas y no dependen de nada. Docentes va
-después de Horarios porque de ahí sale qué materias da cada quien. El portal de los alumnos es un tema aparte, pero los
-cursos y los badges lo necesitan: por eso va antes.
+después de Horarios porque de ahí sale qué materias da cada quien. El portal de los alumnos iba después, pero el
+26 de diciembre de 2026 la persona pidió adelantarlo: que el alumno pida en línea su constancia. Extracurriculares sigue después.
 
 **Tableros (BI).** Cada módulo pone sus cifras en Inicio desde que se enciende. Un módulo propio de tableros tiene sentido
 cuando haya tres o cuatro con datos reales.
@@ -169,10 +169,20 @@ límite, y quién convoca a cada academia.
 
 ## 6. Portal de los alumnos
 
-**Primera versión:** entrar con matrícula y un código enviado a su correo, pedir un trámite, subir su comprobante y ver su
-avance de extracurriculares. Es una entrada separada de la del personal: un alumno nunca llega a las pantallas internas.
+**Primera versión, hecha** (módulo «Solicitudes en línea», página `/alumnos`): el alumno crea su contraseña con un código, pide
+su documento, la secretaria lo revisa y lo hace, él valida su ficha, la paga y lo descarga. Es una entrada separada de la del
+personal: un alumno nunca llega a las pantallas internas. Cómo funciona, en el `README.md`.
 
-**Avisar que ya pagó** ya existe sin cuenta (sección 1): aquí solo se le ponen a la mano sus fichas.
+- **El código para entrar** lo da la secretaria en ventanilla, viendo la credencial. Por correo ya está hecho, pero necesita un
+  servidor de correo y que el padrón traiga el del alumno.
+- **Lo que le carga otra persona** también lo ve ahí, y lo valida o dice qué está mal antes de pagar.
+- **Los externos no llevan cuenta:** validan con el enlace de su ficha (sección 1).
+
+**Dirección propia (propuesta, falta que la confirme):** otro subdominio para alumnos y externos, en el mismo servidor y con la
+misma base de datos: `/alumnos`, `/avisar` y `/verificar` ahí, y las pantallas del personal en el suyo. Al hacerlo, los enlaces
+y los QR de las fichas tienen que salir con la dirección de los alumnos. Los QR de los documentos ya emitidos no cambian.
+
+**Después:** su avance de extracurriculares, cuando exista ese módulo; avisarle por correo que ya está lista.
 
 **Por confirmar:** el horario de atención y cuánto tarda la revisión, para decírselo al alumno cuando avisa; si los alumnos
 usan el correo del padrón y si hay matrículas de más de 8 dígitos.

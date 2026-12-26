@@ -101,6 +101,7 @@ INSTALLED_APPS = [
     "constancias",
     "mantenimiento",
     "pagos",
+    "solicitudes",
     "acceso",
 ]
 
@@ -219,6 +220,12 @@ REST_FRAMEWORK = {
         "login": "20/min",
         "login_usuario": "10/min",
         "correo": "30/hour",  # envíos de documentos por correo, por usuario
+        # La página de los alumnos. Entrar no pide un segundo paso: por matrícula se
+        # permiten menos intentos que al personal.
+        "portal": "300/min",
+        "portal_entrar": "30/min",
+        "portal_matricula": "30/hour",
+        "portal_codigo": "5/hour",  # correos a un mismo alumno
     },
     "NUM_PROXIES": NUM_PROXIES,
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],

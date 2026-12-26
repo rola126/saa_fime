@@ -1,0 +1,290 @@
+"""La página del alumno (``/api/portal/``) y quien lo atiende (``/api/solicitudes/``).
+
+Son dos entradas distintas: la sesión de un alumno no abre nada del sistema, y la del
+personal no abre la página de un alumno.
+"""
+
+from django.conf import settings
+from django.db.models import Q
+from django.http import HttpResponse
+from django.middleware.csrf import get_token
+from django.shortcuts import get_object_or_404
+from rest_framework import mixins, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
+from rest_framework.views import APIView
+
+from acceso.bitacora import anotar
+from acceso.modulos import encendidos, modulos_de
+from constancias.gestion import busca_nombre
+from constancias.models import Documento, TipoDocumento, permisos_de
+from constancias.serializers import DocumentoSerializer, EmitirSerializer
+from constancias.services import pdf_de
+from constancias.throttles import LoginPorUsuarioThrottle
+from pagos.models import Ficha
+
+from . import acceso, services
+from .models import Solicitud
+from .serializers import (
+    ContrasenaSerializer,
+    DarCodigoSerializer,
+    EntradaSerializer,
+    FichaDeAlumnoSerializer,
+    MatriculaSerializer,
+    PedirSerializer,
+    RechazarSerializer,
+    SolicitudDeAlumnoSerializer,
+    SolicitudSerializer,
+    TipoEnLineaSerializer,
+    captura_de,
+)
+
+RECIENTES = 20  # shortcut: solo lo último; con páginas si alguien necesita lo anterior
+
+
+# --- El alumno --------------------------------------------------------------
+class PortalThrottle(UserRateThrottle):
+    """Por alumno o, si no ha entrado, por IP; en la Facultad la comparten todos."""
+
+    scope = "portal"
+
+
+class PorMatriculaThrottle(LoginPorUsuarioThrottle):
+    """Intentos de entrar contra la misma matrícula, vengan de donde vengan."""
+
+    scope = "portal_matricula"
+    campo = "matricula"
+
+
+class CodigoThrottle(PorMatriculaThrottle):
+    """Correos que se le pueden mandar a un alumno."""
+
+    scope = "portal_codigo"
+
+
+class PortalView(APIView):
+    """Lo común: su sesión, su límite y que el módulo esté encendido."""
+
+    authentication_classes = [acceso.SesionDeAlumno]
+    throttle_classes = [PortalThrottle]
+
+    def initial(self, request, *args, **kwargs):
+        """Apagado el módulo, la página se cierra para todos."""
+        if "solicitudes" not in encendidos():
+            msg = "La página de alumnos está cerrada por ahora."
+            raise NotFound(msg)
+        super().initial(request, *args, **kwargs)
+
+    @staticmethod
+    def datos(cuenta) -> Response:
+        """Todo lo de su página: qué puede pedir, qué pidió y qué le cobran."""
+        alumno = cuenta.alumno
+        con_pagos = "pagos" in encendidos()
+        duracion = services.duracion_de(alumno)
+        solicitudes = alumno.solicitudes.select_related(
+            "tipo", "documento__ficha__documento"
+        ).prefetch_related(
+            "documento__ficha__renglones__concepto", "documento__ficha__pagos"
+        )
+        fichas = Ficha.objects.filter(alumno=alumno, documento__solicitud=None)
+        fichas = fichas.select_related("documento").prefetch_related(
+            "renglones__concepto", "pagos"
+        )
+        return Response(
+            {
+                "alumno": {"matricula": alumno.matricula, "nombre": alumno.nombre},
+                "duracion": duracion,
+                "tipos": TipoEnLineaSerializer(
+                    services.que_puede_pedir(alumno),
+                    many=True,
+                    context={"alumno": alumno, "duracion": duracion},
+                ).data,
+                "solicitudes": SolicitudDeAlumnoSerializer(
+                    solicitudes[:RECIENTES],
+                    many=True,
+                    context={"con_pagos": con_pagos},
+                ).data,
+                "fichas": FichaDeAlumnoSerializer(
+                    fichas[:RECIENTES] if con_pagos else [], many=True
+                ).data,
+            }
+        )
+
+
+class PortalInicioView(PortalView):
+    """Su página; sin sesión, solo dice cómo puede entrar."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        """Deja además la cookie que se exige al mandar algo."""
+        get_token(request)
+        if request.user.is_authenticated:
+            return self.datos(request.user)
+        return Response({"alumno": None, "correo": settings.CORREO_ACTIVO})
+
+
+class PortalCodigoView(PortalView):
+    """Pide su código por correo."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle, CodigoThrottle]
+    throttle_scope = "portal_entrar"
+
+    def post(self, request):
+        """Contesta siempre lo mismo: no dice qué matrículas existen."""
+        entrada = MatriculaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        acceso.mandar_codigo(entrada.validated_data["matricula"])
+        return Response({})
+
+
+class PortalEntrarView(PortalView):
+    """Entra con su contraseña."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle, PorMatriculaThrottle]
+    throttle_scope = "portal_entrar"
+    serializer_class = EntradaSerializer
+    accion = "Entró a su página"
+    error = "La matrícula o la contraseña no es correcta."
+
+    def quien(self, datos):
+        """Su cuenta, o ``None``."""
+        return acceso.cuenta_de(**datos)
+
+    def post(self, request):
+        """Con lo que la página necesita, para no pedirlo otra vez."""
+        entrada = self.serializer_class(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        cuenta = self.quien(entrada.validated_data)
+        if cuenta is None:
+            raise ValidationError({"detail": self.error})
+        acceso.iniciar_sesion(request, cuenta)
+        get_token(request)
+        anotar(cuenta.get_username(), self.accion, request=request)
+        return self.datos(cuenta)
+
+
+class PortalContrasenaView(PortalEntrarView):
+    """Con su código, crea su contraseña y entra."""
+
+    serializer_class = ContrasenaSerializer
+    accion = "Creó la contraseña de su página"
+    error = "El código no es correcto o ya venció. Pide otro."
+
+    def quien(self, datos):
+        """Gasta el código."""
+        alumno = acceso.usar_codigo(datos["matricula"], datos["codigo"])
+        return alumno and acceso.guardar_contrasena(alumno, datos["contrasena"])
+
+
+class PortalSalirView(PortalView):
+    """Cierra su sesión."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        """Aunque ya hubiera terminado."""
+        request.session.flush()
+        return Response({})
+
+
+class PortalPedirView(PortalView):
+    """Pide un documento."""
+
+    def post(self, request):
+        """Queda para la secretaria: aquí no se emite nada."""
+        alumno = request.user.alumno
+        entrada = PedirSerializer(data=request.data, context={"alumno": alumno})
+        entrada.is_valid(raise_exception=True)
+        services.pedir(alumno, **entrada.validated_data)
+        return self.datos(request.user)
+
+
+class PortalDocumentoView(PortalView):
+    """Descarga un documento suyo, ya liberado."""
+
+    def get(self, request, codigo):
+        """El PDF que se emitió, siempre el mismo."""
+        suyos = Documento.objects.filter(alumno=request.user.alumno)
+        documento = get_object_or_404(suyos, codigo=codigo)
+        if not documento.pdf_disponible:
+            msg = "Tu documento todavía no está listo."
+            return Response({"detail": msg}, status=status.HTTP_409_CONFLICT)
+        quien = request.user.get_username()
+        anotar(quien, "Descargó su documento", documento, request=request)
+        respuesta = HttpResponse(pdf_de(documento), content_type="application/pdf")
+        nombre = documento.archivo_pdf
+        respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+        respuesta["Cache-Control"] = "private, no-store"
+        return respuesta
+
+
+# --- La secretaria ----------------------------------------------------------
+class SolicitudViewSet(
+    mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
+):
+    """Lo que piden los alumnos, de los documentos que cada quien puede emitir."""
+
+    lookup_value_regex = r"\d+"
+    serializer_class = SolicitudSerializer
+
+    def get_queryset(self):
+        """Lo más antiguo primero, para atenderlo en orden."""
+        permisos = permisos_de(self.request.user)
+        en_linea = TipoDocumento.objects.filter(para_empleados=False)
+        suyos = [t.pk for t in en_linea if permisos.puede_emitir(t)]
+        qs = Solicitud.objects.filter(tipo__in=suyos).order_by("creada", "id")
+        qs = qs.select_related("alumno", "tipo", "documento", "atendida_por")
+        qs = qs.prefetch_related("tipo__campos")
+        if self.action != "list":
+            return qs
+        params = self.request.query_params
+        if texto := params.get("q", "").strip()[:60]:
+            qs = qs.filter(
+                Q(alumno__matricula__icontains=texto)
+                | busca_nombre("alumno__nombre", texto)
+            )
+        por_atender = Q(rechazo="") & (Q(documento=None) | Q(documento__cancelado=True))
+        if params.get("estado") == "atendidas":
+            return qs.exclude(por_atender).order_by("-atendida")
+        return qs.filter(por_atender)
+
+    @action(detail=True, methods=["get"])
+    def captura(self, request, pk=None):
+        """Para abrir «Nuevo documento» ya lleno."""
+        return Response(captura_de(self.get_object()))
+
+    @action(detail=True, methods=["post"])
+    def emitir(self, request, pk=None):
+        """Hace el documento, igual que en Trámites, y se lo deja al alumno."""
+        # Se emite desde aquí, pero sigue siendo de Trámites.
+        if "tramites" not in modulos_de(permisos_de(request.user)):
+            msg = "Para hacer el documento necesitas entrar a Trámites."
+            raise PermissionDenied(msg)
+        entrada = EmitirSerializer(data=request.data, context={"request": request})
+        entrada.is_valid(raise_exception=True)
+        documento = services.emitir(self.get_object(), request.user, entrada.save)
+        datos = DocumentoSerializer(documento).data
+        return Response(datos, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"])
+    def rechazar(self, request, pk=None):
+        """No se puede hacer, y por qué."""
+        entrada = RechazarSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        services.rechazar(self.get_object(), request.user, **entrada.validated_data)
+        return Response(self.get_serializer(self.get_object()).data)
+
+    @action(detail=False, methods=["post"])
+    def codigos(self, request):
+        """En ventanilla, con su credencial en la mano: su código para entrar."""
+        entrada = DarCodigoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        alumno = entrada.validated_data["matricula"]
+        # «clave» y no «codigo»: ese lo anotaría la bitácora.
+        return Response({"nombre": alumno.nombre, "clave": acceso.nuevo_codigo(alumno)})

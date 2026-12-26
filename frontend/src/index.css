@@ -325,6 +325,14 @@ a {
   background: #fff;
 }
 
+.codigo-entrada {
+  margin: 0.2rem 0;
+  font-size: 2.2rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  user-select: all;
+}
+
 .clave-app {
   font-weight: 650;
   overflow-wrap: anywhere;
@@ -529,7 +537,7 @@ a {
   padding-bottom: 2rem;
 }
 
-.derivaciones.con-circuito a {
+.derivaciones.con-circuito a:not(.btn) {
   font-size: 1.3rem;
   line-height: 1.6rem;
 }

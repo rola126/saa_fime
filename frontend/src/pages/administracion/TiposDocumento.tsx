@@ -11,13 +11,18 @@ import EditorDocumento from './EditorDocumento'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
 
-type Regla = 'activo' | 'lleva_pago' | 'lleva_validacion' | 'acepta_planes_inactivos'
+type Regla = 'activo' | 'en_linea' | 'lleva_pago' | 'lleva_validacion' | 'acepta_planes_inactivos'
 
 const REGLAS: { campo: Regla; texto: string; ayuda: string }[] = [
   {
     campo: 'activo',
     texto: 'Disponible para emitir',
     ayuda: 'Apagado, deja de aparecer al emitir; los ya emitidos no cambian.',
+  },
+  {
+    campo: 'en_linea',
+    texto: 'Se pide en línea',
+    ayuda: 'Los alumnos lo piden en su página, si está encendido «Solicitudes en línea».',
   },
   {
     campo: 'lleva_pago',
@@ -129,7 +134,8 @@ export default function TiposDocumento() {
             </div>
             <ul className="reglas">
               {REGLAS.filter(
-                (r) => !(t.para_empleados && r.campo === 'acepta_planes_inactivos'),
+                (r) =>
+                  !(t.para_empleados && ['acepta_planes_inactivos', 'en_linea'].includes(r.campo)),
               ).map((r) => (
                 <li key={r.campo}>
                   <Interruptor

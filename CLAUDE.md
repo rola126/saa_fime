@@ -35,6 +35,11 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   una vez, en la lista de terceros donde después entrarán los proveedores. Quien paga valida primero lo que otra persona le
   cargó, con un enlace que se le manda por WhatsApp o correo, sin cuenta. Falta su visto bueno, y que diga el horario de
   atención y cuánto tarda la revisión.
+- **Hecho, falta su visto bueno:** la página de los alumnos (`/alumnos`, módulo «Solicitudes en línea», sección 6 del plan),
+  que la persona pidió adelantar. Cada alumno entra con su cuenta, aparte de la del personal, y pide su constancia; la
+  secretaria la revisa y la hace, él valida su ficha, paga y la descarga. El código para crear su contraseña se le da en
+  ventanilla, porque la HP no manda correos. Falta que confirme si alumnos y externos van en otro subdominio (se le recomendó
+  que sí, en el mismo servidor). Extracurriculares va después.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
 

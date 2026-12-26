@@ -11,11 +11,12 @@ class LoginPorUsuarioThrottle(SimpleRateThrottle):
     """
 
     scope = "login_usuario"
+    campo = "username"  # con qué se identifica quien entra
 
     def get_cache_key(self, request, view):
         """Una cuenta = un contador; sin usuario en la petición no hay qué limitar."""
         datos = request.data
-        usuario = datos.get("username") if hasattr(datos, "get") else None
+        usuario = datos.get(self.campo) if hasattr(datos, "get") else None
         if not isinstance(usuario, str) or not usuario.strip():
             return None
         ident = usuario.strip().lower()[:150]
