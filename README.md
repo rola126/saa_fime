@@ -540,6 +540,24 @@ sesión no abre ninguna pantalla interna, ni la del personal abre la suya.
 5. **Paga y descarga.** Su ficha sale en su página: valida que esté bien, paga y avisa como siempre. Al validarse el pago, lo
    descarga ahí mismo. También ve los demás pagos que la Facultad le haya cargado.
 
+**Para una beca** no se pide ni se paga aquí: su página, su ficha y el enlace de su pago le dicen que acuda con su secretaria
+para solicitarla como tal y lleve la convocatoria. Ella la registra como «Beca» en Trámites; si el documento ya tenía ficha,
+primero lo quita de ahí.
+
+**Qué ve cada perfil** lo elige el administrador, y todo nace apagado:
+
+| Quién | Qué ve | Dónde se elige |
+|---|---|---|
+| Alumno | Los documentos que puede pedir | Trámites → Tipos de documento: «Se pide en línea» |
+| Exalumno, con su cuenta | Los documentos de egresados | Lo mismo, en los que tienen «Acepta egresados» |
+| Alumno, exalumno o externo | Los servicios que se le cobran, con su precio | Pagos → Conceptos y precios: a quién se le cobra y «Se ve en la página de alumnos y externos» |
+
+Los externos y los exalumnos sin cuenta ven sus servicios en `/servicios`; los documentos, como una constancia, nunca salen ahí.
+
+**Su propia dirección** (opcional): con `DOMINIO_ALUMNOS` en `.env`, alumnos y externos entran en otro subdominio del mismo
+servidor. Ahí solo se abren `/alumnos`, `/servicios`, `/avisar` y `/verificar`: ni la entrada del personal ni `/admin/` existen.
+Los enlaces y los QR de las fichas salen con esa dirección, y los que ya se habían entregado con la otra mandan a ella.
+
 Si se cancela el documento que se le hizo, su solicitud vuelve a la lista. Su sesión dura una hora y termina también al cambiar
 su contraseña. Para quitarle la cuenta a alguien: `/admin/`, Cuentas.
 
@@ -617,6 +635,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/pagos/terceros/` | Los clientes sin matrícula ya registrados (`q`; los primeros 10) |
 | `GET /api/pagos/alumnos/{matricula}/pagos/`, `GET /api/pagos/terceros/{id}/pagos/` | Su historial: `pagos` validados (cada uno dice si ya está `conciliado`), `total` y `a_mano` (lo marcado «Pagado» en Trámites sin ficha, que no trae monto) |
 | `GET /api/portal/` | **Del alumno**, con su cookie y no con el token: sus `solicitudes`, sus `fichas` y los `tipos` que puede pedir. Sin entrar, solo si puede recibir su código por `correo` |
+| `GET /api/portal/servicios/` | **Pública**: los servicios que se anuncian a externos y a exalumnos, con su precio, y la dirección de la Facultad |
 | `POST /api/portal/codigo/`, `…/contrasena/`, `…/entrar/`, `…/salir/` | **Del alumno**: `matricula` y, según el paso, `codigo` y `contrasena`. Pedir el código contesta siempre lo mismo |
 | `POST /api/portal/pedir/`, `GET /api/portal/documentos/{codigo}/` | **Del alumno**: pedir un documento (`tipo`, `campos`) y descargar el suyo ya liberado |
 | `GET /api/solicitudes/`, `…/{id}/`, `…/{id}/captura/` | Lo que piden los alumnos (`estado=atendidas` para lo ya atendido, `q`, `page`) y sus datos para «Nuevo documento» |
@@ -658,6 +677,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 |---|---|
 | `DJANGO_SECRET_KEY` | **Obligatoria** si `DJANGO_DEBUG` no es `1` |
 | `DOMINIO` | **Obligatoria en Railway y en Docker/VPS.** El subdominio con el que se entra (p. ej. `tramites.fimemonclova.edu.mx`). De aquí salen el host permitido, `CSRF_TRUSTED_ORIGINS`, `VERIFY_BASE_URL` (la dirección del QR) y, en el VPS, el certificado HTTPS de Caddy |
+| `DOMINIO_ALUMNOS` | Otra dirección del mismo servidor, solo para alumnos y externos (opcional; no sirve con una IP). Ahí no existe la entrada del personal |
 | `DATABASE_URL` | `postgresql://usuario:clave@host:5432/base`. **Obligatoria** si `DJANGO_DEBUG` no es `1` (en Railway: `${{Postgres.DATABASE_URL}}`). En desarrollo, sin ella se usa el Postgres de `docker-compose.local.yml` |
 | `CLIENT_IP_HEADER` | Cabecera donde el proxy deja la IP del visitante (en Railway `X-Real-IP`, que ya viene por defecto). Sin ella, detrás de ese proxy todos compartirían los límites de intentos |
 | `CACHE_DIR` | Carpeta de los contadores de los límites de intentos en producción (por defecto, una carpeta temporal del sistema). Es una caché en archivos para que la compartan los procesos de gunicorn; en desarrollo y pruebas se usa la memoria |
@@ -754,6 +774,8 @@ usa. Falta repetir la prueba en modo producción cuando se instale.
 - Bitácora de entradas, intentos fallidos y cambios.
 - Lo que nadie dio, no se puede: toda cuenta y todo grupo nacen sin permisos, y todo módulo nuevo llega apagado.
 - Cambiar la contraseña cierra las sesiones que esa cuenta tenga abiertas.
+- Con `DOMINIO_ALUMNOS`, la dirección de alumnos y externos contesta solo lo suyo: es una lista de lo permitido, y lo demás es
+  404 antes de llegar a la aplicación.
 - Los alumnos entran por otra puerta: su cuenta no es un usuario del sistema y no tiene permisos. De su contraseña y de su
   código solo se guarda el hash; el código admite 5 intentos, y cada matrícula, 30 por hora. Nada de lo que contesta la
   entrada dice si una matrícula existe.

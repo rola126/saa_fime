@@ -1,5 +1,6 @@
 """API de pagos (prefijo ``/api/pagos/``)."""
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Prefetch, Q, Sum
 from django.http import HttpResponse
@@ -94,7 +95,9 @@ def _hoja(ficha: Ficha, request) -> HttpResponse:
     if motivo:
         return Response({"detail": motivo}, status=status.HTTP_409_CONFLICT)
     respuesta = HttpResponse(
-        generar_ficha(ficha, request.build_absolute_uri("/avisar")),
+        generar_ficha(
+            ficha, request.build_absolute_uri(f"{settings.DIRECCION_ALUMNOS}/avisar")
+        ),
         content_type="application/pdf",
     )
     nombre = f"ficha-{ficha.referencia}.pdf"

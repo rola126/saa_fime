@@ -36,6 +36,8 @@ class Concepto(models.Model):
     es_inscripcion = models.BooleanField("es inscripción", default=False)
     # A quién se le cobra: lista de ``TipoPersona``.
     para = models.JSONField(default=solo_alumnos)
+    # Se anuncia en la página de alumnos y externos, solo a quien se le cobra.
+    en_linea = models.BooleanField(default=False)
     activo = models.BooleanField(default=True)
 
     class Meta:

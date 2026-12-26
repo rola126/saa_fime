@@ -51,6 +51,7 @@ export default function Conceptos() {
                 {pesos(c.precio)}. Clave {c.clave}
                 {c.es_inscripcion && '. Vence a los 5 días hábiles'}
                 {`. Para ${c.para.map((t) => `${t}s`).join(', ')}`}
+                {c.en_linea && '. Se ve en línea'}
               </div>
             </div>
             <button
@@ -101,6 +102,7 @@ function FormConcepto({ concepto, onGuardado, onCancelar }: FormConceptoProps) {
     nombre: concepto?.nombre ?? '',
     precio: concepto?.precio ?? '',
     es_inscripcion: concepto?.es_inscripcion ?? false,
+    en_linea: concepto?.en_linea ?? false,
     para: concepto?.para ?? (['alumno'] as TipoPersona[]),
   })
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
@@ -183,6 +185,12 @@ function FormConcepto({ concepto, onGuardado, onCancelar }: FormConceptoProps) {
           </span>
         )}
       </fieldset>
+      <Casilla
+        etiqueta="Se ve en la página de alumnos y externos"
+        ayuda="Con su precio, y solo a quien marcaste arriba. Necesita encendido «Solicitudes en línea»."
+        marcada={datos.en_linea}
+        onCambio={(en_linea) => poner({ en_linea })}
+      />
       <Casilla
         etiqueta="Es inscripción"
         ayuda="Su ficha vence a los 5 días hábiles. Las demás, a las 72 horas."

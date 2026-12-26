@@ -2,6 +2,8 @@
 
 import base64
 import json
+from io import BytesIO
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -145,6 +147,60 @@ class CabecerasSeguridadTest(SimpleTestCase):
     def test_django_tambien_la_pone_en_sus_propias_paginas(self):
         r = self.client.get("/admin/login/")
         self.assertEqual(r["X-Frame-Options"], "DENY")
+
+
+@override_settings(
+    DOMINIO_ALUMNOS="alumnos.fime.test",
+    DIRECCION_ALUMNOS="https://alumnos.fime.test",
+    ALLOWED_HOSTS=[".fime.test"],
+)
+class DominioDeAlumnosTest(TestCase):
+    """Alumnos y externos en su dirección; el personal, en la suya."""
+
+    def abrir(self, ruta, servidor="alumnos.fime.test"):
+        return self.client.get(ruta, headers={"host": servidor})
+
+    def test_ahi_no_existe_el_sistema_del_personal(self):
+        for ruta in (
+            "/admin/", "/admin/login/", "/login", "/emitir", "/static/admin/base.css",
+            "/api/auth/login/", "/api/auth/yo/", "/api/documentos/", "/api/gestion/",
+            "/api/pagos/fichas/", "/api/pagos/avisos", "/api/solicitudes/", "/salud/",
+            "/alumnosX", "/x//admin/", "/api/portal/../auth/yo/", "/assets/../admin/",
+        ):  # fmt: skip
+            # con mayúsculas, puerto o punto final sigue siendo la misma dirección
+            for servidor in ("alumnos.fime.test", "ALUMNOS.fime.test.:443"):
+                with self.subTest(ruta, servidor=servidor):
+                    self.assertEqual(self.abrir(ruta, servidor).status_code, 404)
+
+    def test_ahi_se_abre_lo_de_alumnos_y_externos(self):
+        r = self.abrir("/")
+        self.assertEqual((r.status_code, r["Location"]), (302, "/alumnos"))
+        with (
+            patch("constancias.spa.Path.is_file", return_value=True),
+            patch(
+                "constancias.spa.Path.open", side_effect=lambda *_: BytesIO(b"<html>")
+            ),
+            override_settings(FRONTEND_DIST="x"),
+        ):
+            for ruta in ("/alumnos", "/servicios", "/avisar/ABCD", "/verificar/ABCD"):
+                with self.subTest(ruta):
+                    self.assertEqual(self.abrir(ruta).status_code, 200)
+        # contestan ellas, no el candado de la dirección
+        for ruta in ("/api/portal/", "/api/pagos/avisos/ABCD/", "/api/verificar/ABCD/"):
+            with self.subTest(ruta):
+                self.assertEqual(self.abrir(ruta)["Content-Type"], "application/json")
+
+    def test_en_la_del_personal_sus_paginas_mandan_a_la_suya(self):
+        r = self.abrir("/avisar/ABCD?a=1", "sistema.fime.test")
+        self.assertEqual(r["Location"], "https://alumnos.fime.test/avisar/ABCD?a=1")
+        for ruta in ("/admin/login/", "/api/verificar/ABCD/"):
+            r = self.abrir(ruta, "sistema.fime.test")
+            self.assertNotIn(r.status_code, (301, 302), ruta)
+
+    @override_settings(DOMINIO_ALUMNOS="", DIRECCION_ALUMNOS="")
+    def test_sin_ella_todo_sigue_en_una_sola(self):
+        self.assertEqual(self.abrir("/admin/login/").status_code, 200)
+        self.assertEqual(self.abrir("/api/portal/")["Content-Type"], "application/json")
 
 
 class AccesoSinCredencialesTest(TestCase):

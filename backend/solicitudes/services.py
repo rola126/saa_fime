@@ -4,6 +4,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from acceso.modulos import encendidos
 from constancias.models import (
     Alumno,
     CampoTipo,
@@ -12,6 +13,7 @@ from constancias.models import (
     TipoDocumento,
 )
 from constancias.serializers import CAMPOS_AUTOMATICOS, del_padron, validar_padron
+from pagos.models import Concepto
 
 from .models import Solicitud
 
@@ -50,6 +52,14 @@ def que_puede_pedir(alumno: Alumno) -> list[TipoDocumento]:
         activo=True, en_linea=True, para_empleados=False
     ).prefetch_related("campos")
     return [t for t in tipos if le_toca(t)]
+
+
+def servicios_para(perfil: str) -> list[dict]:
+    """Lo que se le anuncia a ese perfil (``TipoPersona``), con su precio."""
+    if "pagos" not in encendidos():
+        return []
+    suyos = Concepto.objects.filter(activo=True, en_linea=True, para__contains=[perfil])
+    return list(suyos.values("id", "nombre", "precio"))
 
 
 def pedir(alumno: Alumno, tipo: TipoDocumento, campos: dict) -> Solicitud:

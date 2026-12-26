@@ -76,6 +76,7 @@ class PerfilView(APIView):
                 },
                 "correo_configurado": settings.CORREO_ACTIVO,
                 "correo_dominio": settings.CORREO_DOMINIO,
+                "direccion_alumnos": settings.DIRECCION_ALUMNOS,
             }
         )
 

@@ -239,6 +239,7 @@ describe('Fichas de pago', () => {
   it('le manda su enlace por WhatsApp o correo, y ve lo que dice que está mal', async () => {
     const ventana = vi.spyOn(window, 'open').mockReturnValue(null)
     const objecion = 'Yo no pedí esto'
+    perfil = { ...CAJA, direccion_alumnos: 'https://alumnos.fime.test' }
     abrir('/pagos/1', { ...FICHA, revisada: '2026-12-21T16:00:00Z', objecion })
     const panel = within(await screen.findByRole('dialog', { name: 'Ana Peña' }))
     expect(panel.getByText('Quien paga dice que algo está mal')).toBeInTheDocument()
@@ -249,7 +250,7 @@ describe('Fichas de pago', () => {
     expect(ventana).not.toHaveBeenCalled()
     escribir('Su celular', '866 123 4567')
     fireEvent.click(panel.getByRole('button', { name: 'WhatsApp' }))
-    const enlace = encodeURIComponent('/avisar/ABCDEFGHJKMN')
+    const enlace = encodeURIComponent('https://alumnos.fime.test/avisar/ABCDEFGHJKMN')
     expect(ventana.mock.calls[0][0]).toMatch(/^https:\/\/wa\.me\/528661234567\?text=/)
     expect(ventana.mock.calls[0][0]).toContain(enlace)
     expect(panel.getByRole('link', { name: 'Correo' }).getAttribute('href')).toContain(enlace)
@@ -829,13 +830,14 @@ describe('Conceptos y precios', () => {
     expect(screen.getByLabelText('Clave (del 1 al 99)')).toBeDisabled()
     escribir('Precio', '95')
     fireEvent.click(screen.getByLabelText('Exalumnos'))
+    fireEvent.click(screen.getByLabelText(/Se ve en la página de alumnos y externos/))
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     await screen.findByText('Se guardó «Constancia».')
     fireEvent.click(screen.getByRole('switch', { name: 'Cobrar Constancia' }))
     await waitFor(() => expect(enviadas).toHaveLength(2))
     expect(enviadas[0]).toMatchObject({
       ruta: '/pagos/conceptos/3/',
-      cuerpo: { precio: '95', para: ['alumno', 'exalumno'] },
+      cuerpo: { precio: '95', para: ['alumno', 'exalumno'], en_linea: true },
     })
     expect(enviadas[1]).toEqual({ ruta: '/pagos/conceptos/3/', cuerpo: { activo: false } })
   })

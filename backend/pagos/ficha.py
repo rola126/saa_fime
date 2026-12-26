@@ -127,6 +127,10 @@ def generar_ficha(ficha: Ficha, pagina: str) -> bytes:
             ]
         )
     )
+    beca = (
+        "<b>¿Es para una beca?</b> Antes de pagar, acude con tu secretaria para "
+        "solicitarla como tal y lleva la convocatoria de la beca."
+    )
     contenido = [
         Paragraph("Ficha de pago", TITULO),
         Spacer(1, 6),
@@ -139,6 +143,7 @@ def generar_ficha(ficha: Ficha, pagina: str) -> bytes:
             "y guárdalo.",
             TEXTO,
         ),
+        *([Spacer(1, 6), Paragraph(beca, TEXTO)] if ficha.documento else []),
         Spacer(1, 10),
         _aviso(ficha, pagina),
         Spacer(1, 6),

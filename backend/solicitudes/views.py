@@ -20,11 +20,11 @@ from rest_framework.views import APIView
 from acceso.bitacora import anotar
 from acceso.modulos import encendidos, modulos_de
 from constancias.gestion import busca_nombre
-from constancias.models import Documento, TipoDocumento, permisos_de
+from constancias.models import Alumno, Documento, TipoDocumento, permisos_de
 from constancias.serializers import DocumentoSerializer, EmitirSerializer
 from constancias.services import pdf_de
 from constancias.throttles import LoginPorUsuarioThrottle
-from pagos.models import Ficha
+from pagos.models import Ficha, TipoPersona
 
 from . import acceso, services
 from .models import Solicitud
@@ -89,6 +89,8 @@ class PortalView(APIView):
         ).prefetch_related(
             "documento__ficha__renglones__concepto", "documento__ficha__pagos"
         )
+        egresado = alumno.estado == Alumno.Estado.EGRESADO
+        perfil = TipoPersona.EXALUMNO if egresado else TipoPersona.ALUMNO
         fichas = Ficha.objects.filter(alumno=alumno, documento__solicitud=None)
         fichas = fichas.select_related("documento").prefetch_related(
             "renglones__concepto", "pagos"
@@ -97,6 +99,7 @@ class PortalView(APIView):
             {
                 "alumno": {"matricula": alumno.matricula, "nombre": alumno.nombre},
                 "duracion": duracion,
+                "servicios": services.servicios_para(perfil),
                 "tipos": TipoEnLineaSerializer(
                     services.que_puede_pedir(alumno),
                     many=True,
@@ -125,6 +128,22 @@ class PortalInicioView(PortalView):
         if request.user.is_authenticated:
             return self.datos(request.user)
         return Response({"alumno": None, "correo": settings.CORREO_ACTIVO})
+
+
+class PortalServiciosView(PortalView):
+    """Lo que se le ofrece a quien no es alumno; se ve sin cuenta."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        """Los de cada perfil, y a dónde ir por ellos."""
+        perfiles = (TipoPersona.EXTERNO, TipoPersona.EXALUMNO)
+        return Response(
+            {
+                "servicios": {p: services.servicios_para(p) for p in perfiles},
+                "direccion": settings.PIE_DIRECCION.split("|"),
+            }
+        )
 
 
 class PortalCodigoView(PortalView):

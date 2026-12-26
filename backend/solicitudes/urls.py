@@ -9,6 +9,11 @@ router = SimpleRouter()
 router.register("solicitudes", views.SolicitudViewSet, basename="solicitud-alumno")
 urlpatterns = [
     path("portal/", views.PortalInicioView.as_view(), name="portal"),
+    path(
+        "portal/servicios/",
+        views.PortalServiciosView.as_view(),
+        name="portal-servicios",
+    ),
     path("portal/codigo/", views.PortalCodigoView.as_view(), name="portal-codigo"),
     path("portal/entrar/", views.PortalEntrarView.as_view(), name="portal-entrar"),
     path(

@@ -58,6 +58,7 @@ services:
       - "443:443/udp"
     environment:
       DOMINIO: "${DOMINIO:?Define DOMINIO en .env (ver .env.example)}"
+      DOMINIO_ALUMNOS: "${DOMINIO_ALUMNOS:-}"
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_datos:/data

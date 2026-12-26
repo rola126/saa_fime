@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { useAuth } from '../auth/AuthContext'
 import type { FichaDePago } from '../api/types'
+import { direccionAlumnos } from '../utils/direccion'
 import { pesos } from '../utils/pesos'
 import { urlWhatsapp } from '../utils/whatsapp'
 import { Campo } from './administracion/Formulario'
@@ -9,7 +11,8 @@ export default function EnviarEnlace({ ficha }: { ficha: FichaDePago }) {
   const [celular, setCelular] = useState('')
   const [error, setError] = useState('')
   const [copiado, setCopiado] = useState(false)
-  const enlace = `${window.location.origin}/avisar/${ficha.codigo}`
+  const { perfil } = useAuth()
+  const enlace = `${direccionAlumnos(perfil)}/avisar/${ficha.codigo}`
   const mensaje =
     `Hola, te escribe la FIME Unidad Norte. Este es tu pago: ${ficha.concepto}, ` +
     `${pesos(ficha.monto)}. Aquí revisas que esté bien, bajas tu ficha y nos avisas ` +

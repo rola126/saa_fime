@@ -77,6 +77,7 @@ Basta con 2 a 4 GB de memoria, con la plantilla de Ubuntu y Docker.
 - Esta guía, que trae todos los comandos: [despliegue-vps.md](despliegue-vps.md).
 - Acceso al VPS y al DNS de `fimemonclova.edu.mx`, como usuario invitado y no con tu contraseña.
 - Un subdominio para la prueba que no sea el que ya usa constancias, por ejemplo `sistema.fimemonclova.edu.mx`.
+- Otro subdominio para alumnos y externos, en el mismo servidor, por ejemplo `alumnos.fimemonclova.edu.mx`.
 
 **Qué no se manda** por WhatsApp ni por correo: contraseñas, el archivo `.env`, respaldos ni el padrón. Las claves se
 generan en el servidor mismo y las guardas tú en un gestor de contraseñas.

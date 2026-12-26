@@ -31,6 +31,9 @@ En el panel donde se administra el DNS del dominio (en Hostinger: **Dominios →
 | Tipo | Nombre | Apunta a | TTL |
 |---|---|---|---|
 | `A` | `tramites` | la IP del VPS | 300 |
+| `A` | `alumnos` | la IP del VPS | 300 |
+
+`tramites` es la entrada del personal y `alumnos`, la de alumnos y externos: es el mismo sistema.
 
 - Si ya existe un registro para `tramites` (el del hosting compartido), **reemplázalo**: un mismo nombre no puede
   apuntar a dos servidores. El sitio principal `fimemonclova.edu.mx` y el correo **no se tocan**.
@@ -82,6 +85,8 @@ En `.env` pon:
 
 - `DJANGO_SECRET_KEY=` la cadena que generaste (obligatoria; guárdala también en tu gestor de contraseñas).
 - `DOMINIO=tramites.fimemonclova.edu.mx` (sin `https://`).
+- `DOMINIO_ALUMNOS=alumnos.fimemonclova.edu.mx`: la dirección de alumnos y externos, distinta de `DOMINIO` y también apuntada
+  a este servidor (paso 1). Ahí no existe la entrada del personal. Sin ella, todo va en `DOMINIO`.
 - `POSTGRES_PASSWORD=` otra cadena larga, solo letras y números (es la clave de la base).
 
 De `DOMINIO` salen solos el certificado, los hosts permitidos y la dirección del QR. Los textos del PDF y el

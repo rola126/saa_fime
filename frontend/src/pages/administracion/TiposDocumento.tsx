@@ -22,7 +22,8 @@ const REGLAS: { campo: Regla; texto: string; ayuda: string }[] = [
   {
     campo: 'en_linea',
     texto: 'Se pide en línea',
-    ayuda: 'Los alumnos lo piden en su página, si está encendido «Solicitudes en línea».',
+    ayuda:
+      'Los alumnos lo ven y lo piden en su página, si está encendido «Solicitudes en línea». Con «Acepta egresados», solo lo ven los exalumnos. Un externo nunca.',
   },
   {
     campo: 'lleva_pago',

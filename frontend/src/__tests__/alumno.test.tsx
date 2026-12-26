@@ -50,6 +50,7 @@ const PAGINA: PaginaDeAlumno = {
   ],
   solicitudes: [],
   fichas: [],
+  servicios: [],
 }
 const SIN_ENTRAR = { alumno: null, correo: false }
 
@@ -115,6 +116,7 @@ describe('La página de los alumnos', () => {
       [SIN_ENTRAR],
     )
     fireEvent.change(await screen.findByLabelText('¿Qué necesitas?'), { target: { value: '1' } })
+    expect(screen.getByText(/lleva la convocatoria de la beca/)).toBeInTheDocument()
     escribir('Motivo', 'Beca')
     oprimir('Pedirlo')
     const lista = within(await screen.findByRole('list'))
@@ -140,6 +142,7 @@ describe('La página de los alumnos', () => {
           { ...PEDIDA, id: 4, situacion: 'rechazada', rechazo: 'Falta tu credencial.' },
         ],
         fichas: [FICHA],
+        servicios: [{ id: 9, nombre: 'Curso de verano', precio: '500.00' }],
       },
     ])
     await screen.findByText('Falta que la pagues.')
@@ -150,6 +153,7 @@ describe('La página de los alumnos', () => {
     // lo que le cargó otra persona, primero lo valida
     expect(destino('Credencial')).toBe('/avisar/ABCDEFGHJKMN')
     expect(screen.getByText('Falta que digas si está bien lo que se te cobra.')).toBeInTheDocument()
+    expect(screen.getByText('Curso de verano')).toBeInTheDocument()
   })
 
   it('con el módulo apagado dice que está cerrada', async () => {

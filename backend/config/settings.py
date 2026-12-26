@@ -74,15 +74,23 @@ DOMINIOS_PUBLICOS = [
     if d
 ]
 
+# Otra dirección para alumnos y externos (opcional): ahí no existe la entrada del
+# personal. Vacía, o repetida, todo va en una sola.
+DOMINIO_ALUMNOS = os.environ.get("DOMINIO_ALUMNOS", "").strip().lower()
+if DOMINIO_ALUMNOS in DOMINIOS_PUBLICOS:
+    DOMINIO_ALUMNOS = ""
+DIRECCION_ALUMNOS = f"https://{DOMINIO_ALUMNOS}" if DOMINIO_ALUMNOS else ""
+_DOMINIOS = DOMINIOS_PUBLICOS + ([DOMINIO_ALUMNOS] if DOMINIO_ALUMNOS else [])
+
 ALLOWED_HOSTS = sin_repetidos(
     env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
-    + DOMINIOS_PUBLICOS
+    + _DOMINIOS
     # Las comprobaciones de salud de Railway llegan con este nombre de host.
     + (["healthcheck.railway.app"] if EN_RAILWAY else [])
 )
 # Orígenes (https://servidor) que pueden enviar formularios si hay un proxy con HTTPS.
 CSRF_TRUSTED_ORIGINS = sin_repetidos(
-    env_list("CSRF_TRUSTED_ORIGINS") + [f"https://{d}" for d in DOMINIOS_PUBLICOS]
+    env_list("CSRF_TRUSTED_ORIGINS") + [f"https://{d}" for d in _DOMINIOS]
 )
 
 # Carpeta con el frontend compilado (``npm run build``). Si se define, Django lo sirve
@@ -111,6 +119,8 @@ MIDDLEWARE = [
     # Cabeceras de seguridad: también ve las respuestas que WhiteNoise da por su cuenta.
     "constancias.seguridad.CabecerasSeguridadMiddleware",
     "constancias.seguridad.SinNulosMiddleware",
+    # Antes de WhiteNoise, que entrega la portada del personal por su cuenta.
+    "constancias.seguridad.DominioAlumnosMiddleware",
     "django.middleware.security.SecurityMiddleware",
     # Tras SecurityMiddleware se inserta WhiteNoise (ver STATIC_ROOT, más abajo).
     "corsheaders.middleware.CorsMiddleware",

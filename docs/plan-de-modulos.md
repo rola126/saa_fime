@@ -122,7 +122,7 @@ pagar). Van separados porque quien confirma el pago no debería ser quien entreg
   comprobar que esté pagada y que sea de ese alumno.
 
 **Por confirmar:** qué más se guarda de un cliente (RFC, teléfono, correo); si hacen falta descuentos o un precio distinto
-al del catálogo; si bastan 99 servicios (la clave va en dos dígitos del número de ficha); qué pasa con las becas; quién suple
+al del catálogo; si bastan 99 servicios (la clave va en dos dígitos del número de ficha); quién suple
 a quien confirma los pagos.
 
 ## 2. Extracurriculares
@@ -178,11 +178,15 @@ personal: un alumno nunca llega a las pantallas internas. Cómo funciona, en el 
 - **Lo que le carga otra persona** también lo ve ahí, y lo valida o dice qué está mal antes de pagar.
 - **Los externos no llevan cuenta:** validan con el enlace de su ficha (sección 1).
 
-**Dirección propia (propuesta, falta que la confirme):** otro subdominio para alumnos y externos, en el mismo servidor y con la
-misma base de datos: `/alumnos`, `/avisar` y `/verificar` ahí, y las pantallas del personal en el suyo. Al hacerlo, los enlaces
-y los QR de las fichas tienen que salir con la dirección de los alumnos. Los QR de los documentos ya emitidos no cambian.
+- **Qué ve cada perfil** (alumno, exalumno o externo) lo elige el administrador. Un externo ve sus servicios en `/servicios`, sin
+  cuenta; nunca una constancia.
+- **Las becas** se solicitan con la secretaria, llevando la convocatoria: se lo dicen su página, su ficha y su enlace.
+- **Dirección propia:** la persona confirmó otro subdominio para alumnos y externos, en el mismo servidor y con la misma base de
+  datos (`DOMINIO_ALUMNOS`). Ahí no existe la entrada del personal. Los QR de los documentos ya emitidos no cambian. En la HP
+  no se usa, porque se entra por IP.
 
-**Después:** su avance de extracurriculares, cuando exista ese módulo; avisarle por correo que ya está lista.
+**Después:** su avance de extracurriculares, cuando exista ese módulo; avisarle por correo que ya está lista; que un externo
+también pida desde `/servicios` (hoy solo los ve y acude a la Facultad).
 
 **Por confirmar:** el horario de atención y cuánto tarda la revisión, para decírselo al alumno cuando avisa; si los alumnos
 usan el correo del padrón y si hay matrículas de más de 8 dígitos.

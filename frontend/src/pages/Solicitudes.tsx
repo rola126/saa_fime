@@ -11,6 +11,7 @@ import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
 import { usa } from '../modulos'
+import { direccionAlumnos } from '../utils/direccion'
 import { haceCuanto } from '../utils/fecha'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
@@ -38,6 +39,7 @@ export default function Solicitudes() {
     60_000,
   )
   const cerrar = () => void navegar('/solicitudes')
+  const suPagina = `${direccionAlumnos(useAuth().perfil)}/alumnos`
 
   return (
     <>
@@ -48,8 +50,7 @@ export default function Solicitudes() {
         </Link>
       </div>
       <p className="ayuda">
-        Lo que piden los alumnos en su página: {window.location.origin}/alumnos. Lo más antiguo sale
-        primero.
+        Lo que piden los alumnos en su página: {suPagina}. Lo más antiguo sale primero.
       </p>
       <div className="herramientas">
         <input
@@ -236,6 +237,7 @@ function Rechazar({
 
 /** En ventanilla: con él crea su contraseña, la primera vez o si la olvidó. */
 function DarCodigo({ onCerrar }: { onCerrar: () => void }) {
+  const suPagina = `${direccionAlumnos(useAuth().perfil)}/alumnos`
   const [matricula, setMatricula] = useState('')
   const [dado, setDado] = useState<{ nombre: string; clave: string } | null>(null)
   const [errores, setErrores] = useState(SIN_ERRORES)
@@ -290,8 +292,8 @@ function DarCodigo({ onCerrar }: { onCerrar: () => void }) {
           <p>El código de {dado.nombre} es:</p>
           <p className="codigo-entrada">{dado.clave.replace(/^(.{4})/, '$1 ')}</p>
           <p className="ayuda">
-            Dura 30 minutos y sirve una vez. En {window.location.origin}/alumnos elige «Es mi
-            primera vez, o la olvidé». Si pides otro, este ya no sirve.
+            Dura 30 minutos y sirve una vez. En {suPagina} elige «Es mi primera vez, o la olvidé».
+            Si pides otro, este ya no sirve.
           </p>
         </div>
       )}

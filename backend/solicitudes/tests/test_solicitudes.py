@@ -387,6 +387,40 @@ class PedirTest(Base):
         Alumno.objects.filter(pk=self.ana.pk).update(estado="egresado")
         self.assertEqual(ofrecidos(), [egresados.pk])
 
+    def test_cada_perfil_ve_solo_sus_servicios(self):
+        for clave, (nombre, cambios) in enumerate(
+            [
+                ("De alumnos", {}),
+                ("De fuera", {"para": ["exalumno", "externo"]}),
+                ("De egresados", {"para": ["exalumno"]}),
+                ("Sin anunciar", {"en_linea": False, "para": ["alumno", "externo"]}),
+                ("Apagado", {"activo": False, "para": ["alumno", "externo"]}),
+            ],
+            start=1,
+        ):
+            datos = {"en_linea": True, **cambios}
+            Concepto.objects.create(clave=clave, nombre=nombre, precio=80, **datos)
+        ana, nadie = self.dentro(), APIClient()
+
+        def suyos():
+            return [s["nombre"] for s in ana.get(PORTAL).data["servicios"]]
+
+        def publicos():
+            datos = nadie.get(f"{PORTAL}servicios/").data["servicios"]
+            return {p: [s["nombre"] for s in lista] for p, lista in datos.items()}
+
+        self.assertEqual((suyos(), publicos()), ([], {"externo": [], "exalumno": []}))
+        self.encender("pagos")
+        self.assertEqual(suyos(), ["De alumnos"])
+        self.assertEqual(
+            publicos(),
+            {"externo": ["De fuera"], "exalumno": ["De egresados", "De fuera"]},
+        )
+        Alumno.objects.filter(pk=self.ana.pk).update(estado="egresado")
+        self.assertEqual(suyos(), ["De egresados", "De fuera"])
+        self.encender(activo=False)
+        self.assertEqual(nadie.get(f"{PORTAL}servicios/").status_code, 404)
+
     def test_la_atiende_solo_quien_puede_hacer_ese_documento(self):
         self.pedir(self.dentro())
         solicitud = Solicitud.objects.get()

@@ -43,7 +43,8 @@ class ConceptoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Concepto
         fields = [
-            "id", "clave", "nombre", "precio", "es_inscripcion", "para", "activo",
+            "id", "clave", "nombre", "precio", "es_inscripcion", "para", "en_linea",
+            "activo",
         ]  # fmt: skip
 
     def validate_nombre(self, valor: str) -> str:

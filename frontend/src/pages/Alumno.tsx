@@ -6,10 +6,12 @@ import { valoresIniciales } from '../api/campos'
 import { erroresDeFormulario } from '../api/errores'
 import type { AvisoDePago, PaginaDeAlumno, SinEntrar, SolicitudDeAlumno } from '../api/types'
 import { Campo } from '../components/administracion/Formulario'
+import AvisoBeca from '../components/AvisoBeca'
 import CampoDinamico from '../components/CampoDinamico'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
 import type { Contacto } from '../components/Circuito'
 import Encabezado from '../components/Encabezado'
+import ListaDeServicios from '../components/ListaDeServicios'
 import { haceCuanto } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 
@@ -204,6 +206,9 @@ function Entrar({ correo, aviso, onEntrar }: EntrarProps) {
         >
           {nueva ? 'Ya tengo contraseña' : 'Es mi primera vez, o la olvidé'}
         </button>
+        <p>
+          ¿No eres alumno? <Link to="/servicios">Ver servicios para exalumnos y externos</Link>
+        </p>
       </div>
       <Circuito
         pasos={[
@@ -263,6 +268,13 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+      {datos.servicios.length > 0 && (
+        <section>
+          <h2>Otros servicios</h2>
+          <p className="ayuda">Pídelos en la ventanilla de tu secretaria.</p>
+          <ListaDeServicios servicios={datos.servicios} />
         </section>
       )}
     </main>
@@ -387,6 +399,7 @@ function Pedir({ datos, onCambio, onSalir }: MiPaginaProps) {
               {tipo.lleva_pago ? 'Lo pagas cuando esté hecho.' : 'Este documento no tiene costo.'}
             </p>
           )}
+          {tipo?.lleva_pago && <AvisoBeca />}
           {errores.general && (
             <p className="error" role="alert">
               {errores.general}

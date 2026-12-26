@@ -129,6 +129,8 @@ export interface Perfil {
   correo_configurado: boolean
   /** Dominio al que se puede enviar un documento (p. ej. «uadec.edu.mx»). */
   correo_dominio: string
+  /** `https://…` de los alumnos y externos; vacía si usan esta misma. */
+  direccion_alumnos?: string
   /** Lo que se le permite (el administrador puede todo). */
   permisos?: {
     emite: boolean
@@ -549,7 +551,19 @@ export interface Concepto {
   es_inscripcion: boolean
   /** A quién se le cobra. */
   para: TipoPersona[]
+  /** Se anuncia en la página de alumnos y externos, a quien se le cobra. */
+  en_linea: boolean
   activo: boolean
+}
+
+/** Lo que se anuncia de un concepto. */
+export type Servicio = Pick<Concepto, 'id' | 'nombre' | 'precio'>
+
+/** Lo que ve quien no es alumno, sin cuenta. */
+export interface ServiciosPublicos {
+  servicios: Record<'externo' | 'exalumno', Servicio[]>
+  /** Domicilio y teléfono, en renglones. */
+  direccion: string[]
 }
 
 /** Quién paga: hay cosas que solo se le cobran a unos. */
@@ -810,6 +824,8 @@ export interface PaginaDeAlumno {
   solicitudes: SolicitudDeAlumno[]
   /** Lo que le cargó la Facultad sin que lo pidiera aquí. */
   fichas: FichaDeAlumno[]
+  /** Lo demás que se le ofrece, según sea alumno o exalumno. */
+  servicios: Servicio[]
 }
 
 /** Su página antes de entrar. */

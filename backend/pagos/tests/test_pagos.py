@@ -1,6 +1,7 @@
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from io import BytesIO, StringIO
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -970,9 +971,25 @@ class PagosTest(BaseDePagos):
     def test_la_hoja_cabe_en_una_pagina_con_datos_largos(self):
         Alumno.objects.update(nombre="MARÍA & <JOSÉ> " * 13)
         Concepto.objects.update(nombre="Inscripción " * 10)
-        self.ficha()
+        ficha = self.ficha()
+        self.enlazar(ficha, self.documento())  # trae además lo de la beca
         hoja = generar_ficha(Ficha.objects.get(), "https://prueba.test/avisar")
         self.assertEqual(hoja.count(b"/Type /Page\n"), 1)
+
+    def test_el_qr_y_los_enlaces_llevan_la_direccion_de_los_alumnos(self):
+        ruta, caja = f"{RUTA}{self.ficha()['id']}/pdf/", self.cliente(self.caja)
+        for direccion, pagina in (
+            ("", "http://testserver/avisar"),
+            ("https://alumnos.fime.test", "https://alumnos.fime.test/avisar"),
+        ):
+            with (
+                override_settings(DIRECCION_ALUMNOS=direccion),
+                patch("pagos.views.generar_ficha", return_value=b"%PDF") as hacer,
+            ):
+                self.assertEqual(caja.get(ruta).status_code, 200)
+                self.assertEqual(hacer.call_args.args[1], pagina)
+                perfil = caja.get("/api/auth/yo/").data
+                self.assertEqual(perfil["direccion_alumnos"], direccion)
 
     def test_vaciar_las_pruebas_tambien_borra_las_fichas(self):
         ficha = self.ficha()

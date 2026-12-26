@@ -13,6 +13,8 @@ la lista: toda respuesta, venga de donde venga, pasa por él al salir.
 * ``IpRealMiddleware``: detrás de un proxy que deja la IP del visitante en otra cabecera
   (Railway: ``X-Real-IP``), la pone donde leen los límites de intentos.
 * ``SinNulosMiddleware``: una dirección con el carácter nulo se rechaza con 400.
+* ``DominioAlumnosMiddleware``: separa la dirección de alumnos y externos de la del
+  personal.
 * ``LimiteAccesoAdminMiddleware``: frena la fuerza bruta contra el formulario de
   ``/admin/login/``, que (a diferencia del login de la API) no tiene límite propio.
 
@@ -21,10 +23,17 @@ Si en algún navegador la política estorbara (p. ej. al abrir un PDF), se apaga
 """
 
 import ipaddress
+import re
 
 from django.conf import settings
 from django.core.cache import cache
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import (
+    HttpResponse,
+    HttpResponseBadRequest,
+    HttpResponseNotFound,
+    HttpResponseRedirect,
+)
+from django.http.request import split_domain_port
 from rest_framework.throttling import BaseThrottle
 
 POLITICA_CSP = "; ".join(
@@ -83,6 +92,42 @@ class SinNulosMiddleware:
         """Nadie escribe un nulo en una dirección: es un error o un ataque."""
         if "%00" in request.META.get("QUERY_STRING", "") or "\0" in request.path_info:
             return HttpResponseBadRequest("Dirección no válida.")
+        return self.get_response(request)
+
+
+class DominioAlumnosMiddleware:
+    """En la dirección de alumnos y externos no existe el sistema del personal.
+
+    Solo actúa con ``DOMINIO_ALUMNOS``. En la del personal, las páginas de ellos mandan
+    a la suya: así sirven los enlaces y los QR que ya se entregaron. La verificación de
+    documentos se abre en las dos.
+    """
+
+    SUYAS = re.compile(r"/(alumnos|servicios|avisar)(/|$)")
+    TAMBIEN = re.compile(
+        r"/verificar(/|$)|/api/(portal|pagos/avisos|verificar)/|/assets/"
+        r"|/(favicon\.png|icons\.svg)$"
+    )
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        """Lo que no está en la lista, en esa dirección no existe."""
+        if not settings.DOMINIO_ALUMNOS:
+            return self.get_response(request)
+        ruta = request.path_info
+        suya = self.SUYAS.match(ruta)
+        if split_domain_port(request.get_host())[0] != settings.DOMINIO_ALUMNOS:
+            if suya:
+                direccion = settings.DIRECCION_ALUMNOS + request.get_full_path()
+                return HttpResponseRedirect(direccion)
+        elif ruta == "/":
+            return HttpResponseRedirect("/alumnos")
+        elif not suya and not self.TAMBIEN.match(ruta):
+            return HttpResponseNotFound(
+                "Esta página no existe.", content_type="text/plain; charset=utf-8"
+            )
         return self.get_response(request)
 
 

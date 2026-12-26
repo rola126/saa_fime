@@ -25,6 +25,7 @@ import Lista from './pages/Lista'
 import Login from './pages/Login'
 import Mantenimiento from './pages/Mantenimiento'
 import Pagos from './pages/Pagos'
+import Servicios from './pages/Servicios'
 import Solicitudes from './pages/Solicitudes'
 import Verificar from './pages/Verificar'
 
@@ -38,6 +39,7 @@ export default function App() {
           <Route path="/verificar/:codigo" element={<Verificar />} />
           <Route path="/avisar/:codigo?" element={<Avisar />} />
           <Route path="/alumnos" element={<Alumno />} />
+          <Route path="/servicios" element={<Servicios />} />
           <Route element={<Layout />}>
             <Route index element={<Inicio />} />
             <Route path="documentos" element={<Lista />} />

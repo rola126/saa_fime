@@ -2,12 +2,14 @@
 # {$DOMINIO} viene del archivo .env (p. ej. tramites.fimemonclova.edu.mx). Para que el
 # certificado se emita, ese nombre debe apuntar a este servidor y los puertos 80 y 443
 # estar abiertos. Caddy manda el HTTP al HTTPS por su cuenta.
+# {$DOMINIO_ALUMNOS} es la segunda dirección, opcional: la de alumnos y externos. La
+# aplicación decide qué se abre en cada una.
 {
 	# Al entrar por IP (servidor de prueba en la red local) el navegador no manda nombre: usa este.
 	default_sni {$DOMINIO}
 }
 
-{$DOMINIO} {
+{$DOMINIO} {$DOMINIO_ALUMNOS} {
 	encode zstd gzip
 
 	# El sistema es interno y la verificación se abre solo con el código del documento:
