@@ -1,15 +1,26 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CarreraGestion, TipoGestion, UsuarioGestion } from '../api/types'
+import type {
+  CarreraGestion,
+  GrupoPermisos,
+  ModuloGestion,
+  Permisos,
+  TipoGestion,
+  UsuarioGestion,
+} from '../api/types'
 import Avisos from '../components/administracion/Avisos'
+import { NINGUNO } from '../modulos'
 import Carreras from '../pages/administracion/Carreras'
+import Grupos from '../pages/administracion/Grupos'
+import Modulos from '../pages/administracion/Modulos'
 import TiposDocumento from '../pages/administracion/TiposDocumento'
 import Usuarios from '../pages/administracion/Usuarios'
 import { contiene, iniciales } from '../utils/texto'
 
+const { recargar } = vi.hoisted(() => ({ recargar: vi.fn() }))
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ perfil: { username: 'admin', es_admin: true } }),
+  useAuth: () => ({ perfil: { username: 'admin', es_admin: true }, recargar }),
 }))
 
 type Responder = (metodo: string, ruta: string, cuerpo: Record<string, unknown>) => Response
@@ -44,6 +55,50 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+/** Lo de documentos de alumnos, como nace una cuenta sin grupo. */
+const TODO: Permisos = {
+  ...NINGUNO,
+  usa_tramites: true,
+  usa_mantenimiento: true,
+  todos_los_documentos: true,
+  puede_cancelar: true,
+  ve_todo: true,
+  ve_reportes: true,
+}
+
+const MODULOS: ModuloGestion[] = [
+  {
+    clave: 'tramites',
+    nombre: 'Trámites',
+    descripcion: '',
+    activo: true,
+    permisos: [
+      { clave: 'usa_tramites', etiqueta: 'Entrar a Trámites' },
+      { clave: 'todos_los_documentos', etiqueta: 'Emitir todos' },
+      { clave: 'puede_cancelar', etiqueta: 'Cancelar documentos' },
+    ],
+  },
+  {
+    clave: 'mantenimiento',
+    nombre: 'Mantenimiento',
+    descripcion: '',
+    activo: true,
+    permisos: [
+      { clave: 'usa_mantenimiento', etiqueta: 'Entrar a Mantenimiento' },
+      { clave: 'mantenimiento', etiqueta: 'Atender' },
+    ],
+  },
+]
+
+const SECRETARIAS: GrupoPermisos = {
+  ...NINGUNO,
+  id: 7,
+  nombre: 'Secretarias',
+  personas: 1,
+  usa_tramites: true,
+  puede_cancelar: true,
+}
+
 const usuario = (extra: Partial<UsuarioGestion>): UsuarioGestion => ({
   id: 1,
   username: 'sec1',
@@ -55,6 +110,8 @@ const usuario = (extra: Partial<UsuarioGestion>): UsuarioGestion => ({
   last_login: null,
   documentos: 3,
   usa_codigo: false,
+  grupos: [],
+  permisos: TODO,
   ...extra,
 })
 
@@ -80,7 +137,15 @@ describe('texto', () => {
 
 describe('Usuarios', () => {
   const lista: Responder = (metodo, ruta) =>
-    ruta.startsWith('/gestion/usuarios/') && metodo === 'GET' ? json(USUARIOS) : json({}, 404)
+    metodo !== 'GET'
+      ? json({}, 404)
+      : ruta === '/gestion/modulos/'
+        ? json(MODULOS)
+        : ruta === '/gestion/grupos/'
+          ? json([SECRETARIAS])
+          : ruta === '/gestion/usuarios/'
+            ? json(USUARIOS)
+            : json({}, 404)
 
   it('lista a todos con rol, estado y documentos; el propio usuario no se puede apagar', async () => {
     simular(lista)
@@ -151,7 +216,9 @@ describe('Usuarios', () => {
         creado = true
         return json(usuario({ id: 9, username: 'nueva' }), 201)
       }
-      return creado ? json([...USUARIOS, usuario({ id: 9, username: 'nueva' })]) : lista(m, r, c)
+      return creado && r === '/gestion/usuarios/'
+        ? json([...USUARIOS, usuario({ id: 9, username: 'nueva' })])
+        : lista(m, r, c)
     })
     pintar(<Usuarios />)
     await screen.findByText('Rosa Díaz')
@@ -217,6 +284,7 @@ describe('Usuarios', () => {
       email: 'ana@uadec.edu.mx',
       es_admin: false,
       is_active: true,
+      grupos: [],
     })
   })
 
@@ -227,19 +295,37 @@ describe('Usuarios', () => {
     pintar(<Usuarios />)
     fireEvent.click(await screen.findByRole('button', { name: 'Editar sec1' }))
     const panel = within(screen.getByRole('dialog'))
-    expect(panel.getByLabelText('Cancelar documentos')).toBeChecked()
+    expect(await panel.findByLabelText('Cancelar documentos')).toBeChecked()
     fireEvent.click(panel.getByLabelText('Cancelar documentos'))
+    // sin entrar al módulo, sus demás permisos se van con él
+    fireEvent.click(panel.getByLabelText('Entrar a Mantenimiento'))
+    expect(panel.queryByLabelText('Atender')).not.toBeInTheDocument()
     fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
     await screen.findByText('Se guardaron los cambios de «sec1».')
     expect(llamadas[0].cuerpo.permisos).toEqual({
-      todos_los_documentos: true,
-      documentos: [],
+      ...TODO,
       puede_cancelar: false,
-      ve_todo: true,
-      ve_reportes: true,
-      empleados: false,
-      mantenimiento: false,
+      usa_mantenimiento: false,
     })
+  })
+
+  it('una cuenta nueva nace sin nada; lo que da su grupo sale marcado y fijo', async () => {
+    const llamadas = simular((m, r, c) =>
+      m === 'POST' ? json(usuario({ id: 9 }), 201) : lista(m, r, c),
+    )
+    pintar(<Usuarios />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo usuario' }))
+    const panel = within(screen.getByRole('dialog'))
+    expect(await panel.findByLabelText('Entrar a Trámites')).not.toBeChecked()
+    expect(panel.queryByLabelText('Cancelar documentos')).not.toBeInTheDocument()
+    fireEvent.click(await panel.findByLabelText('Secretarias'))
+    expect(panel.getByLabelText('Cancelar documentos')).toBeChecked()
+    expect(panel.getByLabelText('Cancelar documentos')).toBeDisabled()
+    fireEvent.change(panel.getByLabelText('Usuario'), { target: { value: 'nueva' } })
+    fireEvent.change(panel.getByLabelText(/^Contraseña/), { target: { value: 'Clave-larga-2026' } })
+    fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
+    await screen.findByText('Se creó el usuario «nueva».')
+    expect(llamadas[0].cuerpo).toMatchObject({ grupos: [7], permisos: NINGUNO })
   })
 
   it('restablece la contraseña cuando se escribe una nueva', async () => {
@@ -305,6 +391,41 @@ const CARRERAS = [
   carrera(),
   carrera({ id: 2, nombre: 'Ingeniería Mecatrónica', siglas: 'IMTC', planes: [] }),
 ]
+
+describe('Módulos y grupos', () => {
+  it('apaga un módulo al instante y actualiza el menú', async () => {
+    const llamadas = simular((m) =>
+      m === 'PATCH' ? json({ ...MODULOS[1], activo: false }) : json(MODULOS),
+    )
+    pintar(<Modulos />)
+    fireEvent.click(await screen.findByRole('switch', { name: 'Módulo Mantenimiento' }))
+    expect(
+      await screen.findByText('Se apagó Mantenimiento. Sus datos se conservan.'),
+    ).toBeInTheDocument()
+    expect(llamadas).toEqual([
+      { metodo: 'PATCH', ruta: '/gestion/modulos/mantenimiento/', cuerpo: { activo: false } },
+    ])
+    expect(recargar).toHaveBeenCalled()
+  })
+
+  it('crea un grupo solo con lo que se marca', async () => {
+    const llamadas = simular((m, r) =>
+      m === 'POST' ? json({}, 201) : r === '/gestion/modulos/' ? json(MODULOS) : json([]),
+    )
+    pintar(<Grupos />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo grupo' }))
+    const panel = within(screen.getByRole('dialog'))
+    fireEvent.change(panel.getByLabelText('Nombre'), { target: { value: 'Vigilancia' } })
+    fireEvent.click(await panel.findByLabelText('Entrar a Mantenimiento'))
+    fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
+    await screen.findByText('Se guardó el grupo «Vigilancia».')
+    expect(llamadas[0].cuerpo).toEqual({
+      ...NINGUNO,
+      nombre: 'Vigilancia',
+      usa_mantenimiento: true,
+    })
+  })
+})
 
 describe('Carreras', () => {
   const lista: Responder = (m, r) =>

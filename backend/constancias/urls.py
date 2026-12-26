@@ -4,7 +4,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter, SimpleRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from acceso.views import BitacoraView, LoginView
+from acceso.views import BitacoraView, LoginView, ModulosView, ModuloView
 
 from . import gestion, views
 
@@ -18,6 +18,7 @@ router.register("empleados", views.EmpleadoConsultaViewSet, basename="empleado")
 # Gestión desde el sistema (solo administrador): usuarios, carreras, planes y tipos.
 gestion_router = SimpleRouter()
 gestion_router.register("usuarios", gestion.UsuarioViewSet, basename="gestion-usuario")
+gestion_router.register("grupos", gestion.GrupoViewSet, basename="gestion-grupo")
 gestion_router.register("carreras", gestion.CarreraViewSet, basename="gestion-carrera")
 gestion_router.register("planes", gestion.PlanViewSet, basename="gestion-plan")
 gestion_router.register("tipos", gestion.TipoViewSet, basename="gestion-tipo")
@@ -50,6 +51,8 @@ urlpatterns = [
         name="reporte-excel",
     ),
     path("gestion/bitacora/", BitacoraView.as_view(), name="bitacora"),
+    path("gestion/modulos/", ModulosView.as_view(), name="modulos"),
+    path("gestion/modulos/<str:clave>/", ModuloView.as_view(), name="modulo"),
     path("gestion/", include(gestion_router.urls)),
     path("mantenimiento/", include("mantenimiento.urls")),
     path("", include(router.urls)),

@@ -2,34 +2,17 @@ import { useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import { erroresDeFormulario, primerMensaje } from '../../api/errores'
 import type { ErroresDeFormulario } from '../../api/errores'
-import type { Permisos, TipoGestion, UsuarioGestion } from '../../api/types'
+import type { GrupoPermisos, Permisos, UsuarioGestion } from '../../api/types'
 import { useDatos } from '../../api/useDatos'
 import { useAuth } from '../../auth/AuthContext'
 import { useAvisar } from '../../components/administracion/contextoAvisos'
 import { Campo, Casilla, MarcoDeFormulario } from '../../components/administracion/Formulario'
 import Interruptor from '../../components/administracion/Interruptor'
+import PermisosPorModulo from '../../components/administracion/PermisosPorModulo'
+import { NINGUNO } from '../../modulos'
 import { contiene, iniciales } from '../../utils/texto'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
-
-/** El personal nace con todo lo de documentos; aquí se le quita o se le da lo que le toque. */
-const TODOS: Permisos = {
-  todos_los_documentos: true,
-  documentos: [],
-  puede_cancelar: true,
-  ve_todo: true,
-  ve_reportes: true,
-  empleados: false,
-  mantenimiento: false,
-}
-
-const PERMISOS = [
-  ['puede_cancelar', 'Cancelar documentos'],
-  ['ve_todo', 'Ver los documentos de todos (si no, solo los que emite)'],
-  ['ve_reportes', 'Ver reportes y descargar Excel'],
-  ['empleados', 'Emitir y ver documentos de empleados'],
-  ['mantenimiento', 'Atender mantenimiento (ver y mover todas las fallas)'],
-] as const
 
 type Filtro = 'todos' | 'admin' | 'secretaria' | 'inactivos'
 
@@ -91,10 +74,9 @@ export default function Usuarios() {
         </button>
       </div>
       <p className="ayuda">
-        El <strong>personal</strong> nace pudiendo emitir todos los documentos de alumnos: en Editar
-        se le quita o se le da lo que le toque. Los <strong>administradores</strong> ven todo,
-        cancelan y administran. Un usuario no se borra (sus documentos quedan a su nombre): se apaga
-        su interruptor.
+        El <strong>personal</strong> puede lo que le dan sus grupos, más lo que le marques en
+        Editar. Los <strong>administradores</strong> ven todo, cancelan y administran. Un usuario no
+        se borra (sus documentos quedan a su nombre): se apaga su interruptor.
       </p>
       {error && <p className="error">{error}</p>}
       {datos && (
@@ -199,11 +181,14 @@ function FormUsuario({ usuario, esYo, onGuardado, onCancelar }: FormUsuarioProps
   const [password, setPassword] = useState('')
   const [errores, setErrores] = useState(SIN_ERRORES)
   const [guardando, setGuardando] = useState(false)
-  const tipos = useDatos<TipoGestion[]>('/gestion/tipos/', 'No se pudieron cargar los documentos.')
-  // `null` = sin tocar: al editar no se mandan y al crear nace con todos.
+  const catalogo = useDatos<GrupoPermisos[]>(
+    '/gestion/grupos/',
+    'No se pudieron cargar los grupos.',
+  )
+  const [grupos, setGrupos] = useState(usuario?.grupos ?? [])
+  // `null` = sin tocar: al editar no se mandan.
   const [cambiados, setCambiados] = useState<Permisos | null>(null)
-  const permisos = cambiados ?? usuario?.permisos ?? TODOS
-  const poner = (cambio: Partial<Permisos>) => setCambiados({ ...permisos, ...cambio })
+  const permisos = cambiados ?? usuario?.permisos ?? NINGUNO
 
   async function guardar() {
     setGuardando(true)
@@ -213,7 +198,8 @@ function FormUsuario({ usuario, esYo, onGuardado, onCancelar }: FormUsuarioProps
       last_name: apellido.trim(),
       email: correo.trim(),
       es_admin: esAdmin,
-      ...(!esAdmin && cambiados ? { permisos: cambiados } : {}),
+      ...(esAdmin ? {} : { grupos }),
+      ...(!esAdmin && (cambiados || !usuario?.permisos) ? { permisos } : {}),
       ...(password ? { password } : {}),
     }
     try {
@@ -283,49 +269,32 @@ function FormUsuario({ usuario, esYo, onGuardado, onCancelar }: FormUsuarioProps
           onChange={(e) => setEsAdmin(e.target.value === 'admin')}
           disabled={esYo}
         >
-          <option value="secretaria">Personal: con los permisos de abajo</option>
+          <option value="secretaria">Personal: con sus grupos y permisos</option>
           <option value="admin">Administrador: ve todo, cancela y administra</option>
         </select>
       </Campo>
       {!esAdmin && (
-        <fieldset>
-          <legend>Permisos</legend>
-          <Casilla
-            etiqueta="Emitir todos los documentos (también los nuevos)"
-            marcada={permisos.todos_los_documentos}
-            // Al desmarcar quedan marcados uno por uno, para quitar solo los que sobren.
-            onCambio={(si) =>
-              poner({
-                todos_los_documentos: si,
-                documentos: si ? [] : (tipos.datos ?? []).map((t) => t.id),
-              })
-            }
-          />
-          {!permisos.todos_los_documentos &&
-            tipos.datos?.map((t) => (
+        <>
+          <fieldset>
+            <legend>Grupos de permisos</legend>
+            {catalogo.datos?.map((g) => (
               <Casilla
-                key={t.id}
-                etiqueta={`Emitir ${t.nombre}`}
-                marcada={permisos.documentos.includes(t.id)}
+                key={g.id}
+                etiqueta={g.nombre}
+                marcada={grupos.includes(g.id)}
                 onCambio={(si) =>
-                  poner({
-                    documentos: si
-                      ? [...permisos.documentos, t.id]
-                      : permisos.documentos.filter((id) => id !== t.id),
-                  })
+                  setGrupos(si ? [...grupos, g.id] : grupos.filter((id) => id !== g.id))
                 }
               />
             ))}
-          {PERMISOS.map(([clave, texto]) => (
-            <Casilla
-              key={clave}
-              etiqueta={texto}
-              marcada={permisos[clave]}
-              onCambio={(si) => poner({ [clave]: si })}
-            />
-          ))}
-          {tipos.error && <p className="error">{tipos.error}</p>}
-        </fieldset>
+            {catalogo.error && <p className="error">{catalogo.error}</p>}
+          </fieldset>
+          <PermisosPorModulo
+            valor={permisos}
+            onCambio={setCambiados}
+            grupos={catalogo.datos?.filter((g) => grupos.includes(g.id))}
+          />
+        </>
       )}
       {usuario && (
         <Casilla

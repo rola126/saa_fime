@@ -5,6 +5,8 @@ import Administracion from './pages/administracion/Administracion'
 import Bitacora from './pages/administracion/Bitacora'
 import Carreras from './pages/administracion/Carreras'
 import Empleados from './pages/administracion/Empleados'
+import Grupos from './pages/administracion/Grupos'
+import Modulos from './pages/administracion/Modulos'
 import Puestos from './pages/administracion/Puestos'
 import Reportes from './pages/administracion/Reportes'
 import TiposDocumento from './pages/administracion/TiposDocumento'
@@ -35,8 +37,9 @@ export default function App() {
             <Route path="reportes" element={<Reportes />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="administracion" element={<Administracion />}>
-              <Route index element={<Navigate to="reportes" replace />} />
-              <Route path="reportes" element={<Reportes />} />
+              <Route index element={<Navigate to="modulos" replace />} />
+              <Route path="modulos" element={<Modulos />} />
+              <Route path="grupos" element={<Grupos />} />
               <Route path="usuarios" element={<Usuarios />} />
               <Route path="vacaciones" element={<Vacaciones />} />
               <Route path="puestos" element={<Puestos />} />

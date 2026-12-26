@@ -12,6 +12,7 @@ from rest_framework.test import APIClient
 from constancias import pdf
 from constancias.models import Documento, Empleado, Permisos, TipoDocumento
 from constancias.periodos import antiguedad
+from constancias.tests import personal
 
 
 class AntiguedadTest(TestCase):
@@ -66,8 +67,9 @@ class ConstanciaLaboralTest(TestCase):
         call_command("cargar_inicial", stdout=io.StringIO())
         cls.tipo = TipoDocumento.objects.get(nombre="Constancia Laboral")
         cls.admin = User.objects.create_user("admin", password="x", is_staff=True)
-        cls.sec = User.objects.create_user("sec", password="x")
-        Permisos.objects.create(usuario=cls.sec)  # todo, menos lo de empleados
+        cls.sec = personal("sec", password="x")
+        # todo, menos lo de empleados
+        Permisos.objects.filter(usuario=cls.sec).update(ve_todo=True, ve_reportes=True)
         Empleado.objects.create(
             expediente="00123",
             nombre="ANA PRUEBA",

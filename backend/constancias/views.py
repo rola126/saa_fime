@@ -16,6 +16,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
+from acceso.modulos import modulos_de
+
 from . import reportes, services
 from .models import (
     Alumno,
@@ -60,6 +62,7 @@ class PerfilView(APIView):
             {
                 "username": request.user.get_username(),
                 "es_admin": request.user.is_staff,
+                "modulos": modulos_de(perfil),
                 "permisos": {
                     "emite": perfil.emite_algo,
                     "cancela": perfil.puede_cancelar,

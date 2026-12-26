@@ -1,0 +1,86 @@
+# Pruebas y seguridad: con cada cambio, y cada lunes por si aparece una vulnerabilidad nueva.
+name: Revisión
+on:
+  push:
+  schedule:
+    - cron: '17 13 * * 1'
+permissions:
+  contents: read
+
+jobs:
+  servidor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: # base desechable, la misma dirección que usa el desarrollo
+          POSTGRES_USER: constancias
+          POSTGRES_PASSWORD: solo-local
+          POSTGRES_DB: constancias
+        ports: ['55433:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DJANGO_DEBUG: '1'
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check . && ruff format --check .
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python manage.py test
+
+  pantallas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint && npm run format:check
+      - run: npm test
+      - run: npm run build
+
+  seguridad:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # todo el historial, para buscar contraseñas
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: pip install semgrep==1.190.0 pip-audit==2.10.1
+      - name: Código inseguro (Semgrep)
+        run: |
+          git clone -q --depth 1 https://github.com/semgrep/semgrep-rules "$RUNNER_TEMP/reglas"
+          cd "$RUNNER_TEMP/reglas"
+          semgrep scan --metrics=off --error --severity WARNING --severity ERROR \
+            $(printf -- '--config %s ' python/*/security {javascript,typescript}/*/security \
+              dockerfile/security yaml/docker-compose/security generic/secrets) \
+            --exclude __tests__ --exclude tests "$GITHUB_WORKSPACE"
+      - name: Contraseñas en el historial (Gitleaks)
+        if: always()
+        run: go run github.com/zricethezav/gitleaks/v8@v8.30.1 git --no-banner --redact .
+      - name: Librerías vulnerables (Python)
+        if: always()
+        # CVE-2026-137940: solo afecta a ImageMath, que no se usa, y aún no hay versión corregida.
+        run: pip-audit -r backend/requirements.txt --ignore-vuln CVE-2026-137940
+      - name: Librerías vulnerables (pantallas)
+        if: always()
+        run: npm audit --prefix frontend

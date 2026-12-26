@@ -431,22 +431,48 @@ class Empleado(models.Model):
         return f"{self.expediente} - {self.nombre}"
 
 
-class Permisos(models.Model):
-    """Lo que puede quien no es administrador: se le quita lo que no deba."""
+class PermisosBase(models.Model):
+    """Lo que se le puede dar a una persona o a un grupo (ver ``acceso.modulos``).
+
+    Todo nace apagado: lo que nadie dio, no se puede.
+    """
+
+    usa_tramites = models.BooleanField(default=False)
+    usa_mantenimiento = models.BooleanField(default=False)
+    # Incluye los tipos que se creen después; si no, solo los marcados.
+    todos_los_documentos = models.BooleanField(default=False)
+    documentos = models.ManyToManyField(TipoDocumento, blank=True, related_name="+")
+    puede_cancelar = models.BooleanField(default=False)
+    ve_todo = models.BooleanField(default=False)  # si no, solo lo que emite
+    ve_reportes = models.BooleanField(default=False)
+    # Emitir y ver documentos de empleados (datos laborales).
+    empleados = models.BooleanField(default=False)
+    # Atender las fallas de todos; reportar y seguir las propias va con entrar.
+    mantenimiento = models.BooleanField(default=False)
+
+    class Meta:
+        abstract = True
+
+
+class GrupoPermisos(PermisosBase):
+    """Permisos que comparten varias personas, como «Secretarias»."""
+
+    nombre = models.CharField(max_length=60, unique=True)
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Permisos(PermisosBase):
+    """Lo propio de quien no es administrador; se suma a lo que le dan sus grupos."""
 
     usuario = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="permisos"
     )
-    # Incluye los tipos que se creen después; si no, solo los marcados.
-    todos_los_documentos = models.BooleanField(default=True)
-    documentos = models.ManyToManyField(TipoDocumento, blank=True, related_name="+")
-    puede_cancelar = models.BooleanField(default=True)
-    ve_todo = models.BooleanField(default=True)  # si no, solo lo que emite
-    ve_reportes = models.BooleanField(default=True)
-    # Datos laborales: apagado hasta que el administrador lo dé.
-    empleados = models.BooleanField(default=False)
-    # Atender las fallas de todos; reportar y seguir las propias puede cualquiera.
-    mantenimiento = models.BooleanField(default=False)
+    grupos = models.ManyToManyField(GrupoPermisos, blank=True, related_name="miembros")
 
     class Meta:
         verbose_name_plural = "permisos"
@@ -454,11 +480,20 @@ class Permisos(models.Model):
     def __str__(self):
         return f"Permisos de {self.usuario}"
 
+    def _marcados(self):
+        """Tipos marcados uno por uno, en lo propio o en sus grupos."""
+        if not self.pk:  # nadie le ha dado nada todavía
+            return TipoDocumento.objects.none()
+        return TipoDocumento.objects.filter(
+            models.Q(pk__in=self.documentos.values("pk"))
+            | models.Q(pk__in=self.grupos.values("documentos"))
+        )
+
     def puede_emitir(self, tipo) -> bool:
         """Puede emitir documentos de ese tipo."""
         if tipo.para_empleados:
             return self.empleados
-        return self.todos_los_documentos or self.documentos.filter(pk=tipo.pk).exists()
+        return self.todos_los_documentos or self._marcados().filter(pk=tipo.pk).exists()
 
     @property
     def emite_algo(self) -> bool:
@@ -468,7 +503,7 @@ class Permisos(models.Model):
             return True
         return (
             self.todos_los_documentos
-            or self.documentos.filter(activo=True, para_empleados=False).exists()
+            or self._marcados().filter(activo=True, para_empleados=False).exists()
         )
 
     def filtrar(self, documentos, usuario):
@@ -480,15 +515,30 @@ class Permisos(models.Model):
         return documentos
 
 
+# Los permisos de sí o no; aparte van los tipos de documento marcados uno por uno.
+INTERRUPTORES = [
+    campo.name
+    for campo in Permisos._meta.local_fields
+    if isinstance(campo, models.BooleanField)
+]
+
+
+def permisos_propios(usuario) -> Permisos:
+    """Lo que se le dio a la persona, sin contar sus grupos."""
+    return Permisos.objects.filter(usuario=usuario).first() or Permisos()
+
+
 def permisos_de(usuario) -> Permisos:
-    """Lo que puede hacer: el administrador, todo; los demás, lo que se les dejó."""
+    """Lo que puede hacer: el administrador, todo; los demás, lo suyo y lo del grupo."""
     if usuario.is_staff:
-        # lo demás ya viene encendido
-        return Permisos(empleados=True, mantenimiento=True)
-    # Sin permisos anotados (cuenta creada fuera de la app): lo mínimo.
-    return Permisos.objects.filter(usuario=usuario).first() or Permisos(
-        puede_cancelar=False, ve_todo=False, ve_reportes=False
-    )
+        return Permisos(**dict.fromkeys(INTERRUPTORES, True))
+    permisos = permisos_propios(usuario)
+    if permisos.pk:
+        for grupo in permisos.grupos.all():
+            for campo in INTERRUPTORES:
+                if getattr(grupo, campo):
+                    setattr(permisos, campo, True)
+    return permisos
 
 
 class Documento(models.Model):

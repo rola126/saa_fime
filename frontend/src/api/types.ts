@@ -121,6 +121,8 @@ export interface TipoDocumento {
 export interface Perfil {
   username: string
   es_admin: boolean
+  /** Claves de los módulos encendidos a los que puede entrar. */
+  modulos: string[]
   /** El servidor tiene configurado el envío de documentos por correo. */
   correo_configurado: boolean
   /** Dominio al que se puede enviar un documento (p. ej. «uadec.edu.mx»). */
@@ -129,8 +131,10 @@ export interface Perfil {
   permisos?: { emite: boolean; cancela: boolean; ve_reportes: boolean; mantenimiento: boolean }
 }
 
-/** Lo que puede una secretaria: nace con todo y se le quita. */
+/** Lo que se le da a una persona o a un grupo; `usa_…` es entrar a ese módulo. */
 export interface Permisos {
+  usa_tramites: boolean
+  usa_mantenimiento: boolean
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -140,8 +144,24 @@ export interface Permisos {
   ve_reportes: boolean
   /** Emitir y ver documentos de empleados. */
   empleados: boolean
-  /** Ver y atender las fallas de todos (reportarlas puede cualquiera). */
+  /** Ver y atender las fallas de todos. */
   mantenimiento: boolean
+}
+
+/** Permisos que comparten varias personas (no confundir con un grupo de clases). */
+export interface GrupoPermisos extends Permisos {
+  id: number
+  nombre: string
+  personas: number
+}
+
+/** Un módulo del catálogo, con los permisos que reparte; el primero es entrar. */
+export interface ModuloGestion {
+  clave: string
+  nombre: string
+  descripcion: string
+  activo: boolean
+  permisos: { clave: Exclude<keyof Permisos, 'documentos'>; etiqueta: string }[]
 }
 
 /** Lo que ve quien verifica: lo mismo que dice la hoja, sin datos de cobro. */
@@ -203,10 +223,11 @@ export interface UsuarioGestion {
   first_name: string
   last_name: string
   email: string
-  /** true = administrador; false = secretaria. */
+  /** true = administrador; false = personal. */
   es_admin: boolean
-  /** `null` en los administradores (pueden todo). */
+  /** Lo propio, sin contar sus grupos; `null` en los administradores (pueden todo). */
   permisos?: Permisos | null
+  grupos: number[]
   is_active: boolean
   last_login: string | null
   documentos: number

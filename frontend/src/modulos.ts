@@ -1,0 +1,94 @@
+import type { Perfil, Permisos } from './api/types'
+
+interface Enlace {
+  a: string
+  texto: string
+  /** Sin ella, lo ve quien entra al módulo. */
+  ve?: (perfil: Perfil) => boolean | undefined
+}
+
+export interface Area {
+  clave: string
+  nombre: string
+  /** Es parte del sistema, no un módulo: no se apaga. */
+  base?: true
+  enlaces: Enlace[]
+  /** Comienzos de ruta suyos que no salen en el menú. */
+  rutas?: string[]
+}
+
+const admin = (p: Perfil) => p.es_admin
+
+/** El menú: un área por módulo, con la misma clave que en `acceso/modulos.py`. */
+const AREAS: Area[] = [
+  { clave: 'inicio', nombre: 'Inicio', base: true, enlaces: [{ a: '/', texto: 'Inicio' }] },
+  {
+    clave: 'tramites',
+    nombre: 'Trámites',
+    enlaces: [
+      { a: '/documentos', texto: 'Documentos' },
+      { a: '/emitir', texto: 'Nuevo documento', ve: (p) => p.permisos?.emite !== false },
+      { a: '/reportes', texto: 'Reportes', ve: (p) => p.es_admin || p.permisos?.ve_reportes },
+      { a: '/administracion/tipos', texto: 'Tipos de documento', ve: admin },
+      { a: '/administracion/vacaciones', texto: 'Vacaciones', ve: admin },
+      { a: '/administracion/puestos', texto: 'Puestos y firmas', ve: admin },
+    ],
+    rutas: ['/documento/'],
+  },
+  {
+    clave: 'mantenimiento',
+    nombre: 'Mantenimiento',
+    enlaces: [{ a: '/mantenimiento', texto: 'Fallas' }],
+  },
+  {
+    clave: 'personas',
+    nombre: 'Personas',
+    base: true,
+    enlaces: [
+      { a: '/administracion/alumnos', texto: 'Alumnos', ve: admin },
+      { a: '/administracion/empleados', texto: 'Empleados', ve: admin },
+      { a: '/administracion/carreras', texto: 'Carreras y planes', ve: admin },
+    ],
+  },
+  {
+    clave: 'configuracion',
+    nombre: 'Configuración',
+    base: true,
+    enlaces: [
+      { a: '/administracion/modulos', texto: 'Módulos', ve: admin },
+      { a: '/administracion/usuarios', texto: 'Usuarios', ve: admin },
+      { a: '/administracion/grupos', texto: 'Grupos de permisos', ve: admin },
+      { a: '/administracion/bitacora', texto: 'Bitácora', ve: admin },
+    ],
+  },
+]
+
+/** El módulo está encendido y esta persona puede entrar. */
+export const usa = (perfil: Perfil | null, clave: string) =>
+  perfil?.modulos.includes(clave) === true
+
+/** Las áreas que ve esta persona, cada una solo con sus enlaces. */
+export function areasDe(perfil: Perfil): Area[] {
+  return AREAS.filter((area) => area.base || usa(perfil, area.clave))
+    .map((area) => ({ ...area, enlaces: area.enlaces.filter((e) => !e.ve || e.ve(perfil)) }))
+    .filter((area) => area.enlaces.length > 0)
+}
+
+/** A qué área pertenece una pantalla. */
+export function areaDe(ruta: string): Area | undefined {
+  const suya = (inicio: string) => (inicio === '/' ? ruta === '/' : ruta.startsWith(inicio))
+  return AREAS.find((area) => [...area.enlaces.map((e) => e.a), ...(area.rutas ?? [])].some(suya))
+}
+
+/** Sin nada: lo que no se marca, no se da. */
+export const NINGUNO: Permisos = {
+  usa_tramites: false,
+  usa_mantenimiento: false,
+  todos_los_documentos: false,
+  documentos: [],
+  puede_cancelar: false,
+  ve_todo: false,
+  ve_reportes: false,
+  empleados: false,
+  mantenimiento: false,
+}

@@ -10,6 +10,7 @@ from openpyxl import load_workbook
 from rest_framework.test import APIClient
 
 from constancias.models import Carrera, Documento, PlanEstudios, TipoDocumento
+from constancias.tests import personal
 
 RESUMEN = "/api/reportes/resumen/"
 EXCEL = "/api/reportes/documentos.xlsx"
@@ -29,10 +30,8 @@ class ReportesBase(TestCase):
             folio_prefijo="SACAD", nombre="Constancia", cuerpo="{nombre}"
         )
         cls.admin = User.objects.create_user("admin", password="x", is_staff=True)
-        cls.sec1 = User.objects.create_user(
-            "sec1", password="x", first_name="Ana", last_name="López"
-        )
-        cls.sec2 = User.objects.create_user("sec2", password="x")
+        cls.sec1 = personal("sec1", password="x", first_name="Ana", last_name="López")
+        cls.sec2 = personal("sec2", password="x")
 
     def cliente(self, usuario=None):
         client = APIClient()

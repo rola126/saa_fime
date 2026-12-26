@@ -5,13 +5,13 @@ Lo garantiza el candado que toma ``Documento.siguiente_folio``.
 
 import threading
 
-from django.contrib.auth.models import User
 from django.db import connections
 from django.test import TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from constancias.models import Carrera, Documento, PlanEstudios, TipoDocumento
+from constancias.tests import personal
 
 
 class FolioConcurrenteTest(TransactionTestCase):
@@ -26,9 +26,7 @@ class FolioConcurrenteTest(TransactionTestCase):
             cuerpo="{nombre}",
             lleva_pago=False,
         )
-        self.usuarios = [
-            User.objects.create_user(f"sec{n}", password="x") for n in range(self.HILOS)
-        ]
+        self.usuarios = [personal(f"sec{n}", password="x") for n in range(self.HILOS)]
 
     def test_ocho_emisiones_simultaneas_reciben_folios_distintos_y_seguidos(self):
         salida = []  # (estado HTTP, folio o error)

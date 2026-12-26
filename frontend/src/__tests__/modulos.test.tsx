@@ -32,6 +32,7 @@ const FALLA: FallaDetalle = {
     },
   ],
 }
+const TODOS = ['tramites', 'mantenimiento']
 const PERMISOS = { emite: true, cancela: false, ve_reportes: false, mantenimiento: true }
 
 function abrir(ruta: string) {
@@ -63,7 +64,7 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('Inicio', () => {
   it('junta lo pendiente de cada módulo y lleva a él', async () => {
-    perfil = { permisos: PERMISOS }
+    perfil = { modulos: TODOS, permisos: PERMISOS }
     abrir('/')
     const cifra = await screen.findByRole('link', { name: /1 ?Fallas abiertas ?Hay urgentes/ })
     expect(cifra).toHaveAttribute('href', '/mantenimiento')
@@ -72,17 +73,24 @@ describe('Inicio', () => {
   })
 
   it('a quien no emite documentos no le habla de cobros', async () => {
-    perfil = { permisos: { ...PERMISOS, emite: false } }
+    perfil = { modulos: TODOS, permisos: { ...PERMISOS, emite: false } }
     const pedidas = abrir('/')
     await screen.findByText('Fallas abiertas', { selector: 'h2' })
     expect(screen.queryByText('No pagados')).not.toBeInTheDocument()
     expect(pedidas.some((p) => p.ruta.includes('/documentos/'))).toBe(false)
   })
+
+  it('no pregunta nada de un módulo apagado', () => {
+    perfil = { es_admin: true, modulos: [], permisos: PERMISOS }
+    const pedidas = abrir('/')
+    expect(pedidas.map((p) => p.ruta)).toEqual(['/api/gestion/alumnos/resumen/'])
+    expect(screen.queryByRole('link', { name: 'Nuevo documento' })).not.toBeInTheDocument()
+  })
 })
 
 describe('Mantenimiento', () => {
   it('muestra el recorrido de la falla y exige decir qué se hizo para cerrarla', async () => {
-    perfil = { permisos: PERMISOS }
+    perfil = { modulos: TODOS, permisos: PERMISOS }
     const pedidas = abrir('/mantenimiento/1')
     const panel = await screen.findByRole('dialog', { name: 'M-0001 Fuga de agua' })
     const pasos = within(panel).getAllByRole('listitem')
@@ -103,7 +111,7 @@ describe('Mantenimiento', () => {
   })
 
   it('quien no atiende ve su falla, pero no la mueve', async () => {
-    perfil = { permisos: { ...PERMISOS, mantenimiento: false } }
+    perfil = { modulos: TODOS, permisos: { ...PERMISOS, mantenimiento: false } }
     abrir('/mantenimiento/1')
     await screen.findByText('Se cerró la llave.')
     expect(screen.queryByRole('button', { name: 'Guardar avance' })).not.toBeInTheDocument()

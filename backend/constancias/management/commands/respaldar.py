@@ -44,6 +44,7 @@ class Command(BaseCommand):
         """Hace el respaldo y escribe su ruta como última línea."""
         carpeta = Path(options["carpeta"] or Path(tempfile.gettempdir()) / "respaldos")
         carpeta.mkdir(parents=True, exist_ok=True)
+        # nosemgrep
         os.chmod(carpeta, 0o700)  # noqa: S103 - solo el dueño
         sello = datetime.now().strftime("%Y%m%d-%H%M%S")
         destino = carpeta / f"{PREFIJO}{sello}.dump"
@@ -78,6 +79,8 @@ class Command(BaseCommand):
         if bd.get("PORT"):
             comando.append(f"--port={bd['PORT']}")
         try:
+            # El comando es fijo; la dirección de la base sale de la configuración.
+            # nosemgrep
             subprocess.run(  # noqa: S603  # nosec B603
                 comando, env=entorno, check=True, capture_output=True, text=True
             )

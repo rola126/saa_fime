@@ -6,6 +6,7 @@ import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import { Tendencia } from '../components/administracion/Graficas'
 import { Interruptor } from '../components/Circuito'
+import { usa } from '../modulos'
 import { haceCuanto, hoyEnTexto } from '../utils/fecha'
 
 const CADA_MINUTO = 60_000
@@ -67,14 +68,20 @@ function Pendientes({
 export default function Inicio() {
   const { perfil } = useAuth()
   const mes = periodoDe('mes')
-  const veReportes = perfil?.es_admin || perfil?.permisos?.ve_reportes
-  const emite = perfil?.permisos?.emite !== false
+  const tramites = usa(perfil, 'tramites')
+  const mantenimiento = usa(perfil, 'mantenimiento')
+  const veReportes = tramites && (perfil?.es_admin || perfil?.permisos?.ve_reportes)
+  const emite = tramites && perfil?.permisos?.emite !== false
   const cobrar = useDatos<Pagina<Documento>>(
     emite ? '/documentos/?estado_pago=pendiente' : null,
     ERROR,
     CADA_MINUTO,
   )
-  const fallas = useDatos<Pagina<Falla>>('/mantenimiento/?estado=abiertas', ERROR, CADA_MINUTO)
+  const fallas = useDatos<Pagina<Falla>>(
+    mantenimiento ? '/mantenimiento/?estado=abiertas' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const reporte = useDatos<ResumenReporte>(
     veReportes ? `/reportes/resumen/${consultaReporte(mes.desde, mes.hasta, '')}` : null,
     ERROR,
@@ -98,12 +105,20 @@ export default function Inicio() {
               Nuevo documento
             </Link>
           )}
-          <Link className="btn secundario" to="/mantenimiento/nueva">
-            Reportar una falla
-          </Link>
+          {mantenimiento && (
+            <Link className="btn secundario" to="/mantenimiento/nueva">
+              Reportar una falla
+            </Link>
+          )}
         </div>
       </div>
       {error && <p className="error">{error}</p>}
+      {!perfil?.es_admin && !tramites && !mantenimiento && (
+        <p className="vacio">
+          Todavía no puedes entrar a ningún módulo. Pídele al administrador que te agregue a un
+          grupo.
+        </p>
+      )}
       <ul className="tablero" aria-label="Cómo va cada área">
         {reporte.datos && (
           <Ramal

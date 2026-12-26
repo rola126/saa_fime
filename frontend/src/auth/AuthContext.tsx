@@ -15,6 +15,8 @@ interface AuthState {
   /** Sin `codigo` (o si falta) no entra: dice que falta y, la primera vez, cómo configurarlo. */
   entrar: (username: string, password: string, codigo: string) => Promise<FaltaCodigo | null>
   salir: () => void
+  /** Vuelve a pedir lo que puede hacer (p. ej. al encender un módulo). */
+  recargar: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -41,16 +43,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setCargando(false))
   }, [])
 
-  const entrar = useCallback(async (username: string, password: string, codigo: string) => {
-    const t = await api.post<
-      { access: string; refresh: string } | (FaltaCodigo & { falta_codigo: true })
-    >('/auth/login/', { username, password, codigo })
-    if ('falta_codigo' in t) return t
-    guardarSesion(t.access, t.refresh)
-    setPerfil(await api.get<Perfil>('/auth/yo/'))
-    setCaducada(false)
-    return null
-  }, [])
+  const recargar = useCallback(async () => setPerfil(await api.get<Perfil>('/auth/yo/')), [])
+
+  const entrar = useCallback(
+    async (username: string, password: string, codigo: string) => {
+      const t = await api.post<
+        { access: string; refresh: string } | (FaltaCodigo & { falta_codigo: true })
+      >('/auth/login/', { username, password, codigo })
+      if ('falta_codigo' in t) return t
+      guardarSesion(t.access, t.refresh)
+      await recargar()
+      setCaducada(false)
+      return null
+    },
+    [recargar],
+  )
 
   const salir = useCallback(() => {
     borrarSesion()
@@ -59,8 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const valor = useMemo(
-    () => ({ perfil, cargando, caducada, entrar, salir }),
-    [perfil, cargando, caducada, entrar, salir],
+    () => ({ perfil, cargando, caducada, entrar, salir, recargar }),
+    [perfil, cargando, caducada, entrar, salir, recargar],
   )
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>
 }

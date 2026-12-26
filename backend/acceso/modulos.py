@@ -1,0 +1,112 @@
+"""El catálogo de módulos: lo que el administrador enciende, apaga y reparte.
+
+Para instalar uno: su app en ``INSTALLED_APPS``, su renglón en ``MODULOS``, un campo
+por permiso en ``constancias.models.PermisosBase`` (el primero, ``usa_<clave>``) y su
+área en ``frontend/src/modulos.ts``. Llega apagado: lo enciende el administrador.
+"""
+
+from dataclasses import dataclass
+
+from rest_framework.exceptions import PermissionDenied
+from rest_framework_simplejwt.authentication import JWTAuthentication
+
+from constancias.models import Permisos, permisos_de
+
+from .models import EstadoModulo
+
+
+@dataclass(frozen=True)
+class Modulo:
+    """Un módulo del sistema."""
+
+    clave: str
+    nombre: str
+    descripcion: str
+    # Comienzos de ruta. Sin diagonal final: la API también atiende «/api/tipos.json».
+    rutas: tuple[str, ...]
+    # (campo de PermisosBase, lo que lee el administrador). El primero es entrar.
+    permisos: tuple[tuple[str, str], ...]
+    de_fabrica: bool = False  # encendido sin que nadie lo pida
+
+
+MODULOS = (
+    Modulo(
+        clave="tramites",
+        nombre="Trámites",
+        descripcion="Constancias y otros documentos, su pago y sus reportes.",
+        rutas=(
+            "/api/documentos",
+            "/api/tipos",
+            "/api/alumnos",
+            "/api/empleados",
+            "/api/padron",
+            "/api/vacaciones",
+            "/api/reportes",
+            "/api/gestion/tipos",
+            "/api/gestion/campos",
+            "/api/gestion/puestos",
+            "/api/gestion/vacaciones",
+        ),
+        permisos=(
+            ("usa_tramites", "Entrar: ver sus documentos y registrar su pago"),
+            (
+                "todos_los_documentos",
+                "Emitir todos los documentos (también los nuevos)",
+            ),
+            ("puede_cancelar", "Cancelar documentos"),
+            ("ve_todo", "Ver los documentos de todos (si no, solo los que emite)"),
+            ("ve_reportes", "Ver reportes y descargar Excel"),
+            ("empleados", "Emitir y ver documentos de empleados"),
+        ),
+        de_fabrica=True,
+    ),
+    Modulo(
+        clave="mantenimiento",
+        nombre="Mantenimiento",
+        descripcion="Fallas de las instalaciones: reportarlas, atenderlas y seguirlas.",
+        rutas=("/api/mantenimiento",),
+        permisos=(
+            ("usa_mantenimiento", "Entrar: reportar fallas y seguir las suyas"),
+            ("mantenimiento", "Atender: ver y mover las fallas de todos"),
+        ),
+        de_fabrica=True,
+    ),
+)
+
+
+def encendidos() -> set[str]:
+    """Claves de los módulos encendidos."""
+    guardado = dict(EstadoModulo.objects.values_list("clave", "activo"))
+    return {m.clave for m in MODULOS if guardado.get(m.clave, m.de_fabrica)}
+
+
+def modulos_de(permisos: Permisos) -> list[str]:
+    """Los encendidos a los que esos permisos dejan entrar."""
+    activos = encendidos()
+    return [
+        m.clave
+        for m in MODULOS
+        if m.clave in activos and getattr(permisos, f"usa_{m.clave}")
+    ]
+
+
+class SesionPorModulo(JWTAuthentication):
+    """La sesión de siempre, y que el módulo pedido sea para esa persona.
+
+    Se revisa aquí y no en cada vista para que ninguna se quede sin candado.
+    """
+
+    def authenticate(self, request):
+        """Rechaza un módulo apagado (a todos) o sin permiso para entrar."""
+        sesion = super().authenticate(request)
+        modulo = next(
+            (m for m in MODULOS if request.path_info.startswith(m.rutas)), None
+        )
+        if sesion and modulo:
+            if modulo.clave not in encendidos():
+                raise PermissionDenied(f"El módulo {modulo.nombre} está apagado.")
+            if not getattr(permisos_de(sesion[0]), f"usa_{modulo.clave}"):
+                raise PermissionDenied(
+                    f"No tienes permiso para entrar a {modulo.nombre}."
+                )
+        return sesion

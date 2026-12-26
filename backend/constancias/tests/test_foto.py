@@ -3,7 +3,6 @@ import io
 import re
 from unittest import mock
 
-from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.test import TestCase
 from PIL import Image
@@ -23,6 +22,7 @@ from constancias.pdf import (
     _nombre_completo,
 )
 from constancias.services import cancelar_documento, estado_de, pdf_de
+from constancias.tests import personal
 
 ALUMNO = {
     "matricula": "20123456",
@@ -148,7 +148,7 @@ class FotoEnDocumentoTest(TestCase):
     @classmethod
     def setUpTestData(cls):
         call_command("cargar_inicial", verbosity=0)
-        cls.secretaria = User.objects.create_user("sec", password="x")
+        cls.secretaria = personal("sec", password="x")
         TipoDocumento.objects.filter(folio_prefijo="").update(folio_prefijo="SACAD")
         cls.estudios = TipoDocumento.objects.get(nombre="Constancia de Estudios")
 

@@ -1,0 +1,214 @@
+"""Módulos encendidos y apagados, y quién entra a cada uno."""
+
+from django.contrib.auth.models import User
+from django.test import TestCase
+from django.urls import get_resolver
+from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from acceso.models import Evento
+from acceso.modulos import MODULOS
+from constancias.models import (
+    INTERRUPTORES,
+    GrupoPermisos,
+    Permisos,
+    TipoDocumento,
+    permisos_de,
+)
+
+CLAVE = "Clave-de-prueba-2026"
+
+
+class ModulosTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_user("admin", password="x", is_staff=True)
+        cls.sec = User.objects.create_user("sec", password="x")
+        cls.tec = User.objects.create_user("tec", password="x")
+        cls.secretarias = GrupoPermisos.objects.get(nombre="Secretarias")
+        cls.mantenimiento = GrupoPermisos.objects.get(nombre="Mantenimiento")
+        for usuario, grupo in (
+            (cls.sec, cls.secretarias),
+            (cls.tec, cls.mantenimiento),
+        ):
+            propios = Permisos.objects.create(usuario=usuario)
+            propios.grupos.add(grupo)
+
+    def cliente(self, usuario):
+        """Con sesión de verdad: ``force_authenticate`` se salta el candado."""
+        cliente = APIClient()
+        token = RefreshToken.for_user(usuario).access_token
+        cliente.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        return cliente
+
+    def apagar(self, clave, activo=False):
+        ruta = f"/api/gestion/modulos/{clave}/"
+        return self.cliente(self.admin).patch(ruta, {"activo": activo}, format="json")
+
+    def estado(self, usuario, ruta):
+        return self.cliente(usuario).get(ruta).status_code
+
+    def test_el_catalogo_y_los_permisos_dicen_lo_mismo(self):
+        campos = [campo for m in MODULOS for campo, _ in m.permisos]
+        self.assertCountEqual(campos, INTERRUPTORES)
+        for m in MODULOS:
+            self.assertEqual(m.permisos[0][0], f"usa_{m.clave}")
+
+    def test_ninguna_ruta_queda_sin_modulo(self):
+        """Una pantalla nueva es de un módulo, o se anota aquí a propósito."""
+        base = (
+            "/api/auth/",
+            "/api/verificar/",
+            "/api/carreras",
+            *(
+                f"/api/gestion/{x}"
+                for x in (
+                    "usuarios", "grupos", "modulos", "bitacora", "carreras",
+                    "planes", "alumnos", "empleados",
+                )
+            ),
+        )  # fmt: skip
+        conocidas = base + tuple(ruta for m in MODULOS for ruta in m.rutas)
+
+        def rutas(patrones, antes="/"):
+            for p in patrones:
+                aqui = antes + str(p.pattern).lstrip("^")
+                hijas = getattr(p, "url_patterns", None)
+                yield from rutas(hijas, aqui) if hijas else [aqui]
+
+        api = [r for r in rutas(get_resolver().url_patterns) if r.startswith("/api/")]
+        self.assertGreater(len(api), 30)
+        # la raíz de la API solo lista direcciones, y pide sesión
+        sueltas = {r for r in api if not r.startswith(conocidas)}
+        self.assertEqual(sueltas, {"/api/", "/api/<drf_format_suffix:format>"})
+
+    def test_apagado_no_entra_nadie_y_al_encenderlo_todo_sigue_ahi(self):
+        TipoDocumento.objects.create(nombre="Uno", cuerpo="{nombre}")
+        self.assertEqual(self.estado(self.sec, "/api/tipos/"), 200)
+        self.assertEqual(self.apagar("tramites").status_code, 200)
+        for usuario in (self.sec, self.admin):
+            for ruta in (
+                "/api/tipos/",
+                "/api/tipos.json",
+                "/api/documentos/",
+                "/api/alumnos/123/",
+                "/api/reportes/resumen/",
+                "/api/gestion/tipos/",
+            ):
+                r = self.cliente(usuario).get(ruta)
+                self.assertEqual(r.status_code, 403, ruta)
+                self.assertEqual(r.data["detail"], "El módulo Trámites está apagado.")
+        yo = self.cliente(self.admin).get("/api/auth/yo/").data
+        self.assertEqual(yo["modulos"], ["mantenimiento"])
+        # lo que no es del módulo sigue: usuarios, y verificar lo ya emitido
+        self.assertEqual(self.estado(self.admin, "/api/gestion/usuarios/"), 200)
+        self.assertEqual(APIClient().get("/api/verificar/ABC/").status_code, 200)
+
+        self.apagar("tramites", activo=True)
+        self.assertEqual(len(self.cliente(self.sec).get("/api/tipos/").data), 1)
+        self.assertEqual(
+            Evento.objects.filter(accion="Encendió o apagó un módulo").count(), 2
+        )
+
+    def test_cada_quien_entra_solo_a_los_suyos(self):
+        self.assertEqual(self.estado(self.tec, "/api/mantenimiento/"), 200)
+        for ruta in ("/api/documentos/", "/api/alumnos/123/"):
+            r = self.cliente(self.tec).get(ruta)
+            self.assertEqual(r.status_code, 403)
+            self.assertIn("No tienes permiso", r.data["detail"])
+        yo = self.cliente(self.tec).get("/api/auth/yo/").data
+        self.assertEqual(yo["modulos"], ["mantenimiento"])
+
+    def test_solo_el_administrador_los_mueve(self):
+        for ruta in ("/api/gestion/modulos/", "/api/gestion/grupos/"):
+            self.assertEqual(self.estado(self.sec, ruta), 403)
+        r = self.cliente(self.sec).patch(
+            "/api/gestion/modulos/tramites/", {"activo": False}, format="json"
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.apagar("no-existe").status_code, 404)
+        self.assertEqual(self.apagar("tramites", activo="quizá").status_code, 400)
+
+    def test_lo_del_grupo_y_lo_propio_se_suman(self):
+        uno, dos, tres = (
+            TipoDocumento.objects.create(nombre=n, cuerpo="{nombre}")
+            for n in ("Uno", "Dos", "Tres")
+        )
+        self.secretarias.todos_los_documentos = False
+        self.secretarias.ve_reportes = False
+        self.secretarias.save()
+        self.secretarias.documentos.set([uno])
+        r = self.cliente(self.admin).patch(
+            f"/api/gestion/usuarios/{self.sec.pk}/",
+            {"permisos": {"documentos": [dos.pk], "ve_reportes": True}},
+            format="json",
+        )
+        # lo propio se ve aparte de lo que da el grupo
+        self.assertEqual(r.data["grupos"], [self.secretarias.pk])
+        self.assertFalse(r.data["permisos"]["puede_cancelar"])
+        permisos = permisos_de(self.sec)
+        self.assertTrue(permisos.puede_cancelar)
+        self.assertTrue(permisos.ve_reportes)
+        self.assertTrue(permisos.emite_algo)
+        self.assertEqual(
+            [permisos.puede_emitir(t) for t in (uno, dos, tres)], [True, True, False]
+        )
+
+    def test_grupos_alta_y_borrado(self):
+        cliente = self.cliente(self.admin)
+        nuevo = {"nombre": "Vigilancia", "usa_mantenimiento": True}
+        r = cliente.post("/api/gestion/grupos/", nuevo, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        dados = [c for c in INTERRUPTORES if r.data[c]]
+        self.assertEqual(dados, ["usa_mantenimiento"])  # nada que no se haya pedido
+        repetido = cliente.post("/api/gestion/grupos/", nuevo, format="json")
+        self.assertEqual(repetido.status_code, 400)
+        ruta = f"/api/gestion/grupos/{r.data['id']}/"
+        self.assertEqual(cliente.delete(ruta).status_code, 204)
+        ruta = f"/api/gestion/grupos/{self.secretarias.pk}/"
+        self.assertEqual(cliente.delete(ruta).status_code, 400)
+
+    def test_nadie_nace_con_permisos(self):
+        """Ni creada aquí, ni fuera, ni al dejar de ser administrador."""
+        suelta = User.objects.create_user("suelta", password="x")
+        otra = User.objects.create_user("otra", password="x", is_staff=True)
+        cliente = self.cliente(self.admin)
+        ruta = "/api/gestion/usuarios/"
+        cliente.patch(f"{ruta}{otra.pk}/", {"es_admin": False}, format="json")
+        r = cliente.post(ruta, {"username": "api", "password": CLAVE}, format="json")
+        # mandar un permiso da ese y ninguno más
+        cliente.patch(
+            f"{ruta}{suelta.pk}/", {"permisos": {"ve_reportes": True}}, format="json"
+        )
+        for usuario, dados in (
+            (suelta, ["ve_reportes"]),
+            (User.objects.get(pk=otra.pk), []),
+            (User.objects.get(pk=r.data["id"]), []),
+        ):
+            permisos = permisos_de(usuario)
+            tiene = [c for c in INTERRUPTORES if getattr(permisos, c)]
+            self.assertEqual(tiene, dados, usuario.username)
+            self.assertFalse(permisos.emite_algo)
+            self.assertEqual(self.estado(usuario, "/api/documentos/"), 403)
+            self.assertEqual(self.estado(usuario, "/api/mantenimiento/"), 403)
+
+    def test_una_cuenta_con_grupo_nace_sin_nada_propio(self):
+        cliente = self.cliente(self.admin)
+        r = cliente.post(
+            "/api/gestion/usuarios/",
+            {
+                "username": "nueva",
+                "password": CLAVE,
+                "grupos": [self.mantenimiento.pk],
+            },
+            format="json",
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertFalse(any(r.data["permisos"][c] for c in INTERRUPTORES))
+        nueva = User.objects.get(username="nueva")
+        self.assertFalse(permisos_de(nueva).usa_tramites)
+        # cambiarla de grupo no le deja nada del anterior
+        cliente.patch(
+            f"/api/gestion/usuarios/{nueva.pk}/", {"grupos": []}, format="json"
+        )
+        self.assertFalse(permisos_de(nueva).mantenimiento)

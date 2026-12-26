@@ -1,4 +1,4 @@
-"""El segundo paso de cada usuario y la bitácora del sistema."""
+"""El segundo paso de cada usuario, los módulos encendidos y la bitácora."""
 
 from django.conf import settings
 from django.db import models
@@ -27,6 +27,20 @@ class SegundoPaso(models.Model):
 
     def __str__(self):
         return f"App de códigos de {self.usuario}"
+
+
+class EstadoModulo(models.Model):
+    """Si un módulo está encendido. Sin renglón, como viene en ``modulos.MODULOS``."""
+
+    clave = models.CharField(max_length=30, primary_key=True)
+    activo = models.BooleanField()
+
+    class Meta:
+        verbose_name = "estado de un módulo"
+        verbose_name_plural = "estados de los módulos"
+
+    def __str__(self):
+        return f"{self.clave}: {'encendido' if self.activo else 'apagado'}"
 
 
 class Evento(models.Model):

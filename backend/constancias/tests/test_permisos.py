@@ -1,4 +1,4 @@
-"""Permisos de cada secretaria: nace con todos y se le quitan."""
+"""Permisos de cada secretaria: puede lo que se le da, y nada más."""
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -11,8 +11,16 @@ from constancias.models import (
     PlanEstudios,
     TipoDocumento,
 )
+from constancias.tests import personal
 
 CLAVE = "Clave-de-prueba-2026"
+SECRETARIA = {
+    "usa_tramites": True,
+    "todos_los_documentos": True,
+    "puede_cancelar": True,
+    "ve_todo": True,
+    "ve_reportes": True,
+}
 
 
 class PermisosTest(TestCase):
@@ -23,8 +31,7 @@ class PermisosTest(TestCase):
         cls.si = TipoDocumento.objects.create(nombre="Sí", cuerpo="{nombre}")
         cls.no = TipoDocumento.objects.create(nombre="No", cuerpo="{nombre}")
         cls.admin = User.objects.create_user("admin", password="x", is_staff=True)
-        # creada fuera de la app: sin permisos anotados
-        cls.otra = User.objects.create_user("otra", password="x")
+        cls.otra = personal("otra", password="x")
 
     def cliente(self, usuario):
         cliente = APIClient()
@@ -33,7 +40,12 @@ class PermisosTest(TestCase):
 
     def nueva(self, **extra):
         """La crea el administrador en la app."""
-        datos = {"username": "sec", "password": CLAVE, **extra}
+        datos = {
+            "username": "sec",
+            "password": CLAVE,
+            "permisos": SECRETARIA,
+            **extra,
+        }
         r = self.cliente(self.admin).post(
             "/api/gestion/usuarios/", datos, format="json"
         )
@@ -64,17 +76,15 @@ class PermisosTest(TestCase):
         }
         return self.cliente(usuario).post("/api/documentos/", cuerpo, format="json")
 
-    def test_nace_con_todo_cancela_y_queda_quien_fue(self):
+    def test_lo_que_se_le_da_lo_hace_y_queda_quien_cancelo(self):
         self.emitir(self.otra, self.si)
         sec, datos = self.nueva()
         self.assertEqual(
             datos["permisos"],
             {
-                "todos_los_documentos": True,
+                **SECRETARIA,
                 "documentos": [],
-                "puede_cancelar": True,
-                "ve_todo": True,
-                "ve_reportes": True,
+                "usa_mantenimiento": False,
                 "empleados": False,
                 "mantenimiento": False,
             },
@@ -121,30 +131,16 @@ class PermisosTest(TestCase):
         self.quitar(sec, ve_reportes=False)
         self.assertEqual(cliente.get("/api/reportes/resumen/").status_code, 403)
 
-    def test_sin_permisos_anotados_solo_lo_minimo(self):
-        permisos = self.cliente(self.otra).get("/api/auth/yo/").data["permisos"]
-        self.assertEqual(
-            permisos,
-            {
-                "emite": True,
-                "cancela": False,
-                "ve_reportes": False,
-                "mantenimiento": False,
-            },
-        )
-        # y un cambio que no toca los permisos no se los amplía
+    def test_editar_otra_cosa_no_toca_sus_permisos(self):
+        antes = Permisos.objects.values().get(usuario=self.otra)
         self.cliente(self.admin).patch(
             f"/api/gestion/usuarios/{self.otra.pk}/",
             {"first_name": "Ana"},
             format="json",
         )
-        self.assertFalse(Permisos.objects.filter(usuario=self.otra).exists())
+        self.assertEqual(Permisos.objects.values().get(usuario=self.otra), antes)
 
-    def test_el_administrador_no_lleva_permisos_y_al_dejar_de_serlo_nace_con_todo(self):
+    def test_el_administrador_no_lleva_permisos(self):
         sec, datos = self.nueva(es_admin=True)
         self.assertIsNone(datos["permisos"])
         self.assertFalse(Permisos.objects.filter(usuario=sec).exists())
-        r = self.cliente(self.admin).patch(
-            f"/api/gestion/usuarios/{sec.pk}/", {"es_admin": False}, format="json"
-        )
-        self.assertTrue(r.data["permisos"]["puede_cancelar"])

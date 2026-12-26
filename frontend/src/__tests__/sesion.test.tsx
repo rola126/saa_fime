@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, borrarSesion, guardarSesion } from '../api/client'
@@ -16,6 +16,7 @@ function servidor() {
     login: 200,
     usuario: 'sec1',
     es_admin: false,
+    modulos: ['tramites', 'mantenimiento'],
     /** Lo que contesta la entrada mientras no llegue un código. */
     falta: null as object | null,
   }
@@ -32,7 +33,9 @@ function servidor() {
     }
     if (estado.vencida) return Promise.resolve(json({ code: 'token_not_valid' }, 401))
     if (url.includes('/auth/yo/'))
-      return Promise.resolve(json({ username: estado.usuario, es_admin: estado.es_admin }))
+      return Promise.resolve(
+        json({ username: estado.usuario, es_admin: estado.es_admin, modulos: estado.modulos }),
+      )
     if (url.includes('/tipos/'))
       return Promise.resolve(json([{ id: 1, clave: '01', nombre: 'Constancia', campos: [] }]))
     if (url.includes('/carreras/')) return Promise.resolve(json([]))
@@ -175,9 +178,20 @@ describe('menú', () => {
     servidor().es_admin = es_admin
     abrir('/')
     await screen.findByText('Pantalla de inicio')
-    expect(screen.getByRole('link', { name: 'Mantenimiento' })).toBeInTheDocument()
+    const modulos = within(screen.getByRole('navigation', { name: 'Módulos' }))
+    expect(modulos.getByRole('link', { name: 'Mantenimiento' })).toBeInTheDocument()
+    expect(modulos.queryAllByRole('link', { name: 'Configuración' })).toHaveLength(veces)
     expect(screen.queryAllByRole('link', { name: 'Bitácora' })).toHaveLength(veces)
     expect(screen.queryAllByRole('link', { name: /Panel avanzado/ })).toHaveLength(veces)
+  })
+
+  it('un módulo apagado no sale en el menú ni abre su pantalla', async () => {
+    guardarSesion('a', 'r')
+    servidor().modulos = ['mantenimiento']
+    abrir('/emitir')
+    expect(await screen.findByText(/Este módulo está apagado/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Trámites' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Nombre completo')).not.toBeInTheDocument()
   })
 })
 

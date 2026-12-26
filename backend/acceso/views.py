@@ -1,11 +1,14 @@
-"""Entrada al sistema en dos pasos y consulta de la bitácora."""
+"""Entrada al sistema en dos pasos, módulos y consulta de la bitácora."""
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import update_last_login
 from django.db.models import Q
+from django.http import Http404
 from rest_framework import generics, serializers
 from rest_framework.exceptions import AuthenticationFailed, Throttled
+from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
 
@@ -14,7 +17,8 @@ from constancias.throttles import LoginPorUsuarioThrottle
 
 from . import segundo_paso
 from .bitacora import anotar
-from .models import Evento
+from .models import EstadoModulo, Evento
+from .modulos import MODULOS, Modulo, encendidos
 
 CODIGO_MALO = "El código no es correcto o ya se usó. Espera el siguiente."
 
@@ -69,6 +73,55 @@ class LoginView(TokenObtainPairView):
         nombre = request.data["username"]
         existe = get_user_model().objects.filter(username=nombre).exists()
         anotar(nombre if existe else "(desconocido)", accion, request=request)
+
+
+class EstadoSerializer(serializers.Serializer):
+    """Encender o apagar."""
+
+    activo = serializers.BooleanField()
+
+
+class ModulosView(APIView):
+    """El catálogo de módulos (solo administrador)."""
+
+    permission_classes = [EsAdministrador]
+
+    @staticmethod
+    def datos(modulo: Modulo, activos: set[str]) -> dict:
+        """Un módulo como lo ve la pantalla."""
+        return {
+            "clave": modulo.clave,
+            "nombre": modulo.nombre,
+            "descripcion": modulo.descripcion,
+            "activo": modulo.clave in activos,
+            "permisos": [
+                {"clave": clave, "etiqueta": etiqueta}
+                for clave, etiqueta in modulo.permisos
+            ],
+        }
+
+    def get(self, request):
+        """Todos, encendidos o no, con los permisos que reparten."""
+        activos = encendidos()
+        return Response([self.datos(m, activos) for m in MODULOS])
+
+
+class ModuloView(APIView):
+    """Encender o apagar un módulo (solo administrador). Sus datos no se tocan."""
+
+    permission_classes = [EsAdministrador]
+
+    def patch(self, request, clave):
+        """Vale para todos desde la siguiente petición."""
+        modulo = next((m for m in MODULOS if m.clave == clave), None)
+        if modulo is None:
+            raise Http404
+        entrada = EstadoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        EstadoModulo.objects.update_or_create(
+            clave=clave, defaults=entrada.validated_data
+        )
+        return Response(ModulosView.datos(modulo, encendidos()))
 
 
 class EventoSerializer(serializers.ModelSerializer):

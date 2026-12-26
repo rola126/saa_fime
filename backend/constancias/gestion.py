@@ -25,18 +25,20 @@ from acceso.models import SegundoPaso
 
 from . import empleados, padron, plantillas
 from .models import (
+    INTERRUPTORES,
     Alumno,
     CampoTipo,
     CargaPadron,
     Carrera,
     Documento,
     Empleado,
+    GrupoPermisos,
     PeriodoVacacional,
     Permisos,
     PlanEstudios,
     Puesto,
     TipoDocumento,
-    permisos_de,
+    permisos_propios,
 )
 from .pdf import rango_de_fechas
 from .permissions import EsAdministrador
@@ -60,11 +62,11 @@ class _SinBorrado(
     http_method_names = ["get", "post", "patch", "head", "options"]
 
 
-# --- Usuarios --------------------------------------------------------------------
+# --- Usuarios y grupos -----------------------------------------------------------
 
 
 class PermisosSerializer(serializers.ModelSerializer):
-    """Qué documentos emite y qué más puede hacer una secretaria."""
+    """Lo que se le da a una persona o a un grupo."""
 
     documentos = serializers.PrimaryKeyRelatedField(
         many=True, required=False, queryset=TipoDocumento.objects.all()
@@ -72,14 +74,43 @@ class PermisosSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Permisos
-        fields = [
-            "todos_los_documentos", "documentos", "puede_cancelar", "ve_todo",
-            "ve_reportes", "empleados", "mantenimiento",
-        ]  # fmt: skip
+        fields = [*INTERRUPTORES, "documentos"]
+
+
+class GrupoSerializer(PermisosSerializer):
+    """Un grupo con sus permisos; lo que no se manda al crearlo, no lo da."""
+
+    personas = serializers.IntegerField(source="miembros.count", read_only=True)
+
+    class Meta:
+        model = GrupoPermisos
+        fields = ["id", "nombre", "personas", *PermisosSerializer.Meta.fields]
+        extra_kwargs = {
+            "nombre": {
+                "error_messages": {"unique": "Ya existe un grupo con ese nombre."}
+            },
+        }
+
+
+class GrupoViewSet(viewsets.ModelViewSet):
+    """Alta, edición y borrado de grupos."""
+
+    permission_classes = [EsAdministrador]
+    pagination_class = None
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    serializer_class = GrupoSerializer
+    queryset = GrupoPermisos.objects.prefetch_related("documentos")
+
+    def perform_destroy(self, instance):
+        """Con gente adentro no se borra: perderían sus permisos sin aviso."""
+        if instance.miembros.exists():
+            msg = "Tiene personas: quítalas primero del grupo en Usuarios."
+            raise serializers.ValidationError({"detail": msg})
+        instance.delete()
 
 
 class UsuarioSerializer(serializers.ModelSerializer):
-    """Usuario: administrador (``is_staff``) o secretaria con sus permisos."""
+    """Usuario: administrador (``is_staff``) o personal con grupos y permisos."""
 
     es_admin = serializers.BooleanField(
         source="is_staff", required=False, default=False
@@ -93,6 +124,9 @@ class UsuarioSerializer(serializers.ModelSerializer):
     )
     documentos = serializers.SerializerMethodField()
     permisos = PermisosSerializer(required=False, write_only=True)
+    grupos = serializers.PrimaryKeyRelatedField(
+        many=True, required=False, write_only=True, queryset=GrupoPermisos.objects.all()
+    )
     usa_codigo = serializers.SerializerMethodField()
 
     class Meta:
@@ -100,7 +134,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
         fields = [
             "id", "username", "first_name", "last_name", "email", "es_admin",
             "is_active", "password", "last_login", "documentos", "permisos",
-            "usa_codigo",
+            "grupos", "usa_codigo",
         ]  # fmt: skip
         read_only_fields = ["last_login"]
         extra_kwargs = {
@@ -112,36 +146,31 @@ class UsuarioSerializer(serializers.ModelSerializer):
         }
 
     def to_representation(self, instance):
-        """Los permisos que lo rigen; el administrador puede todo y no lleva."""
+        """Sus grupos y lo propio; el administrador puede todo y no lleva."""
         datos = super().to_representation(instance)
         if instance.is_staff:
-            datos["permisos"] = None
-            return datos
-        p = permisos_de(instance)
-        datos["permisos"] = {
-            "todos_los_documentos": p.todos_los_documentos,
-            "documentos": [t.pk for t in p.documentos.all()] if p.pk else [],
-            "puede_cancelar": p.puede_cancelar,
-            "ve_todo": p.ve_todo,
-            "ve_reportes": p.ve_reportes,
-            "empleados": p.empleados,
-            "mantenimiento": p.mantenimiento,
-        }
-        return datos
+            return {**datos, "permisos": None, "grupos": []}
+        p = permisos_propios(instance)
+        permisos = {campo: getattr(p, campo) for campo in INTERRUPTORES}
+        permisos["documentos"] = [t.pk for t in p.documentos.all()] if p.pk else []
+        grupos = [g.pk for g in p.grupos.all()] if p.pk else []
+        return {**datos, "permisos": permisos, "grupos": grupos}
 
     @staticmethod
-    def _guardar_permisos(usuario, permisos):
-        """Anota los permisos (sin más datos, todos); un administrador no lleva."""
+    def _guardar_permisos(usuario, permisos, grupos):
+        """Anota lo que se haya mandado; un administrador no lleva."""
         if usuario.is_staff:
             Permisos.objects.filter(usuario=usuario).delete()
-        elif permisos is not None:
-            valores = dict(permisos)
+        elif permisos is not None or grupos is not None:
+            valores = dict(permisos or {})
             documentos = valores.pop("documentos", None)
             propios, _ = Permisos.objects.update_or_create(
                 usuario=usuario, defaults=valores
             )
             if documentos is not None:
                 propios.documentos.set(documentos)
+            if grupos is not None:
+                propios.grupos.set(grupos)
 
     def get_usa_codigo(self, obj) -> bool:
         """Si ya configuró su app de códigos."""
@@ -192,31 +221,35 @@ class UsuarioSerializer(serializers.ModelSerializer):
                 )
         return attrs
 
+    @transaction.atomic
     def create(self, validated_data):
         """Crea el usuario; un administrador también es superusuario de /admin/."""
         password = validated_data.pop("password")
-        permisos = validated_data.pop("permisos", {})
+        grupos = validated_data.pop("grupos", None)
+        permisos = validated_data.pop("permisos", None)
         usuario = User(**validated_data)
         usuario.is_superuser = usuario.is_staff
+        # Ya la revisó «validate».
+        # nosemgrep
         usuario.set_password(password)
         usuario.save()
-        self._guardar_permisos(usuario, permisos)
+        self._guardar_permisos(usuario, permisos, grupos)
         return usuario
 
+    @transaction.atomic
     def update(self, instance, validated_data):
         """Edita datos, rol y estado; con ``password`` la restablece."""
         password = validated_data.pop("password", None)
         permisos = validated_data.pop("permisos", None)
-        # Quien deja de ser administrador empieza, como uno nuevo, con todo.
-        if permisos is None and instance.is_staff:
-            permisos = {}
+        grupos = validated_data.pop("grupos", None)
         for campo, valor in validated_data.items():
             setattr(instance, campo, valor)
         instance.is_superuser = instance.is_staff
         if password:
+            # nosemgrep
             instance.set_password(password)
         instance.save()
-        self._guardar_permisos(instance, permisos)
+        self._guardar_permisos(instance, permisos, grupos)
         return instance
 
 

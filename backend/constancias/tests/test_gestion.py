@@ -12,6 +12,7 @@ from constancias.models import (
     Puesto,
     TipoDocumento,
 )
+from constancias.tests import personal
 
 BASE = "/api/gestion"
 CLAVE_BUENA = "Contra-segura-2026"
@@ -31,9 +32,7 @@ class GestionBase(TestCase):
             "admin", password="x", is_staff=True, is_superuser=True
         )
         cls.admin2 = User.objects.create_user("admin2", password="x", is_staff=True)
-        cls.sec1 = User.objects.create_user(
-            "sec1", password="x", first_name="Ana", last_name="López"
-        )
+        cls.sec1 = personal("sec1", password="x", first_name="Ana", last_name="López")
 
     def cliente(self, usuario=None):
         client = APIClient()

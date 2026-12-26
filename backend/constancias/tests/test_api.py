@@ -24,6 +24,7 @@ from constancias.models import (
     TipoDocumento,
 )
 from constancias.pdf import render_cuerpo
+from constancias.tests import personal
 
 T = CampoTipo.Tipo
 
@@ -72,8 +73,8 @@ class ApiTest(TestCase):
                 opciones=opciones, requerido=requerido, orden=orden,
             )  # fmt: skip
         cls.admin = User.objects.create_user("admin", password="x", is_staff=True)
-        cls.sec1 = User.objects.create_user("sec1", password="x")
-        cls.sec2 = User.objects.create_user("sec2", password="x")
+        cls.sec1 = personal("sec1", password="x")
+        cls.sec2 = personal("sec2", password="x")
 
     def cliente(self, usuario=None):
         client = APIClient()

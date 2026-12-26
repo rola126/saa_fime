@@ -1,20 +1,26 @@
 # Sistema FIME
 
-El sistema de la facultad, con un solo usuario y contraseña. Cada proceso es un módulo:
+El sistema de la facultad, con un solo usuario y contraseña. Cada proceso es un módulo que el administrador enciende o
+apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 
 - **Trámites**: constancias y otros documentos **100 % digitales** (PDF sin firma ni impresión) que cualquiera
   puede verificar en un portal público, con control de pago (pagado / no pagado / beca) y sincronización con la
   web de la FIME.
 - **Mantenimiento**: fallas de las instalaciones, de que se reportan a que se terminan.
-- **Personas**: padrón de estudiantes y empleados.
 
-**Inicio** junta lo pendiente de todos los módulos: documentos sin pagar y fallas abiertas.
+**Personas** (padrón de estudiantes y empleados) y **Configuración** (módulos, usuarios, grupos de permisos y bitácora) son
+la base y no se apagan.
+
+**Inicio** junta lo pendiente de los módulos de cada quien: documentos sin pagar y fallas abiertas.
+
+**Hacia dónde va.** El mismo sistema será también control escolar (SIS), cursos en línea (LMS) y tableros para decidir (BI).
+Cada parte llegará como uno o más módulos; **todavía no están hechos**.
 
 ```
 backend/    API REST (Django + Django REST Framework + JWT)
   constancias/     Trámites, personas y configuración
   mantenimiento/   Fallas y su seguimiento
-  acceso/          Entrada en dos pasos y bitácora
+  acceso/          Entrada en dos pasos, bitácora y módulos
 frontend/   SPA responsiva (React + TypeScript + Vite)
 Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker
 ```
@@ -82,7 +88,7 @@ desarrollo, ni desde la misma computadora, ni en `/admin/`). Una cuenta nueva no
 
    `.\dev.ps1` lo pide solo cuando todavía no hay ningún administrador que pueda entrar.
 2. **Los demás usuarios** (secretarias y otros administradores) los crea ese administrador dentro del
-   sistema: **Administración → Usuarios → Nuevo usuario** (nombre de usuario, rol y contraseña inicial). Ahí
+   sistema: **Configuración → Usuarios → Nuevo usuario** (nombre de usuario, rol, grupos y contraseña inicial). Ahí
    mismo cambia roles, restablece contraseñas y desactiva cuentas. También se puede en `/admin/`.
 3. **Se olvidó la contraseña del administrador** (o hay que ponérsela a una cuenta que no tiene):
    `python manage.py changepassword <usuario>` (en Docker: `docker compose exec web python manage.py changepassword <usuario>`).
@@ -331,9 +337,24 @@ Un documento «No pagado» o cancelado no se puede enviar por ningún medio.
 - **Administrador** (`is_staff`): ve todos los documentos, cancela, y crea usuarios y plantillas en
   `/admin/`. En el panel es la casilla «Administrador» del usuario (al guardar se sincroniza con
   `is_superuser`, así que quien es administrador también puede usar `/admin/`).
-- **Personal** (usuario sin `is_staff`): emite y consulta solo sus documentos, y reporta fallas. En Usuarios →
-  Editar se le da o se le quita lo demás, como **atender el mantenimiento**.
+- **Personal** (usuario sin `is_staff`): puede lo que le dan sus grupos, más lo que se le marque a esa persona.
 - Los documentos emitidos **no se editan ni se borran**: se cancelan. Solo el control de pago es editable.
+
+### Módulos y permisos
+
+- **Configuración → Módulos**: el catálogo, con un interruptor por módulo. Apagado desaparece del menú y el servidor lo
+  niega a todos, también al administrador, pero **no borra nada**: al encenderlo vuelve como estaba. Con Trámites apagado,
+  la verificación pública de lo ya emitido sigue funcionando.
+- **Configuración → Grupos de permisos**: lo que puede hacer en cada módulo todo un grupo. Vienen dos para empezar,
+  **Secretarias** y **Mantenimiento**; se cambian o se borran (solo si ya no tienen personas).
+- **Configuración → Usuarios → Editar**: en qué grupos está la persona y qué se le da además a ella sola. Todo se suma: lo
+  que da un grupo se quita en el grupo.
+- El panel `/admin/` no depende de los módulos: ahí el administrador siempre ve los datos.
+
+**Agregar un módulo** (programación): su app de Django en `INSTALLED_APPS`; su renglón en `backend/acceso/modulos.py`
+(nombre, rutas de la API y permisos); un campo por permiso en `PermisosBase` (el primero `usa_<clave>`, con
+`default=False`) y su migración; y sus pantallas en `frontend/src/modulos.ts` y `App.tsx`. El candado de la API, el menú y
+las pantallas de Módulos, Grupos y Usuarios lo toman de ahí. Llega apagado.
 
 ### Panel `/admin/`
 
@@ -355,9 +376,9 @@ El administrador ve en el menú, además, **Personas** y **Configuración**. Tod
   un `.xlsx` con la hoja «Resumen» y la hoja «Documentos» (una fila por documento); lo que alguien escribió
   (observaciones, recibo…) se guarda como texto, nunca como fórmula.
 - **Usuarios**: búsqueda en vivo y filtros (administradores, personal, inactivos). El personal nace
-  con todos los permisos de documentos de alumnos y en «Editar» se le quitan o se le dan: qué documentos emite, cancelar, ver los documentos de
-  todos (o solo los suyos) y ver reportes. El pago lo registra quien emitió el documento o el administrador.
-  Una cuenta creada fuera de la app no cancela ni ve reportes hasta que se le den. El **interruptor**
+  sin nada: se le agrega a un grupo o se le marca lo suyo (qué documentos emite, cancelar, ver los documentos de
+  todos o solo los suyos, ver reportes, atender mantenimiento). El pago lo registra quien emitió el documento o el administrador.
+  Una cuenta creada en `/admin/` tampoco puede nada hasta que se le dé. El **interruptor**
   activa o desactiva la cuenta al instante; «Editar» abre un panel lateral (nombre, correo, rol y contraseña
   nueva opcional). Nadie se borra: sus documentos quedan a su nombre. Uno no puede quitarse su propio rol ni
   desactivarse. Las contraseñas pasan por las mismas reglas que en `/admin/` (mínimo 10, no comunes…).
@@ -406,7 +427,7 @@ El enlace **Panel avanzado** lleva a `/admin/` para la edición completa de los 
 
 ### Mantenimiento
 
-Cualquiera con cuenta **reporta una falla** (qué, dónde, tipo y si es urgente) y sigue las suyas. Quien tenga el permiso
+Quien entra al módulo **reporta una falla** (qué, dónde, tipo y si es urgente) y sigue las suyas. Quien tenga el permiso
 «atender mantenimiento» (o el administrador) las ve todas y las mueve: nueva → en proceso → terminada o descartada, con
 responsable y nota; para cerrarla hay que escribir qué se hizo. Cada movimiento queda en su historial. En la lista
 sale primero lo urgente y lo más antiguo.
@@ -466,7 +487,9 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/mantenimiento/{id}/atender/` | **Quien atiende mantenimiento**: `estado`, `responsable`, `nota` (obligatoria para cerrar) |
 | `GET /api/gestion/bitacora/` | **Solo admin**: la bitácora (`q`, `page`) |
 | `POST /api/gestion/usuarios/{id}/quitar-codigo/` | **Solo admin**: le quita la app de códigos |
-| `GET /api/auth/yo/` | Usuario actual y rol |
+| `GET /api/auth/yo/` | Usuario actual, rol, módulos a los que entra y permisos |
+| `GET /api/gestion/modulos/`, `PATCH …/{clave}/` | **Solo admin**: el catálogo / `{"activo": true\|false}` |
+| `/api/gestion/grupos/` | **Solo admin**: grupos de permisos (listar, crear, `PATCH`, `DELETE`; 400 si tiene personas) |
 | `GET/POST /api/documentos/` | Listar (filtros `q`, `estado_pago`, `tipo`, paginado) / emitir |
 | `GET/PATCH /api/documentos/{folio}/` | Detalle / actualizar pago |
 | `POST /api/documentos/{folio}/cancelar/` | Cancelar (solo admin) |
@@ -478,7 +501,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/gestion/tipos/{id}/vista-previa/`, `…/vista-previa-pdf/` | **Solo admin**: con `{"cuerpo": "…"}` devuelve la hoja con datos de ejemplo (JSON) o su PDF; no crea documentos ni gasta folio. 400 con la lista de problemas del texto |
 | `POST /api/gestion/tipos/{id}/orden-campos/` | **Solo admin**: `{"ids": [...]}` con todos los campos del tipo, en el orden nuevo |
 | `POST/PATCH/DELETE /api/gestion/campos/` | **Solo admin**: campos de un documento (`tipo_documento`, `clave`, `etiqueta`, `tipo`, `opciones`, `requerido`, `valor_inicial`). 409 si no se puede quitar (documentos emitidos o texto que lo usa) |
-| `/api/gestion/usuarios/`, `/carreras/`, `/planes/`, `/tipos/` | **Solo admin**: la gestión de la pantalla Administración (listar, crear y `PATCH`; no hay `DELETE`: se desactiva). Usuario: `username`, `first_name`, `last_name`, `email`, `es_admin`, `is_active`, `password`. 400 con el motivo por campo |
+| `/api/gestion/usuarios/`, `/carreras/`, `/planes/`, `/tipos/` | **Solo admin**: la gestión de la pantalla Administración (listar, crear y `PATCH`; no hay `DELETE`: se desactiva). Usuario: `username`, `first_name`, `last_name`, `email`, `es_admin`, `is_active`, `password`, `grupos`, `permisos`. 400 con el motivo por campo |
 | `GET /api/gestion/alumnos/` | **Solo admin**: alumnos paginados (50), con `estado` = `activos` (por defecto), `por_clasificar`, `egresados`, `bajas` o `todos`, y `q` (matrícula que empieza así o parte del nombre, sin importar acentos ni Ñ) |
 | `GET /api/gestion/alumnos/resumen/` | **Solo admin**: cuántos hay en cada estado y la última carga del padrón |
 | `PATCH /api/gestion/alumnos/{id}/` | **Solo admin**: cambia solo `estado` (`activo`, `egresado`, `baja`, `por_clasificar`) |
@@ -577,16 +600,22 @@ No hay secretos en el historial de git ni vulnerabilidades conocidas en las depe
 encontró y corrigió: límites de intentos que se esquivaban cambiando la cabecera `X-Forwarded-For`, y el
 sistema podía incrustarse en un marco ajeno (no había `X-Frame-Options` ni CSP en el frontend).
 
-Esa revisión es anterior al segundo paso, la bitácora y Mantenimiento: esos los cubren sus pruebas automáticas.
+**Revisión del 26 de diciembre de 2026** (segundo paso, bitácora, Mantenimiento, módulos y permisos). *Semgrep* con sus
+reglas de seguridad de Python, Django, React, Docker y contraseñas; *Gitleaks* en todo el historial; *Bandit*, *pip-audit*
+y *npm audit*; y 55 ataques contra el servidor de pruebas: direcciones y cabeceras trucadas para saltarse un módulo, subirse
+permisos, sesiones falsificadas o alteradas y datos inválidos. Se corrigió que una cuenta creada sin indicar permisos naciera
+con casi todos. Queda un aviso sin corrección publicada, CVE-2026-137940 de *pillow*: está en `ImageMath`, que el sistema no
+usa. Falta repetir la prueba en modo producción cuando se instale.
 
 **Defensas que trae:**
 
 - Entrada en dos pasos para todos, también en `/admin/`: contraseña y código del celular. Un código sirve una sola
   vez, y tras 10 equivocados en una hora esa cuenta espera.
 - Bitácora de entradas, intentos fallidos y cambios.
+- Lo que nadie dio, no se puede: toda cuenta y todo grupo nacen sin permisos, y todo módulo nuevo llega apagado.
 - Cambiar la contraseña cierra las sesiones que esa cuenta tenga abiertas.
 - Todo exige sesión, salvo el portal de verificación (código de 12 caracteres no adivinable, con límite de
-  consultas). Cada secretaria ve y hace lo que se le permite; solo el administrador configura o cambia la fecha.
+  consultas). Los permisos y los módulos se revisan en el servidor, no solo en el menú; solo el administrador configura o cambia la fecha.
 - Tokens de 15 min (renovables 8 h); los sin firma o firmados con otra clave se rechazan. Límite de intentos de
   inicio de sesión por minuto: 10 por usuario y 20 por IP (la facultad sale a internet con una sola), y 10 y 10 en
   el formulario de `/admin/login/`;
@@ -644,6 +673,9 @@ cd backend;  .\.venv\Scripts\ruff format .; .\.venv\Scripts\ruff check .   # PEP
 cd backend;  .\.venv\Scripts\python manage.py test
 cd frontend; npm run lint; npm run format:check; npm test; npm run build
 ```
+
+GitHub repite todo esto con cada cambio que se sube y cada lunes, y además busca código inseguro (Semgrep), contraseñas en el
+historial (Gitleaks) y librerías con vulnerabilidades conocidas (pip-audit, npm audit): `.github/workflows/revision.yml`.
 
 ## Respaldos
 
