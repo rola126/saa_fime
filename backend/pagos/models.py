@@ -87,6 +87,9 @@ class Ficha(models.Model):
     folio_ticket = models.CharField(max_length=40, blank=True)
     # Por qué no se aceptó su último aviso; lo lee el alumno y puede avisar otra vez.
     rechazo = models.CharField(max_length=300, blank=True)
+    # Quien paga la revisó desde su enlace: vacía si está bien; si no, qué está mal.
+    revisada = models.DateTimeField(null=True)
+    objecion = models.CharField(max_length=300, blank=True)
     # El que hizo la secretaria: se libera con el pago y el alumno lo descarga.
     documento = models.OneToOneField(
         Documento, null=True, on_delete=models.PROTECT, related_name="ficha"

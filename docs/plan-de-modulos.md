@@ -79,6 +79,9 @@ pedido, con varios renglones y cantidades. Los clientes sin matrícula están en
 (`pagos.Tercero`), donde cada quien se registra una vez y solo lleva su nombre; los proveedores entran en esa misma lista
 cuando haya egresos (sección 9).
 
+**Quien paga valida lo que otra persona le cargó** (lo pidió ese día): también los externos, con un enlace que se les manda por
+WhatsApp o correo. Es el mismo `/avisar` de su ficha: dice si está bien o qué está mal antes de pagar.
+
 **Entrega de la constancia** (también lo pidió ese día): la hace la secretaria, como siempre, y la deja «No pagada»; en la
 ficha elige cuál se entrega. Al validar el pago se libera sola y el alumno la descarga en `/avisar`. Solo se automatizó la
 entrega: que el sistema la redacte sin que nadie la revise se propuso no hacerlo, porque un dato mal saldría ya en un

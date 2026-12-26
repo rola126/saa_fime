@@ -3,7 +3,7 @@ import type { ChangeEvent, FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, urlApi } from '../api/client'
 import { normalizarCodigo } from '../api/codigo'
-import { erroresDeFormulario } from '../api/errores'
+import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { MENSAJE_FOTO_ILEGIBLE, TICKET_LADO_MAX, reducirFoto } from '../api/foto'
 import type { AvisoDePago } from '../api/types'
@@ -58,9 +58,7 @@ export default function Avisar() {
     <>
       <Encabezado titulo="FIME Unidad Norte" />
       <main className="contenido medio">
-        <h1>
-          {ficha?.avisada || ficha?.situacion === 'pagada' ? 'Tu pago' : 'Avisa que ya pagaste'}
-        </h1>
+        <h1>{ficha ? 'Tu pago' : 'Avisa que ya pagaste'}</h1>
         {error && (
           <p className="error" role="alert">
             {error}
@@ -72,8 +70,13 @@ export default function Avisar() {
               <strong>{ficha.concepto}</strong>, {pesos(ficha.monto)}. Ficha {ficha.referencia}.
             </p>
             <Avance ficha={ficha} codigo={normalizarCodigo(codigo)} />
-            {!ficha.avisada && ficha.situacion !== 'pagada' && (
-              <FormAviso codigo={normalizarCodigo(codigo)} onAvisado={setFicha} />
+            {ficha.situacion === 'por_pagar' && (!ficha.revisada || ficha.objecion) ? (
+              <FormRevision ficha={ficha} codigo={normalizarCodigo(codigo)} onRevisada={setFicha} />
+            ) : (
+              !ficha.avisada &&
+              ficha.situacion !== 'pagada' && (
+                <FormAviso codigo={normalizarCodigo(codigo)} onAvisado={setFicha} />
+              )
             )}
           </>
         ) : (
@@ -101,10 +104,35 @@ export default function Avisar() {
 function Avance({ ficha, codigo }: { ficha: AvisoDePago; codigo: string }) {
   const pagada = ficha.situacion === 'pagada'
   const avisada = pagada || ficha.avisada !== null
+  // Si ya pagó sin decirlo, no se le pregunta: el paso no sale.
+  const revisa = ficha.revisada !== null || ficha.situacion === 'por_pagar'
+  const conforme = ficha.revisada !== null && !ficha.objecion
   return (
     <div aria-live="polite">
       <Circuito
         pasos={[
+          ...(revisa
+            ? [
+                {
+                  contacto: conforme
+                    ? ('cerrado' as const)
+                    : ficha.objecion
+                      ? ('fundido' as const)
+                      : ('abierto' as const),
+                  titulo: conforme
+                    ? 'Validaste tu ficha'
+                    : ficha.objecion
+                      ? 'Nos dijiste que algo está mal'
+                      : 'Falta que valides tu ficha',
+                  contenido: ficha.objecion && (
+                    <>
+                      <p className="texto-libre">{ficha.objecion}</p>
+                      <p>La Facultad lo va a revisar. Todavía no pagues.</p>
+                    </>
+                  ),
+                },
+              ]
+            : []),
           ...(ficha.rechazo && !pagada
             ? [
                 {
@@ -115,7 +143,7 @@ function Avance({ ficha, codigo }: { ficha: AvisoDePago; codigo: string }) {
               ]
             : []),
           {
-            contacto: avisada ? 'cerrado' : 'abierto',
+            contacto: avisada ? 'cerrado' : revisa && !conforme ? 'apagado' : 'abierto',
             titulo: ficha.avisada
               ? 'Avisaste que ya pagaste'
               : pagada
@@ -126,7 +154,23 @@ function Avance({ ficha, codigo }: { ficha: AvisoDePago; codigo: string }) {
             contenido: ficha.avisada ? (
               <p className="ayuda">{conHora(ficha.avisada)}</p>
             ) : (
-              !pagada && <p className="ayuda">Tu ficha vence el {conHora(ficha.vence)}</p>
+              !pagada && (
+                <>
+                  <p className="ayuda">Tu ficha vence el {conHora(ficha.vence)}</p>
+                  {conforme && ficha.situacion === 'por_pagar' && (
+                    <p>
+                      <a
+                        className="btn secundario"
+                        href={urlApi(`/pagos/avisos/${codigo}/ficha/`)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Ver mi ficha para pagar
+                      </a>
+                    </p>
+                  )}
+                </>
+              )
             ),
           },
           {
@@ -175,6 +219,90 @@ function Avance({ ficha, codigo }: { ficha: AvisoDePago; codigo: string }) {
         ]}
       />
     </div>
+  )
+}
+
+interface FormRevisionProps {
+  ficha: AvisoDePago
+  codigo: string
+  onRevisada: (ficha: AvisoDePago) => void
+}
+
+/** La ficha la hizo otra persona: antes de pagar, quien paga dice si está bien. */
+function FormRevision({ ficha, codigo, onRevisada }: FormRevisionProps) {
+  const [mal, setMal] = useState(false)
+  const [objecion, setObjecion] = useState('')
+  const [error, setError] = useState('')
+  const [enviando, setEnviando] = useState(false)
+
+  async function enviar(que: string) {
+    setEnviando(true)
+    setError('')
+    try {
+      onRevisada(
+        await api.publico<AvisoDePago>(`/pagos/avisos/${codigo}/revision/`, { objecion: que }),
+      )
+      setMal(false)
+    } catch (e) {
+      setError(
+        e instanceof ApiError
+          ? primerMensaje(e)
+          : 'No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.',
+      )
+    }
+    setEnviando(false)
+  }
+
+  return (
+    <section>
+      <h2>{ficha.objecion ? '¿Ya quedó aclarado?' : '¿Está bien lo que se te cobra?'}</h2>
+      <div className="acciones">
+        <button className="btn" disabled={enviando} onClick={() => void enviar('')}>
+          Sí, está bien
+        </button>
+        {!ficha.objecion && (
+          <button
+            className="btn secundario"
+            aria-expanded={mal}
+            disabled={enviando}
+            onClick={() => setMal(!mal)}
+          >
+            Algo está mal
+          </button>
+        )}
+      </div>
+      {mal && (
+        <form
+          className="edicion"
+          aria-label="Decir qué está mal"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void enviar(objecion)
+          }}
+        >
+          <Campo etiqueta="¿Qué está mal?">
+            <textarea
+              rows={3}
+              maxLength={300}
+              value={objecion}
+              placeholder="Ej. Yo no pedí esto, o la cantidad no es la correcta"
+              onChange={(e) => setObjecion(e.target.value)}
+              required
+            />
+          </Campo>
+          <div className="acciones">
+            <button className="btn" disabled={enviando}>
+              {enviando ? 'Enviando…' : 'Avisar a la Facultad'}
+            </button>
+          </div>
+        </form>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
   )
 }
 

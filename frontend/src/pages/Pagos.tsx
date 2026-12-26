@@ -19,6 +19,7 @@ import { useAuth } from '../auth/AuthContext'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
 import type { Contacto, Paso } from '../components/Circuito'
 import DocumentoDePago from '../components/DocumentoDePago'
+import EnviarEnlace from '../components/EnviarEnlace'
 import FotosTicket from '../components/FotosTicket'
 import Paginacion from '../components/Paginacion'
 import ReciboOficial from '../components/ReciboOficial'
@@ -34,6 +35,7 @@ import { sinAcentos } from '../utils/texto'
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
 const FILTROS = [
   ['por_pagar', 'Por pagar'],
+  ['por_aclarar', 'Por aclarar'],
   ['por_rastrear', 'Por validar'],
   ['validada', 'Validadas'],
   ['conciliada', 'Conciliadas'],
@@ -118,6 +120,20 @@ function pasosDe(f: FichaDePago): Paso[] {
         </p>
       ),
     },
+    ...(f.revisada
+      ? [
+          {
+            contacto: f.objecion ? ('fundido' as const) : ('cerrado' as const),
+            titulo: f.objecion ? 'Quien paga dice que algo está mal' : 'Quien paga la validó',
+            contenido: (
+              <>
+                {f.objecion && <p className="texto-libre">{f.objecion}</p>}
+                <p className="ayuda">{conHora(f.revisada)}</p>
+              </>
+            ),
+          },
+        ]
+      : []),
     ...[...f.pagos].reverse().map((p): Paso => ({
       contacto: p.anulado ? 'fundido' : 'cerrado',
       titulo: p.anulado ? 'Validación anulada' : 'Pago validado',
@@ -146,7 +162,7 @@ function pasosDe(f: FichaDePago): Paso[] {
   if (f.avisada) {
     const aviso = new Date(f.avisada)
     const antes = f.pagos.filter((p) => new Date(p.confirmado) < aviso).length
-    pasos.splice(1 + antes, 0, {
+    pasos.splice((f.revisada ? 2 : 1) + antes, 0, {
       contacto: 'cerrado',
       titulo: f.fotos.length ? 'Avisó que pagó, con su ticket' : 'Avisó que ya transfirió',
       contenido: <p className="ayuda">{conHora(f.avisada)}</p>,
@@ -266,6 +282,9 @@ export default function Pagos() {
                 <CircuitoCorto contactos={depositoDe(f) ? CONCILIADA : CONTACTOS[f.situacion]} />
                 <span>
                   <Situacion de={f} />
+                  {f.objecion && f.situacion === 'por_pagar' && (
+                    <span className="etiqueta cancelado">Por aclarar</span>
+                  )}
                   {f.situacion === 'por_rastrear' && f.avisada
                     ? `Avisó ${haceCuanto(f.avisada)}, ${f.fotos.length ? 'con ticket' : 'por SPEI'}`
                     : f.situacion !== 'pagada' && plazo(f)}
@@ -596,6 +615,7 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
               {errorAccion}
             </p>
           )}
+          {f.situacion !== 'vencida' && <EnviarEnlace ficha={f} />}
           {!f.tercero && <DocumentoDePago ficha={f} onCambio={cambio} />}
           {vigente && (
             <ReciboOficial ficha={f} recibo={vigente.recibo} guarda={confirma} onCambio={cambio} />

@@ -32,7 +32,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   sistema de la Universidad: aquí se guarda su número y su PDF, y «Sin recibo» dice cuáles faltan. El cobro es
   tipo Dolibarr: el administrador carga los servicios y dice a quién se le cobra cada uno (**alumnos, exalumnos o externos**;
   una constancia, nunca a un externo), y la ficha lleva uno o varios con su cantidad. Quien no tiene matrícula se registra
-  una vez, en la lista de terceros donde después entrarán los proveedores. Falta su visto bueno, y que diga el horario de
+  una vez, en la lista de terceros donde después entrarán los proveedores. Quien paga valida primero lo que otra persona le
+  cargó, con un enlace que se le manda por WhatsApp o correo, sin cuenta. Falta su visto bueno, y que diga el horario de
   atención y cuánto tarda la revisión.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).

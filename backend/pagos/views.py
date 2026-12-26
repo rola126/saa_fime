@@ -51,6 +51,7 @@ from .serializers import (
     NuevaFichaSerializer,
     PagoHechoSerializer,
     RechazarSerializer,
+    RevisionSerializer,
     TerceroSerializer,
 )
 
@@ -79,6 +80,25 @@ def _pdf_del_recibo(ficha: Ficha, forma: str) -> HttpResponse:
     respuesta = HttpResponse(bytes(recibo.pdf), content_type="application/pdf")
     nombre = f"recibo-{ficha.referencia}.pdf"
     respuesta["Content-Disposition"] = f'{forma}; filename="{nombre}"'
+    respuesta["Cache-Control"] = "private, no-store"
+    return respuesta
+
+
+def _hoja(ficha: Ficha, request) -> HttpResponse:
+    """La ficha en PDF, mientras se pueda pagar."""
+    motivo = ""
+    if ficha.situacion != "por_pagar":
+        motivo = "Ya no se paga con ella: venció, está pagada o ya se avisó su pago."
+    elif not cuenta_configurada():
+        motivo = "Faltan los datos de la cuenta de banco. Avísale al administrador."
+    if motivo:
+        return Response({"detail": motivo}, status=status.HTTP_409_CONFLICT)
+    respuesta = HttpResponse(
+        generar_ficha(ficha, request.build_absolute_uri("/avisar")),
+        content_type="application/pdf",
+    )
+    nombre = f"ficha-{ficha.referencia}.pdf"
+    respuesta["Content-Disposition"] = f'inline; filename="{nombre}"'
     respuesta["Cache-Control"] = "private, no-store"
     return respuesta
 
@@ -156,6 +176,9 @@ class FichaViewSet(
         ahora = timezone.now()
         return {
             "por_pagar": qs.filter(~pagada, avisada=None, vence__gt=ahora),
+            "por_aclarar": qs.filter(~pagada, avisada=None, vence__gt=ahora).exclude(
+                objecion=""
+            ),
             "por_rastrear": qs.filter(~pagada, avisada__isnull=False),
             "vencida": qs.filter(~pagada, avisada=None, vence__lte=ahora),
             "validada": qs.filter(pagada, ~conciliada),
@@ -186,22 +209,8 @@ class FichaViewSet(
 
     @action(detail=True, methods=["get"])
     def pdf(self, request, pk=None):
-        """La hoja para el alumno, mientras se pueda pagar."""
-        ficha = self.get_object()
-        motivo = ""
-        if ficha.situacion != "por_pagar":
-            motivo = "Ya no se imprime: venció, está pagada o el alumno avisó que pagó."
-        elif not cuenta_configurada():
-            motivo = "Faltan los datos de la cuenta de banco. Avísale al administrador."
-        if motivo:
-            return Response({"detail": motivo}, status=status.HTTP_409_CONFLICT)
-        respuesta = HttpResponse(
-            generar_ficha(ficha, request.build_absolute_uri("/avisar")),
-            content_type="application/pdf",
-        )
-        nombre = f"ficha-{ficha.referencia}.pdf"
-        respuesta["Content-Disposition"] = f'inline; filename="{nombre}"'
-        return respuesta
+        """La hoja para entregársela impresa."""
+        return _hoja(self.get_object(), request)
 
     @action(detail=True, methods=["post"])
     def avisar(self, request, pk=None):
@@ -470,6 +479,33 @@ class AvisoView(APIView):
             request,
         )
         return self.get(request, codigo)
+
+
+class AvisoRevisionView(AvisoView):
+    """Con el mismo enlace, quien paga revisa lo que otra persona le cargó."""
+
+    http_method_names = ["post"]
+
+    def post(self, request, codigo):
+        """Está bien, o qué está mal."""
+        ficha = self._ficha(codigo)
+        entrada = RevisionSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        objecion = entrada.validated_data["objecion"]
+        services.revisar_ficha(ficha, objecion)
+        accion = "Dijo que su ficha está mal" if objecion else "Validó su ficha"
+        anotar(_quien(ficha), accion, ficha.referencia, objecion, request)
+        return self.get(request, codigo)
+
+
+class AvisoFichaView(AvisoView):
+    """Con el mismo enlace, descarga su ficha para pagar."""
+
+    http_method_names = ["get"]
+
+    def get(self, request, codigo):
+        """La misma hoja que se entrega impresa."""
+        return _hoja(self._ficha(codigo), request)
 
 
 class AvisoDocumentoView(AvisoView):

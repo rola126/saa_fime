@@ -193,10 +193,10 @@ class FichaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Ficha
         fields = [
-            "id", "referencia", "tipo", "alumno", "tercero", "concepto", "renglones",
-            "monto", "creada",
+            "id", "referencia", "codigo", "tipo", "alumno", "tercero", "concepto",
+            "renglones", "monto", "creada",
             "vence", "avisada", "folio_ticket", "rechazo", "situacion", "creada_por",
-            "pagos", "fotos", "documento",
+            "pagos", "fotos", "documento", "revisada", "objecion",
         ]  # fmt: skip
 
 
@@ -299,7 +299,7 @@ class AvisoPublicoSerializer(serializers.ModelSerializer):
         model = Ficha
         fields = [
             "referencia", "concepto", "monto", "vence", "avisada", "situacion",
-            "documento", "rechazo", "recibo",
+            "documento", "rechazo", "recibo", "revisada", "objecion",
         ]  # fmt: skip
 
     def get_documento(self, ficha) -> dict | None:
@@ -333,6 +333,12 @@ class AvisoAlumnoSerializer(serializers.Serializer):
             msg = "Hace falta para revisar tu ticket."
             raise serializers.ValidationError({"fotos": msg})
         return datos
+
+
+class RevisionSerializer(serializers.Serializer):
+    """Qué está mal; vacío si todo está bien."""
+
+    objecion = serializers.CharField(max_length=300, allow_blank=True)
 
 
 class ConfirmarSerializer(serializers.Serializer):

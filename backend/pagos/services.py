@@ -158,6 +158,18 @@ def avisar_alumno(ficha: Ficha, *, folio: str, fotos: list[bytes] = ()) -> None:
 
 
 @transaction.atomic
+def revisar_ficha(ficha: Ficha, objecion: str) -> None:
+    """Quien paga dice que está bien lo que le cargaron, o qué está mal."""
+    ficha = Ficha.objects.select_for_update().get(pk=ficha.pk)
+    if ficha.situacion != "por_pagar":
+        msg = "Ya no se puede: tu ficha venció, está pagada o ya avisaste que pagaste."
+        raise ValidationError({"detail": msg})
+    ficha.revisada = timezone.now()
+    ficha.objecion = objecion
+    ficha.save(update_fields=["revisada", "objecion"])
+
+
+@transaction.atomic
 def agregar_foto(ficha: Ficha, foto: bytes) -> None:
     """Guarda una cara del ticket; si falta el pago, queda por rastrear."""
     ficha = Ficha.objects.select_for_update().get(pk=ficha.pk)

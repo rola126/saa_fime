@@ -605,6 +605,8 @@ export interface ReciboDePago {
 export interface FichaDePago {
   id: number
   referencia: string
+  /** Va en su enlace y en su QR: con él, quien paga la revisa y avisa. */
+  codigo: string
   tipo: TipoPersona
   /** Quién paga; sin matrícula si es un cliente registrado por su nombre. */
   alumno: { matricula: string; nombre: string }
@@ -622,6 +624,10 @@ export interface FichaDePago {
   folio_ticket: string
   /** Por qué no se aceptó su último aviso. */
   rechazo: string
+  /** Cuándo dijo quien paga si está bien lo que se le cargó. */
+  revisada: string | null
+  /** Lo que dice que está mal; vacío si está bien. */
+  objecion: string
   documento: DocumentoDeFicha | null
   situacion: SituacionFicha
   creada_por: string
@@ -744,7 +750,15 @@ export interface CargaDelBanco {
 /** Lo que ve el alumno de su ficha, sin cuenta. */
 export interface AvisoDePago extends Pick<
   FichaDePago,
-  'referencia' | 'concepto' | 'monto' | 'vence' | 'avisada' | 'situacion' | 'rechazo'
+  | 'referencia'
+  | 'concepto'
+  | 'monto'
+  | 'vence'
+  | 'avisada'
+  | 'situacion'
+  | 'rechazo'
+  | 'revisada'
+  | 'objecion'
 > {
   documento: { nombre: string; listo: boolean } | null
   /** Si ya puede descargar su recibo oficial. */

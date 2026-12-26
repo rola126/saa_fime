@@ -485,6 +485,12 @@ en el sistema y un externo (persona o empresa) van con su nombre: la primera vez
 no repetirlo. Lo demás es igual para todos (avisar, validar, conciliar, recibo e historial). Quien va por su nombre puede
 tener varias fichas por pagar del mismo servicio. Un nombre mal escrito se corrige en `/admin/`.
 
+**Validar por enlace.** Cada ficha tiene su enlace (el mismo del código QR). En su panel, «Mandarle su enlace» lo envía por
+WhatsApp, lo pone en un correo o lo copia; el celular no se guarda. Quien paga, sea alumno, exalumno o externo, lo abre sin
+cuenta: primero **valida lo que otra persona le cargó** («Sí, está bien» o «Algo está mal» y por qué), luego baja su ficha,
+paga y avisa. Lo que dice que está mal sale en «Por aclarar». Esa respuesta no da nada por pagado, ni impide pagar en
+ventanilla.
+
 El **historial de cada alumno** se abre desde su ficha («Ver todo lo que ha pagado») o en Alumnos («Pagos»): fecha, qué pagó,
 monto, folio o clave, si ya está en el banco, y los totales. Se arma solo con cada pago validado; lo anulado no cuenta. Lo que se marcó «Pagado» a mano
 en Trámites sale aparte, sin monto, y cada quien ve ahí los mismos documentos que en Trámites.
@@ -568,6 +574,8 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`, `tipo`, `documento`: su código), hacer (`tipo`: `alumno`, `exalumno` o `externo`; `matricula` o, sin ella, `cliente`: su nombre; `renglones`: cada `concepto` con su `cantidad`; y, si ya está hecho, `documento`), ver e imprimir |
 | `POST /api/pagos/fichas/{id}/avisar/` | `avisada`: el alumno dice que ya transfirió (o se quita el aviso), y `folio`: su clave de rastreo si la trae |
 | `GET/POST /api/pagos/avisos/{codigo}/` | **Sin sesión**, con el código de la ficha: en qué va, y avisar: `forma` (`spei` o `ticket`), `folio` (el del ticket o la clave de rastreo) y, con ticket, `fotos` (1 o 2). Una sola vez |
+| `POST /api/pagos/avisos/{codigo}/revision/` | **Sin sesión**: `objecion`, qué está mal de la ficha; vacía si está bien. Solo mientras esté por pagar |
+| `GET /api/pagos/avisos/{codigo}/ficha/` | **Sin sesión**: su ficha en PDF, mientras esté por pagar |
 | `GET /api/pagos/avisos/{codigo}/documento/` | **Sin sesión**: el PDF del documento de esa ficha, solo si ya está pagada |
 | `GET /api/pagos/avisos/{codigo}/recibo/` | **Sin sesión**: el PDF del recibo oficial de esa ficha, si ya se guardó |
 | `POST/DELETE /api/pagos/fichas/{id}/recibo/`, `GET …/recibo/pdf/` | El recibo oficial del pago vigente: guardarlo (`folio` y `pdf`, multipart, 5 MB; sin `pdf` se queda el que tenía) y quitarlo, **quien valida pagos**; verlo, quien usa Pagos |

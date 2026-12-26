@@ -636,6 +636,43 @@ class PagosTest(BaseDePagos):
         evento = Evento.objects.get(accion="Avisó que ya pagó")
         self.assertEqual(evento.usuario, "externo")
 
+    def test_quien_paga_valida_su_ficha_con_su_enlace_sin_cuenta(self):
+        ficha = self.de_fuera().data
+        ruta = f"/api/pagos/avisos/{ficha['codigo']}/"
+        nadie = APIClient()
+
+        def revisar(objecion):
+            return nadie.post(f"{ruta}revision/", {"objecion": objecion}, format="json")
+
+        self.assertIsNone(nadie.get(ruta).data["revisada"])
+        self.assertEqual(self.buscar(estado="por_aclarar"), [])
+        for mal in ({}, {"objecion": "x" * 301}):
+            r = nadie.post(f"{ruta}revision/", mal, format="json")
+            self.assertEqual((r.status_code, list(r.data)), (400, ["objecion"]))
+        r = revisar("Son 2 lugares, no 1.")
+        self.assertEqual(
+            (r.status_code, r.data["objecion"]), (200, "Son 2 lugares, no 1.")
+        )
+        self.assertEqual(self.buscar(estado="por_aclarar"), [ficha["referencia"]])
+        evento = Evento.objects.get(accion="Dijo que su ficha está mal")
+        self.assertEqual(
+            (evento.usuario, evento.objeto, evento.detalle),
+            ("externo", ficha["referencia"], "Son 2 lugares, no 1."),
+        )
+        # ya aclarado, dice que está bien, baja su ficha y avisa que pagó
+        self.assertEqual(revisar("").data["objecion"], "")
+        self.assertEqual(self.buscar(estado="por_aclarar"), [])
+        r = nadie.get(f"{ruta}ficha/")
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "application/pdf"))
+        self.assertIn("no-store", r["Cache-Control"])
+        self.como_alumno(ficha, **SPEI)
+        self.assertEqual(revisar("Tarde").status_code, 400)
+        self.assertEqual(nadie.get(f"{ruta}ficha/").status_code, 409)
+        # el enlace no sirve de nada con el módulo apagado
+        self.encender(False)
+        self.assertEqual(revisar("").status_code, 404)
+        self.assertEqual(nadie.get(f"{ruta}ficha/").status_code, 404)
+
     def test_se_distingue_a_alumnos_exalumnos_y_externos(self):
         Alumno.objects.filter(pk=self.otro.pk).update(estado="egresado")
         sec = self.cliente(self.sec)

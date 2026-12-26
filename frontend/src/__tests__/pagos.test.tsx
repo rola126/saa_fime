@@ -39,6 +39,7 @@ const UNA = [{ concepto: 3, cantidad: 1 }]
 const FICHA: FichaDePago = {
   id: 1,
   referencia: '260525059812013',
+  codigo: 'ABCDEFGHJKMN',
   alumno: { matricula: '25059812', nombre: 'Ana Peña' },
   tercero: null,
   tipo: 'alumno',
@@ -50,6 +51,8 @@ const FICHA: FichaDePago = {
   avisada: null,
   folio_ticket: '',
   rechazo: '',
+  revisada: null,
+  objecion: '',
   documento: null,
   situacion: 'por_pagar',
   creada_por: 'sec1',
@@ -231,6 +234,25 @@ describe('Fichas de pago', () => {
         },
       },
     ])
+  })
+
+  it('le manda su enlace por WhatsApp o correo, y ve lo que dice que está mal', async () => {
+    const ventana = vi.spyOn(window, 'open').mockReturnValue(null)
+    const objecion = 'Yo no pedí esto'
+    abrir('/pagos/1', { ...FICHA, revisada: '2026-12-21T16:00:00Z', objecion })
+    const panel = within(await screen.findByRole('dialog', { name: 'Ana Peña' }))
+    expect(panel.getByText('Quien paga dice que algo está mal')).toBeInTheDocument()
+    expect(panel.getByText(objecion)).toBeInTheDocument()
+    escribir('Su celular', '123')
+    fireEvent.click(panel.getByRole('button', { name: 'WhatsApp' }))
+    expect(panel.getByRole('alert')).toHaveTextContent('10 dígitos')
+    expect(ventana).not.toHaveBeenCalled()
+    escribir('Su celular', '866 123 4567')
+    fireEvent.click(panel.getByRole('button', { name: 'WhatsApp' }))
+    const enlace = encodeURIComponent('/avisar/ABCDEFGHJKMN')
+    expect(ventana.mock.calls[0][0]).toMatch(/^https:\/\/wa\.me\/528661234567\?text=/)
+    expect(ventana.mock.calls[0][0]).toContain(enlace)
+    expect(panel.getByRole('link', { name: 'Correo' }).getAttribute('href')).toContain(enlace)
   })
 
   it.each([

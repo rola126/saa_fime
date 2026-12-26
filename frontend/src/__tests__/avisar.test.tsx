@@ -22,6 +22,8 @@ const FICHA: AvisoDePago = {
   situacion: 'por_pagar',
   documento: null,
   rechazo: '',
+  revisada: '2026-12-20T16:00:00Z',
+  objecion: '',
   recibo: false,
 }
 const AVISADA: AvisoDePago = {
@@ -139,6 +141,37 @@ describe('El alumno avisa que ya pagó', () => {
     expect(enlace.getAttribute('href')).toMatch(/\/pagos\/avisos\/ABCDEFGHJKMN\/documento\/$/)
     const recibo = screen.getByRole('link', { name: 'Descargar tu recibo oficial' })
     expect(recibo.getAttribute('href')).toMatch(/\/pagos\/avisos\/ABCDEFGHJKMN\/recibo\/$/)
+  })
+
+  it('primero valida lo que le cargó otra persona, o dice qué está mal', async () => {
+    const mal = respuesta({ ...FICHA, objecion: 'Yo no pedí esto' })
+    const { enviados, pedidas } = abrir(
+      '/avisar/ABCDEFGHJKMN',
+      respuesta({ ...FICHA, revisada: null }),
+      mal,
+    )
+    expect(await screen.findByText('Falta que valides tu ficha')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '¿Cómo pagaste?' })).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull() // la ficha, cuando esté bien
+    fireEvent.click(screen.getByRole('button', { name: 'Algo está mal' }))
+    fireEvent.change(screen.getByLabelText('¿Qué está mal?'), {
+      target: { value: 'Yo no pedí esto' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Avisar a la Facultad' }))
+    expect(await screen.findByText('Nos dijiste que algo está mal')).toBeInTheDocument()
+    expect(screen.getByText('Yo no pedí esto')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '¿Cómo pagaste?' })).toBeNull()
+    expect(enviados).toEqual([{ objecion: 'Yo no pedí esto' }])
+    expect(pedidas[1]).toMatch(/\/pagos\/avisos\/ABCDEFGHJKMN\/revision\/$/)
+
+    cleanup()
+    const bien = respuesta(FICHA)
+    const otra = abrir('/avisar/ABCDEFGHJKMN', respuesta({ ...FICHA, revisada: null }), bien)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sí, está bien' }))
+    expect(await screen.findByRole('heading', { name: '¿Cómo pagaste?' })).toBeInTheDocument()
+    expect(otra.enviados).toEqual([{ objecion: '' }])
+    const hoja = screen.getByRole('link', { name: 'Ver mi ficha para pagar' })
+    expect(hoja.getAttribute('href')).toMatch(/\/pagos\/avisos\/ABCDEFGHJKMN\/ficha\/$/)
   })
 
   it('un código que no existe se dice, y se puede corregir', async () => {
