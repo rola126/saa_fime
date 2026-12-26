@@ -11,7 +11,7 @@ export function MarcarTicket({ id }: { id: string }) {
     <div id={id} className="ayuda marcar-ticket">
       Antes de la foto, el ticket se marca para saber de quién es:
       <ul>
-        <li>por atrás, con el nombre y la matrícula, o</li>
+        <li>por atrás, con el nombre y, si es alumno, la matrícula, o</li>
         <li>por enfrente, con la firma, sin tapar el folio, la fecha ni el monto.</li>
       </ul>
     </div>

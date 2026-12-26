@@ -216,7 +216,9 @@ function FormAviso({ codigo, onAvisado }: FormAvisoProps) {
   return (
     <section>
       <h2>¿Cómo pagaste?</h2>
-      <p className="ayuda">Si prefieres, avisa en la ventanilla de tu secretaria.</p>
+      <p className="ayuda">
+        Si prefieres, avisa en la ventanilla de tu secretaria o en la Facultad.
+      </p>
       <div className="acciones">
         <button
           className={forma === 'spei' ? 'btn' : 'btn secundario'}

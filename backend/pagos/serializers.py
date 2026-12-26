@@ -11,7 +11,14 @@ from constancias.padron import TAMANO_MAXIMO
 from constancias.pdf import caracteres_no_imprimibles
 
 from . import services
-from .models import Concepto, Deposito, Ficha, Pago, ReciboOficial
+from .models import Concepto, Deposito, Ficha, Pago, ReciboOficial, Tercero
+
+
+def _imprimible(valor: str) -> str:
+    if raros := caracteres_no_imprimibles(valor):
+        msg = f"Quita estos caracteres, no salen en la ficha: {raros}"
+        raise serializers.ValidationError(msg)
+    return valor
 
 
 class ConceptoSerializer(serializers.ModelSerializer):
@@ -23,10 +30,7 @@ class ConceptoSerializer(serializers.ModelSerializer):
 
     def validate_nombre(self, valor: str) -> str:
         """Solo caracteres que el PDF dibuja."""
-        if raros := caracteres_no_imprimibles(valor):
-            msg = f"Quita estos caracteres, no salen en la ficha: {raros}"
-            raise serializers.ValidationError(msg)
-        return valor
+        return _imprimible(valor)
 
     def validate_clave(self, valor: int) -> int:
         """Va dentro de las referencias ya entregadas: no cambia."""
@@ -36,11 +40,19 @@ class ConceptoSerializer(serializers.ModelSerializer):
 
 
 class AlumnoSerializer(serializers.ModelSerializer):
-    """De quién es la ficha."""
+    """De quién es la ficha; sin matrícula, es un cliente que no es alumno."""
 
     class Meta:
         model = Alumno
         fields = ["matricula", "nombre"]
+
+
+class TerceroSerializer(serializers.ModelSerializer):
+    """Un cliente que ya se registró."""
+
+    class Meta:
+        model = Tercero
+        fields = ["id", "nombre"]
 
 
 class DepositoSerializer(serializers.ModelSerializer):
@@ -61,7 +73,7 @@ class ConciliadoSerializer(serializers.ModelSerializer):
     """Un depósito ya conciliado: de qué ficha es, o qué fue."""
 
     ficha = serializers.IntegerField(source="pago.ficha_id", default=None)
-    alumno = serializers.CharField(source="pago.ficha.alumno.nombre", default="")
+    alumno = serializers.CharField(source="pago.ficha.pagador.nombre", default="")
     conciliado_por = serializers.StringRelatedField()
 
     class Meta:
@@ -134,7 +146,7 @@ class EnlaceSerializer(serializers.Serializer):
 class FichaSerializer(serializers.ModelSerializer):
     """Una ficha con sus pagos: el vigente y los anulados."""
 
-    alumno = AlumnoSerializer()
+    alumno = AlumnoSerializer(source="pagador")
     concepto = serializers.StringRelatedField()
     creada_por = serializers.StringRelatedField()
     pagos = PagoSerializer(many=True)
@@ -144,8 +156,8 @@ class FichaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Ficha
         fields = [
-            "id", "referencia", "alumno", "concepto", "monto", "creada", "vence",
-            "avisada", "folio_ticket", "rechazo", "situacion", "creada_por",
+            "id", "referencia", "alumno", "tercero", "concepto", "monto", "creada",
+            "vence", "avisada", "folio_ticket", "rechazo", "situacion", "creada_por",
             "pagos", "fotos", "documento",
         ]  # fmt: skip
 
@@ -159,13 +171,27 @@ class NuevaFichaSerializer(serializers.Serializer):
     matricula = serializers.SlugRelatedField(
         slug_field="matricula",
         queryset=Alumno.objects.all(),
+        source="alumno",
+        required=False,
         error_messages={"does_not_exist": "No hay ningún alumno con esa matrícula."},
     )
+    cliente = serializers.CharField(max_length=200, required=False)
     concepto = serializers.PrimaryKeyRelatedField(
         queryset=Concepto.objects.filter(activo=True),
         error_messages={"does_not_exist": "Ese concepto ya no se cobra."},
     )
     documento = serializers.CharField(max_length=LARGO_CODIGO, required=False)
+
+    def validate_cliente(self, valor: str) -> str:
+        """Solo caracteres que el PDF dibuja."""
+        return _imprimible(" ".join(valor.split()))
+
+    def validate(self, attrs):
+        """Es de un alumno o de un cliente, no de los dos."""
+        if ("alumno" in attrs) == ("cliente" in attrs):
+            msg = "Escribe una matrícula o el nombre de un cliente."
+            raise serializers.ValidationError({"matricula": msg})
+        return attrs
 
 
 class FolioField(serializers.RegexField):
@@ -318,5 +344,5 @@ class ConciliarSerializer(serializers.Serializer):
     def validate(self, attrs):
         """Una de las dos cosas."""
         if ("ficha" in attrs) == ("concepto" in attrs):
-            raise serializers.ValidationError("Di de qué alumno es o qué fue.")
+            raise serializers.ValidationError("Di de qué ficha es o qué fue.")
         return attrs

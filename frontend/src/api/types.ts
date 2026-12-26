@@ -594,7 +594,10 @@ export interface ReciboDePago {
 export interface FichaDePago {
   id: number
   referencia: string
+  /** Sin matrícula, es un cliente que no es alumno. */
   alumno: { matricula: string; nombre: string }
+  /** El número de ese cliente. */
+  tercero: number | null
   concepto: string
   monto: string
   creada: string
@@ -624,7 +627,7 @@ export interface DocumentoDeFicha {
   recibo: string
 }
 
-/** Lo que ha pagado un alumno, sin lo anulado. */
+/** Lo que ha pagado un alumno u otro cliente, sin lo anulado. */
 export interface HistorialDePagos {
   alumno: FichaDePago['alumno']
   /** Todo lo validado; de eso, `conciliado` ya está en el banco. */
@@ -685,7 +688,7 @@ export interface DepositoLibre {
   porque: 'folio' | 'referencia' | 'matricula' | 'nombre' | 'validado' | 'monto' | 'varias' | ''
 }
 
-/** Un ingreso ya conciliado: de qué ficha es o, si no es de un alumno, qué fue. */
+/** Un ingreso ya conciliado: de qué ficha es o, si no tiene, qué fue. */
 export interface DepositoConciliado {
   id: number
   fecha: string

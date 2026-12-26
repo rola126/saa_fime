@@ -3,6 +3,7 @@
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models.functions import Upper
 from django.utils import timezone
 
 from constancias.models import LARGO_CODIGO, Alumno, Documento, nuevo_codigo
@@ -29,10 +30,31 @@ class Concepto(models.Model):
         return self.nombre
 
 
-class Ficha(models.Model):
-    """La hoja con la que el alumno paga en el banco."""
+class Tercero(models.Model):
+    """Un cliente que no es alumno: una persona o empresa que paga un curso o servicio.
 
-    alumno = models.ForeignKey(Alumno, on_delete=models.PROTECT)
+    Como en Dolibarr, se registra una vez y se reutiliza; aquí entrarán también los
+    proveedores. Su número hace las veces de matrícula en el número de ficha.
+    """
+
+    nombre = models.CharField(max_length=200)
+
+    class Meta:
+        ordering = ["nombre"]
+        constraints = [
+            models.UniqueConstraint(Upper("nombre"), name="tercero_una_sola_vez"),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Ficha(models.Model):
+    """La hoja con la que se paga en el banco: de un alumno o de otro cliente."""
+
+    # Uno de los dos: con matrícula, el alumno; si no, el tercero.
+    alumno = models.ForeignKey(Alumno, on_delete=models.PROTECT, null=True)
+    tercero = models.ForeignKey(Tercero, on_delete=models.PROTECT, null=True)
     concepto = models.ForeignKey(Concepto, on_delete=models.PROTECT)
     # El número de ficha. Banorte no lo captura: el estado de cuenta no lo trae.
     referencia = models.CharField(max_length=15, unique=True)
@@ -60,9 +82,21 @@ class Ficha(models.Model):
 
     class Meta:
         ordering = ["-creada", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(alumno__isnull=False, tercero=None)
+                | models.Q(alumno=None, tercero__isnull=False),
+                name="ficha_de_alguien",
+            )
+        ]
 
     def __str__(self):
         return self.referencia
+
+    @property
+    def pagador(self) -> Alumno:
+        """El alumno o, sin matrícula, el tercero."""
+        return self.alumno or Alumno(nombre=self.tercero.nombre)
 
     @property
     def pago(self):
@@ -155,7 +189,7 @@ class ReciboOficial(models.Model):
 class Deposito(models.Model):
     """Un ingreso de la cuenta, tal como lo dio el banco.
 
-    Se concilia con el pago que comprueba o, si no es de un alumno, diciendo qué fue.
+    Se concilia con el pago que comprueba o, si no tiene ficha, diciendo qué fue.
     """
 
     fecha = models.DateField()

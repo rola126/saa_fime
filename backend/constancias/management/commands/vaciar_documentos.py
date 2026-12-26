@@ -21,7 +21,7 @@ from constancias.models import (
     PlanEstudios,
     TipoDocumento,
 )
-from pagos.models import Deposito, Ficha, FotoTicket, Pago, ReciboOficial
+from pagos.models import Deposito, Ficha, FotoTicket, Pago, ReciboOficial, Tercero
 
 # De los que dependen a los que protegen: así ningún borrado choca con PROTECT.
 BORRAR = (
@@ -30,6 +30,7 @@ BORRAR = (
     (ReciboOficial, "recibos oficiales"),
     (Pago, "pagos validados"),
     (Ficha, "fichas de pago"),
+    (Tercero, "clientes que no son alumnos"),
     (FotoDocumento, "fotografías"),
     (ArchivoPdf, "archivos PDF emitidos"),
     (Documento, "documentos"),

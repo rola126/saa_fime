@@ -28,8 +28,10 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   banco (Excel o texto), el sistema propone de quién es cada ingreso y una persona lo concilia; el renglón del banco queda
   como evidencia. Los egresos son para el módulo de contabilidad (sección 9 del plan). Falta probarla con un archivo real de
   Banorte (no se conocen sus columnas) y su visto bueno.
-  Para sus auditorías necesita el **recibo oficial** y las evidencias de cada pago (factura no). Falta que diga si el recibo lo
-  da la Universidad o lo hace el sistema, el horario de atención y cuánto tarda la revisión.
+  Para sus auditorías necesita el **recibo oficial** y las evidencias de cada pago (factura no). El recibo lo hacen en un
+  sistema de la Universidad: aquí se guarda su número y su PDF, y «Sin recibo» dice cuáles faltan. También se cobra a
+  **clientes que no son alumnos** (cursos y servicios): se registran una vez, en la lista de terceros donde después entrarán
+  los proveedores, como en Dolibarr. Falta su visto bueno, y que diga el horario de atención y cuánto tarda la revisión.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
 

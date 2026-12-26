@@ -46,6 +46,7 @@ export default function App() {
             <Route path="conciliacion" element={<Conciliacion />} />
             <Route path="corte" element={<Corte />} />
             <Route path="pagos/alumno/:matricula" element={<HistorialPagos />} />
+            <Route path="pagos/cliente/:tercero" element={<HistorialPagos />} />
             <Route path="administracion">
               <Route index element={<Navigate to="modulos" replace />} />
               <Route path="modulos" element={<Modulos />} />

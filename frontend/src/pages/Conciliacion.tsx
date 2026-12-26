@@ -33,7 +33,7 @@ const PORQUE: Record<DepositoLibre['porque'], string> = {
   varias: 'Puede ser de más de uno: búscalo tú.',
   '': 'No se sabe de quién es.',
 }
-const AJENO = 'ajeno' // lo que se elige si el ingreso no es de un alumno
+const AJENO = 'ajeno' // lo que se elige si el ingreso no tiene ficha
 
 /** Los ingresos de la cuenta: el sistema propone de quién es cada uno y la persona concilia. */
 export default function Conciliacion() {
@@ -310,7 +310,7 @@ function SubirMovimientos({ onSubidos }: { onSubidos: (r: CargaDelBanco) => void
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
 const enTexto = (f: FichaCorta) =>
-  `${f.alumno}, ${f.matricula}: ${f.concepto}, ${pesos(f.monto)}${f.validado ? `, validado el ${soloDia(f.validado)}` : ''}`
+  `${f.alumno}${f.matricula && `, ${f.matricula}`}: ${f.concepto}, ${pesos(f.monto)}${f.validado ? `, validado el ${soloDia(f.validado)}` : ''}`
 
 interface DepositoProps {
   deposito: DepositoLibre
@@ -386,8 +386,8 @@ function Deposito({ deposito: d, fichas, onCambio }: DepositoProps) {
                 required
                 autoFocus
               >
-                <option value="">Elige al alumno</option>
-                <option value={AJENO}>No es de un alumno</option>
+                <option value="">Elige la ficha</option>
+                <option value={AJENO}>No tiene ficha</option>
                 <Opciones titulo="Ya validados" fichas={validadas} />
                 <Opciones titulo="Por validar" fichas={porValidar} />
               </select>

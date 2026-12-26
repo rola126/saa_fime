@@ -24,7 +24,15 @@ from constancias.services import pdf_de
 
 from . import banco, conciliacion, services
 from .ficha import cuenta_configurada, generar_ficha
-from .models import Concepto, Deposito, Ficha, FotoTicket, Pago, ReciboOficial
+from .models import (
+    Concepto,
+    Deposito,
+    Ficha,
+    FotoTicket,
+    Pago,
+    ReciboOficial,
+    Tercero,
+)
 from .serializers import (
     AlumnoSerializer,
     AnularSerializer,
@@ -43,6 +51,7 @@ from .serializers import (
     NuevaFichaSerializer,
     PagoHechoSerializer,
     RechazarSerializer,
+    TerceroSerializer,
 )
 
 
@@ -57,6 +66,11 @@ class ConfirmaPagos(IsAuthenticated):
             super().has_permission(request, view)
             and permisos_de(request.user).confirma_pagos
         )
+
+
+def _quien(ficha: Ficha) -> str:
+    """Quién usó el código de esa ficha, para la bitácora."""
+    return f"alumno {ficha.alumno.matricula}" if ficha.alumno else "cliente"
 
 
 def _pdf_del_recibo(ficha: Ficha, forma: str) -> HttpResponse:
@@ -98,7 +112,7 @@ class FichaViewSet(
     def get_queryset(self):
         """Todas; en la lista, las que se buscan."""
         qs = Ficha.objects.select_related(
-            "alumno", "concepto", "creada_por", "documento__tipo"
+            "alumno", "tercero", "concepto", "creada_por", "documento__tipo"
         ).prefetch_related(
             "pagos__confirmado_por",
             "pagos__anulado_por",
@@ -126,6 +140,7 @@ class FichaViewSet(
                 Q(referencia__contains=junto)
                 | Q(alumno__matricula__icontains=texto)
                 | busca_nombre("alumno__nombre", texto)
+                | busca_nombre("tercero__nombre", texto)
                 | Q(pk__in=depositos.values("ficha"))
                 | Q(folio_ticket__iexact=junto)
                 | Q(pk__in=recibos.values("pago__ficha"))
@@ -155,10 +170,9 @@ class FichaViewSet(
         entrada = NuevaFichaSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         datos = entrada.validated_data
-        ficha = services.crear_ficha(
-            datos["matricula"], datos["concepto"], request.user
-        )
-        if codigo := datos.get("documento"):
+        codigo = datos.pop("documento", None)
+        ficha = services.crear_ficha(usuario=request.user, **datos)
+        if codigo:
             posibles = services.documentos_para(ficha, request.user)
             elegido = posibles.filter(codigo=codigo).first()
             if elegido is None:
@@ -286,20 +300,35 @@ class AlumnoView(APIView):
         return Response(AlumnoSerializer(alumno).data)
 
 
-class HistorialView(APIView):
-    """Todo lo que ha pagado un alumno, sin lo anulado."""
+class TercerosView(APIView):
+    """Los clientes ya registrados, para no repetirlos."""
 
-    def get(self, request, matricula):
+    def get(self, request):
+        """Las primeras que coinciden con ``q``."""
+        texto = request.query_params.get("q", "").strip()[:60]
+        encontrados = Tercero.objects.filter(busca_nombre("nombre", texto))[:10]
+        return Response(TerceroSerializer(encontrados, many=True).data)
+
+
+class HistorialView(APIView):
+    """Todo lo que ha pagado un alumno o un tercero, sin lo anulado."""
+
+    def get(self, request, matricula=None, tercero=None):
         """Lo validado con ficha y, aparte, lo marcado a mano en Trámites."""
-        alumno = get_object_or_404(Alumno, matricula=matricula)
-        pagos = Pago.objects.filter(ficha__alumno=alumno, anulado=None)
+        if tercero:
+            alumno = Alumno(nombre=get_object_or_404(Tercero, pk=tercero).nombre)
+            pagos = Pago.objects.filter(ficha__tercero=tercero, anulado=None)
+        else:
+            alumno = get_object_or_404(Alumno, matricula=matricula)
+            pagos = Pago.objects.filter(ficha__alumno=alumno, anulado=None)
         total = pagos.aggregate(
             validado=Sum("monto", default=0),
             conciliado=Sum("monto", filter=Q(deposito__isnull=False), default=0),
         )
         permisos = permisos_de(request.user)
         a_mano = Documento.objects.none()
-        if "tramites" in modulos_de(permisos):  # con las mismas reglas que allá
+        # Con las mismas reglas que allá.
+        if alumno.pk and "tramites" in modulos_de(permisos):
             a_mano = permisos.filtrar(
                 Documento.objects.filter(
                     alumno=alumno, cancelado=False, estado_pago=Documento.Pago.PAGADO
@@ -372,7 +401,9 @@ class DepositoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     def get_queryset(self):
         """Todos; en la lista, los conciliados de ese periodo."""
-        qs = Deposito.objects.select_related("pago__ficha__alumno", "conciliado_por")
+        qs = Deposito.objects.select_related(
+            "pago__ficha__alumno", "pago__ficha__tercero", "conciliado_por"
+        )
         if self.action != "list":
             return qs
         entrada = PeriodoSerializer(data=self.request.query_params)
@@ -383,7 +414,7 @@ class DepositoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     @action(detail=True, methods=["post"])
     def conciliar(self, request, pk=None):
-        """Con la ficha que paga o, si no es de un alumno, con lo que fue."""
+        """Con la ficha que paga o, si no tiene ficha, con lo que fue."""
         entrada = ConciliarSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         conciliacion.conciliar(
@@ -427,7 +458,7 @@ class AvisoView(APIView):
         services.avisar_alumno(ficha, **datos)
         # Sin sesión, la bitácora no lo anota sola.
         anotar(
-            f"alumno {ficha.alumno.matricula}",
+            _quien(ficha),
             "Avisó que ya pagó",
             ficha.referencia,
             f"{'con ticket' if 'fotos' in datos else 'por SPEI'} {datos['folio']}",
@@ -449,7 +480,7 @@ class AvisoDocumentoView(AvisoView):
             msg = "Tu documento todavía no está listo."
             return Response({"detail": msg}, status=status.HTTP_409_CONFLICT)
         anotar(
-            f"alumno {ficha.alumno.matricula}",
+            _quien(ficha),
             "Descargó su documento",
             documento,
             request=request,
@@ -471,7 +502,7 @@ class AvisoReciboView(AvisoView):
         ficha = self._ficha(codigo)
         respuesta = _pdf_del_recibo(ficha, "attachment")
         anotar(
-            f"alumno {ficha.alumno.matricula}",
+            _quien(ficha),
             "Descargó su recibo oficial",
             ficha.referencia,
             request=request,

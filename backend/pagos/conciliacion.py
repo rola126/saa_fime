@@ -13,6 +13,7 @@ from functools import lru_cache
 
 from django.db import transaction
 from django.db.models import Count, Max, Q, Sum
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework.serializers import ValidationError
 
@@ -110,7 +111,7 @@ def conciliar(
     motivo: str = "",
     concepto: str = "",
 ) -> None:
-    """La persona dice de qué ficha es o, si no es de un alumno, qué fue.
+    """La persona dice de qué ficha es o, si no tiene ficha, qué fue.
 
     Si la ficha no estaba validada, también la valida. El día puede ser otro: el del
     banco es el del depósito; el de la ficha lo escribió quien la validó.
@@ -160,7 +161,8 @@ def _candidata(ficha: Ficha, pago: Pago | None = None) -> dict:
         "folio": pago.clave if pago else ficha.folio_ticket,
         "creada": timezone.localdate(ficha.creada),
         "avisada": ficha.avisada and timezone.localdate(ficha.avisada),
-        "nombre": {p for p in _sin_acentos(ficha.alumno.nombre).split() if len(p) > 2},
+        "matricula": ficha.pagador.matricula,
+        "nombre": {p for p in _sin_acentos(ficha.pagador.nombre).split() if len(p) > 2},
     }
 
 
@@ -178,7 +180,10 @@ def _de_quien(deposito: Deposito, candidatas: list[dict]) -> tuple:
     for porque, suyas in (
         ("folio", [c for c in posibles if _trae(deposito, c["folio"])]),
         ("referencia", [c for c in posibles if _trae(deposito, c["ficha"].referencia)]),
-        ("matricula", [c for c in iguales if c["ficha"].alumno.matricula in palabras]),
+        (
+            "matricula",
+            [c for c in iguales if c["matricula"] and c["matricula"] in palabras],
+        ),
         ("nombre", [c for c in iguales if c["nombre"] and c["nombre"] <= palabras]),
         ("validado", [c for c in iguales if c["validado"] == dia]),
         # Lo único que queda de un depósito en ventanilla: el monto y los días.
@@ -206,8 +211,8 @@ def _suma(consulta) -> dict:
 def _de_ficha(ficha: Ficha, pago: Pago | None = None) -> dict:
     return {
         "id": ficha.pk,
-        "alumno": ficha.alumno.nombre,
-        "matricula": ficha.alumno.matricula,
+        "alumno": ficha.pagador.nombre,
+        "matricula": ficha.pagador.matricula,
         "concepto": ficha.concepto.nombre,
         "monto": str(pago.monto if pago else ficha.monto),
         "validado": pago and pago.fecha,
@@ -227,7 +232,7 @@ def estado(desde: date | None = None, hasta: date | None = None) -> dict:
     libres = list(depositos.filter(conciliado=None))
     sin_banco = (
         Pago.objects.filter(anulado=None, deposito=None)
-        .select_related("ficha__alumno", "ficha__concepto")
+        .select_related("ficha__alumno", "ficha__tercero", "ficha__concepto")
         .order_by("-fecha", "pk")
     )
     candidatas = []
@@ -237,8 +242,8 @@ def estado(desde: date | None = None, hasta: date | None = None) -> dict:
         por_validar = (
             Ficha.objects.exclude(pagos__in=Pago.objects.filter(anulado=None))
             .filter(Q(avisada__isnull=False) | Q(vence__date__gte=antes))
-            .select_related("alumno", "concepto")
-            .order_by("alumno__nombre", "pk")
+            .select_related("alumno", "tercero", "concepto")
+            .order_by(Coalesce("alumno__nombre", "tercero__nombre"), "pk")
         )
         validados = sin_banco.filter(fecha__range=(antes, despues))
         candidatas = [_candidata(f) for f in por_validar]

@@ -4,12 +4,14 @@ import { useDatos } from '../api/useDatos'
 import { pesos } from '../utils/pesos'
 import { soloDia } from '../utils/fecha'
 
-/** Todo lo que ha pagado un alumno, de lo más nuevo a lo más viejo. */
+/** Todo lo que ha pagado un alumno u otro cliente, de lo más nuevo a lo más viejo. */
 export default function HistorialPagos() {
-  const { matricula = '' } = useParams()
+  const { matricula = '', tercero } = useParams()
   const { datos, error } = useDatos<HistorialDePagos>(
-    `/pagos/alumnos/${encodeURIComponent(matricula)}/pagos/`,
-    'No se pudo cargar el historial de ese alumno.',
+    tercero
+      ? `/pagos/terceros/${encodeURIComponent(tercero)}/pagos/`
+      : `/pagos/alumnos/${encodeURIComponent(matricula)}/pagos/`,
+    'No se pudo cargar el historial de pagos.',
   )
   if (!datos) return <p className={error && 'error'}>{error || 'Cargando…'}</p>
   const { alumno, total, conciliado, pagos, a_mano } = datos
@@ -17,7 +19,7 @@ export default function HistorialPagos() {
     <>
       <h1>{alumno.nombre}</h1>
       <p>
-        Matrícula {alumno.matricula}.{' '}
+        {alumno.matricula ? `Matrícula ${alumno.matricula}. ` : 'Cliente. '}
         {pagos.length > 0 ? (
           <>
             <strong>

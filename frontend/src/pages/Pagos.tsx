@@ -199,9 +199,9 @@ export default function Pagos() {
         </Link>
       </div>
       <p className="ayuda">
-        El alumno paga y avisa desde su celular con el código de su ficha: fue por SPEI, o sube su
-        ticket. Una persona lo valida aquí y su constancia se libera. Se concilia aparte, cuando su
-        depósito aparece en el banco.
+        Quien paga avisa desde su celular con el código de su ficha: fue por SPEI, o sube su ticket.
+        Una persona lo valida aquí y, si espera una constancia, se libera. Se concilia aparte,
+        cuando su depósito aparece en el banco.
       </p>
       <div className="herramientas">
         <input
@@ -268,7 +268,7 @@ export default function Pagos() {
         <FormNueva
           documento={params.get('documento')}
           onHecha={(f) => {
-            avisar('La ficha quedó hecha. Imprímela y entrégasela al alumno.')
+            avisar('La ficha quedó hecha. Imprímela y entrégasela.')
             recargar()
             void navegar(`/pagos/${f.id}`)
           }}
@@ -325,6 +325,13 @@ function FormNueva({ documento, onHecha, onCancelar }: FormNuevaProps) {
     buscada ? `/pagos/alumnos/${encodeURIComponent(buscada)}/` : null,
     'No hay ningún alumno con esa matrícula.',
   )
+  // Un curso o un servicio también se le cobra a quien no es alumno.
+  const [esCliente, setEsCliente] = useState(false)
+  const [cliente, setCliente] = useState('')
+  const registrados = useDatos<{ id: number; nombre: string }[]>(
+    esCliente && cliente.trim() ? `/pagos/terceros/?q=${encodeURIComponent(cliente.trim())}` : null,
+    'No se pudieron buscar los clientes.',
+  )
   const esLaBuscada = buscada !== '' && matricula.trim() === buscada
 
   async function guardar() {
@@ -333,7 +340,7 @@ function FormNueva({ documento, onHecha, onCancelar }: FormNuevaProps) {
     try {
       onHecha(
         await api.post<FichaDePago>('/pagos/fichas/', {
-          matricula: matricula.trim(),
+          ...(esCliente ? { cliente } : { matricula: matricula.trim() }),
           concepto: Number(concepto),
           ...(entrega && { documento: entrega.codigo }),
         }),
@@ -358,24 +365,64 @@ function FormNueva({ documento, onHecha, onCancelar }: FormNuevaProps) {
           {entrega.folio && `, ${entrega.folio}`}.
         </p>
       )}
-      <Campo
-        etiqueta="Matrícula"
-        ayuda={
-          entrega?.alumno?.nombre ??
-          (esLaBuscada && alumno.datos?.matricula === buscada ? alumno.datos.nombre : undefined)
-        }
-        error={errores.campos.matricula || (esLaBuscada ? alumno.error : '')}
-      >
-        <input
-          value={matricula}
-          inputMode="numeric"
-          maxLength={20}
-          onChange={(e) => setMatricula(e.target.value)}
-          onBlur={() => setBuscada(escrita.trim())}
-          readOnly={documento !== null}
-          required
-        />
-      </Campo>
+      {documento === null && (
+        <div className="chips" role="group" aria-label="Quién va a pagar">
+          {[false, true].map((otro) => (
+            <button
+              key={String(otro)}
+              type="button"
+              className={esCliente === otro ? 'chip activo' : 'chip'}
+              aria-pressed={esCliente === otro}
+              onClick={() => {
+                setEsCliente(otro)
+                setErrores(SIN_ERRORES)
+              }}
+            >
+              {otro ? 'Cliente que no es alumno' : 'Alumno'}
+            </button>
+          ))}
+        </div>
+      )}
+      {esCliente ? (
+        <Campo
+          etiqueta="Nombre de la persona o empresa"
+          ayuda="Si ya se registró, elígelo de la lista; si no, se registra con este nombre."
+          error={errores.campos.cliente || errores.campos.matricula}
+        >
+          <input
+            value={cliente}
+            maxLength={200}
+            list="clientes"
+            autoComplete="off"
+            onChange={(e) => setCliente(e.target.value)}
+            required
+          />
+        </Campo>
+      ) : (
+        <Campo
+          etiqueta="Matrícula"
+          ayuda={
+            entrega?.alumno?.nombre ??
+            (esLaBuscada && alumno.datos?.matricula === buscada ? alumno.datos.nombre : undefined)
+          }
+          error={errores.campos.matricula || (esLaBuscada ? alumno.error : '')}
+        >
+          <input
+            value={matricula}
+            inputMode="numeric"
+            maxLength={20}
+            onChange={(e) => setMatricula(e.target.value)}
+            onBlur={() => setBuscada(escrita.trim())}
+            readOnly={documento !== null}
+            required
+          />
+        </Campo>
+      )}
+      <datalist id="clientes">
+        {registrados.datos?.map((t) => (
+          <option key={t.id} value={t.nombre} />
+        ))}
+      </datalist>
       <Campo
         etiqueta="Qué va a pagar"
         error={errores.campos.concepto}
@@ -443,8 +490,8 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
             <Situacion de={f} />
           </p>
           <dl className="datos">
-            <dt>Matrícula</dt>
-            <dd>{f.alumno.matricula}</dd>
+            <dt>{f.tercero ? 'Cliente' : 'Matrícula'}</dt>
+            <dd>{f.tercero ? 'No es alumno' : f.alumno.matricula}</dd>
             <dt>Concepto</dt>
             <dd>{f.concepto}</dd>
             <dt>Monto</dt>
@@ -453,7 +500,11 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
             <dd>{f.referencia}</dd>
           </dl>
           <p>
-            <Link to={`/pagos/alumno/${f.alumno.matricula}`}>Ver todo lo que ha pagado</Link>
+            <Link
+              to={f.tercero ? `/pagos/cliente/${f.tercero}` : `/pagos/alumno/${f.alumno.matricula}`}
+            >
+              Ver todo lo que ha pagado
+            </Link>
           </p>
           <p className="acciones">
             {f.situacion === 'por_pagar' && (
@@ -511,7 +562,7 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
               {errorAccion}
             </p>
           )}
-          <DocumentoDePago ficha={f} onCambio={cambio} />
+          {!f.tercero && <DocumentoDePago ficha={f} onCambio={cambio} />}
           {vigente && (
             <ReciboOficial ficha={f} recibo={vigente.recibo} guarda={confirma} onCambio={cambio} />
           )}
@@ -573,15 +624,16 @@ function FormConfirmar({ ficha, onGuardada }: FormFichaProps) {
     >
       <h4>Validar el pago</h4>
       <p className="ayuda">
-        Copia estos tres datos de su ticket o, si fue por transferencia, de su comprobante. Con esto
-        se libera su constancia, pero todavía no queda conciliado: eso es hasta que su depósito
-        aparezca en el banco.
+        Copia estos tres datos de su ticket o, si fue por transferencia, de su comprobante.
+        {ficha.documento && ' Con esto se libera su documento.'} Todavía no queda conciliado: eso es
+        hasta que su depósito aparezca en el banco.
       </p>
       <div className="edicion-campos">
         <Campo
           etiqueta="Folio del ticket o clave de rastreo"
           ayuda={
-            ficha.folio_ticket && 'Lo dio el alumno: compáralo con su ticket o su comprobante.'
+            ficha.folio_ticket &&
+            'Es el que dio al avisar: compáralo con su ticket o su comprobante.'
           }
           error={errores.campos.clave}
         >
@@ -645,7 +697,7 @@ const MOTIVOS = [
   'El monto no es el de la ficha.',
   'La foto del ticket no se lee.',
   'El folio no es el del ticket.',
-  'El ticket no lleva tu nombre y matrícula ni tu firma.',
+  'El ticket no lleva tu nombre ni tu firma.',
   'Ese ticket ya se usó para otro pago.',
 ]
 
@@ -663,7 +715,7 @@ function FormRechazar({ ficha, onGuardada }: FormFichaProps) {
     setErrores(SIN_ERRORES)
     try {
       await api.post(`/pagos/fichas/${ficha.id}/rechazar/`, { motivo: otro ? escrito : elegido })
-      onGuardada('Se rechazó el aviso. El alumno ya puede ver el motivo.')
+      onGuardada('Se rechazó el aviso. Quien pagó ya puede ver el motivo.')
     } catch (e) {
       setErrores(erroresDeFormulario(e))
       setGuardando(false)
@@ -687,7 +739,7 @@ function FormRechazar({ ficha, onGuardada }: FormFichaProps) {
     >
       <Campo
         etiqueta="¿Por qué se rechaza?"
-        ayuda="El alumno lo lee con el código de su ficha y puede avisar otra vez."
+        ayuda="Quien pagó lo lee con el código de su ficha y puede avisar otra vez."
         error={otro ? '' : errores.campos.motivo}
       >
         <select value={elegido} onChange={(e) => setElegido(e.target.value)} autoFocus required>

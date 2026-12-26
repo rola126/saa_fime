@@ -37,6 +37,7 @@ const FICHA: FichaDePago = {
   id: 1,
   referencia: '260525059812013',
   alumno: { matricula: '25059812', nombre: 'Ana Peña' },
+  tercero: null,
   concepto: 'Constancia',
   monto: '80.00',
   creada: '2026-12-20T16:00:00Z',
@@ -133,6 +134,7 @@ function abrir(ruta: string, ficha = FICHA, responder: Responder = () => undefin
         <Routes>
           <Route path="pagos/:id?" element={<Pagos />} />
           <Route path="pagos/alumno/:matricula" element={<HistorialPagos />} />
+          <Route path="pagos/cliente/:tercero" element={<HistorialPagos />} />
           <Route path="conciliacion" element={<Conciliacion />} />
           <Route path="corte" element={<Corte />} />
           <Route path="conceptos" element={<Conceptos />} />
@@ -399,7 +401,7 @@ describe('Fichas de pago', () => {
     abrir('/pagos/1', { ...FICHA, situacion: 'por_rastrear', folio_ticket: 'T45' })
     const folio = await screen.findByLabelText('Folio del ticket o clave de rastreo')
     expect(folio).toHaveValue('T45')
-    expect(screen.getByText(/Lo dio el alumno/)).toBeInTheDocument()
+    expect(screen.getByText(/Es el que dio al avisar/)).toBeInTheDocument()
   })
 
   it('desde Inicio se llega directo a lo que falta rastrear', async () => {
@@ -439,6 +441,38 @@ describe('Fichas de pago', () => {
     expect(enviadas).toEqual([
       { ruta: '/pagos/fichas/1/anular/', cuerpo: { pago: 9, motivo: 'Me equivoqué' } },
     ])
+  })
+
+  it('le hace su ficha a un cliente que no es alumno, y sugiere a los ya registrados', async () => {
+    perfil = { modulos: ['pagos'], permisos: NADA }
+    const deCliente = {
+      ...FICHA,
+      alumno: { matricula: '', nombre: 'Aceros del Norte' },
+      tercero: 4,
+    }
+    const enviadas = abrir('/pagos/nueva', deCliente, (_, ruta) =>
+      ruta.startsWith('/pagos/terceros/?q=')
+        ? [[{ id: 4, nombre: 'Aceros del Norte' }]]
+        : undefined,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Cliente que no es alumno' }))
+    expect(screen.queryByLabelText('Matrícula')).toBeNull()
+    escribir('Nombre de la persona o empresa', 'aceros')
+    await waitFor(() =>
+      expect(document.querySelector('#clientes option')).toHaveValue('Aceros del Norte'),
+    )
+    await screen.findByRole('option', { name: /Constancia/ })
+    escribir('Qué va a pagar', '3')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText('No es alumno')).toBeInTheDocument()
+    expect(enviadas).toEqual([
+      { ruta: '/pagos/fichas/', cuerpo: { cliente: 'aceros', concepto: 3 } },
+    ])
+    expect(screen.queryByText('Documento que se entrega')).toBeNull() // las constancias son de alumnos
+    expect(screen.getByRole('link', { name: 'Ver todo lo que ha pagado' })).toHaveAttribute(
+      'href',
+      '/pagos/cliente/4',
+    )
   })
 
   it('guarda el recibo oficial del pago, con su PDF si lo trae', async () => {

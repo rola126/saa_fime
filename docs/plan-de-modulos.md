@@ -47,6 +47,7 @@ paso 2 propone sobre todo por el folio del ticket o la clave de rastreo, la matr
 |---|---|---|
 | 1 | Conceptos y precios, fichas, el aviso del alumno (SPEI o foto del ticket), y validar o anular a mano | Hecho; falta el visto bueno |
 | 1 | Lo que pidió al probarlo: la ficha desde la constancia, el historial de cada alumno y el corte de caja | Hecho; falta el visto bueno |
+| 1 | El recibo oficial de cada pago y las fichas de clientes que no son alumnos | Hecho; falta el visto bueno |
 | 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona concilia; lo solo validado, aparte | Hecho con archivos inventados; falta probarlo con uno de Banorte |
 | 3 | Depósitos sin identificar o por devolver, sin pagar, y documentos por elaborar | Pendiente |
 
@@ -65,8 +66,14 @@ por su título y, si no se encuentran, el sistema dice qué títulos vio. El lec
 ingresos; los egresos los pidió para la contabilidad (sección 9).
 
 **Auditorías** (lo dijo ese día): cada ingreso necesita su **recibo oficial** y sus evidencias; factura no. La evidencia ya queda
-junta en la ficha: el renglón del banco, la foto del ticket, quién validó, quién concilió y la constancia. El recibo oficial falta: hay que
-saber si lo da la Universidad y aquí se guarda, o si lo hace este sistema, con qué formato, folio y firma.
+junta en la ficha: el renglón del banco, la foto del ticket, quién validó, quién concilió, la constancia y el recibo oficial.
+El recibo **se hace en un sistema de la Universidad**; aquí solo se guardan su número y su PDF, y la lista «Sin recibo» dice
+cuáles faltan.
+
+**Clientes que no son alumnos** (lo dijo ese día): también se venden cursos y servicios a gente de fuera, sin matrícula. Pidió
+que trabaje como Dolibarr, con clientes y proveedores. Por eso hay una sola lista de **terceros** (`pagos.Tercero`): cada
+persona o empresa se registra una vez. Hoy son clientes y solo llevan su nombre; los proveedores entran en esa misma lista
+cuando haya egresos (sección 9).
 
 **Entrega de la constancia** (también lo pidió ese día): la hace la secretaria, como siempre, y la deja «No pagada»; en la
 ficha elige cuál se entrega. Al validar el pago se libera sola y el alumno la descarga en `/avisar`. Solo se automatizó la
@@ -107,7 +114,7 @@ pagar). Van separados porque quien confirma el pago no debería ser quien entreg
 - Propuesta, sin confirmar con la persona: si en Trámites se escribe **a mano** como recibo una referencia de este módulo,
   comprobar que esté pagada y que sea de ese alumno.
 
-**Por confirmar:** quién da el recibo oficial y cómo es; qué pasa con las becas; quién suple a quien confirma los
+**Por confirmar:** qué más se guarda de un cliente (RFC, teléfono, correo); qué pasa con las becas; quién suple a quien confirma los
 pagos.
 
 ## 2. Extracurriculares
@@ -166,7 +173,9 @@ usan el correo del padrón y si hay matrículas de más de 8 dígitos.
 
 **Primera versión:** catálogo, inscripción con su pago, material por temas, avance y constancia o diploma al terminar.
 
-**Por confirmar:** si también los toman personas externas, si hay exámenes en línea y dónde se guardan los videos.
+También se venden a personas de fuera: la ficha de pago ya les sirve.
+
+**Por confirmar:** si hay exámenes en línea y dónde se guardan los videos.
 
 ## 8. Badges
 
@@ -181,7 +190,9 @@ Lo pidió la persona el 26 de diciembre de 2026: aquí se van a **conciliar los 
 banco de Dolibarr: cada movimiento que aparece en la cuenta se liga con lo que es.
 
 - La conciliación de Pagos ya resuelve los ingresos. Para los egresos hay que leer también la columna de retiros
-  (`backend/pagos/banco.py`) y tener con qué ligarlos: el gasto y su comprobante.
+  (`backend/pagos/banco.py`) y tener con qué ligarlos: el gasto, su **proveedor** y su comprobante.
+- Los proveedores van en la misma lista que los clientes (`pagos.Tercero`), como los terceros de Dolibarr. Falta marcar cuál
+  es cuál y sus datos.
 
 **Por confirmar:** qué lugar le toca entre los módulos, qué gastos se registran, qué comprobante lleva cada uno y quién los
 autoriza.

@@ -2,7 +2,7 @@
 
 from django.contrib import admin
 
-from .models import Ficha, Pago
+from .models import Ficha, Pago, Tercero
 
 
 class SoloLectura(admin.ModelAdmin):
@@ -25,10 +25,17 @@ class SoloLectura(admin.ModelAdmin):
 class FichaAdmin(SoloLectura):
     """Las fichas entregadas."""
 
-    list_display = ("referencia", "alumno", "concepto", "monto", "creada", "vence")
+    list_display = (
+        "referencia", "alumno", "tercero", "concepto", "monto", "creada", "vence",
+    )  # fmt: skip
     list_filter = ("concepto",)
-    list_select_related = ("alumno", "concepto")
-    search_fields = ("referencia", "alumno__matricula", "alumno__nombre")
+    list_select_related = ("alumno", "tercero", "concepto")
+    search_fields = (
+        "referencia",
+        "alumno__matricula",
+        "alumno__nombre",
+        "tercero__nombre",
+    )
 
 
 @admin.register(Pago)
@@ -39,3 +46,10 @@ class PagoAdmin(SoloLectura):
     list_filter = ("fecha",)
     list_select_related = ("ficha", "confirmado_por")
     search_fields = ("ficha__referencia", "clave")
+
+
+@admin.register(Tercero)
+class TerceroAdmin(admin.ModelAdmin):
+    """Clientes que no son alumnos: aquí se corrige un nombre mal escrito."""
+
+    search_fields = ("nombre",)

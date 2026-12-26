@@ -76,7 +76,7 @@ def _aviso(ficha: Ficha, pagina: str) -> Table:
             f"También puedes entrar a <b>{escape(pagina.split('://')[-1])}</b> y "
             f"escribir <b>{formatear_codigo(ficha.codigo)}</b>. Ahí mismo ves si tu "
             "pago ya quedó y descargas tu documento cuando esté listo. Si prefieres, "
-            "avisa en la ventanilla de tu secretaria.",
+            "avisa en la ventanilla de tu secretaria o en la Facultad.",
             TEXTO,
         ),
     ]
@@ -88,9 +88,12 @@ def _aviso(ficha: Ficha, pagina: str) -> Table:
 def generar_ficha(ficha: Ficha, pagina: str) -> bytes:
     """El PDF con los datos, cómo pagar y la ``pagina`` donde se avisa."""
     vence = timezone.localtime(ficha.vence)
+    matricula = " y tu matrícula" if ficha.alumno else ""
     filas = [
         ("Concepto", ficha.concepto.nombre, DATO),
-        ("Alumno", f"{ficha.alumno.nombre} ({ficha.alumno.matricula})", DATO),
+        ("Alumno", f"{ficha.alumno.nombre} ({ficha.alumno.matricula})", DATO)
+        if ficha.alumno
+        else ("A nombre de", ficha.tercero.nombre, DATO),
         ("Monto exacto", f"${ficha.monto:,.2f} MXN", GRANDE),
         ("Paga antes del", f"{fecha_larga(vence)}, {vence:%H:%M} h", DATO),
         ("Banco", "Banorte", DATO),
@@ -123,8 +126,8 @@ def generar_ficha(ficha: Ficha, pagina: str) -> bytes:
         Paragraph(
             "Transfiere el monto exacto por <b>SPEI</b> a la CLABE. Si prefieres, "
             "deposítalo a la cuenta en <b>ventanilla o practicaja</b> de Banorte: "
-            "atrás del ticket escribe tu nombre y tu matrícula, o fírmalo por "
-            "enfrente, y guárdalo.",
+            f"atrás del ticket escribe tu nombre{matricula}, o fírmalo por enfrente, "
+            "y guárdalo.",
             TEXTO,
         ),
         Spacer(1, 10),

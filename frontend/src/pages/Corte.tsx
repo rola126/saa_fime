@@ -23,7 +23,7 @@ export default function Corte() {
       <p className="ayuda">
         Lo <strong>conciliado</strong> ya está en la cuenta del banco. Lo{' '}
         <strong>solo validado</strong> se revisó con su ticket o su transferencia, pero su depósito
-        no está en los movimientos que se han subido. Solo cuenta lo que pagaron los alumnos, por la
+        no está en los movimientos que se han subido. Solo cuenta lo que se pagó con ficha, por la
         fecha del depósito y sin lo anulado.
       </p>
       <CamposPeriodo periodo={periodo} onCambio={setPeriodo} />

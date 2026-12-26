@@ -172,6 +172,19 @@ class ConciliacionTest(BaseDePagos):
                 self.subir_banco((0, descripcion, "80"))
                 self.assertEqual(self.propuestas(), [propuesta])
 
+    def test_tambien_propone_a_alguien_de_fuera_por_su_nombre(self):
+        datos = {"cliente": "Aceros del Norte", "concepto": self.concepto.pk}
+        ruta = "/api/pagos/fichas/"
+        ficha = self.cliente(self.sec).post(ruta, datos, format="json").data
+        self.ficha()
+        # Sin matrícula no hay nada que buscar: el segundo no es suyo.
+        self.subir_banco((0, "SPEI ACEROS DEL NORTE SA", "80"), (0, " , ", "80"))
+        estado = self.estado()
+        propuestas = {d["descripcion"]: d["propuesta"] for d in estado["por_conciliar"]}
+        self.assertEqual(propuestas["SPEI ACEROS DEL NORTE SA"], ficha["id"])
+        self.assertEqual(sum(p is not None for p in propuestas.values()), 1)
+        self.assertEqual(estado["fichas"][0]["alumno"], "Aceros del Norte")
+
     def test_el_folio_cuenta_solo_si_viene_entero(self):
         ficha = self.ficha()
         self.avisar(ficha, "10045")

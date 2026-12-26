@@ -18,7 +18,15 @@ from rest_framework.serializers import ValidationError
 
 from constancias.models import Alumno, Documento, permisos_de
 
-from .models import Concepto, Deposito, Ficha, FotoTicket, Pago, ReciboOficial
+from .models import (
+    Concepto,
+    Deposito,
+    Ficha,
+    FotoTicket,
+    Pago,
+    ReciboOficial,
+    Tercero,
+)
 from .referencia import generar
 
 MAXIMO_PENDIENTES = 2
@@ -42,24 +50,37 @@ def vencimiento(creada: datetime, es_inscripcion: bool) -> datetime:
 
 
 @transaction.atomic
-def crear_ficha(alumno: Alumno, concepto: Concepto, usuario) -> Ficha:
-    """La hace con el siguiente consecutivo; una referencia nunca se reutiliza."""
-    if not re.fullmatch(r"[0-9]{1,8}", alumno.matricula):
+def crear_ficha(
+    concepto: Concepto, usuario, *, alumno: Alumno | None = None, cliente: str = ""
+) -> Ficha:
+    """La hace con el siguiente consecutivo; una referencia nunca se reutiliza.
+
+    Es de un alumno o de un ``cliente`` que no lo es, que se registra si es nuevo.
+    """
+    tercero = None
+    if alumno is None:
+        tercero, _ = Tercero.objects.get_or_create(
+            nombre__iexact=cliente, defaults={"nombre": cliente}
+        )
+    elif not re.fullmatch(r"[0-9]{1,8}", alumno.matricula):
         msg = "El número de ficha solo admite matrículas de hasta 8 números."
         raise ValidationError({"matricula": msg})
-    # Dos peticiones del mismo alumno esperan su turno para contar y numerar.
-    Alumno.objects.select_for_update().get(pk=alumno.pk)
+    # Dos peticiones de la misma persona esperan su turno para contar y numerar.
+    quien = alumno or tercero
+    type(quien).objects.select_for_update().get(pk=quien.pk)
     ahora = timezone.now()
     pendientes = Ficha.objects.filter(
         alumno=alumno, concepto=concepto, vence__gt=ahora
     ).exclude(pagos__in=Pago.objects.filter(anulado=None))
-    if pendientes.count() >= MAXIMO_PENDIENTES:
+    # Una empresa sí puede tener más: una por cada persona que manda.
+    if alumno and pendientes.count() >= MAXIMO_PENDIENTES:
         msg = (
             f"Ya tiene {MAXIMO_PENDIENTES} fichas de este concepto por pagar. "
             "Puede usar una de esas."
         )
         raise ValidationError({"concepto": msg})
-    datos = (timezone.localdate(ahora).year, concepto.clave, alumno.matricula)
+    numero = alumno.matricula if alumno else str(tercero.pk)
+    datos = (timezone.localdate(ahora).year, concepto.clave, numero)
     ultima = (
         Ficha.objects.filter(referencia__startswith=generar(*datos, 1)[:12])
         .order_by("-referencia")
@@ -72,6 +93,7 @@ def crear_ficha(alumno: Alumno, concepto: Concepto, usuario) -> Ficha:
         raise ValidationError({"concepto": msg})
     return Ficha.objects.create(
         alumno=alumno,
+        tercero=tercero,
         concepto=concepto,
         referencia=generar(*datos, consecutivo),
         monto=concepto.precio,
@@ -146,6 +168,8 @@ def _diferencias(ficha: Ficha, fecha: date, monto: Decimal) -> list[str]:
 
 def documentos_para(ficha: Ficha, usuario):
     """Los «No pagados» de ese alumno que esa persona ve y ninguna otra ficha cobra."""
+    if ficha.alumno is None:  # los que no son de un alumno son del personal
+        return Documento.objects.none()
     libres = Q(ficha=None) | Q(ficha__vence__lte=timezone.now(), ficha__avisada=None)
     documentos = Documento.objects.filter(
         libres,

@@ -65,7 +65,7 @@ export default function ReciboOficial({ ficha, recibo, guarda, onCambio }: Props
           <p className="ayuda">
             Lo guardó {recibo.guardado_por}.{' '}
             {recibo.con_pdf
-              ? 'El alumno lo descarga con el código de su ficha.'
+              ? 'Quien pagó lo descarga con el código de su ficha.'
               : 'Falta subir su PDF.'}
           </p>
         </>
@@ -111,28 +111,30 @@ export default function ReciboOficial({ ficha, recibo, guarda, onCambio }: Props
             void guardar()
           }}
         >
-          <Campo etiqueta="Número del recibo" error={errores.campos.folio}>
-            <input
-              value={folio}
-              onChange={(e) => setFolio(e.target.value)}
-              maxLength={40}
-              autoComplete="off"
-              spellCheck={false}
-              autoFocus
-              required
-            />
-          </Campo>
-          <Campo
-            etiqueta="PDF del recibo"
-            ayuda={recibo?.con_pdf ? 'Si no eliges otro, se queda el que ya está.' : undefined}
-            error={errores.campos.pdf}
-          >
-            <input
-              type="file"
-              accept="application/pdf"
-              onChange={(e) => setPdf(e.target.files?.[0])}
-            />
-          </Campo>
+          <div className="edicion-campos">
+            <Campo etiqueta="Número del recibo" error={errores.campos.folio}>
+              <input
+                value={folio}
+                onChange={(e) => setFolio(e.target.value)}
+                maxLength={40}
+                autoComplete="off"
+                spellCheck={false}
+                autoFocus
+                required
+              />
+            </Campo>
+            <Campo
+              etiqueta="PDF del recibo"
+              ayuda={recibo?.con_pdf ? 'Si no eliges otro, se queda el que ya está.' : undefined}
+              error={errores.campos.pdf}
+            >
+              <input
+                type="file"
+                accept="application/pdf"
+                onChange={(e) => setPdf(e.target.files?.[0])}
+              />
+            </Campo>
+          </div>
           {errores.general && (
             <p className="error" role="alert">
               {errores.general}

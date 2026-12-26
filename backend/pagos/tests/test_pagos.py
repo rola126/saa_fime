@@ -30,6 +30,7 @@ from pagos.models import (
     FotoTicket,
     Pago,
     ReciboOficial,
+    Tercero,
 )
 from pagos.referencia import generar
 from pagos.services import vencimiento
@@ -582,6 +583,64 @@ class PagosTest(BaseDePagos):
         self.assertEqual(self.buscar(estado="vencida"), [r])
         self.assertEqual(len(self.buscar()), 2)
 
+    # --- a quien no es alumno: un curso o un servicio -----------------------
+    def de_fuera(self, cliente="Aceros del Norte", **extra):
+        datos = {"cliente": cliente, "concepto": self.concepto.pk, **extra}
+        return self.cliente(self.sec).post(RUTA, datos, format="json")
+
+    def test_se_cobra_a_alguien_de_fuera_y_se_registra_una_sola_vez(self):
+        r = self.de_fuera()
+        self.assertEqual((r.status_code, r.data["situacion"]), (201, "por_pagar"))
+        self.assertEqual(
+            r.data["alumno"], {"matricula": "", "nombre": "Aceros del Norte"}
+        )
+        # Una empresa paga varios lugares del mismo curso.
+        otras = [self.de_fuera("  ACEROS  del norte ").data for _ in range(2)]
+        tercero = Tercero.objects.get()
+        self.assertEqual({f["tercero"] for f in otras}, {tercero.pk})
+        numeros = {r.data["referencia"], *(f["referencia"] for f in otras)}
+        self.assertEqual(len(numeros), 3)
+        self.assertEqual(r.data["referencia"][4:12], f"{tercero.pk:0>8}")
+        self.assertEqual(len(self.buscar(q="aceros")), 3)
+
+        sec = self.cliente(self.sec)
+        self.assertEqual(
+            sec.get("/api/pagos/terceros/", {"q": "norte"}).data,
+            [{"id": tercero.pk, "nombre": "Aceros del Norte"}],
+        )
+        self.confirmar(r.data)
+        historial = sec.get(f"/api/pagos/terceros/{tercero.pk}/pagos/").data
+        self.assertEqual((historial["total"], historial["a_mano"]), ("80.00", []))
+        self.assertEqual(sec.get("/api/pagos/terceros/0/pagos/").status_code, 404)
+
+        ficha = Ficha.objects.get(pk=otras[0]["id"])
+        hoja = generar_ficha(ficha, "https://prueba.test/avisar")
+        self.assertTrue(hoja.startswith(b"%PDF"))
+        self.como_alumno(otras[0], **SPEI)
+        evento = Evento.objects.get(accion="Avisó que ya pagó")
+        self.assertEqual(evento.usuario, "cliente")
+
+    def test_la_ficha_es_de_un_alumno_o_de_alguien_de_fuera(self):
+        for datos in ({"matricula": "25059812"}, {"cliente": "  "}, {"cliente": "漢"}):
+            with self.subTest(datos):
+                self.assertEqual(self.de_fuera(**datos).status_code, 400)
+        r = self.cliente(self.sec).post(RUTA, {"concepto": self.concepto.pk})
+        self.assertEqual((r.status_code, list(r.data)), (400, ["matricula"]))
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Ficha.objects.create(
+                concepto=self.concepto,
+                referencia="1",
+                monto=80,
+                vence=timezone.now(),
+                creada_por=self.sec,
+            )
+        # Las constancias del personal no son de un alumno: no se le entregan.
+        laboral = self.documento()
+        Documento.objects.filter(pk=laboral.pk).update(alumno=None)
+        ficha = self.de_fuera().data
+        ruta = f"{RUTA}{ficha['id']}/documento/"
+        self.assertEqual(self.cliente(self.admin).get(ruta).data, [])
+
     # --- el recibo oficial, que se hace en el sistema de la Universidad -----
     def recibo(self, ficha, folio="UA-100", pdf=None, usuario=None):
         datos = {"folio": folio}
@@ -774,6 +833,7 @@ class PagosTest(BaseDePagos):
         self.enlazar(ficha, self.documento())
         self.confirmar(ficha)
         self.recibo(ficha)
+        self.de_fuera()
         call_command("vaciar_documentos", "--confirmar", stdout=StringIO())
         self.assertEqual((Ficha.objects.count(), Pago.objects.count()), (0, 0))
         self.assertEqual(Concepto.objects.count(), 1)
