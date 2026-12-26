@@ -583,6 +583,8 @@ export interface FichaDePago {
   avisada: string | null
   /** El que escribió el alumno al subir su ticket. */
   folio_ticket: string
+  /** Por qué no se aceptó su último aviso. */
+  rechazo: string
   documento: DocumentoDeFicha | null
   situacion: SituacionFicha
   creada_por: string
@@ -604,7 +606,7 @@ export interface DocumentoDeFicha {
 /** Lo que ve el alumno de su ficha, sin cuenta. */
 export interface AvisoDePago extends Pick<
   FichaDePago,
-  'referencia' | 'concepto' | 'monto' | 'vence' | 'avisada' | 'situacion'
+  'referencia' | 'concepto' | 'monto' | 'vence' | 'avisada' | 'situacion' | 'rechazo'
 > {
   documento: { nombre: string; listo: boolean } | null
 }

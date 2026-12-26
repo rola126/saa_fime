@@ -105,6 +105,12 @@ function pasosDe(f: FichaDePago): Paso[] {
       contenido: <p className="ayuda">{conHora(f.avisada)}</p>,
     })
   }
+  if (f.rechazo && f.situacion !== 'pagada')
+    pasos.push({
+      contacto: 'fundido',
+      titulo: 'Se rechazó su aviso',
+      contenido: <p className="texto-libre">{f.rechazo}</p>,
+    })
   if (f.situacion !== 'pagada')
     pasos.push({
       contacto: CONTACTOS[f.situacion][1],
@@ -405,6 +411,9 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
           <FotosTicket ficha={f} onCambio={cambio} />
           <Circuito pasos={pasosDe(f)} />
           {confirma && !vigente && <FormConfirmar ficha={f} onGuardada={onGuardada} />}
+          {confirma && f.situacion === 'por_rastrear' && (
+            <FormRechazar ficha={f} onGuardada={onGuardada} />
+          )}
           {confirma && vigente && (
             <FormAnular ficha={f} pago={vigente.id} onGuardada={onGuardada} />
           )}
@@ -517,6 +526,91 @@ function FormConfirmar({ ficha, onGuardada }: FormFichaProps) {
       <div className="acciones">
         <button className="btn" disabled={guardando}>
           {guardando ? 'Guardando…' : 'Confirmar pago'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+const MOTIVOS = [
+  'No encontramos el depósito en el banco.',
+  'El monto no es el de la ficha.',
+  'La foto del ticket no se lee.',
+  'El folio no es el del ticket.',
+  'El ticket no lleva tu nombre y matrícula ni tu firma.',
+  'Ese ticket ya se usó para otro pago.',
+]
+
+/** No se pudo validar el aviso: el alumno lee el motivo en su página y avisa otra vez. */
+function FormRechazar({ ficha, onGuardada }: FormFichaProps) {
+  const [abierto, setAbierto] = useState(false)
+  const [elegido, setElegido] = useState('')
+  const [escrito, setEscrito] = useState('')
+  const [errores, setErrores] = useState(SIN_ERRORES)
+  const [guardando, setGuardando] = useState(false)
+  const otro = elegido === 'otro'
+
+  async function guardar() {
+    setGuardando(true)
+    setErrores(SIN_ERRORES)
+    try {
+      await api.post(`/pagos/fichas/${ficha.id}/rechazar/`, { motivo: otro ? escrito : elegido })
+      onGuardada('Se rechazó el aviso. El alumno ya puede ver el motivo.')
+    } catch (e) {
+      setErrores(erroresDeFormulario(e))
+      setGuardando(false)
+    }
+  }
+
+  if (!abierto)
+    return (
+      <button className="btn secundario" onClick={() => setAbierto(true)}>
+        Rechazar el aviso
+      </button>
+    )
+  return (
+    <form
+      className="edicion"
+      aria-label="Rechazar el aviso"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void guardar()
+      }}
+    >
+      <Campo
+        etiqueta="¿Por qué se rechaza?"
+        ayuda="El alumno lo lee con el código de su ficha y puede avisar otra vez."
+        error={otro ? '' : errores.campos.motivo}
+      >
+        <select value={elegido} onChange={(e) => setElegido(e.target.value)} autoFocus required>
+          <option value="">Elige una opción</option>
+          {MOTIVOS.map((m) => (
+            <option key={m}>{m}</option>
+          ))}
+          <option value="otro">Otro motivo, lo escribo</option>
+        </select>
+      </Campo>
+      {otro && (
+        <Campo etiqueta="Escribe el motivo" error={errores.campos.motivo}>
+          <input
+            value={escrito}
+            maxLength={300}
+            onChange={(e) => setEscrito(e.target.value)}
+            required
+          />
+        </Campo>
+      )}
+      {errores.general && (
+        <p className="error" role="alert">
+          {errores.general}
+        </p>
+      )}
+      <div className="acciones">
+        <button className="btn" disabled={guardando}>
+          {guardando ? 'Guardando…' : 'Rechazar y avisarle'}
+        </button>
+        <button type="button" className="btn secundario" onClick={() => setAbierto(false)}>
+          Cancelar
         </button>
       </div>
     </form>

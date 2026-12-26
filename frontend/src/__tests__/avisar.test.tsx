@@ -21,6 +21,7 @@ const FICHA: AvisoDePago = {
   avisada: null,
   situacion: 'por_pagar',
   documento: null,
+  rechazo: '',
 }
 const AVISADA: AvisoDePago = {
   ...FICHA,
@@ -98,6 +99,15 @@ describe('El alumno avisa que ya pagó', () => {
         fotos: ['data:image/jpeg;base64,a1600', 'data:image/jpeg;base64,b1600'],
       },
     ])
+  })
+
+  it('si se rechazó, lee por qué y puede avisar otra vez', async () => {
+    abrir('/avisar/ABCDEFGHJKMN', respuesta({ ...FICHA, rechazo: 'La foto no se lee.' }))
+    expect(await screen.findByText('La foto no se lee.')).toBeInTheDocument()
+    expect(screen.getByText('No pudimos validar tu pago')).toBeInTheDocument()
+    expect(screen.getByText('Avísanos otra vez')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '¿Cómo pagaste?' })).toBeInTheDocument()
+    expect(screen.getByText(/ventanilla de tu secretaria/)).toBeInTheDocument()
   })
 
   it('una pagada ya no pide avisar', async () => {

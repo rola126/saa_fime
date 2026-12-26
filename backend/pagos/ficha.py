@@ -74,7 +74,8 @@ def _aviso(ficha: Ficha, pagina: str) -> Table:
             "Escanea este código y dinos si fue por SPEI o sube la foto de tu ticket. "
             f"También puedes entrar a <b>{escape(pagina.split('://')[-1])}</b> y "
             f"escribir <b>{formatear_codigo(ficha.codigo)}</b>. Ahí mismo ves si tu "
-            "pago ya quedó y descargas tu documento cuando esté listo.",
+            "pago ya quedó y descargas tu documento cuando esté listo. Si prefieres, "
+            "avisa en la ventanilla de tu secretaria.",
             TEXTO,
         ),
     ]

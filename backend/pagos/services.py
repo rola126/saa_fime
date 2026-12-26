@@ -84,8 +84,19 @@ def anotar_aviso(ficha: Ficha, avisada: bool) -> None:
     if ficha.pago:
         raise ValidationError({"detail": "Esta ficha ya estaba pagada."})
     ficha.avisada = timezone.now() if avisada else None
-    ficha.folio_ticket = ""
-    ficha.save(update_fields=["avisada", "folio_ticket"])
+    ficha.folio_ticket = ficha.rechazo = ""
+    ficha.save(update_fields=["avisada", "folio_ticket", "rechazo"])
+
+
+@transaction.atomic
+def rechazar_aviso(ficha: Ficha, motivo: str) -> None:
+    """No se pudo validar: se le dice por qué, y puede avisar otra vez."""
+    ficha = Ficha.objects.select_for_update().get(pk=ficha.pk)
+    if not ficha.avisada:
+        raise ValidationError({"detail": "Esta ficha no tiene un aviso que rechazar."})
+    anotar_aviso(ficha, False)
+    ficha.rechazo = motivo
+    ficha.save(update_fields=["rechazo"])
 
 
 @transaction.atomic
@@ -95,6 +106,7 @@ def avisar_alumno(ficha: Ficha, *, folio: str = "", fotos: list[bytes] = ()) -> 
     if ficha.avisada:
         raise ValidationError({"detail": "Ya habías avisado: lo estamos revisando."})
     anotar_aviso(ficha, True)
+    ficha.fotos.all().delete()  # las de un aviso rechazado: estas las reemplazan
     if folio:
         ficha.folio_ticket = folio
         ficha.save(update_fields=["folio_ticket"])

@@ -40,6 +40,7 @@ const FICHA: FichaDePago = {
   vence: '2026-12-23T16:00:00Z',
   avisada: null,
   folio_ticket: '',
+  rechazo: '',
   documento: null,
   situacion: 'por_pagar',
   creada_por: 'sec1',
@@ -247,6 +248,36 @@ describe('Fichas de pago', () => {
     abrir('/pagos/1', { ...PAGADA, documento })
     expect(await screen.findByText(/Ya se liberó/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Quitar el documento' })).toBeNull()
+  })
+
+  it.each([
+    ['El monto no es el de la ficha.', '', 'El monto no es el de la ficha.'],
+    ['otro', 'Pasa a caja con tu ticket.', 'Pasa a caja con tu ticket.'],
+  ])(
+    'rechaza el aviso con un motivo de la lista o escrito: %s',
+    async (opcion, escrito, motivo) => {
+      perfil = CAJA
+      const enviadas = abrir('/pagos/1', { ...FICHA, situacion: 'por_rastrear' })
+      fireEvent.click(await screen.findByRole('button', { name: 'Rechazar el aviso' }))
+      escribir('¿Por qué se rechaza?', opcion)
+      if (escrito) escribir('Escribe el motivo', escrito)
+      else expect(screen.queryByLabelText('Escribe el motivo')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Rechazar y avisarle' }))
+      expect(await screen.findByText(/ya puede ver el motivo/)).toBeInTheDocument()
+      expect(enviadas).toEqual([{ ruta: '/pagos/fichas/1/rechazar/', cuerpo: { motivo } }])
+    },
+  )
+
+  it('solo se rechaza lo avisado, y el recorrido dice por qué', async () => {
+    perfil = CAJA
+    abrir('/pagos/1', { ...FICHA, rechazo: 'La foto no se lee.' })
+    expect(await screen.findByText('La foto no se lee.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Rechazar el aviso' })).toBeNull()
+    cleanup()
+    perfil = { modulos: ['pagos'], permisos: NADA }
+    abrir('/pagos/1', { ...FICHA, situacion: 'por_rastrear' })
+    await screen.findByText('Falta encontrar el depósito')
+    expect(screen.queryByRole('button', { name: 'Rechazar el aviso' })).toBeNull()
   })
 
   it('trae puesto el folio que escribió el alumno, para compararlo', async () => {

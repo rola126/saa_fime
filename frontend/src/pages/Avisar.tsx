@@ -105,13 +105,24 @@ function Avance({ ficha, codigo }: { ficha: AvisoDePago; codigo: string }) {
     <div aria-live="polite">
       <Circuito
         pasos={[
+          ...(ficha.rechazo && !pagada
+            ? [
+                {
+                  contacto: 'fundido' as const,
+                  titulo: 'No pudimos validar tu pago',
+                  contenido: <p className="texto-libre">{ficha.rechazo}</p>,
+                },
+              ]
+            : []),
           {
             contacto: avisada ? 'cerrado' : 'abierto',
             titulo: ficha.avisada
               ? 'Avisaste que ya pagaste'
               : pagada
                 ? 'Ya pagaste'
-                : 'Falta que nos avises',
+                : ficha.rechazo
+                  ? 'Avísanos otra vez'
+                  : 'Falta que nos avises',
             contenido: ficha.avisada ? (
               <p className="ayuda">{conHora(ficha.avisada)}</p>
             ) : (
@@ -180,6 +191,7 @@ function FormAviso({ codigo, onAvisado }: FormAvisoProps) {
   return (
     <section>
       <h2>¿Cómo pagaste?</h2>
+      <p className="ayuda">Si prefieres, avisa en la ventanilla de tu secretaria.</p>
       <div className="acciones">
         <button
           className="btn"

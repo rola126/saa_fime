@@ -85,8 +85,8 @@ class FichaSerializer(serializers.ModelSerializer):
         model = Ficha
         fields = [
             "id", "referencia", "alumno", "concepto", "monto", "creada", "vence",
-            "avisada", "folio_ticket", "situacion", "creada_por", "pagos", "fotos",
-            "documento",
+            "avisada", "folio_ticket", "rechazo", "situacion", "creada_por",
+            "pagos", "fotos", "documento",
         ]  # fmt: skip
 
 
@@ -155,7 +155,7 @@ class AvisoPublicoSerializer(serializers.ModelSerializer):
         model = Ficha
         fields = [
             "referencia", "concepto", "monto", "vence", "avisada", "situacion",
-            "documento",
+            "documento", "rechazo",
         ]  # fmt: skip
 
     def get_documento(self, ficha) -> dict | None:
@@ -203,6 +203,12 @@ class ConfirmarSerializer(serializers.Serializer):
         if valor > timezone.localdate():
             raise serializers.ValidationError("La fecha no puede ser futura.")
         return valor
+
+
+class RechazarSerializer(serializers.Serializer):
+    """Por qué no se acepta el aviso. Lo lee el alumno."""
+
+    motivo = serializers.CharField(max_length=300)
 
 
 class AnularSerializer(serializers.Serializer):

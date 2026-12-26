@@ -18,8 +18,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Ahora:** el módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1), por pasos. Hecho el 1, falta su visto bueno:
   conceptos y precios, fichas, y confirmar o anular a mano. El alumno avisa desde su celular, sin cuenta, con el QR o el código
   de su ficha (`/avisar`): dice que fue por SPEI o sube la foto de su ticket, marcado con su nombre o su firma, y ve «en
-  revisión» hasta que una persona confirma. La constancia la hace antes la secretaria, «No pagada»; al confirmar se libera sola
-  y el alumno la descarga ahí mismo. Banorte no deja poner referencia: los 15 dígitos son solo el número de ficha.
+  revisión» hasta que una persona confirma o lo rechaza con su motivo; también puede avisar en la ventanilla de su
+  secretaria. La constancia la hace antes la secretaria, «No pagada»; al confirmar se libera sola y el alumno la descarga ahí
+  mismo. Banorte no deja poner referencia: los 15 dígitos son solo el número de ficha.
   Sigue el 2: subir el estado de cuenta para que el sistema proponga y una persona confirme (el banco no manda nada). Está
   detenido: ella todavía no sabe cómo baja el archivo. Falta también que diga el horario de atención y cuánto tarda la revisión.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los

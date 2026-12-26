@@ -33,6 +33,7 @@ from .serializers import (
     FichaSerializer,
     FotoSerializer,
     NuevaFichaSerializer,
+    RechazarSerializer,
 )
 
 
@@ -189,6 +190,14 @@ class FichaViewSet(
         services.confirmar_pago(
             self.get_object(), request.user, **entrada.validated_data
         )
+        return self._respuesta(pk)
+
+    @action(detail=True, methods=["post"], permission_classes=[ConfirmaPagos])
+    def rechazar(self, request, pk=None):
+        """No acepta el aviso del alumno y le dice por qué."""
+        entrada = RechazarSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        services.rechazar_aviso(self.get_object(), **entrada.validated_data)
         return self._respuesta(pk)
 
     @action(detail=True, methods=["post"], permission_classes=[ConfirmaPagos])

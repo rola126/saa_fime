@@ -26,6 +26,7 @@ ACCIONES = {
     ("ficha-foto", "DELETE"): "Quitó la foto de un ticket",
     ("ficha-documento", "POST"): "Eligió el documento de una ficha",
     ("ficha-confirmar", "POST"): "Confirmó un pago",
+    ("ficha-rechazar", "POST"): "Rechazó el aviso de un pago",
     ("ficha-anular", "POST"): "Anuló la confirmación de un pago",
     ("concepto-list", "POST"): "Creó un concepto de pago",
     ("concepto-detail", "PATCH"): "Cambió un concepto de pago",

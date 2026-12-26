@@ -48,7 +48,9 @@ salen junto a donde se sube la foto y en la ficha impresa.
 
 **Aviso del alumno** (lo pidió la persona el 26 de diciembre de 2026, para validar más rápido): con el QR o el código de su
 ficha abre `/avisar`, sin cuenta, y dice que fue por SPEI o sube su ticket con el folio. Se le contesta «en revisión», nunca
-«pagado», hasta que una persona confirma. El código es al azar porque la referencia se puede adivinar.
+«pagado», hasta que una persona confirma. El código es al azar porque el número de ficha se puede adivinar. También puede
+avisar en la ventanilla de su secretaria. Si no se puede validar, se rechaza con un motivo (de una lista o escrito a mano), el
+alumno lo lee ahí y avisa otra vez.
 
 **Entrega de la constancia** (también lo pidió ese día): la hace la secretaria, como siempre, y la deja «No pagada»; en la
 ficha elige cuál se entrega. Al confirmar el pago se libera sola y el alumno la descarga en `/avisar`. Solo se automatizó la

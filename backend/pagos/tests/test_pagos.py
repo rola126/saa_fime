@@ -336,6 +336,36 @@ class PagosTest(TestCase):
         self.avisar(ficha, False)  # si se equivocó, puede avisar de nuevo
         self.assertEqual(self.como_alumno(ficha, forma="spei").status_code, 200)
 
+    def rechazar(self, ficha, motivo="La foto no se lee.", usuario=None):
+        ruta = f"{RUTA}{ficha['id']}/rechazar/"
+        datos = {"motivo": motivo}
+        return self.cliente(usuario or self.caja).post(ruta, datos, format="json")
+
+    def test_al_rechazar_el_alumno_lee_por_que_y_puede_avisar_otra_vez(self):
+        ficha, cara = self.ficha(), data_url(imagen())
+        self.assertEqual(self.rechazar(ficha).status_code, 400)  # no ha avisado
+        ticket = {"forma": "ticket", "folio": "T1", "fotos": [cara, cara]}
+        self.como_alumno(ficha, **ticket)
+        self.assertEqual(self.rechazar(ficha, usuario=self.sec).status_code, 403)
+        self.assertEqual(list(self.rechazar(ficha, motivo=" ").data), ["motivo"])
+        r = self.rechazar(ficha)
+        self.assertEqual((r.status_code, r.data["situacion"]), (200, "por_pagar"))
+        r = self.como_alumno(ficha)
+        self.assertEqual(
+            (r.data["rechazo"], r.data["avisada"]), ("La foto no se lee.", None)
+        )
+        evento = Evento.objects.get(accion="Rechazó el aviso de un pago")
+        self.assertEqual(evento.detalle, "motivo: La foto no se lee.")
+        for _ in range(3):  # las fotos nuevas reemplazan a las rechazadas
+            r = self.como_alumno(ficha, **ticket)
+            self.assertEqual((r.status_code, r.data["rechazo"]), (200, ""))
+            self.assertEqual(FotoTicket.objects.count(), 2)
+            self.rechazar(ficha)
+        self.como_alumno(ficha, forma="spei")
+        self.assertEqual(FotoTicket.objects.count(), 0)
+        self.confirmar(ficha)
+        self.assertEqual(self.rechazar(ficha).status_code, 400)
+
     def test_sin_el_codigo_o_con_el_modulo_apagado_no_hay_nada(self):
         ficha = self.ficha()
         for codigo in (ficha["referencia"], "ABCDEFGHJKMN"):
