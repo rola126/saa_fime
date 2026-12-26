@@ -235,3 +235,43 @@ describe('Emitir con los datos de un documento cancelado', () => {
     expect(screen.queryByText(/Con los datos del documento cancelado/)).not.toBeInTheDocument()
   })
 })
+
+describe('Emitir: aviso de documento repetido', () => {
+  it('avisa si el alumno ya tiene uno igual, y no impide hacer otro', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:hoja')
+    URL.revokeObjectURL = vi.fn()
+    vi.spyOn(globalThis, 'fetch').mockImplementation((entrada) => {
+      const url = String(entrada)
+      if (url.includes('/tipos/')) return Promise.resolve(json(tipos))
+      if (url.includes('/carreras/')) return Promise.resolve(json(carreras))
+      if (url.includes('/alumnos/1234567/'))
+        return Promise.resolve(
+          json({
+            matricula: '1234567',
+            nombre: 'JUAN PEREZ',
+            carrera: 'Ingeniería Mecánica Eléctrica',
+            plan: '966',
+            estado: 'activo',
+            semestre: null,
+            situacion: '',
+            recientes: [{ tipo: 3, fecha: '2026-12-20T18:00:00Z', emitido_por: 'sofia' }],
+          }),
+        )
+      return Promise.resolve(json({}))
+    })
+    await abrirFormulario()
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Matrícula'), { target: { value: '1234567' } })
+    fireEvent.blur(screen.getByLabelText('Matrícula'))
+    await screen.findByDisplayValue('JUAN PEREZ')
+    expect(screen.queryByText(/Ya tiene este documento/)).not.toBeInTheDocument() // es de otro tipo
+
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '3' } })
+    const aviso =
+      'Ya tiene este documento: lo hizo sofia el 20/12/2026. Haz otro solo si lo necesita.'
+    expect(screen.getByText(aviso)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar la hoja' }))
+    expect(await screen.findByRole('button', { name: 'Generar documento' })).toBeEnabled()
+    expect(screen.getByText(aviso)).toBeInTheDocument()
+  })
+})

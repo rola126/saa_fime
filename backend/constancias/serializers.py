@@ -1,7 +1,7 @@
 """Serializadores de la API."""
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
@@ -117,17 +117,36 @@ class EmpleadoConsultaSerializer(serializers.ModelSerializer):
         ]  # fmt: skip
 
 
+DIAS_RECIENTE = 30  # hasta cuándo se avisa que el alumno ya tiene un documento igual
+
+
 class AlumnoConsultaSerializer(serializers.ModelSerializer):
     """Alumno para autocompletar el formulario: sus datos y lo que dice el padrón."""
 
     situacion = serializers.CharField(read_only=True)
+    recientes = serializers.SerializerMethodField()
 
     class Meta:
         model = Alumno
         fields = [
             "matricula", "nombre", "carrera", "plan", "estado", "semestre",
-            "situacion",
+            "situacion", "recientes",
         ]  # fmt: skip
+
+    def get_recientes(self, obj) -> list[dict]:
+        """Sus documentos vigentes de hace poco, para avisar antes de repetir uno.
+
+        Cuentan los de cualquiera: lo común es que dos personas hagan el mismo. Solo
+        van los tipos que puede emitir quien pregunta.
+        """
+        permisos = permisos_de(self.context["request"].user)
+        desde = timezone.now() - timedelta(days=DIAS_RECIENTE)
+        recientes = obj.documento_set.filter(cancelado=False, fecha__gte=desde)
+        return [
+            {"tipo": d.tipo_id, "fecha": d.fecha, "emitido_por": str(d.emitido_por)}
+            for d in recientes.select_related("tipo", "emitido_por")
+            if permisos.puede_emitir(d.tipo)
+        ]
 
 
 def _mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:

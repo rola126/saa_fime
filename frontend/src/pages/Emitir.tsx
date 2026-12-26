@@ -134,6 +134,15 @@ function Formulario({ de }: { de: string | null }) {
   const duracion = planes.find((p) => p.clave === datosAlumno.plan)?.duracion_semestres
   const aviso = avisoDelPadron(padron, consulta, tipo ? tipo.acepta_planes_inactivos : null)
 
+  // Avisa sin impedirlo: a veces sí necesita otro.
+  const repetido = paraEmpleado ? null : registrado?.recientes.find((d) => d.tipo === tipo?.id)
+  const avisoRepetido = repetido && (
+    <p className="aviso-padron alerta" role="status">
+      Ya tiene este documento: lo hizo {repetido.emitido_por} el{' '}
+      {new Date(repetido.fecha).toLocaleDateString('es-MX')}. Haz otro solo si lo necesita.
+    </p>
+  )
+
   /** Aplica una carrera/plan y limpia el semestre si ya no cabe en el plan. */
   function aplicarSeleccion(nombreCarrera: string, clave: string, acepta = aceptaInactivos) {
     const sel = normalizarSeleccion(carreras, nombreCarrera, clave, acepta)
@@ -227,6 +236,7 @@ function Formulario({ de }: { de: string | null }) {
           Así va a quedar. Ya generada no se puede editar: si algo está mal, se cancela y se hace
           otra.
         </p>
+        {avisoRepetido}
         <div className="acciones acciones-hoja">
           {/* Los celulares con Android no muestran un PDF dentro de la página. */}
           {!navigator.pdfViewerEnabled && (
@@ -334,6 +344,7 @@ function Formulario({ de }: { de: string | null }) {
                 {aviso.texto}
               </p>
             )}
+            {avisoRepetido}
             {registrado && (
               <p className="ayuda">
                 Lo que ya está registrado no se cambia aquí; si algo está mal, lo corrige el

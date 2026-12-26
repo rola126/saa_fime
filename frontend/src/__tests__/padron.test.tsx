@@ -105,6 +105,7 @@ describe('avisoDelPadron', () => {
     estado,
     semestre: 4,
     situacion: 'irregular',
+    recientes: [],
   })
 
   it('sin padrón cargado o sin consulta no dice nada', () => {
@@ -170,6 +171,7 @@ describe('desdePadron', () => {
     estado: 'activo',
     semestre: 6,
     situacion: 'irregular',
+    recientes: [],
   }
 
   it('sugiere el semestre y la situación académica', () => {
@@ -626,6 +628,7 @@ describe('Emitir con padrón', () => {
     estado: 'activo',
     semestre: 4,
     situacion: 'irregular',
+    recientes: [],
   }
   const CARGADO: PadronEstado = { cargado: true, ciclo: '202620271', fecha: '20-dic.-2026' }
 

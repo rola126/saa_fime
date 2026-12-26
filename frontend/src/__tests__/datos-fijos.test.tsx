@@ -49,6 +49,7 @@ const registrado = {
   estado: 'activo',
   semestre: null,
   situacion: '',
+  recientes: [],
 }
 const periodo = {
   id: 7,

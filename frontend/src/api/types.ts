@@ -21,6 +21,8 @@ export interface AlumnoConsulta extends Alumno {
   estado: EstadoAlumno
   semestre: number | null
   situacion: 'regular' | 'irregular' | ''
+  /** Sus documentos vigentes del último mes, los haya hecho quien los haya hecho. */
+  recientes: { tipo: number; fecha: string; emitido_por: string }[]
 }
 
 export interface Plan {

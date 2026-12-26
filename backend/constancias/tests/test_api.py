@@ -185,6 +185,27 @@ class ApiTest(TestCase):
         self.assertTrue(self.emitir().data["folio"].endswith("-00001"))
         letrero.assert_called_once()  # el documento de verdad sale sin letrero
 
+    def test_la_matricula_dice_que_documentos_tiene_de_hace_poco(self):
+        def recientes(usuario):
+            ruta = f"/api/alumnos/{ALUMNO['matricula']}/"
+            return self.cliente(usuario).get(ruta).data["recientes"]
+
+        self.emitir()
+        doc = Documento.objects.get()
+        # sec2 solo ve lo que emite, pero sí se entera de que ya lo hizo sec1
+        esperado = [{"tipo": self.tipo.pk, "fecha": doc.fecha, "emitido_por": "sec1"}]
+        self.assertEqual(recientes(self.sec2), esperado)
+        self.assertEqual(recientes(self.admin), esperado)
+        # si no puede emitir ese documento, no se le dice
+        self.sec2.permisos.documentos_quitados.add(self.tipo)
+        self.assertEqual(recientes(self.sec2), [])
+        # ni cuentan los de hace más de un mes, ni los cancelados
+        hace = timezone.now() - timedelta(days=31)
+        Documento.objects.update(fecha=hace)
+        self.assertEqual(recientes(self.admin), [])
+        Documento.objects.update(fecha=doc.fecha, cancelado=True)
+        self.assertEqual(recientes(self.admin), [])
+
     def test_se_busca_como_la_gente_escribe(self):
         alumno = {**ALUMNO, "nombre": "NÚÑEZ GARZA ANA SOFÍA"}
         r = self.emitir(alumno=alumno, recibo="B-778")
