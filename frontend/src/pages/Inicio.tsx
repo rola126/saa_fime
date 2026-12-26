@@ -78,6 +78,7 @@ export default function Inicio() {
   const tramites = usa(perfil, 'tramites')
   const mantenimiento = usa(perfil, 'mantenimiento')
   const pagos = usa(perfil, 'pagos')
+  const rastrea = perfil?.es_admin || perfil?.permisos?.confirma_pagos
   const veReportes = tramites && (perfil?.es_admin || perfil?.permisos?.ve_reportes)
   const emite = tramites && perfil?.permisos?.emite !== false
   const cobrar = useDatos<Pagina<Documento>>(
@@ -93,7 +94,7 @@ export default function Inicio() {
     CADA_MINUTO,
   )
   const fichas = useDatos<Pagina<FichaDePago>>(
-    pagos ? '/pagos/fichas/?estado=por_pagar' : null,
+    pagos ? `/pagos/fichas/?estado=${rastrea ? 'por_rastrear' : 'por_pagar'}` : null,
     ERROR,
     CADA_MINUTO,
   )
@@ -170,10 +171,11 @@ export default function Inicio() {
         )}
         {fichas.datos && (
           <Ramal
-            a="/pagos"
+            a={rastrea ? '/pagos?estado=por_rastrear' : '/pagos'}
             valor={fichas.datos.count}
-            texto="Fichas por pagar"
+            texto={rastrea ? 'Transferencias por rastrear' : 'Fichas por pagar'}
             nota={fichas.datos.count ? 'Falta confirmar su pago' : 'Ninguna pendiente'}
+            atencion={rastrea && fichas.datos.count > 0}
           />
         )}
         {alumnos.datos && (

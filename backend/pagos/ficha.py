@@ -98,14 +98,14 @@ def generar_ficha(ficha: Ficha) -> bytes:
         Paragraph("Si pagas por transferencia (SPEI)", SUBTITULO),
         Paragraph(
             "Transfiere el monto exacto a la CLABE y escribe los 15 dígitos de la "
-            "referencia en <b>Concepto de pago</b>. Imprime tu comprobante y tráelo a "
-            "la Facultad.",
+            "referencia en <b>Concepto de pago</b>. Luego avisa en la Facultad que ya "
+            "lo hiciste: no hace falta traer recibo.",
             TEXTO,
         ),
         Spacer(1, 14),
         Paragraph(
-            "Esta ficha no comprueba el pago: la Facultad lo confirma con tu recibo y "
-            "el estado de cuenta.",
+            "Esta ficha no comprueba el pago: la Facultad lo confirma con su estado de "
+            "cuenta.",
             ETIQUETA,
         ),
     ]

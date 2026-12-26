@@ -30,12 +30,13 @@ cuando haya tres o cuatro con datos reales.
 **Primera versión:** lo que hace el personal. El alumno sube su comprobante y paga desde su cuenta cuando exista el portal.
 
 **Cómo se confirma** (lo decidió la persona el 26 de diciembre de 2026): el banco no manda nada. La facultad sube el estado de
-cuenta y coteja contra él y contra los recibos en físico que traen los alumnos. Siempre confirma una persona.
+cuenta y coteja contra él y contra los recibos en físico que traen los alumnos. Por SPEI no hay recibo: el alumno solo avisa
+que ya lo hizo y la persona lo rastrea. Siempre confirma una persona.
 
 | Paso | Qué | Estado |
 |---|---|---|
-| 1 | Conceptos y precios, fichas, y confirmar o anular a mano | Hecho; falta el visto bueno |
-| 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona confirma | Falta saber cómo viene el archivo |
+| 1 | Conceptos y precios, fichas, el aviso de transferencia, y confirmar o anular a mano | Hecho; falta el visto bueno |
+| 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona confirma | La persona todavía no sabe cómo baja el archivo |
 | 3 | Depósitos sin identificar o por devolver, sin pagar, y documentos por elaborar | Pendiente |
 
 En pantalla, **ficha de pago** es la hoja que da la facultad y **recibo**, el papel que da el banco. Lo de abajo es lo que se
@@ -67,7 +68,7 @@ pagar). Van separados porque quien confirma el pago no debería ser quien entreg
 - No hay campo de estado: «por pagar», «vencida» y «pagada» salen del pago y del plazo. Los días festivos no se descuentan.
 - Usar el `Alumno` de este sistema (`constancias.Alumno`). Su matrícula admite 20 caracteres y la referencia solo 8 dígitos:
   si no cabe, avisar en lugar de fallar.
-- Sin `Comprobante`, sin el estado «En revisión» y sin la entrada propia: eso es del portal de los alumnos.
+- Sin `Comprobante` (el aviso de transferencia lo anota el personal hasta que haya portal) y sin la entrada propia: eso es del portal de los alumnos.
 - La cuenta de banco va en variables de entorno (`CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE`), nunca en el código.
 - Propuesta, sin confirmar con la persona: si en Trámites se escribe como recibo una referencia de este módulo, comprobar
   que esté pagada y que sea de ese alumno.

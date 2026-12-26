@@ -66,7 +66,7 @@ class FichaSerializer(serializers.ModelSerializer):
         model = Ficha
         fields = [
             "id", "referencia", "alumno", "concepto", "monto", "creada", "vence",
-            "situacion", "creada_por", "pagos",
+            "avisada", "situacion", "creada_por", "pagos",
         ]  # fmt: skip
 
 
@@ -84,8 +84,14 @@ class NuevaFichaSerializer(serializers.Serializer):
     )
 
 
+class AvisoSerializer(serializers.Serializer):
+    """Si el alumno avisó que ya transfirió; ``false`` lo quita."""
+
+    avisada = serializers.BooleanField()
+
+
 class ConfirmarSerializer(serializers.Serializer):
-    """Lo que dicen el recibo del banco y el estado de cuenta."""
+    """Lo que dice el estado de cuenta."""
 
     # Una sola forma de escribirla: así se nota si el mismo depósito ya se usó.
     clave = serializers.RegexField(

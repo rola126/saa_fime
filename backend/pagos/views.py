@@ -20,6 +20,7 @@ from .models import Concepto, Ficha, Pago
 from .serializers import (
     AlumnoSerializer,
     AnularSerializer,
+    AvisoSerializer,
     ConceptoSerializer,
     ConfirmarSerializer,
     FichaSerializer,
@@ -86,8 +87,9 @@ class FichaViewSet(
         pagada = Exists(Pago.objects.filter(ficha=OuterRef("pk"), anulado=None))
         ahora = timezone.now()
         return {
-            "por_pagar": qs.filter(~pagada, vence__gt=ahora),
-            "vencida": qs.filter(~pagada, vence__lte=ahora),
+            "por_pagar": qs.filter(~pagada, avisada=None, vence__gt=ahora),
+            "por_rastrear": qs.filter(~pagada, avisada__isnull=False),
+            "vencida": qs.filter(~pagada, avisada=None, vence__lte=ahora),
             "pagada": qs.filter(pagada),
         }.get(params.get("estado"), qs)
 
@@ -111,7 +113,7 @@ class FichaViewSet(
         ficha = self.get_object()
         motivo = ""
         if ficha.situacion != "por_pagar":
-            motivo = "Esta ficha ya no se puede pagar: venció o ya está pagada."
+            motivo = "Ya no se imprime: venció, está pagada o el alumno avisó que pagó."
         elif not cuenta_configurada():
             motivo = "Faltan los datos de la cuenta de banco. Avísale al administrador."
         if motivo:
@@ -120,6 +122,14 @@ class FichaViewSet(
         nombre = f"ficha-{ficha.referencia}.pdf"
         respuesta["Content-Disposition"] = f'inline; filename="{nombre}"'
         return respuesta
+
+    @action(detail=True, methods=["post"])
+    def avisar(self, request, pk=None):
+        """Anota que el alumno dice que ya transfirió; falta rastrearlo."""
+        entrada = AvisoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        services.anotar_aviso(self.get_object(), **entrada.validated_data)
+        return self._respuesta(pk)
 
     @action(detail=True, methods=["post"], permission_classes=[ConfirmaPagos])
     def confirmar(self, request, pk=None):

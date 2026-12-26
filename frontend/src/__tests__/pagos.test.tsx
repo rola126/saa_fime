@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FichaDePago, Perfil } from '../api/types'
@@ -28,6 +28,7 @@ const FICHA: FichaDePago = {
   monto: '80.00',
   creada: '2026-12-20T16:00:00Z',
   vence: '2026-12-23T16:00:00Z',
+  avisada: null,
   situacion: 'por_pagar',
   creada_por: 'sec1',
   pagos: [],
@@ -154,6 +155,29 @@ describe('Fichas de pago', () => {
         },
       },
     ])
+  })
+
+  it('por transferencia el alumno solo avisa: queda por rastrear, y se puede quitar', async () => {
+    perfil = { modulos: ['pagos'], permisos: NADA } // cualquiera lo anota
+    const enviadas = abrir('/pagos/1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Avisó que ya transfirió' }))
+    await screen.findByText('Anotado: ya está en «Por rastrear».')
+    cleanup()
+    abrir('/pagos/1', { ...FICHA, situacion: 'por_rastrear', avisada: '2026-12-21T16:00:00Z' })
+    const panel = within(await screen.findByRole('dialog', { name: 'Ana Peña' }))
+    const pasos = panel.getAllByRole('listitem')
+    expect(pasos.map((li) => li.className)).toEqual(['cerrado', 'cerrado', 'abierto', 'apagado'])
+    expect(pasos[2]).toHaveTextContent('Falta encontrar la transferencia')
+    expect(panel.queryByRole('button', { name: 'Imprimir la ficha' })).not.toBeInTheDocument()
+    expect(panel.getByRole('button', { name: 'Quitar el aviso' })).toBeInTheDocument()
+    expect(enviadas).toEqual([{ ruta: '/pagos/fichas/1/avisar/', cuerpo: { avisada: true } }])
+  })
+
+  it('desde Inicio se llega directo a lo que falta rastrear', async () => {
+    perfil = CAJA
+    abrir('/pagos?estado=por_rastrear')
+    const filtro = await screen.findByRole('button', { name: 'Por rastrear' })
+    expect(filtro).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('muestra junto al folio que ese depósito ya se usó', async () => {

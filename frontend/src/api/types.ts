@@ -547,10 +547,11 @@ export interface Concepto {
   activo: boolean
 }
 
-export type SituacionFicha = 'por_pagar' | 'vencida' | 'pagada'
+export type SituacionFicha = 'por_pagar' | 'por_rastrear' | 'vencida' | 'pagada'
 
 export const SITUACION_FICHA: Record<SituacionFicha, string> = {
   por_pagar: 'Por pagar',
+  por_rastrear: 'Por rastrear',
   vencida: 'Vencida',
   pagada: 'Pagada',
 }
@@ -578,6 +579,8 @@ export interface FichaDePago {
   monto: string
   creada: string
   vence: string
+  /** Cuándo avisó el alumno que ya transfirió; no trae recibo. */
+  avisada: string | null
   situacion: SituacionFicha
   creada_por: string
   /** Del más reciente al más antiguo. */

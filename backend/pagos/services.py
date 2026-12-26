@@ -1,7 +1,8 @@
 """Hacer fichas, confirmar sus pagos a mano y anular una confirmación.
 
-El banco no avisa nada: una persona coteja el recibo que trae el alumno con el estado
-de cuenta. Lo que no se puede hacer sale como ``ValidationError``, junto a su campo.
+El banco no avisa nada: una persona busca el depósito en el estado de cuenta, con el
+recibo que trae el alumno o, si fue por SPEI, rastreándolo. Lo que no se puede hacer
+sale como ``ValidationError``, junto a su campo.
 """
 
 import re
@@ -74,6 +75,14 @@ def crear_ficha(alumno: Alumno, concepto: Concepto, usuario) -> Ficha:
         vence=vencimiento(ahora, concepto.es_inscripcion),
         creada_por=usuario,
     )
+
+
+def anotar_aviso(ficha: Ficha, avisada: bool) -> None:
+    """El alumno dijo que ya transfirió (o fue un error). No da nada por pagado."""
+    if ficha.pago:
+        raise ValidationError({"detail": "Esta ficha ya estaba pagada."})
+    ficha.avisada = timezone.now() if avisada else None
+    ficha.save(update_fields=["avisada"])
 
 
 def _diferencias(ficha: Ficha, fecha: date, monto: Decimal) -> list[str]:

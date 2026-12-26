@@ -195,6 +195,39 @@ class PagosTest(TestCase):
         self.assertEqual(r.data, {"matricula": "25059812", "nombre": "Ana Peña Ruiz"})
         self.assertEqual(cliente.get("/api/pagos/alumnos/1/").status_code, 404)
 
+    # --- transferencias: el alumno solo avisa -------------------------------
+    def avisar(self, ficha, avisada=True, usuario=None):
+        ruta = f"{RUTA}{ficha['id']}/avisar/"
+        datos = {"avisada": avisada}
+        return self.cliente(usuario or self.sec).post(ruta, datos, format="json")
+
+    def test_el_aviso_la_deja_por_rastrear_aunque_venza_y_no_la_paga(self):
+        ficha, otra = self.ficha(), self.ficha(matricula="25059813")
+        r = self.avisar(ficha)
+        self.assertEqual((r.status_code, r.data["situacion"]), (200, "por_rastrear"))
+        self.assertEqual(Pago.objects.count(), 0)
+        ruta = f"{RUTA}{ficha['id']}/pdf/"  # que no la pague otra vez
+        self.assertEqual(self.cliente(self.sec).get(ruta).status_code, 409)
+        self.assertEqual(self.buscar(estado="por_pagar"), [otra["referencia"]])
+        Ficha.objects.update(vence=timezone.now())
+        self.assertEqual(self.buscar(estado="por_rastrear"), [ficha["referencia"]])
+        self.assertEqual(self.buscar(estado="vencida"), [otra["referencia"]])
+        # sin recibo: basta la clave de rastreo
+        r = self.confirmar(ficha, clave="MBAN01002612260001")
+        self.assertEqual(r.data["situacion"], "pagada")
+        self.assertEqual(self.buscar(estado="por_rastrear"), [])
+        self.assertEqual(self.avisar(ficha, False).status_code, 400)
+
+    def test_el_aviso_se_puede_quitar_y_queda_en_la_bitacora(self):
+        ficha = self.ficha()
+        self.avisar(ficha)
+        self.assertEqual(self.avisar(ficha, False).data["situacion"], "por_pagar")
+        eventos = Evento.objects.filter(accion="Anotó el aviso de una transferencia")
+        self.assertEqual(
+            {(e.usuario, e.objeto) for e in eventos}, {("sec", ficha["referencia"])}
+        )
+        self.assertEqual(eventos.count(), 2)
+
     # --- confirmar ----------------------------------------------------------
     def test_si_cuadra_queda_pagada_una_sola_vez_y_dice_quien(self):
         ficha = self.ficha()

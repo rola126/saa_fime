@@ -451,9 +451,10 @@ Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siemp
 1. El administrador captura en **Conceptos y precios** lo que se cobra.
 2. Con la matrícula y el concepto se hace la **ficha de pago** y se imprime. Lleva una referencia de 15 números que nunca se
    repite. Vence a las 72 horas (las inscripciones, a los 5 días hábiles; no se descuentan los festivos).
-3. El alumno paga en el banco y trae su recibo.
-4. Quien tenga el permiso «Confirmar pagos» busca ese depósito en el estado de cuenta y escribe su folio, fecha y monto. Si
-   pagó tarde u otra cantidad, hay que decir por qué se acepta.
+3. El alumno paga. En ventanilla, trae el recibo del banco; por transferencia (SPEI) no hace falta recibo: solo avisa, se
+   anota en su ficha y queda **por rastrear**, aunque venza mientras tanto.
+4. Quien tenga el permiso «Confirmar pagos» busca el depósito en el estado de cuenta y escribe su folio o clave de rastreo,
+   fecha y monto. Si pagó tarde u otra cantidad, hay que decir por qué se acepta.
 
 Una ficha no se paga dos veces y un depósito no paga dos fichas. Una confirmación equivocada se **anula** con su motivo: no se
 borra, y el depósito queda libre para la ficha correcta. Quien solo hace fichas no puede confirmarlas. Para que la ficha se
@@ -513,6 +514,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/mantenimiento/`, `GET /api/mantenimiento/{id}/` | Fallas: listar, reportar y ver con su historial |
 | `POST /api/mantenimiento/{id}/atender/` | **Quien atiende mantenimiento**: `estado`, `responsable`, `nota` (obligatoria para cerrar) |
 | `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`), hacer, ver e imprimir |
+| `POST /api/pagos/fichas/{id}/avisar/` | `avisada`: el alumno dice que ya transfirió (o se quita el aviso) |
 | `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien confirma pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
 | `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra; crear y cambiar, **solo admin** |
 | `GET /api/pagos/alumnos/{matricula}/` | Nombre del alumno, para no hacerle la ficha a otro |

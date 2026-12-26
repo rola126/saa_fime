@@ -39,6 +39,8 @@ class Ficha(models.Model):
     monto = models.DecimalField(max_digits=8, decimal_places=2)
     creada = models.DateTimeField(default=timezone.now)
     vence = models.DateTimeField()
+    # El alumno dijo que ya transfirió: no trae recibo y alguien tiene que rastrearlo.
+    avisada = models.DateTimeField(null=True)
     creada_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -56,9 +58,11 @@ class Ficha(models.Model):
 
     @property
     def situacion(self) -> str:
-        """No se guarda: sale del pago y del plazo."""
+        """No se guarda: sale del pago, del aviso y del plazo."""
         if self.pago:
             return "pagada"
+        if self.avisada:  # aunque venza mientras se rastrea
+            return "por_rastrear"
         return "por_pagar" if self.vence > timezone.now() else "vencida"
 
 

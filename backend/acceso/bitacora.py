@@ -21,6 +21,7 @@ ACCIONES = {
     ("solicitud-list", "POST"): "Reportó una falla",
     ("solicitud-atender", "POST"): "Registró avance de una falla",
     ("ficha-list", "POST"): "Hizo una ficha de pago",
+    ("ficha-avisar", "POST"): "Anotó el aviso de una transferencia",
     ("ficha-confirmar", "POST"): "Confirmó un pago",
     ("ficha-anular", "POST"): "Anuló la confirmación de un pago",
     ("concepto-list", "POST"): "Creó un concepto de pago",

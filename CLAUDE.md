@@ -17,8 +17,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   ya tiene uno igual de los últimos 30 días, y el permiso de caja para registrar pagos de otros.
 - **Ahora:** el módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1), por pasos. Hecho el 1: conceptos y precios,
   fichas con su referencia, y confirmar o anular a mano; falta su visto bueno. Sigue el 2: subir el estado de cuenta para que
-  el sistema proponga y una persona confirme (el banco no manda nada; también se coteja con el recibo en físico). Para eso
-  falta que cuente, en palabras, cómo baja el archivo del banco, qué columnas trae y si la referencia sale completa.
+  el sistema proponga y una persona confirme (el banco no manda nada). En ventanilla el alumno trae su recibo; por SPEI solo
+  avisa y la persona lo rastrea. El 2 está detenido: ella todavía no sabe cómo baja el archivo del banco.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
 

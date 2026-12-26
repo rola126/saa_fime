@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import { erroresDeFormulario } from '../api/errores'
+import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { abrirArchivo, mensajeDePdf } from '../api/pdf'
 import { SITUACION_FICHA } from '../api/types'
@@ -20,6 +20,7 @@ import { pesos } from '../utils/pesos'
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
 const FILTROS = [
   ['por_pagar', 'Por pagar'],
+  ['por_rastrear', 'Por rastrear'],
   ['vencida', 'Vencidas'],
   ['pagada', 'Pagadas'],
   ['', 'Todas'],
@@ -28,11 +29,13 @@ const FILTROS = [
 /** Ficha hecha, pago confirmado y la lámpara. */
 const CONTACTOS: Record<SituacionFicha, Contacto[]> = {
   por_pagar: ['cerrado', 'abierto', 'apagado'],
+  por_rastrear: ['cerrado', 'abierto', 'apagado'],
   vencida: ['cerrado', 'fundido', 'apagado'],
   pagada: ['cerrado', 'cerrado', 'cerrado'],
 }
 const COLOR: Record<SituacionFicha, string> = {
   por_pagar: 'pendiente',
+  por_rastrear: 'beca',
   vencida: 'cancelado',
   pagada: 'pagado',
 }
@@ -47,6 +50,9 @@ const comoCampo = (iso: string) => {
   const d = new Date(iso)
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
 }
+
+const plazo = (f: FichaDePago) =>
+  `${new Date(f.vence) < new Date() ? 'Venció' : 'Vence'} el ${conHora(f.vence)}`
 
 function Situacion({ de }: { de: SituacionFicha }) {
   return <span className={`etiqueta ${COLOR[de]}`}>{SITUACION_FICHA[de]}</span>
@@ -88,15 +94,21 @@ function pasosDe(f: FichaDePago): Paso[] {
       ),
     })),
   ]
+  if (f.avisada)
+    pasos.splice(1, 0, {
+      contacto: 'cerrado',
+      titulo: 'Avisó que ya transfirió',
+      contenido: <p className="ayuda">{conHora(f.avisada)}</p>,
+    })
   if (f.situacion !== 'pagada')
     pasos.push({
       contacto: CONTACTOS[f.situacion][1],
-      titulo: f.situacion === 'vencida' ? 'Venció sin pago' : 'Falta confirmar el pago',
-      contenido: (
-        <p className="ayuda">
-          {f.situacion === 'vencida' ? 'Venció' : 'Vence'} el {conHora(f.vence)}
-        </p>
-      ),
+      titulo: {
+        por_pagar: 'Falta confirmar el pago',
+        por_rastrear: 'Falta encontrar la transferencia',
+        vencida: 'Venció sin pago',
+      }[f.situacion],
+      contenido: <p className="ayuda">{plazo(f)}</p>,
     })
   return [
     ...pasos,
@@ -110,7 +122,8 @@ export default function Pagos() {
   const navegar = useNavigate()
   const { perfil } = useAuth()
   const avisar = useAvisar()
-  const [estado, setEstado] = useState<string>('por_pagar')
+  const [params] = useSearchParams()
+  const [estado, setEstado] = useState(params.get('estado') ?? 'por_pagar')
   const [busqueda, setBusqueda] = useState('')
   const [pagina, setPagina] = useState(1)
   const buscando = busqueda.trim()
@@ -136,8 +149,8 @@ export default function Pagos() {
         </Link>
       </div>
       <p className="ayuda">
-        El alumno paga en el banco con su ficha y trae su recibo. La ficha queda pagada cuando
-        alguien encuentra ese depósito en el estado de cuenta y lo confirma aquí.
+        El alumno paga con su ficha y trae el recibo del banco; si fue por transferencia, solo
+        avisa. La ficha queda pagada cuando alguien encuentra el depósito y lo confirma aquí.
       </p>
       <div className="herramientas">
         <input
@@ -180,8 +193,9 @@ export default function Pagos() {
                 <CircuitoCorto contactos={CONTACTOS[f.situacion]} />
                 <span>
                   <Situacion de={f.situacion} />
-                  {f.situacion !== 'pagada' &&
-                    `${f.situacion === 'vencida' ? 'Venció' : 'Vence'} el ${conHora(f.vence)}`}
+                  {f.situacion === 'por_rastrear' && f.avisada
+                    ? `Avisó ${haceCuanto(f.avisada)}`
+                    : f.situacion !== 'pagada' && plazo(f)}
                 </span>
                 <span className="ayuda">{f.referencia}</span>
               </li>
@@ -318,7 +332,17 @@ function Ficha({ id, confirma, onGuardada, onCerrar }: FichaProps) {
     `/pagos/fichas/${id}/`,
     'No se encontró esta ficha.',
   )
-  const [errorPdf, setErrorPdf] = useState('')
+  const [errorAccion, setErrorAccion] = useState('')
+
+  async function anotarAviso(avisada: boolean) {
+    try {
+      await api.post(`/pagos/fichas/${id}/avisar/`, { avisada })
+      onGuardada(avisada ? 'Anotado: ya está en «Por rastrear».' : 'Se quitó el aviso.')
+    } catch (e) {
+      setErrorAccion(primerMensaje(e))
+    }
+  }
+
   const vigente = f?.pagos.find((p) => !p.anulado)
   return (
     <Panel titulo={f ? f.alumno.nombre : 'Ficha de pago'} onCerrar={onCerrar}>
@@ -338,24 +362,29 @@ function Ficha({ id, confirma, onGuardada, onCerrar }: FichaProps) {
             <dt>Referencia</dt>
             <dd>{f.referencia}</dd>
           </dl>
-          {f.situacion === 'por_pagar' && (
-            <p>
+          <p className="acciones">
+            {f.situacion === 'por_pagar' && (
               <button
                 className="btn secundario"
                 onClick={() => {
-                  setErrorPdf('')
+                  setErrorAccion('')
                   abrirArchivo(`/pagos/fichas/${f.id}/pdf/`).catch((e) =>
-                    setErrorPdf(mensajeDePdf(e)),
+                    setErrorAccion(mensajeDePdf(e)),
                   )
                 }}
               >
                 Imprimir la ficha
               </button>
-            </p>
-          )}
-          {errorPdf && (
+            )}
+            {f.situacion !== 'pagada' && (
+              <button className="btn secundario" onClick={() => void anotarAviso(!f.avisada)}>
+                {f.avisada ? 'Quitar el aviso' : 'Avisó que ya transfirió'}
+              </button>
+            )}
+          </p>
+          {errorAccion && (
             <p className="error" role="alert">
-              {errorPdf}
+              {errorAccion}
             </p>
           )}
           <Circuito pasos={pasosDe(f)} />
@@ -409,8 +438,8 @@ function FormConfirmar({ ficha, onGuardada }: FormFichaProps) {
     >
       <h4>Confirmar el pago</h4>
       <p className="ayuda">
-        Busca en el estado de cuenta el depósito del recibo que trae el alumno y copia de ahí estos
-        tres datos.
+        Busca el depósito en el estado de cuenta y copia de ahí estos tres datos. Si fue por
+        transferencia no hace falta recibo: escribe su clave de rastreo.
       </p>
       <div className="edicion-campos">
         <Campo etiqueta="Folio del recibo o clave de rastreo" error={errores.campos.clave}>
