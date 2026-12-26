@@ -41,6 +41,7 @@ paso 2 no puede buscar por ese número: tendrá que proponer por monto, fecha y 
 | Paso | Qué | Estado |
 |---|---|---|
 | 1 | Conceptos y precios, fichas, el aviso del alumno (SPEI o foto del ticket), y confirmar o anular a mano | Hecho; falta el visto bueno |
+| 1 | Lo que pidió al probarlo: la ficha desde la constancia, el historial de cada alumno y el corte de caja | Hecho; falta el visto bueno |
 | 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona confirma | La persona todavía no sabe cómo baja el archivo |
 | 3 | Depósitos sin identificar o por devolver, sin pagar, y documentos por elaborar | Pendiente |
 

@@ -774,6 +774,49 @@ h3 .etiqueta {
   background: #fff;
 }
 
+/* Montos: pocas columnas que caben en el celular, con los números alineados */
+.tabla-montos {
+  width: 100%;
+  max-width: 640px;
+  border-collapse: collapse;
+}
+
+.tabla-montos th,
+.tabla-montos td {
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--borde);
+  text-align: left;
+}
+
+.tabla-montos th {
+  font-weight: 650;
+}
+
+.tabla-montos :is(th, td):not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mes {
+  max-width: 640px;
+  border-top: 2px solid var(--azul);
+}
+
+.mes summary {
+  padding: 0.7rem 0.5rem;
+  cursor: pointer;
+}
+
+.mes summary span {
+  margin-left: 0.8rem;
+  color: var(--suave);
+}
+
+.mes summary strong:last-child {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Un folio o código partido en dos renglones no se lee */
 .folio {
   white-space: nowrap;

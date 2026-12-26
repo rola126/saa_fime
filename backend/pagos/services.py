@@ -8,9 +8,10 @@ sale como ``ValidationError``, junto a su campo.
 import re
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from itertools import groupby
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from rest_framework.serializers import ValidationError
 
@@ -224,3 +225,44 @@ def anular_pago(ficha: Ficha, usuario, *, pago: int, motivo: str) -> None:
     Documento.objects.filter(ficha=ficha, recibo=ficha.referencia).update(
         estado_pago=Documento.Pago.PENDIENTE, recibo=""
     )
+
+
+def corte(desde: date | None = None, hasta: date | None = None) -> dict:
+    """Lo cobrado entre esos días de depósito (inclusive), sin lo anulado.
+
+    Va por concepto, y por mes con sus días, de lo más nuevo a lo más viejo.
+    """
+    pagos = Pago.objects.filter(anulado=None).order_by()
+    if desde:
+        pagos = pagos.filter(fecha__gte=desde)
+    if hasta:
+        pagos = pagos.filter(fecha__lte=hasta)
+    cuenta = {"pagos": Count("pk"), "total": Sum("monto")}
+
+    def suma(filas) -> dict:
+        """Cuántos y cuánto, con el monto como lo manda el resto de la API."""
+        total = sum((f["total"] for f in filas), Decimal(0))
+        return {"pagos": sum(f["pagos"] for f in filas), "total": f"{total:.2f}"}
+
+    dias = list(pagos.values("fecha").annotate(**cuenta).order_by("-fecha"))
+    nombre = "ficha__concepto__nombre"
+    conceptos = pagos.values("ficha__concepto", nombre).annotate(**cuenta)
+    meses = [
+        (mes, list(filas))
+        for mes, filas in groupby(dias, key=lambda d: d["fecha"].replace(day=1))
+    ]
+    return {
+        **suma(dias),
+        "por_concepto": [
+            {"id": c["ficha__concepto"], "nombre": c[nombre], **suma([c])}
+            for c in conceptos.order_by("-total", nombre)
+        ],
+        "por_mes": [
+            {
+                "mes": mes,
+                **suma(filas),
+                "dias": [{"fecha": d["fecha"], **suma([d])} for d in filas],
+            }
+            for mes, filas in meses
+        ],
+    }

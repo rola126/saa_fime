@@ -17,6 +17,7 @@ from acceso.modulos import encendidos, modulos_de
 from constancias.gestion import busca_nombre
 from constancias.models import Alumno, Documento, normalizar_codigo, permisos_de
 from constancias.permissions import EsAdministrador
+from constancias.serializers import PeriodoSerializer
 from constancias.services import pdf_de
 
 from . import services
@@ -261,6 +262,18 @@ class HistorialView(APIView):
                 ).data,
             }
         )
+
+
+class CorteView(APIView):
+    """Cuánto se cobró en un periodo; es de quien confirma los pagos."""
+
+    permission_classes = [ConfirmaPagos]
+
+    def get(self, request):
+        """Por concepto, y por mes con sus días."""
+        entrada = PeriodoSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        return Response(services.corte(**entrada.validated_data))
 
 
 class AvisoView(APIView):

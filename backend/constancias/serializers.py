@@ -635,14 +635,11 @@ class EnviarCorreoSerializer(serializers.Serializer):
         return direccion
 
 
-class ReporteFiltroSerializer(serializers.Serializer):
-    """Periodo (``AAAA-MM-DD``, inclusivo) y tipo de un reporte; todo opcional."""
+class PeriodoSerializer(serializers.Serializer):
+    """Periodo (``AAAA-MM-DD``, inclusivo) de un reporte; todo opcional."""
 
     desde = serializers.DateField(required=False)
     hasta = serializers.DateField(required=False)
-    tipo = serializers.PrimaryKeyRelatedField(
-        queryset=TipoDocumento.objects.all(), required=False
-    )
 
     def validate(self, attrs):
         """El periodo no puede ir al revés."""
@@ -652,6 +649,14 @@ class ReporteFiltroSerializer(serializers.Serializer):
                 {"hasta": "La fecha final es anterior a la inicial."}
             )
         return attrs
+
+
+class ReporteFiltroSerializer(PeriodoSerializer):
+    """Un periodo y, si se quiere, un tipo de documento."""
+
+    tipo = serializers.PrimaryKeyRelatedField(
+        queryset=TipoDocumento.objects.all(), required=False
+    )
 
 
 class CancelarSerializer(serializers.Serializer):

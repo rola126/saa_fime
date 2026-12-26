@@ -163,7 +163,7 @@ export interface Permisos {
   configura_tramites: boolean
   /** Ver y atender las fallas de todos. */
   mantenimiento: boolean
-  /** Dar por pagada una ficha, y anularlo. */
+  /** Dar por pagada una ficha, anularlo y ver el corte. */
   confirma_pagos: boolean
   /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
   quitados?: Interruptor[]
@@ -618,6 +618,17 @@ export interface HistorialDePagos {
   }[]
   /** Marcado «Pagado» en Trámites, sin ficha: no se sabe el monto. */
   a_mano: DocumentoDeFicha[]
+}
+
+interface Cobrado {
+  pagos: number
+  total: string
+}
+
+/** Lo cobrado en un periodo, por la fecha del depósito y sin lo anulado. */
+export interface CorteDePagos extends Cobrado {
+  por_concepto: (Cobrado & { id: number; nombre: string })[]
+  por_mes: (Cobrado & { mes: string; dias: (Cobrado & { fecha: string })[] })[]
 }
 
 /** Lo que ve el alumno de su ficha, sin cuenta. */

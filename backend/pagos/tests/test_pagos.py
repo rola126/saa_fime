@@ -612,6 +612,52 @@ class PagosTest(TestCase):
         r = APIClient().get("/api/pagos/alumnos/25059812/pagos/")
         self.assertEqual(r.status_code, 401)
 
+    def test_el_corte_suma_por_concepto_mes_y_dia_del_deposito(self):
+        def corte(usuario=self.caja, **periodo):
+            return self.cliente(usuario).get("/api/pagos/corte/", periodo)
+
+        nada = {"pagos": 0, "total": "0.00", "por_concepto": [], "por_mes": []}
+        self.assertEqual(corte().data, nada)
+        otro = Concepto.objects.create(clave=1, nombre="Inscripción", precio="1200.50")
+        for n, (concepto, monto, fecha, matricula) in enumerate(
+            (
+                (self.concepto, "80", "2026-10-31", "25059812"),
+                (self.concepto, "80", "2026-11-01", "25059812"),
+                (self.concepto, "80", "2026-11-30", "25059813"),
+                (otro, "1200.50", "2026-11-30", "25059812"),
+            )
+        ):
+            ficha = self.ficha(concepto=concepto, matricula=matricula)
+            self.confirmar(ficha, clave=f"R-{n}", fecha=fecha, monto=monto)
+        anulada = self.ficha(matricula="25059813")
+        self.confirmar(anulada, clave="R-9", fecha="2026-11-30")
+        self.anular(anulada, Pago.objects.get(clave="R-9").pk)
+
+        r = corte().json()
+        self.assertEqual((r["pagos"], r["total"]), (4, "1440.50"))
+        self.assertEqual(
+            [(c["nombre"], c["pagos"], c["total"]) for c in r["por_concepto"]],
+            [("Inscripción", 1, "1200.50"), ("Constancia", 3, "240.00")],
+        )
+        self.assertEqual(
+            [(m["mes"], m["pagos"], m["total"]) for m in r["por_mes"]],
+            [("2026-11-01", 3, "1360.50"), ("2026-10-01", 1, "80.00")],
+        )
+        self.assertEqual(
+            r["por_mes"][0]["dias"],
+            [
+                {"fecha": "2026-11-30", "pagos": 2, "total": "1280.50"},
+                {"fecha": "2026-11-01", "pagos": 1, "total": "80.00"},
+            ],
+        )
+        # los dos días del periodo cuentan
+        r = corte(desde="2026-10-31", hasta="2026-11-01")
+        self.assertEqual(r.data["total"], "160.00")
+        r = corte(desde="2026-11-02", hasta="2026-11-01")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["hasta"]))
+        self.assertEqual(corte(self.sec).status_code, 403)
+        self.assertEqual(corte(self.admin).status_code, 200)
+
     # --- la hoja ------------------------------------------------------------
     def test_la_hoja_sale_solo_si_se_puede_pagar(self):
         ficha = self.ficha()

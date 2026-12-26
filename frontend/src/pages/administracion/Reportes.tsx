@@ -1,35 +1,28 @@
 import { useState } from 'react'
 import { ApiError } from '../../api/client'
-import { ATAJOS, consultaReporte, descargarExcel, periodoDe } from '../../api/reportes'
-import type { AtajoPeriodo } from '../../api/reportes'
+import { alReves, consultaReporte, descargarExcel, periodoDe } from '../../api/reportes'
 import type { ResumenReporte, TipoDocumento } from '../../api/types'
 import { useDatos } from '../../api/useDatos'
+import CamposPeriodo from '../../components/administracion/CamposPeriodo'
 import { BarraApilada, Barras, Tendencia } from '../../components/administracion/Graficas'
 
 const inicial = periodoDe('mes')
 const CADA_30_SEGUNDOS = 30_000
 
 export default function Reportes() {
-  const [desde, setDesde] = useState(inicial.desde)
-  const [hasta, setHasta] = useState(inicial.hasta)
+  const [periodo, setPeriodo] = useState(inicial)
+  const { desde, hasta } = periodo
   const [tipo, setTipo] = useState('')
   const [errorDescarga, setErrorDescarga] = useState('')
   const [descargando, setDescargando] = useState(false)
 
-  const alReves = desde !== '' && hasta !== '' && desde > hasta
   const { datos: tipos } = useDatos<TipoDocumento[]>('/tipos/', '')
   // Con un periodo al revés no se consulta: se avisa y se conservan los números anteriores.
   const { datos, error, enCurso, actualizado, recargar } = useDatos<ResumenReporte>(
-    alReves ? null : `/reportes/resumen/${consultaReporte(desde, hasta, tipo)}`,
+    alReves(periodo) ? null : `/reportes/resumen/${consultaReporte(desde, hasta, tipo)}`,
     'No se pudo cargar el reporte.',
     CADA_30_SEGUNDOS,
   )
-
-  function aplicar(atajo: AtajoPeriodo) {
-    const p = periodoDe(atajo)
-    setDesde(p.desde)
-    setHasta(p.hasta)
-  }
 
   async function bajarExcel() {
     setDescargando(true)
@@ -60,22 +53,7 @@ export default function Reportes() {
         Cuántos documentos se emitieron y cómo están de pago. Las fechas incluyen el primer y el
         último día.
       </p>
-      <div className="atajos">
-        {ATAJOS.map((a) => (
-          <button key={a.clave} className="btn secundario pequeno" onClick={() => aplicar(a.clave)}>
-            {a.texto}
-          </button>
-        ))}
-      </div>
-      <div className="periodo">
-        <label>
-          Desde
-          <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
-        </label>
-        <label>
-          Hasta
-          <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} />
-        </label>
+      <CamposPeriodo periodo={periodo} onCambio={setPeriodo}>
         <label>
           Tipo de documento
           <select value={tipo} onChange={(e) => setTipo(e.target.value)}>
@@ -87,11 +65,10 @@ export default function Reportes() {
             ))}
           </select>
         </label>
-      </div>
-      {alReves && <p className="error">La fecha final es anterior a la inicial.</p>}
+      </CamposPeriodo>
       {(error || errorDescarga) && <p className="error">{error || errorDescarga}</p>}
 
-      {datos && !alReves && (
+      {datos && !alReves(periodo) && (
         <div className={enCurso ? 'resultado cargando' : 'resultado'}>
           <div className="cifras">
             <Cifra valor={datos.total} texto="Emitidos" />

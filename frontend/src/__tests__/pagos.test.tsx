@@ -5,6 +5,7 @@ import type { FichaDePago, Perfil } from '../api/types'
 import Avisos from '../components/administracion/Avisos'
 import { areasDe } from '../modulos'
 import Conceptos from '../pages/administracion/Conceptos'
+import Corte from '../pages/Corte'
 import HistorialPagos from '../pages/HistorialPagos'
 import Pagos from '../pages/Pagos'
 
@@ -108,6 +109,7 @@ function abrir(ruta: string, ficha = FICHA, responder: Responder = () => undefin
         <Routes>
           <Route path="pagos/:id?" element={<Pagos />} />
           <Route path="pagos/alumno/:matricula" element={<HistorialPagos />} />
+          <Route path="corte" element={<Corte />} />
           <Route path="conceptos" element={<Conceptos />} />
         </Routes>
       </MemoryRouter>
@@ -418,13 +420,59 @@ describe('Fichas de pago', () => {
     expect(screen.queryByRole('button', { name: 'Confirmar pago' })).not.toBeInTheDocument()
   })
 
-  it('los precios solo salen en el menú del administrador', () => {
-    const enlaces = (es_admin: boolean) =>
-      areasDe({ ...CAJA, es_admin } as Perfil)
+  it('el corte es de caja y los precios, del administrador', () => {
+    const enlaces = (cambios: Partial<Perfil>) =>
+      areasDe({ ...CAJA, es_admin: false, ...cambios } as Perfil)
         .find((a) => a.clave === 'pagos')
         ?.enlaces.map((e) => e.texto)
-    expect(enlaces(false)).toEqual(['Fichas de pago'])
-    expect(enlaces(true)).toEqual(['Fichas de pago', 'Conceptos y precios'])
+    expect(enlaces({ permisos: NADA })).toEqual(['Fichas de pago'])
+    expect(enlaces({})).toEqual(['Fichas de pago', 'Corte de caja'])
+    expect(enlaces({ es_admin: true })).toEqual([
+      'Fichas de pago',
+      'Corte de caja',
+      'Conceptos y precios',
+    ])
+  })
+
+  it('el corte: lo cobrado por concepto, por mes y por día', async () => {
+    perfil = CAJA
+    const dia = (fecha: string, pagos: number, total: string) => ({ fecha, pagos, total })
+    const nov = {
+      mes: '2026-11-01',
+      pagos: 3,
+      total: '1360.50',
+      dias: [dia('2026-11-30', 2, '1280.50'), dia('2026-11-01', 1, '80.00')],
+    }
+    const oct = { ...nov, mes: '2026-10-01', dias: [dia('2026-10-31', 1, '80.00')] }
+    const corte = {
+      pagos: 4,
+      total: '1440.50',
+      por_concepto: [{ id: 3, nombre: 'Constancia', pagos: 3, total: '240.00' }],
+      por_mes: [nov, oct],
+    }
+    const pedidas: string[] = []
+    let meses = corte.por_mes
+    abrir('/corte', FICHA, (_, ruta) => {
+      pedidas.push(ruta)
+      return [{ ...corte, por_mes: meses }]
+    })
+    expect(await screen.findByText('$1,440.50')).toBeInTheDocument()
+    expect(screen.getByText('Cobrado en 4 pagos')).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: 'Constancia 3 $240.00' })).toBeInTheDocument()
+    expect(screen.getByText('30 nov 2026').closest('tr')).toHaveTextContent('2$1,280.50')
+    const mes = () => screen.getByText('Noviembre de 2026').closest('details')
+    expect(mes()).not.toHaveAttribute('open') // con varios meses, cada quien abre el suyo
+
+    meses = [nov]
+    fireEvent.click(screen.getByRole('button', { name: 'Todo' }))
+    await waitFor(() => expect(mes()).toHaveAttribute('open'))
+    expect(pedidas[0]).toMatch(/^\/pagos\/corte\/\?desde=\d{4}-\d\d-01&hasta=/)
+    expect(pedidas.at(-1)).toBe('/pagos/corte/')
+
+    escribir('Desde', '2026-12-02')
+    escribir('Hasta', '2026-12-01')
+    expect(screen.getByText('La fecha final es anterior a la inicial.')).toBeInTheDocument()
+    expect(screen.queryByText('$1,440.50')).toBeNull()
   })
 })
 

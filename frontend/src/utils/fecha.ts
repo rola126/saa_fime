@@ -11,6 +11,15 @@ export function haceCuanto(iso: string, hoy: Date = new Date()): string {
   return RELATIVO.format(-dias, 'day')
 }
 
+/** «Diciembre de 2026», de cualquier día de ese mes. */
+export function mesLargo(fecha: string): string {
+  const texto = new Date(`${fecha}T00:00`).toLocaleDateString('es-MX', {
+    month: 'long',
+    year: 'numeric',
+  })
+  return texto[0].toUpperCase() + texto.slice(1)
+}
+
 /** «22 dic 2026». A un día sin hora se le pone una, para que la zona horaria no lo recorra. */
 export const soloDia = (fecha: string) =>
   new Date(fecha.length === 10 ? `${fecha}T00:00` : fecha).toLocaleDateString('es-MX', {

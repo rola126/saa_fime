@@ -86,7 +86,10 @@ MODULOS = (
         rutas=("/api/pagos",),
         permisos=(
             ("usa_pagos", "Entrar: hacer fichas de pago y ver si ya se pagaron"),
-            ("confirma_pagos", "Confirmar pagos con el estado de cuenta, y anularlos"),
+            (
+                "confirma_pagos",
+                "Caja: confirmar pagos contra el banco, anularlos y ver el corte",
+            ),
         ),
     ),
 )

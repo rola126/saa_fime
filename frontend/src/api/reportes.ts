@@ -40,6 +40,9 @@ export function periodoDe(atajo: AtajoPeriodo, hoy: Date = new Date()): Periodo 
   }
 }
 
+/** El final va antes que el principio: no se consulta. */
+export const alReves = ({ desde, hasta }: Periodo) => desde !== '' && hasta !== '' && desde > hasta
+
 /** Texto de la consulta (`?desde=…`) con solo lo que tiene valor. */
 export function consultaReporte(desde: string, hasta: string, tipo: string): string {
   const params = new URLSearchParams()

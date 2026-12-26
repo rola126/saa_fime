@@ -46,6 +46,7 @@ const AREAS: Area[] = [
     nombre: 'Pagos',
     enlaces: [
       { a: '/pagos', texto: 'Fichas de pago' },
+      { a: '/corte', texto: 'Corte de caja', ve: (p) => p.es_admin || p.permisos?.confirma_pagos },
       { a: '/administracion/conceptos', texto: 'Conceptos y precios', ve: admin },
     ],
   },
