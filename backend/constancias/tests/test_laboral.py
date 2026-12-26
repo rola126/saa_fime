@@ -108,6 +108,19 @@ class ConstanciaLaboralTest(TestCase):
         reporte = self.cliente().get("/api/reportes/documentos.xlsx")
         self.assertEqual(reporte.status_code, 200)
 
+    def test_lo_capturado_sirve_para_hacer_otro(self):
+        r = self.emitir(sueldo="$10,000.00")
+        ruta = f"/api/documentos/{r.data['codigo']}/captura/"
+        captura = self.cliente().get(ruta).data
+        self.assertEqual(
+            (captura["expediente"], captura["campos"], captura["foto"]),
+            ("00123", {"dirigida_a": "", "sueldo": "$10,000.00"}, ""),
+        )
+        otro = self.cliente().post("/api/documentos/", captura, format="json")
+        self.assertEqual(otro.status_code, 201, otro.data)
+        # quien no maneja empleados ni siquiera ve que existe
+        self.assertEqual(self.cliente(self.sec).get(ruta).status_code, 404)
+
     def test_sale_sin_recuadro_de_validacion_y_no_se_consulta_en_el_portal(self):
         with patch.object(pdf, "_validacion") as recuadro:
             r = self.emitir()

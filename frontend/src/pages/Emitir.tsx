@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
 import { valoresIniciales } from '../api/campos'
 import type {
   Alumno,
   AlumnoConsulta,
+  Captura,
   Carrera,
   DatosPago,
   Documento,
@@ -26,6 +27,13 @@ const PAGO_VACIO: DatosPago = { estado_pago: 'pendiente', recibo: '', observacio
 const hoy = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD en hora local
 
 export default function Emitir() {
+  const de = useSearchParams()[0].get('de')
+  // Con otra clave el formulario empieza de cero: no se mezclan datos de dos personas.
+  return <Formulario key={de} de={de} />
+}
+
+/** `de`: folio o código del documento cancelado del que se toman los datos. */
+function Formulario({ de }: { de: string | null }) {
   const navegar = useNavigate()
   const { perfil } = useAuth()
   const avisar = useAvisar()
@@ -56,13 +64,43 @@ export default function Emitir() {
       // Si el padrón no responde, el formulario sigue como siempre (el servidor decide).
       api.get<PadronEstado>('/padron/').catch(() => null),
     ])
-      .then(([t, c, p]) => {
-        setTipos(t.filter((x) => x.puede_emitir !== false))
+      .then(async ([t, c, p]) => {
+        const emitibles = t.filter((x) => x.puede_emitir !== false)
+        setTipos(emitibles)
         setCarreras(c)
         setPadron(p)
+        if (!de) return
+        try {
+          const ruta = `/documentos/${encodeURIComponent(de)}/captura/`
+          copiar(await api.get<Captura>(ruta), emitibles, c)
+        } catch (err) {
+          setErrores(err instanceof ApiError ? err.campos() : { general: 'Error de conexión.' })
+        }
       })
       .catch(() => setErrores({ general: 'No se pudieron cargar los catálogos.' }))
-  }, [])
+  }, [de])
+
+  /** Llena el formulario; lo que ya no está en los catálogos se elige otra vez. */
+  function copiar(anterior: Captura, emitibles: TipoDocumento[], catalogo: Carrera[]) {
+    const mismo = emitibles.find((t) => t.id === anterior.tipo)
+    if (mismo) {
+      setTipoId(String(mismo.id))
+      setCampos({ ...valoresIniciales(mismo.campos), ...anterior.campos })
+    }
+    if (anterior.alumno) {
+      const { carrera, plan } = anterior.alumno
+      const acepta = mismo?.acepta_planes_inactivos ?? false
+      setAlumno({ ...anterior.alumno, ...normalizarSeleccion(catalogo, carrera, plan, acepta) })
+      void buscarAlumno(anterior.alumno.matricula)
+    }
+    if (anterior.expediente) {
+      setExpediente(anterior.expediente)
+      void buscarEmpleado(anterior.expediente)
+    }
+    setFoto(anterior.foto)
+    const { estado_pago, recibo, observaciones } = anterior
+    if (estado_pago !== 'gratis') setPago({ estado_pago, recibo, observaciones })
+  }
 
   useEffect(() => {
     if (!hoja) return
@@ -116,8 +154,7 @@ export default function Emitir() {
   }
 
   /** Trae lo que ya se sabe de la matrícula: nombre, carrera, plan y el padrón. */
-  async function buscarAlumno() {
-    const matricula = alumno.matricula.trim()
+  async function buscarAlumno(matricula = alumno.matricula.trim()) {
     if (!matricula) return
     buscada.current = matricula
     try {
@@ -130,8 +167,7 @@ export default function Emitir() {
     }
   }
 
-  async function buscarEmpleado() {
-    const clave = expediente.trim()
+  async function buscarEmpleado(clave = expediente.trim()) {
     if (!clave) return
     try {
       setEmpleado(await api.get<Empleado>(`/empleados/${encodeURIComponent(clave)}/`))
@@ -219,6 +255,12 @@ export default function Emitir() {
   return (
     <div className="pagina-forma">
       <h1>Nuevo documento</h1>
+      {de && (
+        <p className={errores.general && 'error'}>
+          {errores.general ??
+            'Con los datos del documento cancelado. Corrige lo que estaba mal y revisa la hoja.'}
+        </p>
+      )}
       <form onSubmit={revisar} className="formulario">
         <fieldset>
           <legend>Documento</legend>
@@ -247,7 +289,7 @@ export default function Emitir() {
                   setExpediente(e.target.value)
                   setEmpleado(null)
                 }}
-                onBlur={buscarEmpleado}
+                onBlur={() => void buscarEmpleado()}
               />
               {errores.expediente && <span className="error">{errores.expediente}</span>}
             </label>
@@ -281,7 +323,7 @@ export default function Emitir() {
                   buscada.current = ''
                   setConsulta(null) // otra matrícula: lo que se sabía ya no vale
                 }}
-                onBlur={buscarAlumno}
+                onBlur={() => void buscarAlumno()}
               />
               {errores['alumno.matricula'] && (
                 <span className="error">{errores['alumno.matricula']}</span>

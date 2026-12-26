@@ -207,6 +207,17 @@ export interface DatosPago {
   observaciones: string
 }
 
+/** Lo que se capturó al emitir un documento, para hacer otro con los mismos datos. */
+export interface Captura extends DatosPago {
+  tipo: number
+  /** Uno de los dos, según a quién se emitió. */
+  alumno?: Alumno
+  expediente?: string
+  campos: Record<string, string>
+  /** Como «data:image/jpeg;base64,…», o vacía. */
+  foto: string
+}
+
 export const ETIQUETA_PAGO: Record<EstadoPago, string> = {
   pagado: 'Pagado',
   pendiente: 'No pagado',

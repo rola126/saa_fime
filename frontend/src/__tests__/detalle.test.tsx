@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Detalle from '../pages/Detalle'
@@ -98,5 +98,17 @@ describe('Detalle', () => {
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Descargar PDF' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(motivo)
+  })
+
+  it('de un cancelado se puede hacer otro con los mismos datos', async () => {
+    abrir(documento({ lleva_pago: false, estado_pago: 'gratis' }))
+    await screen.findByText('Sin costo')
+    expect(screen.queryByText('Hacer otro con estos datos')).not.toBeInTheDocument()
+    cleanup()
+    abrir(documento({ lleva_pago: false, estado_pago: 'gratis', cancelado: true }))
+    expect(await screen.findByRole('link', { name: 'Hacer otro con estos datos' })).toHaveAttribute(
+      'href',
+      '/emitir?de=CE-2026-00001',
+    )
   })
 })

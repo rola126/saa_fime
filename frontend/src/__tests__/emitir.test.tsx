@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { Link, MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Emitir from '../pages/Emitir'
 
@@ -178,5 +178,60 @@ describe('Emitir: revisión antes de generar', () => {
     fireEvent.click(generar)
     expect(await screen.findByText('Está dado de baja.')).toBeInTheDocument()
     expect(screen.getByLabelText(/^Matrícula/)).toHaveValue('1234567')
+  })
+})
+
+describe('Emitir con los datos de un documento cancelado', () => {
+  const captura = {
+    tipo: 2,
+    alumno: {
+      matricula: '1234567',
+      nombre: 'JUAN PERES',
+      carrera: 'Ingeniería Mecánica Eléctrica',
+      plan: '966',
+    },
+    campos: {},
+    foto: 'data:image/jpeg;base64,Zm90bw==',
+    estado_pago: 'pagado',
+    recibo: 'R-7',
+    observaciones: '',
+  }
+
+  function abrirCon(respuesta: () => Response) {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((entrada) => {
+      const url = String(entrada)
+      if (url.includes('/tipos/')) return Promise.resolve(json(tipos))
+      if (url.includes('/carreras/')) return Promise.resolve(json(carreras))
+      if (url === '/api/documentos/CE-1/captura/') return Promise.resolve(respuesta())
+      return Promise.resolve(new Response('{}', { status: 404 }))
+    })
+    render(
+      <MemoryRouter initialEntries={['/emitir?de=CE-1']}>
+        <Link to="/emitir">Menú</Link>
+        <Emitir />
+      </MemoryRouter>,
+    )
+  }
+
+  it('llega todo lleno, y al pedir uno nuevo empieza vacío', async () => {
+    abrirCon(() => json(captura))
+    expect(await screen.findByDisplayValue('JUAN PERES')).toBeInTheDocument()
+    expect(screen.getByLabelText('Tipo')).toHaveValue('2')
+    expect(screen.getByLabelText('Matrícula')).toHaveValue('1234567')
+    expect(screen.getByLabelText('Plan de estudios')).toHaveValue('966')
+    expect(screen.getByLabelText('Estado de pago')).toHaveValue('pagado')
+    expect(screen.getByLabelText('Folio de recibo')).toHaveValue('R-7')
+    expect(screen.getByAltText('Vista previa de la fotografía')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Menú'))
+    await waitFor(() => expect(screen.getByLabelText('Matrícula')).toHaveValue(''))
+    expect(screen.queryByAltText('Vista previa de la fotografía')).not.toBeInTheDocument()
+  })
+
+  it('si no se pueden traer, dice por qué', async () => {
+    const detail = 'Tu perfil no permite emitir este documento.'
+    abrirCon(() => new Response(JSON.stringify({ detail }), { status: 403 }))
+    expect(await screen.findAllByText(detail)).not.toHaveLength(0)
+    expect(screen.queryByText(/Con los datos del documento cancelado/)).not.toBeInTheDocument()
   })
 })

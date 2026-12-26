@@ -251,6 +251,18 @@ class DocumentoViewSet(
         services.cancelar_documento(documento, motivo, request.user)
         return Response(DocumentoSerializer(documento).data)
 
+    @action(detail=True, methods=["get"])
+    def captura(self, request, folio=None):
+        """Los datos con que se emitió, para hacer otro sin volver a capturarlos.
+
+        Lleva la fotografía: solo es para quien puede emitir ese documento.
+        """
+        documento = self.get_object()
+        if not permisos_de(request.user).puede_emitir(documento.tipo):
+            msg = "Tu perfil no permite emitir este documento."
+            raise PermissionDenied(msg)
+        return Response(services.captura_de(documento))
+
     @staticmethod
     def _entrega_bloqueada(documento: Documento) -> Response | None:
         """Respuesta de rechazo si el documento no puede entregarse, o ``None``.

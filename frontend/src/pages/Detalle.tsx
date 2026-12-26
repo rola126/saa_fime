@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { ApiError, api, urlApi } from '../api/client'
 import { codigoConGuiones } from '../api/codigo'
 import { AYUDA_PDF_NO_PAGADO, abrirPdf, mensajeDePdf } from '../api/pdf'
@@ -128,6 +128,11 @@ export default function Detalle() {
           Cancelado por {doc.cancelado_por}: {doc.motivo_cancelacion}
         </p>
       )}
+      {doc.cancelado && perfil?.permisos?.emite !== false && (
+        <Link className="btn" to={`/emitir?de=${doc.folio ?? doc.codigo}`}>
+          Hacer otro con estos datos
+        </Link>
+      )}
       {errores.general && (
         <p className="error" role="alert">
           {errores.general}
@@ -151,6 +156,9 @@ export default function Detalle() {
       {(perfil?.es_admin || perfil?.permisos?.cancela) && !doc.cancelado && (
         <>
           <h2>Cancelar documento</h2>
+          <p className="ayuda">
+            Si salió con un error, cancélalo y podrás hacer otro sin volver a capturar los datos.
+          </p>
           <form onSubmit={cancelar} className="formulario">
             <label>
               Motivo

@@ -197,6 +197,38 @@ class FotoEnDocumentoTest(TestCase):
         self.assertFalse(sin["tiene_foto"])
         self.assertNotIn("foto", con)
 
+    def test_de_un_cancelado_se_hace_otro_sin_volver_a_capturar(self):
+        malo = self.emitir_con_foto(
+            estado_pago="pagado", recibo="R-7", observaciones="Urge"
+        )
+        cancelar_documento(malo, "Semestre equivocado", self.secretaria)
+        ruta = f"/api/documentos/{malo.folio}/captura/"
+        captura = self.cliente(self.secretaria).get(ruta).data
+        self.assertEqual(captura["alumno"], {**ALUMNO, "nombre": malo.datos["nombre"]})
+        # lo que pone el sistema (el periodo) no se copia: se calcula otra vez
+        self.assertEqual(
+            captura["campos"],
+            {"dirigida_a": "", "semestre": "7", "situacion": "regular"},
+        )
+
+        captura["campos"]["semestre"] = "8"
+        r = self.cliente(self.secretaria).post(
+            "/api/documentos/", captura, format="json"
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        nuevo = Documento.objects.get(folio=r.data["folio"])
+        self.assertEqual(nuevo.datos, {**malo.datos, "semestre": "8"})
+        self.assertEqual(
+            (nuevo.estado_pago, nuevo.recibo, nuevo.observaciones),
+            ("pagado", "R-7", "Urge"),
+        )
+        self.assertTrue(nuevo.tiene_foto)
+        self.assertEqual(estado_de(nuevo), "vigente")
+
+        # lleva la fotografía: a quien no emite ese documento no se le da
+        self.secretaria.permisos.documentos_quitados.add(self.estudios)
+        self.assertEqual(self.cliente(self.secretaria).get(ruta).status_code, 403)
+
     def test_sin_foto_todo_sigue_igual_y_la_huella_no_cambia(self):
         documento = Documento.objects.get(folio=self.emitir().data["folio"])
         self.assertFalse(documento.tiene_foto)

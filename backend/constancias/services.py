@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import smtplib
+from base64 import b64encode
 from datetime import date, datetime
 from typing import Any
 
@@ -15,6 +16,7 @@ from . import integridad
 from .models import (
     Alumno,
     ArchivoPdf,
+    CampoTipo,
     CargaPadron,
     Documento,
     FotoDocumento,
@@ -96,6 +98,33 @@ def muestra_de(documento: Documento) -> bytes:
     documento.folio = documento.folio and "VISTA-PREVIA"
     documento.codigo = "VISTAPREVIAX"
     return generar_pdf(documento, muestra=True)
+
+
+def captura_de(documento: Documento) -> dict[str, Any]:
+    """Lo que se capturó al emitirlo, tal como lo recibe la emisión de otro."""
+    datos = documento.datos
+    if documento.empleado_id:
+        quien = {"expediente": datos["expediente"]}
+    else:
+        claves = ("matricula", "nombre", "carrera", "plan")
+        quien = {"alumno": {clave: datos[clave] for clave in claves}}
+    automaticos = (CampoTipo.Tipo.PERIODO, CampoTipo.Tipo.VACACIONES)
+    foto = FotoDocumento.objects.filter(documento=documento).first()
+    return {
+        **quien,
+        "tipo": documento.tipo_id,
+        "campos": {
+            campo.clave: datos[campo.clave]
+            for campo in documento.tipo.campos.all()
+            if campo.clave in datos and campo.tipo not in automaticos
+        },
+        "foto": f"data:image/jpeg;base64,{b64encode(foto.imagen).decode()}"
+        if foto
+        else "",
+        "estado_pago": documento.estado_pago,
+        "recibo": documento.recibo,
+        "observaciones": documento.observaciones,
+    }
 
 
 def _datos_de_empleado(empleado, dia: date) -> dict[str, str]:

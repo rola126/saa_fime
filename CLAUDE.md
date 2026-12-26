@@ -13,8 +13,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   Si se recarga la página mientras el servidor reinicia, la sesión se conserva y sale un aviso para reintentar.
 - **También ahora:** la persona quiere pulir **Trámites**, paso a paso. Aprobado y en `develop`: permisos por pestaña,
   «Configurar» sin ser administrador, quitar a una persona lo que da su grupo, la búsqueda y los filtros de Documentos, y
-  ver la hoja antes de generar. Aprobado, haciéndose: corregir un documento sin volver a capturarlo. Propuesto, sin aprobar:
-  avisar si el alumno ya tiene uno igual reciente; que alguien de caja registre pagos de otros.
+  ver la hoja antes de generar. En la rama `claude/eloquent-carson-t7fvm1`, falta su visto bueno: de un documento cancelado,
+  hacer otro sin volver a capturar los datos. Propuesto, sin aprobar: avisar si el alumno ya tiene uno igual reciente; que
+  alguien de caja registre pagos de otros.
 - **Sigue:** el módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1). No se ha escrito nada de su código.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
