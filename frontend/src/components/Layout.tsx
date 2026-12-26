@@ -20,6 +20,9 @@ export default function Layout() {
   const areas = areasDe(perfil)
   const suya = areaDe(pathname)
   const actual = areas.find((area) => area.clave === suya?.clave)
+  // Lo que no sale en su menú tampoco se abre escribiendo la dirección.
+  const enlace = suya?.enlaces.find((e) => pathname.startsWith(e.a))
+  const sinPermiso = !actual || (enlace && !actual.enlaces.includes(enlace))
 
   return (
     <Avisos>
@@ -99,11 +102,12 @@ export default function Layout() {
           }}
         >
           {/* Sesión caducada: lo escrito se queda montado (oculto); lo demás se recarga al entrar. */}
-          {suya && !actual ? (
+          {suya && sinPermiso ? (
             <>
               <h1>{suya.nombre}</h1>
               <p className="vacio">
-                Este módulo está apagado o no tienes permiso para entrar. Pídeselo al administrador.
+                No tienes permiso para abrir esta pantalla o su módulo está apagado. Pídeselo al
+                administrador.
               </p>
             </>
           ) : (

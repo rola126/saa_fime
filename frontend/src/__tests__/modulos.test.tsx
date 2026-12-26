@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FallaDetalle, Perfil } from '../api/types'
 import Avisos from '../components/administracion/Avisos'
+import Layout from '../components/Layout'
 import Inicio from '../pages/Inicio'
 import Mantenimiento from '../pages/Mantenimiento'
 import { haceCuanto } from '../utils/fecha'
@@ -115,6 +116,44 @@ describe('Mantenimiento', () => {
     abrir('/mantenimiento/1')
     await screen.findByText('Se cerró la llave.')
     expect(screen.queryByRole('button', { name: 'Guardar avance' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Trámites: qué pestañas ve cada quien', () => {
+  const RUTAS = {
+    '/documentos': 'Documentos',
+    '/emitir': 'Nuevo documento',
+    '/reportes': 'Reportes',
+    '/administracion/tipos': 'Tipos de documento',
+    '/administracion/vacaciones': 'Vacaciones',
+    '/administracion/puestos': 'Puestos y firmas',
+  }
+  const NADA = { emite: false, cancela: false, ve_reportes: false, mantenimiento: false }
+
+  it.each([
+    ['el administrador', { es_admin: true, permisos: PERMISOS }, 6],
+    ['quien emite y ve reportes', { permisos: { ...NADA, emite: true, ve_reportes: true } }, 3],
+    ['quien solo consulta', { permisos: NADA }, 1],
+    ['quien no entra al módulo', { modulos: [], permisos: NADA }, 0],
+  ])('%s: ni en el menú ni escribiendo la dirección', (_, suyo, cuantas) => {
+    perfil = { username: 'x', es_admin: false, modulos: ['tramites'], ...suyo }
+    Object.entries(RUTAS).forEach(([ruta, pestana], i) => {
+      const { unmount } = render(
+        <MemoryRouter initialEntries={[ruta]}>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route path="*" element={<p>Pantalla abierta</p>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+      )
+      const menu = within(screen.getByRole('navigation', { name: 'Principal' }))
+      const ve = i < cuantas
+      expect(menu.queryAllByRole('link', { name: pestana })).toHaveLength(ve ? 1 : 0)
+      expect(screen.queryAllByText('Pantalla abierta')).toHaveLength(ve ? 1 : 0)
+      expect(screen.queryAllByText(/No tienes permiso/)).toHaveLength(ve ? 0 : 1)
+      unmount()
+    })
   })
 })
 
