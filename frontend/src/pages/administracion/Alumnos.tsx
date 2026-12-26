@@ -130,7 +130,7 @@ export default function Alumnos() {
   return (
     <>
       <div className="encabezado-seccion">
-        <h2>Alumnos</h2>
+        <h1>Alumnos</h1>
         <button className="btn" onClick={() => setCargando(true)}>
           Actualizar padrón
         </button>

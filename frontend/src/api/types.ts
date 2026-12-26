@@ -126,7 +126,7 @@ export interface Perfil {
   /** Dominio al que se puede enviar un documento (p. ej. «uadec.edu.mx»). */
   correo_dominio: string
   /** Lo que se le permite (el administrador puede todo). */
-  permisos?: { emite: boolean; cancela: boolean; ve_reportes: boolean }
+  permisos?: { emite: boolean; cancela: boolean; ve_reportes: boolean; mantenimiento: boolean }
 }
 
 /** Lo que puede una secretaria: nace con todo y se le quita. */
@@ -140,6 +140,8 @@ export interface Permisos {
   ve_reportes: boolean
   /** Emitir y ver documentos de empleados. */
   empleados: boolean
+  /** Ver y atender las fallas de todos (reportarlas puede cualquiera). */
+  mantenimiento: boolean
 }
 
 /** Lo que ve quien verifica: lo mismo que dice la hoja, sin datos de cobro. */
@@ -208,6 +210,25 @@ export interface UsuarioGestion {
   is_active: boolean
   last_login: string | null
   documentos: number
+  /** Ya configuró su app de códigos. */
+  usa_codigo: boolean
+}
+
+/** Para configurar la app de códigos: la clave y el QR por filas (`1` = cuadro oscuro). */
+export interface AppDeCodigos {
+  clave: string
+  qr: string[]
+}
+
+/** Un renglón de la bitácora. */
+export interface Evento {
+  id: number
+  fecha: string
+  usuario: string
+  ip: string | null
+  accion: string
+  objeto: string
+  detalle: string
 }
 
 export interface PlanGestion {
@@ -418,4 +439,43 @@ export interface PadronEstado {
   cargado: boolean
   ciclo: string
   fecha: string
+}
+
+export type EstadoFalla = 'nueva' | 'en_proceso' | 'terminada' | 'descartada'
+
+export const ESTADO_FALLA: Record<EstadoFalla, string> = {
+  nueva: 'Nueva',
+  en_proceso: 'En proceso',
+  terminada: 'Terminada',
+  descartada: 'Descartada',
+}
+
+export const CATEGORIA_FALLA = {
+  electrico: 'Eléctrico e iluminación',
+  clima: 'Clima',
+  agua: 'Agua y drenaje',
+  computo: 'Cómputo y red',
+  laboratorio: 'Equipo de laboratorio',
+  mobiliario: 'Mobiliario y edificio',
+  limpieza: 'Limpieza',
+  otro: 'Otro',
+}
+
+/** Falla de las instalaciones que alguien reportó. */
+export interface Falla {
+  id: number
+  folio: string
+  titulo: string
+  lugar: string
+  categoria: keyof typeof CATEGORIA_FALLA
+  urgente: boolean
+  detalle: string
+  responsable: string
+  estado: EstadoFalla
+  reportada_por: string
+  fecha: string
+}
+
+export interface FallaDetalle extends Falla {
+  avances: { id: number; estado: EstadoFalla; nota: string; usuario: string; fecha: string }[]
 }

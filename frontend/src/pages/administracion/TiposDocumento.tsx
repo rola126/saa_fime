@@ -85,7 +85,7 @@ export default function TiposDocumento() {
   return (
     <>
       <div className="encabezado-seccion">
-        <h2>Tipos de documento</h2>
+        <h1>Tipos de documento</h1>
         <button className="btn" onClick={() => setCreando(true)}>
           Nuevo documento
         </button>

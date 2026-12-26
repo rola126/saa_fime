@@ -12,7 +12,7 @@ import { contiene, iniciales } from '../../utils/texto'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
 
-/** Una secretaria nace con todo; aquí se le quita lo que no deba tener. */
+/** El personal nace con todo lo de documentos; aquí se le quita o se le da lo que le toque. */
 const TODOS: Permisos = {
   todos_los_documentos: true,
   documentos: [],
@@ -20,6 +20,7 @@ const TODOS: Permisos = {
   ve_todo: true,
   ve_reportes: true,
   empleados: false,
+  mantenimiento: false,
 }
 
 const PERMISOS = [
@@ -27,6 +28,7 @@ const PERMISOS = [
   ['ve_todo', 'Ver los documentos de todos (si no, solo los que emite)'],
   ['ve_reportes', 'Ver reportes y descargar Excel'],
   ['empleados', 'Emitir y ver documentos de empleados'],
+  ['mantenimiento', 'Atender mantenimiento (ver y mover todas las fallas)'],
 ] as const
 
 type Filtro = 'todos' | 'admin' | 'secretaria' | 'inactivos'
@@ -34,7 +36,7 @@ type Filtro = 'todos' | 'admin' | 'secretaria' | 'inactivos'
 const FILTROS: { clave: Filtro; texto: string; cuenta: (u: UsuarioGestion) => boolean }[] = [
   { clave: 'todos', texto: 'Todos', cuenta: () => true },
   { clave: 'admin', texto: 'Administradores', cuenta: (u) => u.es_admin },
-  { clave: 'secretaria', texto: 'Secretarias', cuenta: (u) => !u.es_admin },
+  { clave: 'secretaria', texto: 'Personal', cuenta: (u) => !u.es_admin },
   { clave: 'inactivos', texto: 'Inactivos', cuenta: (u) => !u.is_active },
 ]
 
@@ -83,15 +85,16 @@ export default function Usuarios() {
   return (
     <>
       <div className="encabezado-seccion">
-        <h2>Usuarios</h2>
+        <h1>Usuarios</h1>
         <button className="btn" onClick={() => setEditando('nuevo')}>
           Nuevo usuario
         </button>
       </div>
       <p className="ayuda">
-        Las <strong>secretarias</strong> nacen con todos los permisos: en Editar se les quita lo que
-        no deban tener. Los <strong>administradores</strong> ven todo, cancelan y administran. Un
-        usuario no se borra (sus documentos quedan a su nombre): se apaga su interruptor.
+        El <strong>personal</strong> nace pudiendo emitir todos los documentos de alumnos: en Editar
+        se le quita o se le da lo que le toque. Los <strong>administradores</strong> ven todo,
+        cancelan y administran. Un usuario no se borra (sus documentos quedan a su nombre): se apaga
+        su interruptor.
       </p>
       {error && <p className="error">{error}</p>}
       {datos && (
@@ -140,7 +143,7 @@ export default function Usuarios() {
                     </div>
                   </div>
                   <span className={u.es_admin ? 'etiqueta beca' : 'etiqueta'}>
-                    {u.es_admin ? 'Administrador' : 'Secretaria'}
+                    {u.es_admin ? 'Administrador' : 'Personal'}
                   </span>
                   <span className="fila-interruptor">
                     <Interruptor
@@ -228,6 +231,17 @@ function FormUsuario({ usuario, esYo, onGuardado, onCancelar }: FormUsuarioProps
     }
   }
 
+  async function quitarCodigo(u: UsuarioGestion) {
+    setGuardando(true)
+    try {
+      await api.post(`/gestion/usuarios/${u.id}/quitar-codigo/`, {})
+      onGuardado(`Se quitó la app de códigos de «${u.username}».`)
+    } catch (e) {
+      setErrores(erroresDeFormulario(e))
+      setGuardando(false)
+    }
+  }
+
   const campo = errores.campos
   return (
     <MarcoDeFormulario
@@ -269,7 +283,7 @@ function FormUsuario({ usuario, esYo, onGuardado, onCancelar }: FormUsuarioProps
           onChange={(e) => setEsAdmin(e.target.value === 'admin')}
           disabled={esYo}
         >
-          <option value="secretaria">Secretaria: con los permisos de abajo</option>
+          <option value="secretaria">Personal: con los permisos de abajo</option>
           <option value="admin">Administrador: ve todo, cancela y administra</option>
         </select>
       </Campo>
@@ -343,6 +357,21 @@ function FormUsuario({ usuario, esYo, onGuardado, onCancelar }: FormUsuarioProps
           required={usuario === null}
         />
       </Campo>
+      {usuario?.usa_codigo && (
+        <div className="campo">
+          <button
+            className="btn secundario"
+            type="button"
+            disabled={guardando}
+            onClick={() => void quitarCodigo(usuario)}
+          >
+            Quitar su app de códigos
+          </button>
+          <span className="ayuda">
+            Solo si cambió o perdió su celular: configura otra app la próxima vez que entre.
+          </span>
+        </div>
+      )}
     </MarcoDeFormulario>
   )
 }

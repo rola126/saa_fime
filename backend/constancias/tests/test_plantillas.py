@@ -200,6 +200,23 @@ class PlantillasInicialesTest(TestCase):
             TipoDocumento.objects.get(nombre=PROMEDIO).puesto_firmante, ana
         )
 
+    def test_la_constancia_de_pago_nace_apagada_y_se_queda_como_la_dejen(self):
+        tipo = TipoDocumento.objects.get(nombre="Constancia de Pago")
+        self.assertFalse(tipo.activo)
+        campos = {
+            "concepto": "Inscripción",
+            "monto": "$1,250.00 M.N.",
+            "fecha_pago": "2026-12-01",
+            "recibo_pago": "A-778",
+        }
+        texto = render_cuerpo(self.emitir(tipo.nombre, campos))
+        for esperado in ("$1,250.00 M.N.", "1 de diciembre de 2026", "A-778"):
+            self.assertIn(esperado, texto)
+        TipoDocumento.objects.filter(pk=tipo.pk).update(activo=True)
+        call_command("cargar_inicial", actualizar=True, stdout=io.StringIO())
+        tipo.refresh_from_db()
+        self.assertTrue(tipo.activo)
+
     def justificante(self, **campos):
         base = {"fecha_inicio": "2026-12-10", "motivo": "Salud"}
         return self.emitir(JUSTIFICANTE, {**base, **campos})

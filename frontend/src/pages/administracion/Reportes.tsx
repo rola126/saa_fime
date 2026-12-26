@@ -47,7 +47,7 @@ export default function Reportes() {
   return (
     <>
       <div className="encabezado-seccion">
-        <h2>Reportes</h2>
+        <h1>Reportes</h1>
         <span className="actualizado" aria-live="off">
           {actualizado &&
             `Actualizado a las ${actualizado.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })} · se refresca solo `}

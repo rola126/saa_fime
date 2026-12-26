@@ -76,6 +76,7 @@ class PermisosTest(TestCase):
                 "ve_todo": True,
                 "ve_reportes": True,
                 "empleados": False,
+                "mantenimiento": False,
             },
         )
         cliente = self.cliente(sec)
@@ -123,7 +124,13 @@ class PermisosTest(TestCase):
     def test_sin_permisos_anotados_solo_lo_minimo(self):
         permisos = self.cliente(self.otra).get("/api/auth/yo/").data["permisos"]
         self.assertEqual(
-            permisos, {"emite": True, "cancela": False, "ve_reportes": False}
+            permisos,
+            {
+                "emite": True,
+                "cancela": False,
+                "ve_reportes": False,
+                "mantenimiento": False,
+            },
         )
         # y un cambio que no toca los permisos no se los amplía
         self.cliente(self.admin).patch(

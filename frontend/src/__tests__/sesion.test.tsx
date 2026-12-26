@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { borrarSesion, guardarSesion } from '../api/client'
+import { api, borrarSesion, guardarSesion } from '../api/client'
 import { AuthProvider } from '../auth/AuthContext'
 import Layout from '../components/Layout'
 import Emitir from '../pages/Emitir'
@@ -11,16 +11,28 @@ const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuer
 
 /** Servidor con sesión que se puede vencer; entrar de nuevo la vuelve a abrir. */
 function servidor() {
-  const estado = { vencida: false, login: 200, usuario: 'sec1' }
-  vi.spyOn(globalThis, 'fetch').mockImplementation((entrada) => {
+  const estado = {
+    vencida: false,
+    login: 200,
+    usuario: 'sec1',
+    es_admin: false,
+    /** Lo que contesta la entrada mientras no llegue un código. */
+    falta: null as object | null,
+  }
+  vi.spyOn(globalThis, 'fetch').mockImplementation((entrada, init) => {
     const url = String(entrada)
     if (url.includes('/auth/login/')) {
       if (estado.login !== 200) return Promise.resolve(json({}, estado.login))
+      const { codigo } = JSON.parse(String(init?.body)) as { codigo: string }
+      if (estado.falta && !codigo) return Promise.resolve(json(estado.falta))
+      if (estado.falta && codigo !== '123456')
+        return Promise.resolve(json({ codigo: ['El código no es correcto.'] }, 400))
       estado.vencida = false
       return Promise.resolve(json({ access: 'a', refresh: 'r' }))
     }
     if (estado.vencida) return Promise.resolve(json({ code: 'token_not_valid' }, 401))
-    if (url.includes('/auth/yo/')) return Promise.resolve(json({ username: estado.usuario }))
+    if (url.includes('/auth/yo/'))
+      return Promise.resolve(json({ username: estado.usuario, es_admin: estado.es_admin }))
     if (url.includes('/tipos/'))
       return Promise.resolve(json([{ id: 1, clave: '01', nombre: 'Constancia', campos: [] }]))
     if (url.includes('/carreras/')) return Promise.resolve(json([]))
@@ -36,7 +48,7 @@ function abrir(ruta: string) {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route element={<Layout />}>
-            <Route index element={<p>Inicio</p>} />
+            <Route index element={<p>Pantalla de inicio</p>} />
             <Route path="emitir" element={<Emitir />} />
           </Route>
         </Routes>
@@ -97,7 +109,7 @@ describe('sesión caducada', () => {
     guardarSesion('a', 'r')
     const estado = servidor()
     abrir('/')
-    await screen.findByText('Inicio')
+    await screen.findByText('Pantalla de inicio')
     estado.vencida = true
     fireEvent.click(screen.getByRole('link', { name: 'Nuevo documento' }))
     expect(await screen.findByText(/Tu sesión terminó/)).toBeInTheDocument()
@@ -120,5 +132,67 @@ describe('Login', () => {
     await screen.findByLabelText('Usuario')
     entrar()
     expect(await screen.findByText(mensaje)).toBeInTheDocument()
+  })
+
+  it('pide el código de la app y no entra con uno equivocado', async () => {
+    const estado = servidor()
+    estado.vencida = true
+    estado.falta = { falta_codigo: true, configurar: null }
+    abrir('/login')
+    await screen.findByLabelText('Usuario')
+    entrar()
+    const escribir = async (codigo: string) => {
+      fireEvent.change(await screen.findByLabelText('Código de 6 dígitos'), {
+        target: { value: codigo },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    }
+    await escribir('000000')
+    expect(await screen.findByText('El código no es correcto.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Código de 6 dígitos')).toHaveValue('')
+    await escribir('123456')
+    expect(await screen.findByText('Pantalla de inicio')).toBeInTheDocument()
+  })
+
+  it('la primera vez muestra cómo configurar la app', async () => {
+    const estado = servidor()
+    estado.vencida = true
+    estado.falta = { falta_codigo: true, configurar: { clave: 'ABCDEFGH', qr: ['10', '01'] } }
+    abrir('/login')
+    await screen.findByLabelText('Usuario')
+    entrar()
+    expect(await screen.findByRole('img', { name: /Código QR/ })).toBeInTheDocument()
+    expect(screen.getByText('ABCD EFGH')).toBeInTheDocument()
+  })
+})
+
+describe('menú', () => {
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('la configuración solo la ve el administrador (%s)', async (es_admin, veces) => {
+    guardarSesion('a', 'r')
+    servidor().es_admin = es_admin
+    abrir('/')
+    await screen.findByText('Pantalla de inicio')
+    expect(screen.getByRole('link', { name: 'Mantenimiento' })).toBeInTheDocument()
+    expect(screen.queryAllByRole('link', { name: 'Bitácora' })).toHaveLength(veces)
+    expect(screen.queryAllByRole('link', { name: /Panel avanzado/ })).toHaveLength(veces)
+  })
+})
+
+describe('contraseña cambiada en otro lado', () => {
+  it('si la sesión renovada tampoco sirve, pide entrar de nuevo', async () => {
+    guardarSesion('a', 'r')
+    servidor()
+    abrir('/')
+    await screen.findByText('Pantalla de inicio')
+    vi.spyOn(globalThis, 'fetch').mockImplementation((entrada) =>
+      Promise.resolve(
+        String(entrada).includes('/auth/refresh/') ? json({ access: 'b' }) : json({}, 401),
+      ),
+    )
+    await expect(api.get('/tipos/')).rejects.toThrow()
+    expect(await screen.findByText(/Tu sesión terminó/)).toBeInTheDocument()
   })
 })

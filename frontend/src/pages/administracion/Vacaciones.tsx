@@ -63,7 +63,7 @@ export default function Vacaciones() {
   return (
     <>
       <div className="encabezado-seccion">
-        <h2>Periodos vacacionales</h2>
+        <h1>Periodos vacacionales</h1>
       </div>
       <p className="ayuda">
         En los documentos salen todos los periodos <strong>validados</strong> del semestre de la

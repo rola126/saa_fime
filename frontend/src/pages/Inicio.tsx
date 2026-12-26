@@ -1,0 +1,198 @@
+import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { consultaReporte, periodoDe } from '../api/reportes'
+import type { Documento, Falla, Pagina, ResumenAlumnos, ResumenReporte } from '../api/types'
+import { useDatos } from '../api/useDatos'
+import { useAuth } from '../auth/AuthContext'
+import { Tendencia } from '../components/administracion/Graficas'
+import { Interruptor } from '../components/Circuito'
+import { haceCuanto, hoyEnTexto } from '../utils/fecha'
+
+const CADA_MINUTO = 60_000
+const ERROR = 'No se pudo cargar todo el resumen. Revisa la conexión.'
+
+/** Un ramal del tablero: la cifra de un módulo, que lleva a él. */
+function Ramal({
+  a,
+  valor,
+  texto,
+  nota,
+  atencion = false,
+}: {
+  a: string
+  valor: number
+  texto: string
+  nota: string
+  atencion?: boolean
+}) {
+  return (
+    <li className={atencion ? 'ramal abierto' : 'ramal cerrado'}>
+      <Link to={a}>
+        <Interruptor />
+        <div>
+          <strong>{valor.toLocaleString('es-MX')}</strong>
+          <span>{texto}</span>
+          <small>{nota}</small>
+        </div>
+      </Link>
+    </li>
+  )
+}
+
+function Pendientes({
+  titulo,
+  vacio,
+  hay,
+  todos,
+  children,
+}: {
+  titulo: string
+  vacio: string
+  hay: boolean
+  todos: string
+  children: ReactNode
+}) {
+  return (
+    <section>
+      <div className="encabezado-seccion">
+        <h2>{titulo}</h2>
+        {hay && <Link to={todos}>Ver lista</Link>}
+      </div>
+      {hay ? <ul className="derivaciones">{children}</ul> : <p className="vacio">{vacio}</p>}
+    </section>
+  )
+}
+
+/** Lo que hay que atender hoy y cómo va cada módulo, según lo que puede ver cada quien. */
+export default function Inicio() {
+  const { perfil } = useAuth()
+  const mes = periodoDe('mes')
+  const veReportes = perfil?.es_admin || perfil?.permisos?.ve_reportes
+  const emite = perfil?.permisos?.emite !== false
+  const cobrar = useDatos<Pagina<Documento>>(
+    emite ? '/documentos/?estado_pago=pendiente' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
+  const fallas = useDatos<Pagina<Falla>>('/mantenimiento/?estado=abiertas', ERROR, CADA_MINUTO)
+  const reporte = useDatos<ResumenReporte>(
+    veReportes ? `/reportes/resumen/${consultaReporte(mes.desde, mes.hasta, '')}` : null,
+    ERROR,
+    CADA_MINUTO,
+  )
+  const alumnos = useDatos<ResumenAlumnos>(
+    perfil?.es_admin ? '/gestion/alumnos/resumen/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
+  const error = cobrar.error || fallas.error || reporte.error || alumnos.error
+  const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
+
+  return (
+    <>
+      <div className="encabezado-seccion">
+        <h1>Hoy, {hoyEnTexto()}</h1>
+        <div className="acciones">
+          {emite && (
+            <Link className="btn" to="/emitir">
+              Nuevo documento
+            </Link>
+          )}
+          <Link className="btn secundario" to="/mantenimiento/nueva">
+            Reportar una falla
+          </Link>
+        </div>
+      </div>
+      {error && <p className="error">{error}</p>}
+      <ul className="tablero" aria-label="Cómo va cada área">
+        {reporte.datos && (
+          <Ramal
+            a="/documentos"
+            valor={reporte.datos.vigentes}
+            texto="Documentos este mes"
+            nota={`${reporte.datos.cancelados} ${reporte.datos.cancelados === 1 ? 'cancelado' : 'cancelados'}`}
+          />
+        )}
+        {cobrar.datos && (
+          <Ramal
+            a="/documentos?pago=pendiente"
+            valor={cobrar.datos.count}
+            texto="Documentos no pagados"
+            nota={cobrar.datos.count ? 'No se entregan hasta el pago' : 'Todo al corriente'}
+            atencion={cobrar.datos.count > 0}
+          />
+        )}
+        {fallas.datos && (
+          <Ramal
+            a="/mantenimiento"
+            valor={fallas.datos.count}
+            texto="Fallas abiertas"
+            nota={
+              urgente ? 'Hay urgentes' : fallas.datos.count ? 'Ninguna urgente' : 'Todo funciona'
+            }
+            atencion={urgente}
+          />
+        )}
+        {alumnos.datos && (
+          <Ramal
+            a="/administracion/alumnos"
+            valor={alumnos.datos.activos}
+            texto="Alumnos activos"
+            nota={
+              alumnos.datos.por_clasificar
+                ? `${alumnos.datos.por_clasificar} por clasificar`
+                : 'Padrón al día'
+            }
+            atencion={alumnos.datos.por_clasificar > 0}
+          />
+        )}
+      </ul>
+      <div className="reparto">
+        {cobrar.datos && (
+          <Pendientes
+            titulo="No pagados"
+            hay={cobrar.datos.count > 0}
+            todos="/documentos?pago=pendiente"
+            vacio="No hay documentos por cobrar."
+          >
+            {cobrar.datos.results.slice(0, 5).map((d) => (
+              <li key={d.codigo}>
+                <Link to={`/documento/${d.folio ?? d.codigo}`}>{d.destinatario}</Link>
+                <span>{haceCuanto(d.fecha)}</span>
+                <span className="entero">{d.tipo}</span>
+              </li>
+            ))}
+          </Pendientes>
+        )}
+        {fallas.datos && (
+          <Pendientes
+            titulo="Fallas abiertas"
+            hay={fallas.datos.count > 0}
+            todos="/mantenimiento"
+            vacio="No hay fallas abiertas."
+          >
+            {fallas.datos.results.slice(0, 5).map((f) => (
+              <li key={f.id}>
+                <Link to={`/mantenimiento/${f.id}`}>{f.titulo}</Link>
+                <span>{haceCuanto(f.fecha)}</span>
+                <span className="entero">
+                  {f.urgente && <span className="etiqueta cancelado">Urgente</span>}
+                  {f.lugar}
+                </span>
+              </li>
+            ))}
+          </Pendientes>
+        )}
+      </div>
+      {reporte.datos && reporte.datos.total > 0 && (
+        <section>
+          <div className="encabezado-seccion">
+            <h2>Documentos emitidos este mes, por día</h2>
+            <Link to="/reportes">Ver reportes</Link>
+          </div>
+          <Tendencia puntos={reporte.datos.serie.puntos} agrupar={reporte.datos.serie.agrupar} />
+        </section>
+      )}
+    </>
+  )
+}

@@ -194,4 +194,4 @@ class VaciarYRecuperarEspacioTest(TransactionTestCase):
         )
         self.assertIn("la base quedó en cero", ejecutar("--confirmar"))
         self.assertEqual(Documento.objects.count(), 0)
-        self.assertEqual(TipoDocumento.objects.count(), 6)
+        self.assertEqual(TipoDocumento.objects.count(), 7)

@@ -4,6 +4,8 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter, SimpleRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
+from acceso.views import BitacoraView, LoginView
+
 from . import gestion, views
 
 router = DefaultRouter()
@@ -30,7 +32,7 @@ gestion_router.register(
 )
 
 urlpatterns = [
-    path("auth/login/", views.LoginView.as_view(), name="login"),
+    path("auth/login/", LoginView.as_view(), name="login"),
     path("auth/refresh/", TokenRefreshView.as_view(), name="refresh"),
     path("auth/yo/", views.PerfilView.as_view(), name="perfil"),
     path("verificar/<str:codigo>/", views.VerificarView.as_view(), name="verificar"),
@@ -47,6 +49,8 @@ urlpatterns = [
         views.ReporteExcelView.as_view(),
         name="reporte-excel",
     ),
+    path("gestion/bitacora/", BitacoraView.as_view(), name="bitacora"),
     path("gestion/", include(gestion_router.urls)),
+    path("mantenimiento/", include("mantenimiento.urls")),
     path("", include(router.urls)),
 ]

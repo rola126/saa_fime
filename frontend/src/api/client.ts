@@ -57,6 +57,11 @@ export function haySesionGuardada(): boolean {
   return accessToken !== null || sessionStorage.getItem(REFRESH_KEY) !== null
 }
 
+function caducar(): void {
+  borrarSesion()
+  window.dispatchEvent(new Event(SESION_CADUCADA))
+}
+
 async function renovar(): Promise<boolean> {
   const refresh = sessionStorage.getItem(REFRESH_KEY)
   if (!refresh) return false
@@ -67,10 +72,7 @@ async function renovar(): Promise<boolean> {
   })
   if (!r.ok) {
     // Solo el 401 dice que la sesión ya no vale: con un 500 se conserva para reintentar.
-    if (r.status === 401) {
-      borrarSesion()
-      window.dispatchEvent(new Event(SESION_CADUCADA))
-    }
+    if (r.status === 401) caducar()
     return false
   }
   const datos = (await r.json()) as { access: string; refresh?: string }
@@ -87,6 +89,8 @@ async function peticion(ruta: string, init: RequestInit, reintentar = true): Pro
     headers.set('Content-Type', 'application/json')
   const r = await fetch(`${BASE}${ruta}`, { ...init, headers })
   if (r.status === 401 && reintentar && (await renovar())) return peticion(ruta, init, false)
+  // Recién renovada y aun así rechazada: le cambiaron la contraseña.
+  if (r.status === 401 && !reintentar) caducar()
   return r
 }
 

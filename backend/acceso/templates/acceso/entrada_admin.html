@@ -1,0 +1,17 @@
+{% extends "admin/login.html" %}
+{# El de Django escribe sus dos campos a mano; aquí van todos los del formulario. #}
+{% block content %}
+{% for error in form.non_field_errors %}<p class="errornote">{{ error }}</p>{% endfor %}
+<div id="content-main">
+{% if user.is_authenticated %}
+<p class="errornote">Entraste como {{ username }}, pero ese usuario no puede abrir esta página.</p>
+{% endif %}
+<form action="{{ app_path }}" method="post" id="login-form">{% csrf_token %}
+  {% for campo in form %}
+  <div class="form-row">{{ campo.errors }}{{ campo.label_tag }} {{ campo }}</div>
+  {% endfor %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <div class="submit-row"><input type="submit" value="Entrar"></div>
+</form>
+</div>
+{% endblock %}

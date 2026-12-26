@@ -300,13 +300,8 @@ describe('Administración', () => {
       </MemoryRouter>,
     )
 
-  it('el administrador ve sus secciones y el enlace al panel avanzado', () => {
+  it('el administrador ve sus pantallas', () => {
     pintar()
-    expect(screen.getByRole('link', { name: 'Reportes' })).toHaveAttribute(
-      'href',
-      '/administracion/reportes',
-    )
-    expect(screen.getByRole('link', { name: /Panel avanzado/ })).toHaveAttribute('href', '/admin/')
     expect(screen.getByText('pantalla de reportes')).toBeInTheDocument()
   })
 
@@ -315,6 +310,5 @@ describe('Administración', () => {
     pintar()
     expect(screen.getByText('Solo el administrador puede entrar aquí.')).toBeInTheDocument()
     expect(screen.queryByText('pantalla de reportes')).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Panel avanzado/ })).not.toBeInTheDocument()
   })
 })

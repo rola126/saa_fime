@@ -99,6 +99,8 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework",
     "constancias",
+    "mantenimiento",
+    "acceso",
 ]
 
 MIDDLEWARE = [
@@ -114,6 +116,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "constancias.seguridad.LimiteAccesoAdminMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "acceso.bitacora.BitacoraMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -209,7 +212,9 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "anon": "60/min",
         "user": "300/min",
-        "login": "10/min",
+        # Por IP: en la facultad todos salen a internet con la misma, y entrar son
+        # dos peticiones (contraseña y código).
+        "login": "20/min",
         "login_usuario": "10/min",
         "correo": "30/hour",  # envíos de documentos por correo, por usuario
     },
@@ -220,6 +225,8 @@ REST_FRAMEWORK = {
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
     "REFRESH_TOKEN_LIFETIME": timedelta(hours=8),
+    # Cambiar la contraseña cierra las sesiones abiertas con la anterior.
+    "CHECK_REVOKE_TOKEN": True,
 }
 
 # Origen(es) del frontend autorizados a llamar la API.

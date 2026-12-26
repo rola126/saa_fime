@@ -92,7 +92,7 @@ export default function Puestos() {
   return (
     <>
       <div className="encabezado-seccion">
-        <h2>Puestos y firmas</h2>
+        <h1>Puestos y firmas</h1>
       </div>
       <p className="ayuda">
         El puesto y el nombre salen al pie de los documentos que se emitan después (los ya emitidos

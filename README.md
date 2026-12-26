@@ -1,11 +1,20 @@
-# Generador de Constancias FIME
+# Sistema FIME
 
-Sistema web para que las secretarias emitan constancias y otros documentos **100 % digitales** (PDF sin
-firma ni impresión) que cualquiera puede verificar en un portal público, con control de pago
-(pagado / no pagado / beca) y sincronización con la web de la FIME.
+El sistema de la facultad, con un solo usuario y contraseña. Cada proceso es un módulo:
+
+- **Trámites**: constancias y otros documentos **100 % digitales** (PDF sin firma ni impresión) que cualquiera
+  puede verificar en un portal público, con control de pago (pagado / no pagado / beca) y sincronización con la
+  web de la FIME.
+- **Mantenimiento**: fallas de las instalaciones, de que se reportan a que se terminan.
+- **Personas**: padrón de estudiantes y empleados.
+
+**Inicio** junta lo pendiente de todos los módulos: documentos sin pagar y fallas abiertas.
 
 ```
 backend/    API REST (Django + Django REST Framework + JWT)
+  constancias/     Trámites, personas y configuración
+  mantenimiento/   Fallas y su seguimiento
+  acceso/          Entrada en dos pasos y bitácora
 frontend/   SPA responsiva (React + TypeScript + Vite)
 Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker
 ```
@@ -77,6 +86,17 @@ desarrollo, ni desde la misma computadora, ni en `/admin/`). Una cuenta nueva no
    mismo cambia roles, restablece contraseñas y desactiva cuentas. También se puede en `/admin/`.
 3. **Se olvidó la contraseña del administrador** (o hay que ponérsela a una cuenta que no tiene):
    `python manage.py changepassword <usuario>` (en Docker: `docker compose exec web python manage.py changepassword <usuario>`).
+
+### El código del celular (segundo paso)
+
+Además de la contraseña, **todos** escriben un código de 6 dígitos de una app (Google Authenticator, Microsoft
+Authenticator u otra). La primera vez el sistema muestra un QR para configurarla; el panel `/admin/` pide el
+mismo código, así que hay que haber entrado antes al sistema.
+
+- **Alguien cambió o perdió su celular**: Administración → Usuarios → Editar → «Quitar su app de códigos». La
+  configura otra vez al entrar.
+- **Lo perdió el único administrador**: `python manage.py quitar_segundo_paso <usuario>` en el servidor.
+- Los códigos dependen de la hora: el servidor y el celular deben tenerla en automático.
 
 > Si tu base viene de una versión anterior con el «modo sin login», tiene un usuario `administrador` **sin
 > contraseña** (a su nombre están los documentos de esas pruebas). Ponle una con
@@ -311,20 +331,21 @@ Un documento «No pagado» o cancelado no se puede enviar por ningún medio.
 - **Administrador** (`is_staff`): ve todos los documentos, cancela, y crea usuarios y plantillas en
   `/admin/`. En el panel es la casilla «Administrador» del usuario (al guardar se sincroniza con
   `is_superuser`, así que quien es administrador también puede usar `/admin/`).
-- **Secretaria** (usuario sin `is_staff`): emite y consulta solo sus documentos.
+- **Personal** (usuario sin `is_staff`): emite y consulta solo sus documentos, y reporta fallas. En Usuarios →
+  Editar se le da o se le quita lo demás, como **atender el mantenimiento**.
 - Los documentos emitidos **no se editan ni se borran**: se cancelan. Solo el control de pago es editable.
 
 ### Panel `/admin/`
 
 Tiene la identidad del sistema (colores de la FIME y botón «← Volver al sistema»). Usuarios se lista con
-su **rol** (Administrador / Secretaria) y un filtro por rol; los «Grupos» de Django no se usan y están
+su **rol** (Administrador / Personal) y un filtro por rol; los «Grupos» de Django no se usan y están
 ocultos. Los documentos se pueden filtrar por fecha, tipo, estado de pago y quien los emitió; los
 tipos de documento agrupan sus opciones en «Documento», «Texto de la hoja», «Folio y firma» y «Reglas».
 La plantilla propia está en `backend/templates/admin/base_site.html`.
 
 ### Administración (en el sistema)
 
-El administrador ve en la barra el enlace **Administración**, con ocho secciones. Todo se actualiza solo
+El administrador ve en el menú, además, **Personas** y **Configuración**. Todo se actualiza solo
 (cada 30–60 s y al volver a la pestaña) y los cambios sencillos se guardan **al instante**, sin recargar.
 
 - **Reportes**: documentos emitidos por periodo (atajos «Este mes», «Mes anterior», «Este año», «Todo», o
@@ -333,8 +354,8 @@ El administrador ve en la barra el enlace **Administración**, con ocho seccione
   cobrarlos) y barras por tipo, por quien emitió y por carrera. **Nunca hay montos.** «Descargar Excel» baja
   un `.xlsx` con la hoja «Resumen» y la hoja «Documentos» (una fila por documento); lo que alguien escribió
   (observaciones, recibo…) se guarda como texto, nunca como fórmula.
-- **Usuarios**: búsqueda en vivo y filtros (administradores, secretarias, inactivos). Una secretaria nace
-  con todos los permisos y en «Editar» se le quitan: qué documentos emite, cancelar, ver los documentos de
+- **Usuarios**: búsqueda en vivo y filtros (administradores, personal, inactivos). El personal nace
+  con todos los permisos de documentos de alumnos y en «Editar» se le quitan o se le dan: qué documentos emite, cancelar, ver los documentos de
   todos (o solo los suyos) y ver reportes. El pago lo registra quien emitió el documento o el administrador.
   Una cuenta creada fuera de la app no cancela ni ve reportes hasta que se le den. El **interruptor**
   activa o desactiva la cuenta al instante; «Editar» abre un panel lateral (nombre, correo, rol y contraseña
@@ -374,8 +395,21 @@ El administrador ve en la barra el enlace **Administración**, con ocho seccione
 - **Vacaciones**: alta y **validación** de los periodos vacacionales; los documentos solo muestran los
   validados.
 - **Puestos y firmas**: puesto y nombre de quienes firman; se pueden agregar puestos.
+- **Bitácora**: quién entró, quién se equivocó de contraseña o de código, y qué cambió cada quien (emitir,
+  registrar un pago, cancelar, usuarios, configuración, `/admin/` y bajar el Excel), con fecha e IP. No se edita ni
+  se borra desde el sistema, y las contraseñas nunca se guardan ahí.
+
+De fábrica viene también la **Constancia de Pago**, **apagada**: revisa su texto en Tipos de documento y enciéndela
+cuando la quieras usar.
 
 El enlace **Panel avanzado** lleva a `/admin/` para la edición completa de los datos del sistema.
+
+### Mantenimiento
+
+Cualquiera con cuenta **reporta una falla** (qué, dónde, tipo y si es urgente) y sigue las suyas. Quien tenga el permiso
+«atender mantenimiento» (o el administrador) las ve todas y las mueve: nueva → en proceso → terminada o descartada, con
+responsable y nota; para cerrarla hay que escribir qué se hizo. Cada movimiento queda en su historial. En la lista
+sale primero lo urgente y lo más antiguo.
 
 ### Padrón de estudiantes (pestaña Alumnos)
 
@@ -427,7 +461,11 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 
 | Método y ruta | Descripción |
 |---|---|
-| `POST /api/auth/login/`, `/api/auth/refresh/` | JWT (acceso 15 min, renovación 8 h) |
+| `POST /api/auth/login/`, `/api/auth/refresh/` | JWT (acceso 15 min, renovación 8 h). El login lleva `username`, `password` y `codigo`; sin `codigo` contesta `{"falta_codigo": true, "configurar": …}` (la clave y el QR, solo si aún no tiene app) |
+| `GET/POST /api/mantenimiento/`, `GET /api/mantenimiento/{id}/` | Fallas: listar, reportar y ver con su historial |
+| `POST /api/mantenimiento/{id}/atender/` | **Quien atiende mantenimiento**: `estado`, `responsable`, `nota` (obligatoria para cerrar) |
+| `GET /api/gestion/bitacora/` | **Solo admin**: la bitácora (`q`, `page`) |
+| `POST /api/gestion/usuarios/{id}/quitar-codigo/` | **Solo admin**: le quita la app de códigos |
 | `GET /api/auth/yo/` | Usuario actual y rol |
 | `GET/POST /api/documentos/` | Listar (filtros `q`, `estado_pago`, `tipo`, paginado) / emitir |
 | `GET/PATCH /api/documentos/{folio}/` | Detalle / actualizar pago |
@@ -539,12 +577,19 @@ No hay secretos en el historial de git ni vulnerabilidades conocidas en las depe
 encontró y corrigió: límites de intentos que se esquivaban cambiando la cabecera `X-Forwarded-For`, y el
 sistema podía incrustarse en un marco ajeno (no había `X-Frame-Options` ni CSP en el frontend).
 
+Esa revisión es anterior al segundo paso, la bitácora y Mantenimiento: esos los cubren sus pruebas automáticas.
+
 **Defensas que trae:**
 
+- Entrada en dos pasos para todos, también en `/admin/`: contraseña y código del celular. Un código sirve una sola
+  vez, y tras 10 equivocados en una hora esa cuenta espera.
+- Bitácora de entradas, intentos fallidos y cambios.
+- Cambiar la contraseña cierra las sesiones que esa cuenta tenga abiertas.
 - Todo exige sesión, salvo el portal de verificación (código de 12 caracteres no adivinable, con límite de
   consultas). Cada secretaria ve y hace lo que se le permite; solo el administrador configura o cambia la fecha.
 - Tokens de 15 min (renovables 8 h); los sin firma o firmados con otra clave se rechazan. Límite de intentos de
-  inicio de sesión **por IP y por usuario**, también en el formulario de `/admin/login/` (10 por minuto);
+  inicio de sesión por minuto: 10 por usuario y 20 por IP (la facultad sale a internet con una sola), y 10 y 10 en
+  el formulario de `/admin/login/`;
   `X-Forwarded-For` se ignora salvo que declares `NUM_PROXIES`.
 - La única subida de archivos es la foto: se valida, se recodifica a JPEG (sin metadatos ni código) y se rechazan
   archivos que no sean imagen, enormes o "bombas" de descompresión. No se ejecuta nada con datos del usuario.
@@ -576,7 +621,9 @@ antivirus y el «Acceso controlado a carpetas» de Windows, y no navegar ni leer
 - El sello de integridad es un SHA-256 sin llave: detecta cambios accidentales, pero quien pueda escribir en la
   base podría recalcularlo. Mejora recomendada: HMAC con una llave guardada fuera de la base.
 - Los límites de intentos se cuentan por proceso (con 2 *workers*, casi el doble) y se reinician al reiniciar.
-- No hay segundo factor de autenticación ni bitácora de cambios del pago.
+- La bitácora no se edita desde el sistema, pero quien entre directo a la base de datos sí podría.
+- La clave de la app de códigos se guarda en la base sin cifrar: quien se lleve un respaldo la tiene (la contraseña
+  no). Cuida los respaldos.
 - La CSP no se pudo probar con el visor de PDF de todos los navegadores: si el PDF no abre, `DJANGO_CSP=0`.
 
 **Repetir la revisión** (las herramientas se instalan aparte, no forman parte del proyecto):
@@ -585,7 +632,7 @@ antivirus y el «Acceso controlado a carpetas» de Windows, y no navegar ni leer
 python -m venv $env:TEMP\seguridad; & $env:TEMP\seguridad\Scripts\pip install semgrep bandit pip-audit
 $env:PYTHONUTF8 = "1"
 & $env:TEMP\seguridad\Scripts\semgrep scan --metrics=off --config p/python --config p/django --config p/security-audit --config p/owasp-top-ten --config p/secrets --config p/react --config p/typescript --config p/dockerfile backend frontend/src Dockerfile docker
-& $env:TEMP\seguridad\Scripts\bandit -r backend/constancias backend/config -x backend/constancias/tests
+& $env:TEMP\seguridad\Scripts\bandit -r backend -x backend/.venv,backend/constancias/tests,backend/mantenimiento/tests,backend/acceso/tests
 & $env:TEMP\seguridad\Scripts\pip-audit -r backend/requirements.txt --no-deps --disable-pip
 cd frontend; npm audit
 ```
@@ -594,7 +641,7 @@ cd frontend; npm audit
 
 ```powershell
 cd backend;  .\.venv\Scripts\ruff format .; .\.venv\Scripts\ruff check .   # PEP 8 / PEP 257
-cd backend;  .\.venv\Scripts\python manage.py test constancias
+cd backend;  .\.venv\Scripts\python manage.py test
 cd frontend; npm run lint; npm run format:check; npm test; npm run build
 ```
 

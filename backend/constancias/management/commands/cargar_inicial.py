@@ -23,8 +23,8 @@ T = CampoTipo.Tipo
 # (nombre, cuerpo,
 #  [(clave, etiqueta, tipo, opciones, requerido[, valor inicial])][, extras])
 # extras: valores opcionales del tipo (formato, folio_prefijo, acepta_planes_inactivos,
-# lleva_pago) y «firma»: el puesto que firma si no es el Director. Los nombres se
-# capturan en Administración → Puestos y firmas; actualizar plantillas no los toca.
+# lleva_pago, activo) y «firma»: el puesto que firma si no es el Director. Los nombres
+# se capturan en Administración → Puestos y firmas; actualizar plantillas no los toca.
 TIPOS = [
     (
         "Constancia de Estudios",
@@ -178,6 +178,28 @@ TIPOS = [
             "lleva_pago": False,
         },
     ),
+    (
+        "Constancia de Pago",
+        "La {institucion}, a través de la {dependencia}, {unidad}, hace constar que "
+        "el(la) estudiante:\n\n"
+        "> {nombre}\n> Matrícula: {matricula}\n\n"
+        "Realizó el siguiente pago, que consta en los registros de esta Facultad:\n\n"
+        "| Programa académico | {carrera} |\n"
+        "| Concepto | {concepto} |\n"
+        "| Monto | {monto} |\n"
+        "| Fecha de pago | {fecha_pago} |\n"
+        "| Folio del recibo | {recibo_pago} |\n\n"
+        "La presente constancia se expide a solicitud del(la) interesado(a), "
+        "para los fines que a su derecho convengan.",
+        [
+            ("concepto", "Concepto (ej. Inscripción, examen extraordinario)", T.TEXTO, "", True),  # noqa: E501
+            ("monto", "Monto (ej. $1,250.00 M.N.)", T.TEXTO, "", True),
+            ("fecha_pago", "Fecha de pago", T.FECHA, "", True),
+            ("recibo_pago", "Folio del recibo", T.TEXTO, "", True),
+        ],
+        # Nace apagada: el administrador revisa el texto y la enciende.
+        {"activo": False},
+    ),
 ]  # fmt: skip
 
 
@@ -221,6 +243,8 @@ class Command(BaseCommand):
             )
             if not (creado or options["actualizar"]):
                 continue
+            if not creado:  # si se ofrece o no, ya lo decidió el administrador
+                extras.pop("activo", None)
             tipo.cuerpo = cuerpo
             if firma:
                 tipo.puesto_firmante = Puesto.objects.filter(

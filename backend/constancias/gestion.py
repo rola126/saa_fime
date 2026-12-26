@@ -21,6 +21,8 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
+from acceso.models import SegundoPaso
+
 from . import empleados, padron, plantillas
 from .models import (
     Alumno,
@@ -72,7 +74,7 @@ class PermisosSerializer(serializers.ModelSerializer):
         model = Permisos
         fields = [
             "todos_los_documentos", "documentos", "puede_cancelar", "ve_todo",
-            "ve_reportes", "empleados",
+            "ve_reportes", "empleados", "mantenimiento",
         ]  # fmt: skip
 
 
@@ -91,12 +93,14 @@ class UsuarioSerializer(serializers.ModelSerializer):
     )
     documentos = serializers.SerializerMethodField()
     permisos = PermisosSerializer(required=False, write_only=True)
+    usa_codigo = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             "id", "username", "first_name", "last_name", "email", "es_admin",
             "is_active", "password", "last_login", "documentos", "permisos",
+            "usa_codigo",
         ]  # fmt: skip
         read_only_fields = ["last_login"]
         extra_kwargs = {
@@ -121,6 +125,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
             "ve_todo": p.ve_todo,
             "ve_reportes": p.ve_reportes,
             "empleados": p.empleados,
+            "mantenimiento": p.mantenimiento,
         }
         return datos
 
@@ -137,6 +142,11 @@ class UsuarioSerializer(serializers.ModelSerializer):
             )
             if documentos is not None:
                 propios.documentos.set(documentos)
+
+    def get_usa_codigo(self, obj) -> bool:
+        """Si ya configuró su app de códigos."""
+        paso = getattr(obj, "segundo_paso", None)
+        return paso is not None and paso.ultimo is not None
 
     def get_documentos(self, obj) -> int:
         """Cuántos documentos ha emitido (el listado ya lo trae calculado)."""
@@ -214,9 +224,18 @@ class UsuarioViewSet(_SinBorrado):
     """Alta, edición y baja lógica (desactivar) de usuarios."""
 
     serializer_class = UsuarioSerializer
-    queryset = User.objects.annotate(documentos=Count("documento")).order_by(
-        "-is_active", "-is_staff", "username"
+    queryset = (
+        User.objects.annotate(documentos=Count("documento"))
+        .select_related("segundo_paso")
+        .order_by("-is_active", "-is_staff", "username")
     )
+
+    @action(detail=True, methods=["post"], url_path="quitar-codigo")
+    def quitar_codigo(self, request, pk=None):
+        """Para quien cambió de celular: configura otra app la próxima vez que entre."""
+        usuario = self.get_object()
+        SegundoPaso.objects.filter(usuario=usuario).delete()
+        return Response(self.get_serializer(self.get_object()).data)
 
     def perform_create(self, serializer):
         """Deja constancia de quién creó la cuenta."""

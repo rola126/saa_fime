@@ -54,6 +54,7 @@ const usuario = (extra: Partial<UsuarioGestion>): UsuarioGestion => ({
   is_active: true,
   last_login: null,
   documentos: 3,
+  usa_codigo: false,
   ...extra,
 })
 
@@ -237,6 +238,7 @@ describe('Usuarios', () => {
       ve_todo: true,
       ve_reportes: true,
       empleados: false,
+      mantenimiento: false,
     })
   })
 

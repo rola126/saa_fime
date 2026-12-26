@@ -175,6 +175,7 @@ docker compose up -d --build             # las migraciones corren solas al arran
 - [ ] `DJANGO_SECRET_KEY` larga y aleatoria; `.env` con permisos `600` y fuera de git.
 - [ ] Solo los puertos 22, 80 y 443 abiertos; SSH por llave.
 - [ ] Administrador con contraseña larga; las secretarias, **sin** la casilla «Administrador».
+- [ ] Dos administradores, cada uno con su app de códigos: si uno pierde el celular, el otro se la quita.
 - [ ] Respaldo nocturno programado **y** una copia semanal fuera del servidor.
 - [ ] HSTS activado tras comprobar que HTTPS funciona.
 - [ ] Probada la verificación desde un celular con datos móviles.

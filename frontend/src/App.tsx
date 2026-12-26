@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
 import Layout from './components/Layout'
 import Administracion from './pages/administracion/Administracion'
+import Bitacora from './pages/administracion/Bitacora'
 import Carreras from './pages/administracion/Carreras'
 import Empleados from './pages/administracion/Empleados'
 import Puestos from './pages/administracion/Puestos'
@@ -12,8 +13,10 @@ import Vacaciones from './pages/administracion/Vacaciones'
 import Alumnos from './pages/administracion/Alumnos'
 import Detalle from './pages/Detalle'
 import Emitir from './pages/Emitir'
+import Inicio from './pages/Inicio'
 import Lista from './pages/Lista'
 import Login from './pages/Login'
+import Mantenimiento from './pages/Mantenimiento'
 import Verificar from './pages/Verificar'
 
 export default function App() {
@@ -25,11 +28,12 @@ export default function App() {
           <Route path="/verificar" element={<Verificar />} />
           <Route path="/verificar/:codigo" element={<Verificar />} />
           <Route element={<Layout />}>
-            <Route index element={<Lista />} />
+            <Route index element={<Inicio />} />
+            <Route path="documentos" element={<Lista />} />
             <Route path="emitir" element={<Emitir />} />
             <Route path="documento/:folio" element={<Detalle />} />
-            {/* Quien no es administrador y su perfil permite ver reportes. */}
             <Route path="reportes" element={<Reportes />} />
+            <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="administracion" element={<Administracion />}>
               <Route index element={<Navigate to="reportes" replace />} />
               <Route path="reportes" element={<Reportes />} />
@@ -40,6 +44,7 @@ export default function App() {
               <Route path="alumnos" element={<Alumnos />} />
               <Route path="carreras" element={<Carreras />} />
               <Route path="tipos" element={<TiposDocumento />} />
+              <Route path="bitacora" element={<Bitacora />} />
             </Route>
           </Route>
         </Routes>

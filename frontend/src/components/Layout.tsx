@@ -1,9 +1,22 @@
 import { useState } from 'react'
-import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
-import logoSiglas from '../assets/logo-fime-siglas.png'
+import type { ReactNode } from 'react'
+import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import Login from '../pages/Login'
 import Avisos from './administracion/Avisos'
+import Encabezado from './Encabezado'
+
+/** Un área del sistema: cada módulo nuevo se agrega aquí. */
+function Area({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={titulo}>
+      <span className="menu-titulo" aria-hidden="true">
+        {titulo}
+      </span>
+      {children}
+    </div>
+  )
+}
 
 /** Estructura común de las pantallas privadas; redirige al login sin sesión. */
 export default function Layout() {
@@ -19,41 +32,67 @@ export default function Layout() {
   return (
     <Avisos>
       {caducada && <Login />}
-      <div hidden={caducada}>
-        <header className="barra">
-          <Link to="/" className="marca" aria-label="Constancias FIME">
-            <img src={logoSiglas} alt="" width={240} height={96} />
-            <span>Constancias</span>
-          </Link>
+      <div className="marco" hidden={caducada}>
+        <a className="saltar" href="#contenido">
+          Saltar al contenido
+        </a>
+        <Encabezado titulo="Sistema FIME">
+          <span className="usuario">{perfil.username}</span>
+          <button className="btn secundario pequeno" onClick={salir}>
+            Salir
+          </button>
           <button
-            className="menu-toggle"
+            className="btn pequeno menu-toggle"
             aria-expanded={abierto}
             aria-controls="menu"
             onClick={() => setAbierto(!abierto)}
           >
-            ☰ Menú
+            Menú
           </button>
-          <nav
-            id="menu"
-            className={abierto ? 'menu abierto' : 'menu'}
-            onClick={() => setAbierto(false)}
-          >
-            <NavLink to="/" end>
-              Documentos
-            </NavLink>
+        </Encabezado>
+        <nav
+          id="menu"
+          className={abierto ? 'menu abierto' : 'menu'}
+          aria-label="Principal"
+          onClick={() => setAbierto(false)}
+        >
+          <NavLink to="/" end>
+            Inicio
+          </NavLink>
+          <Area titulo="Trámites">
+            <NavLink to="/documentos">Documentos</NavLink>
             {perfil.permisos?.emite !== false && <NavLink to="/emitir">Nuevo documento</NavLink>}
-            {perfil.es_admin && <NavLink to="/administracion">Administración</NavLink>}
-            {!perfil.es_admin && perfil.permisos?.ve_reportes && (
+            {(perfil.es_admin || perfil.permisos?.ve_reportes) && (
               <NavLink to="/reportes">Reportes</NavLink>
             )}
-            <span className="usuario">{perfil.username}</span>
-            <button className="btn secundario" onClick={salir}>
-              Salir
-            </button>
-          </nav>
-        </header>
+          </Area>
+          <Area titulo="Instalaciones">
+            <NavLink to="/mantenimiento">Mantenimiento</NavLink>
+          </Area>
+          {perfil.es_admin && (
+            <>
+              <Area titulo="Personas">
+                <NavLink to="/administracion/alumnos">Alumnos</NavLink>
+                <NavLink to="/administracion/empleados">Empleados</NavLink>
+              </Area>
+              <Area titulo="Configuración">
+                <NavLink to="/administracion/usuarios">Usuarios</NavLink>
+                <NavLink to="/administracion/carreras">Carreras y planes</NavLink>
+                <NavLink to="/administracion/tipos">Tipos de documento</NavLink>
+                <NavLink to="/administracion/vacaciones">Vacaciones</NavLink>
+                <NavLink to="/administracion/puestos">Puestos y firmas</NavLink>
+                <NavLink to="/administracion/bitacora">Bitácora</NavLink>
+                <a href="/admin/" title="Edición completa de los datos del sistema">
+                  Panel avanzado ↗
+                </a>
+              </Area>
+            </>
+          )}
+        </nav>
         {/* Si al reingresar es otra persona, no hereda lo que había en pantalla. */}
         <main
+          id="contenido"
+          tabIndex={-1}
           key={perfil.username}
           className="contenido"
           onChange={(e) => {

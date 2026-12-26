@@ -12,6 +12,7 @@ from rest_framework.settings import api_settings
 from rest_framework.test import APIClient
 from rest_framework.throttling import BaseThrottle
 
+from acceso.tests.base import codigo_de
 from config.settings import base_de_datos_desde_url, sin_repetidos
 from constancias.seguridad import (
     POLITICA_CSP,
@@ -21,8 +22,13 @@ from constancias.seguridad import (
 
 LOGIN = "/api/auth/login/"
 CLAVE = "Clave-Segura-123"
+# Cada intento de login paga el algoritmo de contraseñas real (~1 s). Con 11 intentos
+# por prueba y una máquina cargada, el contador de 60 s vencería antes del último.
+# Estas pruebas miden los límites, no el hash: usan uno rápido.
+HASH_RAPIDO = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 
+@override_settings(PASSWORD_HASHERS=HASH_RAPIDO)
 class LimitesDeIntentosTest(TestCase):
     def setUp(self):
         cache.clear()
@@ -40,7 +46,7 @@ class LimitesDeIntentosTest(TestCase):
     def test_cambiar_x_forwarded_for_no_esquiva_el_limite_por_ip(self):
         # Un usuario distinto en cada intento: solo actúa el límite por IP.
         codigos = [
-            self.intento(f"u{i}", HTTP_X_FORWARDED_FOR=f"10.9.{i}.1") for i in range(14)
+            self.intento(f"u{i}", HTTP_X_FORWARDED_FOR=f"10.9.{i}.1") for i in range(21)
         ]
         self.assertIn(429, codigos, codigos)
 
@@ -67,7 +73,13 @@ class LimitesDeIntentosTest(TestCase):
 
     def test_un_acceso_correcto_sigue_funcionando(self):
         r = self.cliente.post(
-            LOGIN, {"username": "sec", "password": CLAVE}, format="json"
+            LOGIN,
+            {
+                "username": "sec",
+                "password": CLAVE,
+                "codigo": codigo_de(User.objects.get()),
+            },
+            format="json",
         )
         self.assertEqual(r.status_code, 200)
         self.assertIn("access", r.json())
@@ -216,19 +228,15 @@ class AccesoSinCredencialesTest(TestCase):
         self.assertEqual(r.status_code, 401)
 
     def test_el_token_de_refresco_no_sirve_para_entrar(self):
-        User.objects.create_user("z", password=CLAVE)
+        z = User.objects.create_user("z", password=CLAVE)
         cliente = APIClient()
         refresco = cliente.post(
-            LOGIN, {"username": "z", "password": CLAVE}, format="json"
+            LOGIN,
+            {"username": "z", "password": CLAVE, "codigo": codigo_de(z)},
+            format="json",
         ).json()["refresh"]
         r = cliente.get("/api/auth/yo/", HTTP_AUTHORIZATION=f"Bearer {refresco}")
         self.assertEqual(r.status_code, 401)
-
-
-# Cada intento de login paga el algoritmo de contraseñas real (~1 s). Con 11 intentos
-# por prueba y una máquina cargada, el contador de 60 s vencería antes del último.
-# Estas pruebas miden los límites, no el hash: usan uno rápido.
-HASH_RAPIDO = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 
 @override_settings(PASSWORD_HASHERS=HASH_RAPIDO)

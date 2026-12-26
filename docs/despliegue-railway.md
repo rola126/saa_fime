@@ -169,6 +169,7 @@ Todo —documentos, PDF, usuarios, padrón— está en la base Postgres. Tres ca
 - [ ] Postgres **sin** acceso público (paso 4) y sin `DATABASE_PUBLIC_URL` en ninguna variable.
 - [ ] `DOMINIO` definitivo puesto **antes** de emitir documentos reales.
 - [ ] Administrador con contraseña larga; las secretarias, **sin** la casilla «Administrador».
+- [ ] Dos administradores, cada uno con su app de códigos: si uno pierde el celular, el otro se la quita.
 - [ ] Respaldo propio hecho, bajado y **restauración probada**.
 - [ ] Verificación probada desde un celular con datos móviles.
 - [ ] `DJANGO_HSTS_SECONDS=31536000` activado tras comprobar que HTTPS funciona.

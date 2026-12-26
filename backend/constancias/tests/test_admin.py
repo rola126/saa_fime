@@ -19,7 +19,7 @@ class PanelAdminTest(TestCase):
 
     def test_la_portada_tiene_la_identidad_del_sistema_y_vuelve_al_sistema(self):
         r = self.client.get(reverse("admin:index"))
-        self.assertContains(r, "Constancias FIME · Administración")
+        self.assertContains(r, "Sistema FIME · Administración")
         self.assertContains(r, "Volver al sistema")
         self.assertContains(r, 'href="/"')
 
@@ -51,7 +51,7 @@ class PanelAdminTest(TestCase):
     def test_la_lista_de_usuarios_muestra_el_rol_con_el_vocabulario_del_sistema(self):
         r = self.client.get(reverse("admin:auth_user_changelist"))
         self.assertContains(r, "Administrador")
-        self.assertContains(r, "Secretaria")
+        self.assertContains(r, "Personal")
 
     def test_el_filtro_por_rol_separa_administradores_y_secretarias(self):
         url = reverse("admin:auth_user_changelist")

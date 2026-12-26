@@ -16,5 +16,5 @@ ignore = ["D203", "D213", "D107", "D105", "D106", "D401"]
 "manage.py" = ["D"]
 
 [tool.coverage.run]
-source = ["constancias"]
+source = ["constancias", "mantenimiento", "acceso"]
 omit = ["*/tests/*", "*/migrations/*"]

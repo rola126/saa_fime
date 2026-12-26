@@ -1,0 +1,98 @@
+"""Entrada al sistema en dos pasos y consulta de la bitácora."""
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import update_last_login
+from django.db.models import Q
+from rest_framework import generics, serializers
+from rest_framework.exceptions import AuthenticationFailed, Throttled
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.views import TokenObtainPairView
+
+from constancias.permissions import EsAdministrador
+from constancias.throttles import LoginPorUsuarioThrottle
+
+from . import segundo_paso
+from .bitacora import anotar
+from .models import Evento
+
+CODIGO_MALO = "El código no es correcto o ya se usó. Espera el siguiente."
+
+
+class EntradaSerializer(TokenObtainPairSerializer):
+    """Usuario, contraseña y el código de la app; sin él, lo pide."""
+
+    codigo = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        """Los tokens solo salen con la contraseña y el código correctos."""
+        tokens = super().validate(attrs)
+        codigo = attrs.get("codigo", "").strip()
+        if not codigo:
+            return {
+                "falta_codigo": True,
+                "configurar": segundo_paso.preparar(self.user),
+            }
+        if not segundo_paso.comprobar(self.user, codigo):
+            raise serializers.ValidationError({"codigo": [CODIGO_MALO]})
+        update_last_login(None, self.user)
+        return tokens
+
+
+class LoginView(TokenObtainPairView):
+    """Inicio de sesión con límite de intentos contra fuerza bruta."""
+
+    serializer_class = EntradaSerializer
+    throttle_classes = [ScopedRateThrottle, LoginPorUsuarioThrottle]
+    throttle_scope = "login"
+
+    def post(self, request, *args, **kwargs):
+        """Entra, y deja en la bitácora tanto la entrada como el intento fallido."""
+        try:
+            respuesta = super().post(request, *args, **kwargs)
+        except segundo_paso.DemasiadosCodigosError as error:
+            raise Throttled(segundo_paso.VENTANA) from error
+        except AuthenticationFailed:
+            self._anotar_fallo(request, "Contraseña equivocada al entrar")
+            raise
+        except serializers.ValidationError as error:
+            if "codigo" in error.detail:
+                self._anotar_fallo(request, "Código equivocado al entrar")
+            raise
+        if "access" in respuesta.data:
+            anotar(request.data["username"], "Entró al sistema", request=request)
+        return respuesta
+
+    @staticmethod
+    def _anotar_fallo(request, accion: str) -> None:
+        """Solo con nombres que existen: hay quien escribe ahí su contraseña."""
+        nombre = request.data["username"]
+        existe = get_user_model().objects.filter(username=nombre).exists()
+        anotar(nombre if existe else "(desconocido)", accion, request=request)
+
+
+class EventoSerializer(serializers.ModelSerializer):
+    """Un renglón de la bitácora."""
+
+    class Meta:
+        model = Evento
+        fields = ["id", "fecha", "usuario", "ip", "accion", "objeto", "detalle"]
+
+
+class BitacoraView(generics.ListAPIView):
+    """Quién hizo qué, lo más reciente primero (solo administrador, solo lectura)."""
+
+    permission_classes = [EsAdministrador]
+    serializer_class = EventoSerializer
+
+    def get_queryset(self):
+        """Todo, o lo que coincida con ``q``."""
+        texto = self.request.query_params.get("q", "").replace("\x00", "").strip()
+        if not texto:
+            return Evento.objects.all()
+        return Evento.objects.filter(
+            Q(usuario__icontains=texto)
+            | Q(accion__icontains=texto)
+            | Q(objeto__icontains=texto)
+            | Q(detalle__icontains=texto)
+        )

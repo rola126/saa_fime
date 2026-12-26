@@ -445,6 +445,8 @@ class Permisos(models.Model):
     ve_reportes = models.BooleanField(default=True)
     # Datos laborales: apagado hasta que el administrador lo dé.
     empleados = models.BooleanField(default=False)
+    # Atender las fallas de todos; reportar y seguir las propias puede cualquiera.
+    mantenimiento = models.BooleanField(default=False)
 
     class Meta:
         verbose_name_plural = "permisos"
@@ -481,7 +483,8 @@ class Permisos(models.Model):
 def permisos_de(usuario) -> Permisos:
     """Lo que puede hacer: el administrador, todo; los demás, lo que se les dejó."""
     if usuario.is_staff:
-        return Permisos(empleados=True)  # lo demás ya viene encendido
+        # lo demás ya viene encendido
+        return Permisos(empleados=True, mantenimiento=True)
     # Sin permisos anotados (cuenta creada fuera de la app): lo mínimo.
     return Permisos.objects.filter(usuario=usuario).first() or Permisos(
         puede_cancelar=False, ve_todo=False, ve_reportes=False

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { AYUDA_PDF_NO_PAGADO, abrirPdf, mensajeDePdf } from '../api/pdf'
 import { ETIQUETA_PAGO } from '../api/types'
@@ -8,7 +8,8 @@ import PagoBadge from '../components/PagoBadge'
 
 export default function Lista() {
   const [q, setQ] = useState('')
-  const [estado, setEstado] = useState('')
+  const [enlace] = useSearchParams() // el inicio enlaza a los no pagados con ?pago=pendiente
+  const [estado, setEstado] = useState(enlace.get('pago') ?? '')
   const [tipo, setTipo] = useState('')
   const [tipos, setTipos] = useState<TipoDocumento[]>([])
   const [pagina, setPagina] = useState(1)

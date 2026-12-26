@@ -16,8 +16,8 @@ from .models import (
     TipoDocumento,
 )
 
-admin.site.site_header = "Constancias FIME · Administración"
-admin.site.site_title = "Administración · Constancias FIME"
+admin.site.site_header = "Sistema FIME · Administración"
+admin.site.site_title = "Administración · Sistema FIME"
 admin.site.index_title = "Usuarios, catálogos y documentos"
 
 
@@ -189,7 +189,7 @@ class RolFilter(admin.SimpleListFilter):
 
     def lookups(self, request, model_admin):
         """Los dos roles que existen."""
-        return [("administrador", "Administrador"), ("secretaria", "Secretaria")]
+        return [("administrador", "Administrador"), ("secretaria", "Personal")]
 
     def queryset(self, request, queryset):
         """Administrador = ``is_staff``."""
@@ -228,7 +228,7 @@ class UsuarioAdmin(UserAdmin):
     @admin.display(description="Rol", ordering="is_staff")
     def rol(self, obj):
         """Administrador o secretaria, como en el resto del sistema."""
-        return "Administrador" if obj.is_staff else "Secretaria"
+        return "Administrador" if obj.is_staff else "Personal"
 
     def formfield_for_dbfield(self, db_field, request, **kwargs):
         """Nombres y ayudas con el vocabulario del sistema, no el de Django."""

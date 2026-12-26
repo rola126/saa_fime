@@ -3,6 +3,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from rest_framework.test import APIClient
 
+from acceso.tests.base import codigo_de
 from constancias.models import (
     Alumno,
     Carrera,
@@ -150,7 +151,11 @@ class UsuariosTest(GestionBase):
         self.assertNotEqual(usuario.password, CLAVE_BUENA)  # guardada con hash
         entrada = self.cliente().post(
             "/api/auth/login/",
-            {"username": "sec9", "password": CLAVE_BUENA},
+            {
+                "username": "sec9",
+                "password": CLAVE_BUENA,
+                "codigo": codigo_de(usuario),
+            },
             format="json",
         )
         self.assertEqual(entrada.status_code, 200)
@@ -227,7 +232,9 @@ class UsuariosTest(GestionBase):
 
     def test_desactivar_corta_el_acceso_y_activar_lo_devuelve(self):
         antes = self.cliente().post(
-            "/api/auth/login/", {"username": "sec1", "password": "x"}, format="json"
+            "/api/auth/login/",
+            {"username": "sec1", "password": "x", "codigo": codigo_de(self.sec1)},
+            format="json",
         )
         self.assertEqual(antes.status_code, 200)
         token = antes.data["access"]

@@ -1,0 +1,117 @@
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { FallaDetalle, Perfil } from '../api/types'
+import Avisos from '../components/administracion/Avisos'
+import Inicio from '../pages/Inicio'
+import Mantenimiento from '../pages/Mantenimiento'
+import { haceCuanto } from '../utils/fecha'
+
+let perfil: Partial<Perfil>
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ perfil }) }))
+
+const FALLA: FallaDetalle = {
+  id: 1,
+  folio: 'M-0001',
+  titulo: 'Fuga de agua',
+  lugar: 'Edificio B',
+  categoria: 'agua',
+  urgente: true,
+  detalle: '',
+  responsable: '',
+  estado: 'en_proceso',
+  reportada_por: 'sec1',
+  fecha: '2026-12-01T12:00:00Z',
+  avances: [
+    {
+      id: 1,
+      estado: 'en_proceso',
+      nota: 'Se cerró la llave.',
+      usuario: 'tec1',
+      fecha: '2026-12-02T12:00:00Z',
+    },
+  ],
+}
+const PERMISOS = { emite: true, cancela: false, ve_reportes: false, mantenimiento: true }
+
+function abrir(ruta: string) {
+  const pedidas: { ruta: string; cuerpo?: unknown }[] = []
+  vi.spyOn(globalThis, 'fetch').mockImplementation((entrada, init) => {
+    const url = String(entrada)
+    pedidas.push({ ruta: url, cuerpo: init?.body && JSON.parse(String(init.body)) })
+    const datos = /mantenimiento\/1\//.test(url)
+      ? FALLA
+      : url.includes('mantenimiento')
+        ? { count: 1, results: [FALLA] }
+        : { count: 0, results: [] }
+    return Promise.resolve(new Response(JSON.stringify(datos)))
+  })
+  render(
+    <Avisos>
+      <MemoryRouter initialEntries={[ruta]}>
+        <Routes>
+          <Route index element={<Inicio />} />
+          <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
+        </Routes>
+      </MemoryRouter>
+    </Avisos>,
+  )
+  return pedidas
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('Inicio', () => {
+  it('junta lo pendiente de cada módulo y lleva a él', async () => {
+    perfil = { permisos: PERMISOS }
+    abrir('/')
+    const cifra = await screen.findByRole('link', { name: /1 ?Fallas abiertas ?Hay urgentes/ })
+    expect(cifra).toHaveAttribute('href', '/mantenimiento')
+    expect(await screen.findByText('Todo al corriente')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Fuga de agua' })).toBeInTheDocument()
+  })
+
+  it('a quien no emite documentos no le habla de cobros', async () => {
+    perfil = { permisos: { ...PERMISOS, emite: false } }
+    const pedidas = abrir('/')
+    await screen.findByText('Fallas abiertas', { selector: 'h2' })
+    expect(screen.queryByText('No pagados')).not.toBeInTheDocument()
+    expect(pedidas.some((p) => p.ruta.includes('/documentos/'))).toBe(false)
+  })
+})
+
+describe('Mantenimiento', () => {
+  it('muestra el recorrido de la falla y exige decir qué se hizo para cerrarla', async () => {
+    perfil = { permisos: PERMISOS }
+    const pedidas = abrir('/mantenimiento/1')
+    const panel = await screen.findByRole('dialog', { name: 'M-0001 Fuga de agua' })
+    const pasos = within(panel).getAllByRole('listitem')
+    expect(pasos.map((li) => li.className)).toEqual(['cerrado', 'cerrado', 'abierto', 'apagado'])
+    expect(pasos[1]).toHaveTextContent('Se cerró la llave.')
+
+    expect(within(panel).getByLabelText('Nota (opcional)')).not.toBeRequired()
+    fireEvent.change(within(panel).getByLabelText('Estado'), { target: { value: 'terminada' } })
+    const nota = within(panel).getByLabelText('Qué se hizo o por qué se descarta')
+    expect(nota).toBeRequired()
+    fireEvent.change(nota, { target: { value: 'Empaque nuevo' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Guardar avance' }))
+    await screen.findByText('M-0001: terminada.')
+    expect(pedidas.find((p) => p.cuerpo)).toEqual({
+      ruta: '/api/mantenimiento/1/atender/',
+      cuerpo: { estado: 'terminada', responsable: '', nota: 'Empaque nuevo' },
+    })
+  })
+
+  it('quien no atiende ve su falla, pero no la mueve', async () => {
+    perfil = { permisos: { ...PERMISOS, mantenimiento: false } }
+    abrir('/mantenimiento/1')
+    await screen.findByText('Se cerró la llave.')
+    expect(screen.queryByRole('button', { name: 'Guardar avance' })).not.toBeInTheDocument()
+  })
+})
+
+it('haceCuanto cuenta días de calendario', () => {
+  const hoy = new Date(2026, 11, 26, 0, 30)
+  expect(haceCuanto(new Date(2026, 11, 25, 23, 50).toISOString(), hoy)).toBe('ayer')
+  expect(haceCuanto(new Date(2026, 11, 26, 0, 5).toISOString(), hoy)).toBe('hoy')
+})

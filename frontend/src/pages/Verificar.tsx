@@ -2,9 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, urlApi } from '../api/client'
 import { normalizarCodigo } from '../api/codigo'
-import logoFime from '../assets/logo-fime.png'
-import logoUadec from '../assets/logo-uadec.png'
 import type { Verificacion } from '../api/types'
+import Encabezado from '../components/Encabezado'
 
 function Fecha({ valor }: { valor: string }) {
   return <>{new Date(valor).toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short' })}</>
@@ -115,36 +114,35 @@ export default function Verificar() {
   }
 
   return (
-    <main className="contenido medio">
-      <header className="logos">
-        <img src={logoFime} alt="FIME Unidad Norte" width={480} height={291} />
-        <img src={logoUadec} alt="Universidad Autónoma de Coahuila" width={440} height={183} />
-      </header>
-      <h1>Verificación de documentos</h1>
-      <p>
-        Los documentos de la Facultad son digitales y no llevan firma. Para comprobar que uno es
-        auténtico, escanee el código QR de la hoja o escriba su código de verificación.
-      </p>
+    <>
+      <Encabezado titulo="FIME Unidad Norte" />
+      <main className="contenido medio">
+        <h1>Verificación de documentos</h1>
+        <p>
+          Los documentos de la Facultad son digitales y no llevan firma. Para comprobar que uno es
+          auténtico, escanee el código QR de la hoja o escriba su código de verificación.
+        </p>
 
-      <form key={codigo} onSubmit={buscar} className="buscar">
-        <label>
-          Código de verificación
-          <input
-            name="codigo"
-            defaultValue={codigo}
-            placeholder="ABCD-EFGH-JKMN"
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </label>
-        <button className="btn" type="submit" disabled={consultando}>
-          Verificar
-        </button>
-      </form>
+        <form key={codigo} onSubmit={buscar} className="buscar">
+          <label>
+            Código de verificación
+            <input
+              name="codigo"
+              defaultValue={codigo}
+              placeholder="ABCD-EFGH-JKMN"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+          <button className="btn" type="submit" disabled={consultando}>
+            Verificar
+          </button>
+        </form>
 
-      {consultando && <p>Consultando…</p>}
-      {error && <p className="error">{error}</p>}
-      {r && !consultando && !error && <Resultado r={r} />}
-    </main>
+        {consultando && <p>Consultando…</p>}
+        {error && <p className="error">{error}</p>}
+        {r && !consultando && !error && <Resultado r={r} />}
+      </main>
+    </>
   )
 }

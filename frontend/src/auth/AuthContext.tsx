@@ -1,14 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { SESION_CADUCADA, api, borrarSesion, guardarSesion, haySesionGuardada } from '../api/client'
-import type { Perfil } from '../api/types'
+import type { AppDeCodigos, Perfil } from '../api/types'
+
+interface FaltaCodigo {
+  configurar: AppDeCodigos | null
+}
 
 interface AuthState {
   perfil: Perfil | null
   cargando: boolean
   /** La sesión venció: se pide la contraseña sin tirar lo que había en pantalla. */
   caducada: boolean
-  entrar: (username: string, password: string) => Promise<void>
+  /** Sin `codigo` (o si falta) no entra: dice que falta y, la primera vez, cómo configurarlo. */
+  entrar: (username: string, password: string, codigo: string) => Promise<FaltaCodigo | null>
   salir: () => void
 }
 
@@ -36,14 +41,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setCargando(false))
   }, [])
 
-  const entrar = useCallback(async (username: string, password: string) => {
-    const t = await api.post<{ access: string; refresh: string }>('/auth/login/', {
-      username,
-      password,
-    })
+  const entrar = useCallback(async (username: string, password: string, codigo: string) => {
+    const t = await api.post<
+      { access: string; refresh: string } | (FaltaCodigo & { falta_codigo: true })
+    >('/auth/login/', { username, password, codigo })
+    if ('falta_codigo' in t) return t
     guardarSesion(t.access, t.refresh)
     setPerfil(await api.get<Perfil>('/auth/yo/'))
     setCaducada(false)
+    return null
   }, [])
 
   const salir = useCallback(() => {

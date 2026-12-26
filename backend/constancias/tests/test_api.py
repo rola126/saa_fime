@@ -11,6 +11,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from acceso.tests.base import codigo_de
 from constancias import integridad, services
 from constancias.admin import TipoAdmin
 from constancias.models import (
@@ -103,7 +104,9 @@ class ApiTest(TestCase):
 
     def test_login_devuelve_tokens(self):
         r = self.cliente().post(
-            "/api/auth/login/", {"username": "sec1", "password": "x"}, format="json"
+            "/api/auth/login/",
+            {"username": "sec1", "password": "x", "codigo": codigo_de(self.sec1)},
+            format="json",
         )
         self.assertEqual(r.status_code, 200)
         self.assertIn("access", r.data)

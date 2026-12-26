@@ -13,9 +13,8 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
+from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
-from rest_framework_simplejwt.views import TokenObtainPairView
 
 from . import reportes, services
 from .models import (
@@ -44,16 +43,9 @@ from .serializers import (
     TipoDocumentoSerializer,
     VerificacionSerializer,
 )
-from .throttles import CorreoThrottle, LoginPorUsuarioThrottle
+from .throttles import CorreoThrottle
 
 logger = logging.getLogger(__name__)
-
-
-class LoginView(TokenObtainPairView):
-    """Inicio de sesión con límite de intentos contra fuerza bruta."""
-
-    throttle_classes = [ScopedRateThrottle, LoginPorUsuarioThrottle]
-    throttle_scope = "login"
 
 
 class PerfilView(APIView):
@@ -72,6 +64,7 @@ class PerfilView(APIView):
                     "emite": perfil.emite_algo,
                     "cancela": perfil.puede_cancelar,
                     "ve_reportes": perfil.ve_reportes,
+                    "mantenimiento": perfil.mantenimiento,
                 },
                 "correo_configurado": settings.CORREO_ACTIVO,
                 "correo_dominio": settings.CORREO_DOMINIO,
@@ -176,6 +169,8 @@ class DocumentoViewSet(
             )
         if estado := params.get("estado_pago"):
             qs = qs.filter(estado_pago=estado)
+            if estado == Documento.Pago.PENDIENTE:  # lo cancelado ya no se cobra
+                qs = qs.filter(cancelado=False)
         if (tipo := params.get("tipo", "")).isdigit():
             qs = qs.filter(tipo_id=int(tipo))
         return qs

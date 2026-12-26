@@ -88,7 +88,7 @@ export default function Carreras() {
   return (
     <>
       <div className="encabezado-seccion">
-        <h2>Carreras y planes de estudio</h2>
+        <h1>Carreras y planes de estudio</h1>
         <button className="btn" onClick={() => setEdicion({ que: 'carrera', carrera: null })}>
           Nueva carrera
         </button>

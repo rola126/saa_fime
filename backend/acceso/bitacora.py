@@ -1,0 +1,138 @@
+"""La bitácora: quién hizo qué y cuándo, en todos los módulos.
+
+``BitacoraMiddleware`` anota todo cambio que la API o el panel ``/admin/`` aceptaron,
+sin que cada módulo tenga que acordarse: uno nuevo queda cubierto desde el primer día.
+Para que se lea bien, agrega sus acciones a ``ACCIONES``.
+"""
+
+import ipaddress
+
+from rest_framework.throttling import BaseThrottle
+
+from .models import Evento
+
+# Nombre de la ruta y método → lo que se lee en la bitácora.
+ACCIONES = {
+    ("documento-list", "POST"): "Emitió un documento",
+    ("documento-detail", "PATCH"): "Registró el pago",
+    ("documento-cancelar", "POST"): "Canceló un documento",
+    ("documento-correo", "POST"): "Envió un documento por correo",
+    ("reporte-excel", "GET"): "Descargó el reporte en Excel",
+    ("solicitud-list", "POST"): "Reportó una falla",
+    ("solicitud-atender", "POST"): "Registró avance de una falla",
+    ("gestion-usuario-list", "POST"): "Creó un usuario",
+    ("gestion-usuario-detail", "PATCH"): "Cambió un usuario",
+    ("gestion-usuario-quitar-codigo", "POST"): "Quitó la app de códigos",
+    ("gestion-carrera-list", "POST"): "Creó una carrera",
+    ("gestion-carrera-detail", "PATCH"): "Cambió una carrera",
+    ("gestion-plan-list", "POST"): "Creó un plan de estudios",
+    ("gestion-plan-detail", "PATCH"): "Cambió un plan de estudios",
+    ("gestion-tipo-list", "POST"): "Creó un tipo de documento",
+    ("gestion-tipo-detail", "PATCH"): "Cambió un tipo de documento",
+    ("gestion-tipo-orden-campos", "POST"): "Ordenó los campos de un documento",
+    ("gestion-campo-list", "POST"): "Creó un campo",
+    ("gestion-campo-detail", "PATCH"): "Cambió un campo",
+    ("gestion-campo-detail", "DELETE"): "Borró un campo",
+    ("gestion-alumno-detail", "PATCH"): "Cambió un alumno",
+    ("gestion-alumno-clasificar", "POST"): "Clasificó alumnos",
+    ("gestion-alumno-padron-importar", "POST"): "Cargó el padrón de alumnos",
+    ("gestion-empleado-importar", "POST"): "Cargó la lista de empleados",
+    ("gestion-puesto-list", "POST"): "Creó un puesto",
+    ("gestion-puesto-detail", "PATCH"): "Cambió un puesto",
+    ("gestion-puesto-detail", "DELETE"): "Borró un puesto",
+    ("gestion-vacaciones-list", "POST"): "Creó un periodo de vacaciones",
+    ("gestion-vacaciones-detail", "PATCH"): "Cambió un periodo de vacaciones",
+    ("gestion-vacaciones-detail", "DELETE"): "Borró un periodo de vacaciones",
+    ("admin:login", "POST"): "Entró al panel avanzado",
+}
+# No cambian nada, o ya se anotan aparte (la entrada).
+SIN_ANOTAR = {
+    "login",
+    "refresh",
+    "gestion-tipo-vista-previa",
+    "gestion-tipo-vista-previa-pdf",
+    "gestion-alumno-padron-vista-previa",
+    "admin:logout",
+}
+LECTURAS = {"reporte-excel"}  # sacan muchos datos de una vez
+OCULTOS = {"password", "csrfmiddlewaretoken"}
+NOMBRES = ("folio", "codigo", "username", "nombre", "etiqueta", "cargo")
+
+
+def _recortar(texto: str, largo: int) -> str:
+    # Postgres no guarda NUL en un texto.
+    texto = texto.replace("\x00", "")
+    return texto if len(texto) <= largo else texto[: largo - 1] + "…"
+
+
+def _ip(request) -> str | None:
+    """La IP con que se cuentan los intentos; vacía si el proxy manda otra cosa."""
+    try:
+        return str(ipaddress.ip_address(BaseThrottle().get_ident(request)))
+    except ValueError:
+        return None
+
+
+def anotar(usuario: str, accion: str, objeto="", detalle="", request=None) -> None:
+    """Agrega un renglón a la bitácora."""
+    Evento.objects.create(
+        usuario=usuario,
+        ip=_ip(request) if request else None,
+        accion=_recortar(accion, 80),
+        objeto=_recortar(str(objeto or ""), 200),
+        detalle=_recortar(detalle, 500),
+    )
+
+
+def _objeto(kwargs: dict, datos) -> str:
+    """A qué se le hizo: su folio o su nombre; si no, su número."""
+    datos = datos if isinstance(datos, dict) else {}
+    nombre = next((datos[n] for n in NOMBRES if datos.get(n)), "")
+    return nombre or kwargs.get("folio") or kwargs.get("pk") or ""
+
+
+def _detalle(enviado) -> str:
+    """Lo que se mandó cambiar, sin la contraseña."""
+    if not hasattr(enviado, "items"):
+        return ""
+    return "; ".join(
+        f"{campo}: {'(cambiada)' if campo in OCULTOS else valor}"
+        for campo, valor in enviado.items()
+    )
+
+
+class BitacoraMiddleware:
+    """Anota cada cambio aceptado (respuesta 2xx de la API, 302 del panel)."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        """Deja pasar la petición y, si cambió algo, la anota."""
+        respuesta = self.get_response(request)
+        ruta = request.resolver_match
+        if ruta is None or respuesta.status_code >= 400:
+            return respuesta
+        seguro = request.method in ("GET", "HEAD", "OPTIONS")
+        if ruta.view_name in SIN_ANOTAR or (seguro and ruta.view_name not in LECTURAS):
+            return respuesta
+        if request.path.startswith("/admin/"):
+            if respuesta.status_code == 302:
+                accion = ACCIONES.get((ruta.view_name, "POST"), "Usó el panel avanzado")
+                objeto = "" if ruta.view_name == "admin:login" else request.path
+                anotar(request.user.get_username(), accion, objeto, request=request)
+        elif request.path.startswith("/api/") and request.user.is_authenticated:
+            metodo = request.method
+            accion = ACCIONES.get(
+                (ruta.view_name, metodo), f"{metodo} {ruta.view_name}"
+            )
+            api = (getattr(respuesta, "renderer_context", None) or {}).get("request")
+            # Al crear basta el folio o el nombre: lo demás ya quedó guardado ahí.
+            crea = metodo == "POST" and ruta.view_name.endswith("-list")
+            if seguro:
+                detalle = request.GET.urlencode()
+            else:
+                detalle = "" if crea or api is None else _detalle(api.data)
+            objeto = _objeto(ruta.kwargs, getattr(respuesta, "data", None))
+            anotar(request.user.get_username(), accion, objeto, detalle, request)
+        return respuesta

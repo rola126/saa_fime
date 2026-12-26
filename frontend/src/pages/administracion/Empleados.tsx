@@ -58,7 +58,7 @@ export default function Empleados() {
   return (
     <>
       <div className="encabezado-seccion">
-        <h2>Empleados</h2>
+        <h1>Empleados</h1>
         <button className="btn secundario" onClick={() => void descargar()}>
           Descargar machote
         </button>

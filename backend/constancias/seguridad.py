@@ -42,6 +42,16 @@ POLITICA_CSP = "; ".join(
 )
 
 
+def contar(clave: str, ventana: int) -> int:
+    """Suma un intento a ``clave`` y devuelve cuántos van en estos segundos."""
+    cache.add(clave, 0, ventana)
+    try:
+        return cache.incr(clave)
+    except ValueError:  # la clave venció entre el add y el incr
+        cache.set(clave, 1, ventana)
+        return 1
+
+
 class CabecerasSeguridadMiddleware:
     """Agrega las cabeceras de seguridad a cada respuesta."""
 
@@ -81,7 +91,7 @@ class LimiteAccesoAdminMiddleware:
             if usuario:
                 claves.append(f"admin-login-usuario:{usuario}")
             # Se cuentan todas (sin cortar en la primera): ambos contadores avanzan.
-            excedido = [self._contar(clave) > self.INTENTOS for clave in claves]
+            excedido = [contar(c, self.VENTANA) > self.INTENTOS for c in claves]
             if any(excedido):
                 return HttpResponse(
                     "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
@@ -89,15 +99,6 @@ class LimiteAccesoAdminMiddleware:
                     content_type="text/plain; charset=utf-8",
                 )
         return self.get_response(request)
-
-    def _contar(self, clave: str) -> int:
-        """Suma un intento a ``clave`` y devuelve cuántos van en esta ventana."""
-        cache.add(clave, 0, self.VENTANA)
-        try:
-            return cache.incr(clave)
-        except ValueError:  # la clave venció entre el add y el incr
-            cache.set(clave, 1, self.VENTANA)
-            return 1
 
 
 class IpRealMiddleware:

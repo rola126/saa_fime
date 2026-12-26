@@ -1,0 +1,12 @@
+const RELATIVO = new Intl.RelativeTimeFormat('es-MX', { numeric: 'auto' })
+const medianoche = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+
+/** «viernes, 25 de diciembre». */
+export const hoyEnTexto = () =>
+  new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
+
+/** «hoy», «ayer», «hace 5 días»: por día de calendario, no por horas transcurridas. */
+export function haceCuanto(iso: string, hoy: Date = new Date()): string {
+  const dias = Math.round((medianoche(hoy) - medianoche(new Date(iso))) / 86_400_000)
+  return RELATIVO.format(-dias, 'day')
+}
