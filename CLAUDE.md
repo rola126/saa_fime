@@ -7,7 +7,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 
 - **Hecho:** el cascarón (inicio, menú por módulos, usuarios, grupos, permisos, bitácora, entrada en dos pasos), Trámites y
   Mantenimiento (fallas).
-- **Ahora:** la persona va a correrlo en su laptop (etapa 1 de `docs/plan-de-despliegue.md`). Falta saber cómo le fue.
+- **Ahora:** la persona va a instalarlo en una HP con Ubuntu Server de su red local, en lugar de su laptop: el
+  `docker-compose.yml` del servidor con `DOMINIO` = la IP, y una tarea de `cron` que baja `develop` cada 10 minutos. Falta
+  saber cómo le fue.
 - **Sigue:** el módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1). No se ha escrito nada de su código.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).

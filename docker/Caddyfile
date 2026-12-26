@@ -2,6 +2,11 @@
 # {$DOMINIO} viene del archivo .env (p. ej. tramites.fimemonclova.edu.mx). Para que el
 # certificado se emita, ese nombre debe apuntar a este servidor y los puertos 80 y 443
 # estar abiertos. Caddy manda el HTTP al HTTPS por su cuenta.
+{
+	# Al entrar por IP (servidor de prueba en la red local) el navegador no manda nombre: usa este.
+	default_sni {$DOMINIO}
+}
+
 {$DOMINIO} {
 	encode zstd gzip
 
