@@ -13,8 +13,9 @@ la base y no se apagan.
 
 **Inicio** junta lo pendiente de los módulos de cada quien: documentos sin pagar y fallas abiertas.
 
-**Hacia dónde va.** El mismo sistema será también control escolar (SIS), cursos en línea (LMS) y tableros para decidir (BI).
-Cada parte llegará como uno o más módulos; **todavía no están hechos**.
+**Hacia dónde va.** Todo lo de la facultad que la UAdeC no tiene ya en sus sistemas: pagos, extracurriculares, horarios,
+docentes, insumos, cursos y badges. Cada parte llegará como un módulo; **todavía no están hechos** (el orden, en
+[docs/plan-de-despliegue.md](docs/plan-de-despliegue.md)).
 
 ```
 backend/    API REST (Django + Django REST Framework + JWT)
@@ -57,7 +58,7 @@ npm run dev        # http://localhost:5173  (redirige /api al backend)
 ### Todo en Docker (prueba local)
 
 Para probar el sistema completo (API, frontend y base de datos) sin instalar Python ni Node, solo con Docker, en
-`http://localhost:8000`, sin dominio ni HTTPS:
+`http://localhost:8010`, sin dominio ni HTTPS:
 
 ```powershell
 docker compose -f docker-compose.local.yml up -d --build
@@ -111,12 +112,14 @@ mismo código, así que hay que haber entrado antes al sistema.
 
 ## Instalación en el servidor (en internet)
 
+**El orden, paso a paso (laptop, Railway si hace falta y Hostinger): [docs/plan-de-despliegue.md](docs/plan-de-despliegue.md).**
+
 Hay dos formas, las dos con la verificación de documentos en el mismo sitio (`/verificar/CÓDIGO`, la dirección del QR):
 
-- **Railway con Postgres** (la que se va a usar): [docs/despliegue-railway.md](docs/despliegue-railway.md). Railway pone el HTTPS
+- **Railway con Postgres** (para enseñarlo): [docs/despliegue-railway.md](docs/despliegue-railway.md). Railway pone el HTTPS
   y el proxy, y la base de datos es un servicio Postgres suyo (en su red privada, sin acceso público). Se despliega de la
-  rama `main`. Respaldos: `python manage.py respaldar`.
-- **VPS propio con Docker y Caddy** (descrito abajo y en [docs/despliegue-vps.md](docs/despliegue-vps.md)).
+  rama que elijas. Respaldos: `python manage.py respaldar`.
+- **VPS propio con Docker y Caddy**, por ejemplo de Hostinger (la definitiva; descrito abajo y en [docs/despliegue-vps.md](docs/despliegue-vps.md)).
 
 ### VPS propio con Docker
 
@@ -173,7 +176,7 @@ base, y a la aplicación solo se entra con usuario y contraseña.
 
 | Dónde está | Quién llega a ella |
 |---|---|
-| Desarrollo: Postgres en Docker, solo en `127.0.0.1:55433` | Quien use esa computadora |
+| Desarrollo: Postgres en Docker, solo en `127.0.0.1:55434` | Quien use esa computadora |
 | VPS propio: Postgres en Docker (volumen `pgdatos`, sin puerto público) | Quien administre el servidor (cuentas del sistema y grupo `docker`) |
 | **Railway: servicio Postgres** (`DATABASE_URL`) | Solo el servicio «web», por la red privada de Railway. **Quita su acceso público** (TCP Proxy / `DATABASE_PUBLIC_URL`) y no la uses en ninguna variable (ver [docs/despliegue-railway.md](docs/despliegue-railway.md)) |
 

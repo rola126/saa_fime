@@ -1,21 +1,21 @@
-# PRUEBA LOCAL en Docker: el sistema completo (API + frontend + base de datos) en http://localhost:8000,
+# PRUEBA LOCAL en Docker: el sistema completo (API + frontend + base de datos) en http://localhost:8010,
 # sin dominio, sin Caddy y sin HTTPS. Es independiente de docker-compose.yml (el del servidor en internet).
 #
 #   docker compose -f docker-compose.local.yml up -d --build
 #   docker compose -f docker-compose.local.yml exec web python manage.py createsuperuser   # primer administrador
 #
 # Solo escucha en 127.0.0.1. La base es un Postgres propio (volumen «pgdatos»), que también
-# se usa al desarrollar y probar sin Docker (puerto 55433). Para borrar todo y empezar de cero:
+# se usa al desarrollar y probar sin Docker (puerto 55434). Para borrar todo y empezar de cero:
 #   docker compose -f docker-compose.local.yml down -v
-name: constancias-fime-local
+name: sistema-fime-local
 
 services:
   db:
-    image: postgres:16-alpine
-    container_name: constancias-fime-local-db
+    image: postgres:17-alpine
+    container_name: sistema-fime-local-db
     restart: unless-stopped
     ports:
-      - "127.0.0.1:55433:5432"
+      - "127.0.0.1:55434:5432"
     environment:
       POSTGRES_USER: constancias
       POSTGRES_PASSWORD: solo-local
@@ -30,23 +30,23 @@ services:
 
   web:
     build: .
-    image: constancias-fime
-    container_name: constancias-fime-local
+    image: sistema-fime
+    container_name: sistema-fime-local
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8010:8000"
     environment:
       DJANGO_DEBUG: "0"
       DJANGO_SECRET_KEY: "solo-para-probar-en-local-no-usar-en-el-servidor"
       DJANGO_HTTPS: "0"
       DATABASE_URL: "postgresql://constancias:solo-local@db:5432/constancias"
       DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
-      CSRF_TRUSTED_ORIGINS: "http://localhost:8000"
+      CSRF_TRUSTED_ORIGINS: "http://localhost:8010"
       # La dirección que abre el QR de cada documento.
-      VERIFY_BASE_URL: "http://localhost:8000/verificar"
+      VERIFY_BASE_URL: "http://localhost:8010/verificar"
 
 volumes:
   pgdatos:

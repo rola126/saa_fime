@@ -64,9 +64,9 @@ ufw --force enable
 ## 3. Descargar el sistema
 
 ```bash
-git clone https://github.com/rola126/Generador-de_Constancias_FIME.git
-cd Generador-de_Constancias_FIME
-git checkout main        # la rama estable; `develop` es solo para pruebas
+git clone https://github.com/rola126/saa_fime.git
+cd saa_fime
+git checkout develop     # `main` se crea cuando se apruebe la versión definitiva
 ```
 
 ## 4. Configurar (`.env`)
@@ -131,14 +131,14 @@ que se pueda leer y borra las de más de 14 días:
 ```bash
 sh docker/respaldar.sh                 # respaldo ahora, en ./respaldo
 crontab -e                             # y añade esta línea para uno cada noche a las 2:00
-0 2 * * * sh /root/Generador-de_Constancias_FIME/docker/respaldar.sh >> /var/log/respaldo-constancias.log 2>&1
+0 2 * * * sh /root/saa_fime/docker/respaldar.sh >> /var/log/respaldo-constancias.log 2>&1
 ```
 
 (Ajusta la ruta si clonaste en otra carpeta.) **Un respaldo que vive solo en el servidor no sirve si el servidor se
 pierde.** Cada semana, descarga los respaldos a una computadora o disco que no esté siempre conectado:
 
 ```powershell
-scp "root@IP-DEL-VPS:/root/Generador-de_Constancias_FIME/respaldo/db-*.dump" .
+scp "root@IP-DEL-VPS:/root/saa_fime/respaldo/db-*.dump" .
 ```
 
 Además, activa las copias del propio VPS en el panel de Hostinger si el plan las ofrece. Los respaldos tienen
@@ -151,10 +151,31 @@ docker compose exec -T db pg_restore -U constancias -d constancias --clean --if-
 docker compose start web
 ```
 
+## Pasar los datos del sistema de constancias
+
+Los documentos, alumnos y usuarios de constancias caben tal cual en este sistema, que agrega solo lo que falta. **Borra lo
+que haya en la base nueva**, por eso se hace antes de empezar a usarla. Saca un respaldo de constancias (`db-….dump`),
+cópialo al servidor y, en la carpeta del sistema:
+
+```bash
+sh docker/respaldar.sh                   # por si acaso
+docker compose stop web
+docker compose exec -T db dropdb -U constancias --force constancias
+docker compose exec -T db createdb -U constancias constancias
+docker compose exec -T db pg_restore -U constancias -d constancias --no-owner --exit-on-error < db-AAAAMMDD-HHMMSS.dump
+docker compose up -d --wait
+```
+
+- La base tiene que quedar **vacía** antes de restaurar: encima de la que ya existe, falla.
+- Las contraseñas siguen siendo las mismas. Cada quien configura su app de códigos al entrar.
+- Los administradores entran a todo. Los demás **no ven nada** hasta que se les agregue a un grupo.
+- Si `pg_restore` dice `unsupported version`, el respaldo se hizo con un Postgres más nuevo que el 17: hay que subir la
+  versión en `docker-compose.yml` antes de crear la base.
+
 ## Actualizar a una versión nueva
 
 ```bash
-cd Generador-de_Constancias_FIME
+cd saa_fime
 sh docker/respaldar.sh                   # siempre respalda antes
 git pull
 docker compose up -d --build             # las migraciones corren solas al arrancar

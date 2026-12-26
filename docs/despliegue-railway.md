@@ -1,5 +1,8 @@
 # Poner el sistema en internet con Railway (y Postgres)
 
+> Para solo verlo, con datos inventados, lee antes las diferencias de la etapa 2 en
+> [plan-de-despliegue.md](plan-de-despliegue.md).
+
 Guía para desplegar el sistema en [Railway](https://railway.com) con una base **Postgres administrada por
 Railway** y abrirlo en un subdominio de la Facultad, p. ej. `tramites.fimemonclova.edu.mx`. La verificación de
 documentos vive en el mismo sitio: el QR de cada documento abre

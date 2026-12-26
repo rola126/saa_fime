@@ -149,7 +149,7 @@ if not DATABASE_URL:
         raise RuntimeError(
             "Define DATABASE_URL (postgresql://usuario:clave@host/base)."
         )
-    DATABASE_URL = "postgresql://constancias:solo-local@127.0.0.1:55433/constancias"
+    DATABASE_URL = "postgresql://constancias:solo-local@127.0.0.1:55434/constancias"
 DATABASES = {"default": base_de_datos_desde_url(DATABASE_URL)}
 
 # Dónde se guardan los contadores de los límites de intentos. En producción gunicorn

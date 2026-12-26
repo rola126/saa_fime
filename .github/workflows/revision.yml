@@ -13,12 +13,12 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:17-alpine
         env: # base desechable, la misma dirección que usa el desarrollo
           POSTGRES_USER: constancias
           POSTGRES_PASSWORD: solo-local
           POSTGRES_DB: constancias
-        ports: ['55433:5432']
+        ports: ['55434:5432']
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
     env:
       DJANGO_DEBUG: '1'
@@ -54,6 +54,20 @@ jobs:
       - run: npm run lint && npm run format:check
       - run: npm test
       - run: npm run build
+
+  # Los mismos pasos que se siguen para verlo en una laptop.
+  instalacion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_FILE: docker-compose.local.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker compose up -d --build --wait
+      - run: curl --fail http://localhost:8010/salud/
+      - run: docker compose exec -T web python manage.py respaldar --carpeta /tmp/respaldos
+      - if: failure()
+        run: docker compose logs
 
   seguridad:
     runs-on: ubuntu-latest
