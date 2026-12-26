@@ -18,10 +18,11 @@ export default function Layout() {
   if (!perfil) return <Navigate to="/login" replace />
 
   const areas = areasDe(perfil)
-  const suya = areaDe(pathname)
+  const ruta = pathname.toLowerCase() // el navegador abre igual /EMITIR que /emitir
+  const suya = areaDe(ruta)
   const actual = areas.find((area) => area.clave === suya?.clave)
   // Lo que no sale en su menú tampoco se abre escribiendo la dirección.
-  const enlace = suya?.enlaces.find((e) => pathname.startsWith(e.a))
+  const enlace = suya?.enlaces.find((e) => ruta.startsWith(e.a))
   const sinPermiso = !actual || (enlace && !actual.enlaces.includes(enlace))
 
   return (

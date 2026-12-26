@@ -130,23 +130,41 @@ describe('Trámites: qué pestañas ve cada quien', () => {
   }
   const NADA = { emite: false, cancela: false, ve_reportes: false, mantenimiento: false }
 
+  const entrarA = (ruta: string) =>
+    render(
+      <MemoryRouter initialEntries={[ruta]}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="*" element={<p>Pantalla abierta</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    )
+
+  it.each(['/administracion/usuarios', '/Administracion/Alumnos', '/REPORTES'])(
+    'configurar Trámites no abre %s',
+    (ruta) => {
+      const permisos = { ...NADA, configura: true }
+      perfil = { username: 'x', es_admin: false, modulos: ['tramites'], permisos }
+      entrarA(ruta)
+      expect(screen.queryByText('Pantalla abierta')).not.toBeInTheDocument()
+    },
+  )
+
   it.each([
     ['el administrador', { es_admin: true, permisos: PERMISOS }, 6],
     ['quien emite y ve reportes', { permisos: { ...NADA, emite: true, ve_reportes: true } }, 3],
+    [
+      'quien además configura',
+      { permisos: { ...PERMISOS, ve_reportes: true, configura: true } },
+      6,
+    ],
     ['quien solo consulta', { permisos: NADA }, 1],
     ['quien no entra al módulo', { modulos: [], permisos: NADA }, 0],
   ])('%s: ni en el menú ni escribiendo la dirección', (_, suyo, cuantas) => {
     perfil = { username: 'x', es_admin: false, modulos: ['tramites'], ...suyo }
     Object.entries(RUTAS).forEach(([ruta, pestana], i) => {
-      const { unmount } = render(
-        <MemoryRouter initialEntries={[ruta]}>
-          <Routes>
-            <Route element={<Layout />}>
-              <Route path="*" element={<p>Pantalla abierta</p>} />
-            </Route>
-          </Routes>
-        </MemoryRouter>,
-      )
+      const { unmount } = entrarA(ruta)
       const menu = within(screen.getByRole('navigation', { name: 'Principal' }))
       const ve = i < cuantas
       expect(menu.queryAllByRole('link', { name: pestana })).toHaveLength(ve ? 1 : 0)

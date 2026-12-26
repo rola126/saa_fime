@@ -39,7 +39,7 @@ export default function Grupos() {
       </div>
       <p className="ayuda">
         Lo que marques aquí lo puede hacer todo el grupo. En Usuarios se elige quién está en cada
-        uno, y ahí mismo se le puede dar algo extra a una sola persona.
+        uno, y ahí mismo se le puede dar o quitar algo a una sola persona.
       </p>
       {error && <p className="error">{error}</p>}
       <ul className="filas">

@@ -128,7 +128,14 @@ export interface Perfil {
   /** Dominio al que se puede enviar un documento (p. ej. «uadec.edu.mx»). */
   correo_dominio: string
   /** Lo que se le permite (el administrador puede todo). */
-  permisos?: { emite: boolean; cancela: boolean; ve_reportes: boolean; mantenimiento: boolean }
+  permisos?: {
+    emite: boolean
+    cancela: boolean
+    ve_reportes: boolean
+    /** Tipos de documento, vacaciones, y puestos y firmas. */
+    configura?: boolean
+    mantenimiento: boolean
+  }
 }
 
 /** Lo que se le da a una persona o a un grupo; `usa_…` es entrar a ese módulo. */
@@ -144,9 +151,17 @@ export interface Permisos {
   ve_reportes: boolean
   /** Emitir y ver documentos de empleados. */
   empleados: boolean
+  /** Tipos de documento, vacaciones, y puestos y firmas. */
+  configura_tramites: boolean
   /** Ver y atender las fallas de todos. */
   mantenimiento: boolean
+  /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
+  quitados?: Interruptor[]
+  documentos_quitados?: number[]
 }
+
+/** Los permisos de sí o no. */
+export type Interruptor = Exclude<keyof Permisos, 'documentos' | 'quitados' | 'documentos_quitados'>
 
 /** Permisos que comparten varias personas (no confundir con un grupo de clases). */
 export interface GrupoPermisos extends Permisos {
@@ -161,7 +176,7 @@ export interface ModuloGestion {
   nombre: string
   descripcion: string
   activo: boolean
-  permisos: { clave: Exclude<keyof Permisos, 'documentos'>; etiqueta: string }[]
+  permisos: { clave: Interruptor; etiqueta: string }[]
 }
 
 /** Lo que ve quien verifica: lo mismo que dice la hoja, sin datos de cobro. */

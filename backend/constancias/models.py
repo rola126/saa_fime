@@ -447,6 +447,8 @@ class PermisosBase(models.Model):
     ve_reportes = models.BooleanField(default=False)
     # Emitir y ver documentos de empleados (datos laborales).
     empleados = models.BooleanField(default=False)
+    # Tipos de documento, vacaciones, y puestos y firmas, sin ser administrador.
+    configura_tramites = models.BooleanField(default=False)
     # Atender las fallas de todos; reportar y seguir las propias va con entrar.
     mantenimiento = models.BooleanField(default=False)
 
@@ -467,12 +469,17 @@ class GrupoPermisos(PermisosBase):
 
 
 class Permisos(PermisosBase):
-    """Lo propio de quien no es administrador; se suma a lo que le dan sus grupos."""
+    """Lo propio de quien no es administrador: se suma, o se quita, a sus grupos."""
 
     usuario = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="permisos"
     )
     grupos = models.ManyToManyField(GrupoPermisos, blank=True, related_name="miembros")
+    # Lo que esta persona no puede aunque lo dé su grupo: quitar gana siempre.
+    quitados = models.JSONField(default=list, blank=True)  # nombres de INTERRUPTORES
+    documentos_quitados = models.ManyToManyField(
+        TipoDocumento, blank=True, related_name="+"
+    )
 
     class Meta:
         verbose_name_plural = "permisos"
@@ -481,19 +488,22 @@ class Permisos(PermisosBase):
         return f"Permisos de {self.usuario}"
 
     def _marcados(self):
-        """Tipos marcados uno por uno, en lo propio o en sus grupos."""
+        """Tipos marcados uno por uno, suyos o de sus grupos, sin los quitados."""
         if not self.pk:  # nadie le ha dado nada todavía
             return TipoDocumento.objects.none()
         return TipoDocumento.objects.filter(
             models.Q(pk__in=self.documentos.values("pk"))
             | models.Q(pk__in=self.grupos.values("documentos"))
-        )
+        ).exclude(pk__in=self.documentos_quitados.values("pk"))
 
     def puede_emitir(self, tipo) -> bool:
         """Puede emitir documentos de ese tipo."""
         if tipo.para_empleados:
             return self.empleados
-        return self.todos_los_documentos or self._marcados().filter(pk=tipo.pk).exists()
+        if not self.todos_los_documentos:
+            return self._marcados().filter(pk=tipo.pk).exists()
+        # Sin ``pk`` es el administrador, a quien no se le quita nada.
+        return not (self.pk and self.documentos_quitados.filter(pk=tipo.pk).exists())
 
     @property
     def emite_algo(self) -> bool:
@@ -529,7 +539,10 @@ def permisos_propios(usuario) -> Permisos:
 
 
 def permisos_de(usuario) -> Permisos:
-    """Lo que puede hacer: el administrador, todo; los demás, lo suyo y lo del grupo."""
+    """Lo que puede hacer: el administrador, todo; los demás, lo suyo y lo del grupo.
+
+    Lo que se le quitó a la persona no lo puede, aunque lo dé su grupo.
+    """
     if usuario.is_staff:
         return Permisos(**dict.fromkeys(INTERRUPTORES, True))
     permisos = permisos_propios(usuario)
@@ -538,6 +551,8 @@ def permisos_de(usuario) -> Permisos:
             for campo in INTERRUPTORES:
                 if getattr(grupo, campo):
                     setattr(permisos, campo, True)
+        for campo in permisos.quitados:
+            setattr(permisos, campo, False)
     return permisos
 
 

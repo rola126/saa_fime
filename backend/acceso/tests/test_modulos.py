@@ -154,6 +154,85 @@ class ModulosTest(TestCase):
             [permisos.puede_emitir(t) for t in (uno, dos, tres)], [True, True, False]
         )
 
+    def test_lo_que_da_el_grupo_se_le_quita_a_una_sola_persona(self):
+        uno, dos = (
+            TipoDocumento.objects.create(nombre=n, cuerpo="{nombre}")
+            for n in ("Uno", "Dos")
+        )
+        otra = User.objects.create_user("otra", password="x")
+        Permisos.objects.create(usuario=otra).grupos.add(self.secretarias)
+        ruta = f"/api/gestion/usuarios/{self.sec.pk}/"
+
+        def guardar(**permisos):
+            r = self.cliente(self.admin).patch(
+                ruta, {"permisos": permisos}, format="json"
+            )
+            self.assertEqual(r.status_code, 200, r.data)
+            return r.data["permisos"]
+
+        def emite(usuario):
+            tipos = self.cliente(usuario).get("/api/tipos/").data
+            return {t["nombre"] for t in tipos if t["puede_emitir"]}
+
+        # el grupo da todos los formatos; a ella se le deja uno, y sin reportes
+        quedan = guardar(
+            quitados=["todos_los_documentos", "ve_reportes"], documentos=[uno.pk]
+        )
+        self.assertEqual(quedan["quitados"], ["todos_los_documentos", "ve_reportes"])
+        self.assertEqual(emite(self.sec), {"Uno"})
+        self.assertEqual(self.estado(self.sec, "/api/reportes/resumen/"), 403)
+        # sus compañeras siguen igual
+        self.assertEqual(emite(otra), {"Uno", "Dos"})
+        self.assertEqual(self.estado(otra, "/api/reportes/resumen/"), 200)
+
+        # un formato quitado no se emite, lo dé el grupo completo o uno por uno
+        guardar(quitados=[], documentos=[], documentos_quitados=[dos.pk])
+        self.assertEqual(emite(self.sec), {"Uno"})
+        self.secretarias.todos_los_documentos = False
+        self.secretarias.save()
+        self.secretarias.documentos.set([uno, dos])
+        self.assertEqual(emite(self.sec), {"Uno"})
+
+        # se le devuelve; y también se le puede quitar el módulo
+        guardar(documentos_quitados=[])
+        self.assertEqual(emite(self.sec), {"Uno", "Dos"})
+        guardar(quitados=["usa_tramites"])
+        self.assertEqual(self.estado(self.sec, "/api/documentos/"), 403)
+        r = self.cliente(self.admin).patch(
+            ruta, {"permisos": {"quitados": ["is_staff"]}}, format="json"
+        )
+        self.assertEqual(r.status_code, 400)
+
+    def test_configurar_tramites_abre_solo_sus_tres_pantallas(self):
+        suyas = ("tipos", "vacaciones", "puestos")
+        ajenas = ("usuarios", "grupos", "modulos", "bitacora", "carreras", "alumnos",
+                  "empleados")  # fmt: skip
+        for ruta in suyas:
+            self.assertEqual(self.estado(self.sec, f"/api/gestion/{ruta}/"), 403)
+        propios = Permisos.objects.get(usuario=self.sec)
+        propios.configura_tramites = True
+        propios.save()
+        cliente = self.cliente(self.sec)
+        for ruta in suyas:
+            self.assertEqual(self.estado(self.sec, f"/api/gestion/{ruta}/"), 200, ruta)
+        for ruta in ajenas:
+            self.assertEqual(self.estado(self.sec, f"/api/gestion/{ruta}/"), 403, ruta)
+        r = cliente.post(
+            "/api/gestion/puestos/", {"cargo": "Jefa", "nombre": "Ana"}, format="json"
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        tipo = cliente.post("/api/gestion/tipos/", {"nombre": "Uno"}, format="json")
+        self.assertEqual(tipo.status_code, 201, tipo.data)
+        # pasa el candado: lo que falta es el resto del campo
+        r = cliente.post("/api/gestion/campos/", {}, format="json")
+        self.assertEqual(r.status_code, 400)
+        # no se da permisos a sí misma
+        r = cliente.patch(
+            f"/api/gestion/usuarios/{self.sec.pk}/", {"es_admin": True}, format="json"
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertTrue(cliente.get("/api/auth/yo/").data["permisos"]["configura"])
+
     def test_grupos_alta_y_borrado(self):
         cliente = self.cliente(self.admin)
         nuevo = {"nombre": "Vigilancia", "usa_mantenimiento": True}

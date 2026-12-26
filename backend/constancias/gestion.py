@@ -1,4 +1,6 @@
-"""Gestión desde el sistema (solo administrador): usuarios, carreras y tipos.
+"""Gestión desde el sistema: usuarios, carreras y tipos.
+
+Solo del administrador, menos lo que también abre ``ConfiguraTramites``.
 
 Es la versión de uso diario de lo que también se puede hacer en ``/admin/``. Nada se
 borra: los usuarios se desactivan y las carreras y planes se marcan como inactivos,
@@ -41,7 +43,7 @@ from .models import (
     permisos_propios,
 )
 from .pdf import rango_de_fechas
-from .permissions import EsAdministrador
+from .permissions import ConfiguraTramites, EsAdministrador
 from .serializers import _imprimible
 
 User = get_user_model()
@@ -75,6 +77,22 @@ class PermisosSerializer(serializers.ModelSerializer):
     class Meta:
         model = Permisos
         fields = [*INTERRUPTORES, "documentos"]
+
+
+class PermisosPropiosSerializer(PermisosSerializer):
+    """Los de una persona: además, lo que se le quita aunque lo dé su grupo."""
+
+    quitados = serializers.ListField(
+        child=serializers.ChoiceField(choices=INTERRUPTORES), required=False
+    )
+    documentos_quitados = serializers.PrimaryKeyRelatedField(
+        many=True, required=False, queryset=TipoDocumento.objects.all()
+    )
+
+    class Meta(PermisosSerializer.Meta):
+        fields = [
+            *PermisosSerializer.Meta.fields, "quitados", "documentos_quitados"
+        ]  # fmt: skip
 
 
 class GrupoSerializer(PermisosSerializer):
@@ -123,7 +141,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
         style={"input_type": "password"},
     )
     documentos = serializers.SerializerMethodField()
-    permisos = PermisosSerializer(required=False, write_only=True)
+    permisos = PermisosPropiosSerializer(required=False, write_only=True)
     grupos = serializers.PrimaryKeyRelatedField(
         many=True, required=False, write_only=True, queryset=GrupoPermisos.objects.all()
     )
@@ -151,8 +169,9 @@ class UsuarioSerializer(serializers.ModelSerializer):
         if instance.is_staff:
             return {**datos, "permisos": None, "grupos": []}
         p = permisos_propios(instance)
-        permisos = {campo: getattr(p, campo) for campo in INTERRUPTORES}
-        permisos["documentos"] = [t.pk for t in p.documentos.all()] if p.pk else []
+        permisos = {campo: getattr(p, campo) for campo in (*INTERRUPTORES, "quitados")}
+        for lista in ("documentos", "documentos_quitados"):
+            permisos[lista] = [t.pk for t in getattr(p, lista).all()] if p.pk else []
         grupos = [g.pk for g in p.grupos.all()] if p.pk else []
         return {**datos, "permisos": permisos, "grupos": grupos}
 
@@ -163,12 +182,16 @@ class UsuarioSerializer(serializers.ModelSerializer):
             Permisos.objects.filter(usuario=usuario).delete()
         elif permisos is not None or grupos is not None:
             valores = dict(permisos or {})
-            documentos = valores.pop("documentos", None)
+            listas = {
+                campo: valores.pop(campo)
+                for campo in ("documentos", "documentos_quitados")
+                if campo in valores
+            }
             propios, _ = Permisos.objects.update_or_create(
                 usuario=usuario, defaults=valores
             )
-            if documentos is not None:
-                propios.documentos.set(documentos)
+            for campo, tipos in listas.items():
+                getattr(propios, campo).set(tipos)
             if grupos is not None:
                 propios.grupos.set(grupos)
 
@@ -528,7 +551,7 @@ class CampoViewSet(
 ):
     """Alta, edición y baja de los campos de un documento."""
 
-    permission_classes = [EsAdministrador]
+    permission_classes = [ConfiguraTramites]
     http_method_names = ["post", "patch", "delete", "head", "options"]
     serializer_class = CampoGestionSerializer
     queryset = CampoTipo.objects.select_related("tipo_documento")
@@ -706,7 +729,7 @@ class TipoViewSet(
 ):
     """Tipos de documento (también inactivos): reglas, texto, campos, vistas."""
 
-    permission_classes = [EsAdministrador]
+    permission_classes = [ConfiguraTramites]
     pagination_class = None
     http_method_names = ["get", "post", "patch", "head", "options"]
     serializer_class = TipoGestionSerializer
@@ -1088,7 +1111,7 @@ class PeriodoVacacionalSerializer(serializers.ModelSerializer):
 class PeriodoVacacionalViewSet(viewsets.ModelViewSet):
     """Se puede borrar: los documentos emitidos guardan el texto, no el periodo."""
 
-    permission_classes = [EsAdministrador]
+    permission_classes = [ConfiguraTramites]
     pagination_class = None
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     serializer_class = PeriodoVacacionalSerializer
@@ -1127,7 +1150,7 @@ class PuestoSerializer(serializers.ModelSerializer):
 class PuestoViewSet(viewsets.ModelViewSet):
     """Los documentos ya emitidos guardan su PDF: cambiar un nombre no los altera."""
 
-    permission_classes = [EsAdministrador]
+    permission_classes = [ConfiguraTramites]
     pagination_class = None
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     serializer_class = PuestoSerializer

@@ -1,14 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { consultaReporte, fechaISO, nombreExcel, periodoDe } from '../api/reportes'
 import type { ResumenReporte } from '../api/types'
-import Administracion from '../pages/administracion/Administracion'
 import Reportes from '../pages/administracion/Reportes'
 
-let esAdmin = true
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ perfil: { username: 'admin', es_admin: esAdmin } }),
+  useAuth: () => ({ perfil: { username: 'admin', es_admin: true } }),
 }))
 
 const tipos = [{ id: 1, clave: '01', nombre: 'Constancia de Estudios', campos: [] }]
@@ -62,7 +60,6 @@ const urlsResumen = (f: ReturnType<typeof simular>) =>
 afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
-  esAdmin = true
 })
 
 describe('periodos del reporte', () => {
@@ -285,30 +282,5 @@ describe('Reportes', () => {
     pintar()
     fireEvent.click(await screen.findByRole('button', { name: 'Descargar Excel' }))
     expect(await screen.findByText('Sin permiso.')).toBeInTheDocument()
-  })
-})
-
-describe('Administración', () => {
-  const pintar = () =>
-    render(
-      <MemoryRouter initialEntries={['/administracion/reportes']}>
-        <Routes>
-          <Route path="administracion" element={<Administracion />}>
-            <Route path="reportes" element={<p>pantalla de reportes</p>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>,
-    )
-
-  it('el administrador ve sus pantallas', () => {
-    pintar()
-    expect(screen.getByText('pantalla de reportes')).toBeInTheDocument()
-  })
-
-  it('una secretaria no ve nada de administración', () => {
-    esAdmin = false
-    pintar()
-    expect(screen.getByText('Solo el administrador puede entrar aquí.')).toBeInTheDocument()
-    expect(screen.queryByText('pantalla de reportes')).not.toBeInTheDocument()
   })
 })
