@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { haySesionGuardada } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { areaDe, areasDe } from '../modulos'
 import Login from '../pages/Login'
@@ -15,7 +16,7 @@ export default function Layout() {
   const [escritoEn, setEscritoEn] = useState('')
 
   if (cargando) return <p className="centrado">Cargando…</p>
-  if (!perfil) return <Navigate to="/login" replace />
+  if (!perfil) return haySesionGuardada() ? <SinRespuesta /> : <Navigate to="/login" replace />
 
   const areas = areasDe(perfil)
   const suya = areaDe(pathname)
@@ -112,5 +113,32 @@ export default function Layout() {
         </main>
       </div>
     </Avisos>
+  )
+}
+
+/** El servidor falló al abrir la página, pero la sesión sigue guardada. */
+function SinRespuesta() {
+  const { recargar } = useAuth()
+  const [enviando, setEnviando] = useState(false)
+
+  async function reintentar() {
+    setEnviando(true)
+    await recargar().catch(() => {}) // si vuelve a fallar, el aviso se queda
+    setEnviando(false)
+  }
+
+  return (
+    <>
+      <Encabezado titulo="Sistema FIME" />
+      <main className="contenido">
+        <h1>El sistema no respondió</h1>
+        <p className="aviso alerta" role="alert">
+          Tu sesión sigue abierta. Espera un momento y vuelve a intentarlo.
+        </p>
+        <button className="btn" disabled={enviando} onClick={reintentar}>
+          {enviando ? 'Reintentando…' : 'Reintentar'}
+        </button>
+      </main>
+    </>
   )
 }
