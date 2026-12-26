@@ -38,6 +38,7 @@ export default function HistorialPagos() {
               <th>Monto</th>
               <th>Folio o clave de rastreo</th>
               <th>En el banco</th>
+              <th>Recibo oficial</th>
               <th>Ficha</th>
             </tr>
           </thead>
@@ -49,6 +50,7 @@ export default function HistorialPagos() {
                 <td data-label="Monto">{pesos(p.monto)}</td>
                 <td data-label="Folio o clave de rastreo">{p.clave}</td>
                 <td data-label="En el banco">{p.conciliado ? 'Conciliado' : 'Falta'}</td>
+                <td data-label="Recibo oficial">{p.recibo || 'Falta'}</td>
                 <td data-label="Ficha">
                   <Link className="folio" to={`/pagos/${p.ficha}`}>
                     {p.referencia}

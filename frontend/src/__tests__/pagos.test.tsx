@@ -50,6 +50,12 @@ const FICHA: FichaDePago = {
   pagos: [],
   fotos: [],
 }
+const RECIBO = {
+  folio: 'UA-7',
+  con_pdf: true,
+  guardado_por: 'caja',
+  guardado: '2026-12-22T18:00:00Z',
+}
 const PAGADA: FichaDePago = {
   ...FICHA,
   situacion: 'pagada',
@@ -74,6 +80,7 @@ const PAGADA: FichaDePago = {
         subido_por: 'caja',
         conciliado_por: 'jefe',
       },
+      recibo: null,
     },
     {
       id: 8,
@@ -87,6 +94,7 @@ const PAGADA: FichaDePago = {
       anulado_por: 'jefe',
       anulado: '2026-12-21T19:00:00Z',
       deposito: null,
+      recibo: RECIBO,
     },
   ],
 }
@@ -101,7 +109,10 @@ function abrir(ruta: string, ficha = FICHA, responder: Responder = () => undefin
     const metodo = init?.method ?? 'GET'
     const cuerpoEnviado = init?.body
     if (cuerpoEnviado instanceof FormData)
-      enviadas.push({ ruta: url, cuerpo: (cuerpoEnviado.get('archivo') as File).name })
+      enviadas.push({
+        ruta: url,
+        cuerpo: ((cuerpoEnviado.get('archivo') ?? cuerpoEnviado.get('pdf')) as File | null)?.name,
+      })
     else if (cuerpoEnviado) enviadas.push({ ruta: url, cuerpo: JSON.parse(String(cuerpoEnviado)) })
     const [cuerpo, estado = 200] =
       responder(metodo, url) ??
@@ -283,6 +294,7 @@ describe('Fichas de pago', () => {
           monto: '1200.00',
           clave: 'MBAN01',
           conciliado: true,
+          recibo: 'UA-7',
         },
         {
           ficha: 2,
@@ -292,6 +304,7 @@ describe('Fichas de pago', () => {
           monto: '80.00',
           clave: '77',
           conciliado: false,
+          recibo: '',
         },
       ],
       a_mano: [
@@ -311,7 +324,7 @@ describe('Fichas de pago', () => {
     fireEvent.click(await screen.findByRole('link', { name: 'Ver todo lo que ha pagado' }))
     expect(await screen.findByText('Ha pagado $1,280.00 en 2 pagos.')).toBeInTheDocument()
     const fila = screen.getByRole('row', { name: /Inscripción/ })
-    expect(fila).toHaveTextContent('22 dic 2026Inscripción$1,200.00MBAN01ConciliadoR1')
+    expect(fila).toHaveTextContent('22 dic 2026Inscripción$1,200.00MBAN01ConciliadoUA-7R1')
     expect(within(fila).getByRole('link')).toHaveAttribute('href', '/pagos/1')
     expect(screen.getByRole('row', { name: /Constancia/ })).toHaveTextContent('Falta')
     expect(screen.getByText(/Ya conciliado con el banco: \$1,200.00/)).toBeInTheDocument()
@@ -426,6 +439,42 @@ describe('Fichas de pago', () => {
     expect(enviadas).toEqual([
       { ruta: '/pagos/fichas/1/anular/', cuerpo: { pago: 9, motivo: 'Me equivoqué' } },
     ])
+  })
+
+  it('guarda el recibo oficial del pago, con su PDF si lo trae', async () => {
+    perfil = CAJA
+    const enviadas = abrir('/pagos/1', PAGADA)
+    const panel = within(await screen.findByRole('dialog', { name: 'Ana Peña' }))
+    expect(panel.getByText('Tenía el recibo oficial UA-7.')).toBeInTheDocument() // el anulado
+    fireEvent.click(await panel.findByRole('button', { name: 'Guardar el recibo oficial' }))
+    escribir('Número del recibo', 'UA-8')
+    fireEvent.change(screen.getByLabelText('PDF del recibo'), {
+      target: { files: [new File(['%PDF-'], 'recibo.pdf')] },
+    })
+    fireEvent.submit(screen.getByRole('form', { name: 'Guardar el recibo oficial' }))
+    await waitFor(() =>
+      expect(enviadas).toEqual([{ ruta: '/pagos/fichas/1/recibo/', cuerpo: 'recibo.pdf' }]),
+    )
+    await waitFor(() => expect(screen.queryByRole('form', { name: /recibo oficial/ })).toBeNull())
+  })
+
+  it('si el recibo ya es de otra ficha lo dice; quien no valida solo lo ve', async () => {
+    perfil = CAJA
+    const conRecibo = { ...PAGADA, pagos: [{ ...PAGADA.pagos[0], recibo: RECIBO }] }
+    abrir('/pagos/1', conRecibo, (metodo) =>
+      metodo === 'POST' ? [{ folio: ['Ese recibo ya está en la ficha 26.'] }, 400] : undefined,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar el recibo' }))
+    expect(screen.getByLabelText('Número del recibo')).toHaveValue('UA-7')
+    fireEvent.submit(screen.getByRole('form', { name: 'Guardar el recibo oficial' }))
+    expect(await screen.findByText('Ese recibo ya está en la ficha 26.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Anular esta validación' }))
+    expect(screen.getByText(/Cancela también su recibo oficial/)).toBeInTheDocument()
+    cleanup()
+    perfil = { modulos: ['pagos'], permisos: NADA }
+    abrir('/pagos/1', conRecibo)
+    expect(await screen.findByRole('button', { name: 'Ver el recibo' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /(Cambiar|Quitar) el recibo/ })).toBeNull()
   })
 
   it('quien no valida ve e imprime la ficha, pero no la mueve', async () => {

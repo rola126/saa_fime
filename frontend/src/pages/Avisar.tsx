@@ -142,17 +142,35 @@ function Avance({ ficha, codigo }: { ficha: AvisoDePago; codigo: string }) {
           {
             contacto: pagada ? 'cerrado' : 'apagado',
             titulo: 'Pago validado',
-            contenido:
-              ficha.documento &&
-              (ficha.documento.listo ? (
-                <p>
-                  <a className="btn" href={urlApi(`/pagos/avisos/${codigo}/documento/`)} download>
-                    Descargar {ficha.documento.nombre}
-                  </a>
-                </p>
-              ) : (
-                <p className="ayuda">Aquí vas a descargar: {ficha.documento.nombre}.</p>
-              )),
+            contenido: (
+              <>
+                {ficha.documento &&
+                  (ficha.documento.listo ? (
+                    <p>
+                      <a
+                        className="btn"
+                        href={urlApi(`/pagos/avisos/${codigo}/documento/`)}
+                        download
+                      >
+                        Descargar {ficha.documento.nombre}
+                      </a>
+                    </p>
+                  ) : (
+                    <p className="ayuda">Aquí vas a descargar: {ficha.documento.nombre}.</p>
+                  ))}
+                {ficha.recibo && (
+                  <p>
+                    <a
+                      className="btn secundario"
+                      href={urlApi(`/pagos/avisos/${codigo}/recibo/`)}
+                      download
+                    >
+                      Descargar tu recibo oficial
+                    </a>
+                  </p>
+                )}
+              </>
+            ),
           },
         ]}
       />

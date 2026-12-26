@@ -578,6 +578,16 @@ export interface PagoDeFicha {
     /** Vacío si se ligó solo, por su folio. */
     conciliado_por: string | null
   } | null
+  recibo: ReciboDePago | null
+}
+
+/** El recibo oficial, que se hace en el sistema de la Universidad. */
+export interface ReciboDePago {
+  folio: string
+  /** Si ya se subió su PDF, que se pide aparte. */
+  con_pdf: boolean
+  guardado_por: string
+  guardado: string
 }
 
 /** La hoja con la que el alumno paga en el banco. */
@@ -628,6 +638,8 @@ export interface HistorialDePagos {
     monto: string
     clave: string
     conciliado: boolean
+    /** Número del recibo oficial, si ya se guardó. */
+    recibo: string
   }[]
   /** Marcado «Pagado» en Trámites, sin ficha: no se sabe el monto. */
   a_mano: DocumentoDeFicha[]
@@ -716,4 +728,6 @@ export interface AvisoDePago extends Pick<
   'referencia' | 'concepto' | 'monto' | 'vence' | 'avisada' | 'situacion' | 'rechazo'
 > {
   documento: { nombre: string; listo: boolean } | null
+  /** Si ya puede descargar su recibo oficial. */
+  recibo: boolean
 }

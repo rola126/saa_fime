@@ -137,6 +137,21 @@ class Pago(models.Model):
         return f"{self.ficha}: {self.clave}"
 
 
+class ReciboOficial(models.Model):
+    """El que se hace en el sistema de la Universidad: aquí queda como evidencia."""
+
+    pago = models.OneToOneField(Pago, on_delete=models.PROTECT, related_name="recibo")
+    folio = models.CharField(max_length=40)
+    pdf = models.BinaryField(null=True, editable=False)
+    guardado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    guardado = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return self.folio
+
+
 class Deposito(models.Model):
     """Un ingreso de la cuenta, tal como lo dio el banco.
 

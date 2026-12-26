@@ -7,9 +7,11 @@ from rest_framework import serializers
 
 from constancias import foto as fotografia
 from constancias.models import LARGO_CODIGO, Alumno, Documento
+from constancias.padron import TAMANO_MAXIMO
 from constancias.pdf import caracteres_no_imprimibles
 
-from .models import Concepto, Deposito, Ficha, Pago
+from . import services
+from .models import Concepto, Deposito, Ficha, Pago, ReciboOficial
 
 
 class ConceptoSerializer(serializers.ModelSerializer):
@@ -70,10 +72,22 @@ class ConciliadoSerializer(serializers.ModelSerializer):
         ]  # fmt: skip
 
 
+class ReciboSerializer(serializers.ModelSerializer):
+    """El recibo oficial de un pago; su PDF se pide aparte."""
+
+    con_pdf = serializers.BooleanField()
+    guardado_por = serializers.StringRelatedField()
+
+    class Meta:
+        model = ReciboOficial
+        fields = ["folio", "con_pdf", "guardado_por", "guardado"]
+
+
 class PagoSerializer(serializers.ModelSerializer):
     """El depósito, quién lo confirmó y, si fue el caso, quién lo anuló."""
 
     deposito = DepositoSerializer(allow_null=True)
+    recibo = ReciboSerializer(allow_null=True)
     confirmado_por = serializers.StringRelatedField()
     anulado_por = serializers.StringRelatedField()
 
@@ -81,7 +95,7 @@ class PagoSerializer(serializers.ModelSerializer):
         model = Pago
         fields = [
             "id", "fecha", "monto", "clave", "motivo", "confirmado_por", "confirmado",
-            "motivo_anulacion", "anulado_por", "anulado", "deposito",
+            "motivo_anulacion", "anulado_por", "anulado", "deposito", "recibo",
         ]  # fmt: skip
 
 
@@ -91,11 +105,13 @@ class PagoHechoSerializer(serializers.ModelSerializer):
     referencia = serializers.CharField(source="ficha.referencia")
     concepto = serializers.CharField(source="ficha.concepto.nombre")
     conciliado = serializers.BooleanField()
+    recibo = serializers.CharField(source="recibo.folio", default="")
 
     class Meta:
         model = Pago
         fields = [
             "ficha", "referencia", "concepto", "fecha", "monto", "clave", "conciliado",
+            "recibo",
         ]  # fmt: skip
 
 
@@ -202,12 +218,13 @@ class AvisoPublicoSerializer(serializers.ModelSerializer):
 
     concepto = serializers.StringRelatedField()
     documento = serializers.SerializerMethodField()
+    recibo = serializers.SerializerMethodField()
 
     class Meta:
         model = Ficha
         fields = [
             "referencia", "concepto", "monto", "vence", "avisada", "situacion",
-            "documento", "rechazo",
+            "documento", "rechazo", "recibo",
         ]  # fmt: skip
 
     def get_documento(self, ficha) -> dict | None:
@@ -217,6 +234,10 @@ class AvisoPublicoSerializer(serializers.ModelSerializer):
             return None
         listo = ficha.descargable is not None
         return {"nombre": documento.nombre_de_tipo, "listo": listo}
+
+    def get_recibo(self, ficha) -> bool:
+        """Si ya puede descargar su recibo oficial."""
+        return services.recibos_de(ficha).filter(pdf__isnull=False).exists()
 
 
 class AvisoAlumnoSerializer(serializers.Serializer):
@@ -254,6 +275,22 @@ class ConfirmarSerializer(serializers.Serializer):
         if valor > timezone.localdate():
             raise serializers.ValidationError("La fecha no puede ser futura.")
         return valor
+
+
+class GuardarReciboSerializer(serializers.Serializer):
+    """El número del recibo oficial y, si se tiene, su PDF."""
+
+    folio = serializers.CharField(max_length=40)
+    pdf = serializers.FileField(required=False)
+
+    def validate_pdf(self, archivo) -> bytes:
+        """De verdad es un PDF, y cabe."""
+        if archivo.size > TAMANO_MAXIMO:
+            raise serializers.ValidationError("El PDF pesa más de 5 MB.")
+        contenido = archivo.read()
+        if not contenido.startswith(b"%PDF-"):
+            raise serializers.ValidationError("Ese archivo no es un PDF.")
+        return contenido
 
 
 class RechazarSerializer(serializers.Serializer):

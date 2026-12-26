@@ -3,6 +3,7 @@ from decimal import Decimal
 from io import BytesIO, StringIO
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -22,7 +23,14 @@ from constancias.models import (
 )
 from constancias.tests.test_foto import data_url, imagen
 from pagos.ficha import clabe_valida, generar_ficha
-from pagos.models import Concepto, Deposito, Ficha, FotoTicket, Pago
+from pagos.models import (
+    Concepto,
+    Deposito,
+    Ficha,
+    FotoTicket,
+    Pago,
+    ReciboOficial,
+)
 from pagos.referencia import generar
 from pagos.services import vencimiento
 
@@ -574,6 +582,68 @@ class PagosTest(BaseDePagos):
         self.assertEqual(self.buscar(estado="vencida"), [r])
         self.assertEqual(len(self.buscar()), 2)
 
+    # --- el recibo oficial, que se hace en el sistema de la Universidad -----
+    def recibo(self, ficha, folio="UA-100", pdf=None, usuario=None):
+        datos = {"folio": folio}
+        if pdf:
+            datos["pdf"] = SimpleUploadedFile("recibo.pdf", pdf)
+        ruta = f"{RUTA}{ficha['id']}/recibo/"
+        return self.cliente(usuario or self.caja).post(ruta, datos)
+
+    def test_el_recibo_oficial_se_guarda_y_el_alumno_lo_descarga(self):
+        ficha = self.ficha()
+        codigo = Ficha.objects.get(pk=ficha["id"]).codigo
+        publica = f"/api/pagos/avisos/{codigo}/recibo/"
+        ver = f"{RUTA}{ficha['id']}/recibo/pdf/"
+        sec = self.cliente(self.sec)
+        self.assertEqual(self.recibo(ficha).status_code, 400)  # todavía no hay pago
+        self.assertEqual(self.buscar(estado="sin_recibo"), [])
+        self.confirmar(ficha)
+        self.assertEqual(self.buscar(estado="sin_recibo"), [ficha["referencia"]])
+
+        self.assertEqual(self.recibo(ficha, usuario=self.sec).status_code, 403)
+        self.assertEqual(self.recibo(ficha, pdf=b"<html>").status_code, 400)
+        r = self.recibo(ficha)  # el número basta; su PDF puede llegar después
+        guardado = r.data["pagos"][0]["recibo"]
+        self.assertEqual((guardado["folio"], guardado["con_pdf"]), ("UA-100", False))
+        self.assertEqual(guardado["guardado_por"], "caja")
+        self.assertEqual(self.buscar(estado="sin_recibo"), [])
+        self.assertEqual(sec.get(ver).status_code, 404)
+        self.assertFalse(self.como_alumno(ficha).data["recibo"])
+        self.assertEqual(APIClient().get(publica).status_code, 404)
+
+        self.recibo(ficha, pdf=b"%PDF-1.4 oficial")
+        r = self.recibo(ficha, folio="UA-101")  # se corrige el número: queda su PDF
+        self.assertTrue(r.data["pagos"][0]["recibo"]["con_pdf"])
+        self.assertEqual(self.buscar(q="ua-101"), [ficha["referencia"]])
+        self.assertEqual(sec.get(ver).content, b"%PDF-1.4 oficial")
+        self.assertTrue(self.como_alumno(ficha).data["recibo"])
+        r = APIClient().get(publica)
+        self.assertEqual((r.status_code, r.content), (200, b"%PDF-1.4 oficial"))
+        self.assertIn("no-store", r["Cache-Control"])
+        evento = Evento.objects.get(accion="Descargó su recibo oficial")
+        self.assertEqual(evento.objeto, ficha["referencia"])
+        historial = sec.get("/api/pagos/alumnos/25059812/pagos/").data["pagos"]
+        self.assertEqual(historial[0]["recibo"], "UA-101")
+
+    def test_un_recibo_es_de_un_solo_pago_y_al_anular_ya_no_se_entrega(self):
+        una, otra = self.ficha(), self.ficha(matricula="25059813")
+        pago = self.confirmar(una).data["pagos"][0]["id"]
+        self.confirmar(otra, clave="R-2")
+        self.recibo(una, pdf=b"%PDF-1.4 oficial")
+        r = self.recibo(otra, folio="ua-100")
+        self.assertIn(una["referencia"], str(r.data["folio"]))
+
+        self.anular(una, pago)
+        self.assertFalse(self.como_alumno(una).data["recibo"])
+        viejo = self.cliente(self.sec).get(f"{RUTA}{una['id']}/").data["pagos"][0]
+        self.assertEqual(viejo["recibo"]["folio"], "UA-100")  # el registro queda
+        self.assertEqual(self.recibo(otra).status_code, 200)
+
+        r = self.cliente(self.caja).delete(f"{RUTA}{otra['id']}/recibo/")
+        self.assertIsNone(r.data["pagos"][0]["recibo"])
+        self.assertEqual(ReciboOficial.objects.count(), 1)
+
     def test_el_historial_del_alumno_trae_lo_que_pago_y_su_total(self):
         def historial(usuario=self.sec, matricula="25059812"):
             ruta = f"/api/pagos/alumnos/{matricula}/pagos/"
@@ -703,6 +773,7 @@ class PagosTest(BaseDePagos):
         self.subir(ficha)
         self.enlazar(ficha, self.documento())
         self.confirmar(ficha)
+        self.recibo(ficha)
         call_command("vaciar_documentos", "--confirmar", stdout=StringIO())
         self.assertEqual((Ficha.objects.count(), Pago.objects.count()), (0, 0))
         self.assertEqual(Concepto.objects.count(), 1)

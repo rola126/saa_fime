@@ -24,7 +24,7 @@ from constancias.services import pdf_de
 
 from . import banco, conciliacion, services
 from .ficha import cuenta_configurada, generar_ficha
-from .models import Concepto, Deposito, Ficha, FotoTicket, Pago
+from .models import Concepto, Deposito, Ficha, FotoTicket, Pago, ReciboOficial
 from .serializers import (
     AlumnoSerializer,
     AnularSerializer,
@@ -39,6 +39,7 @@ from .serializers import (
     EnlaceSerializer,
     FichaSerializer,
     FotoSerializer,
+    GuardarReciboSerializer,
     NuevaFichaSerializer,
     PagoHechoSerializer,
     RechazarSerializer,
@@ -56,6 +57,16 @@ class ConfirmaPagos(IsAuthenticated):
             super().has_permission(request, view)
             and permisos_de(request.user).confirma_pagos
         )
+
+
+def _pdf_del_recibo(ficha: Ficha, forma: str) -> HttpResponse:
+    """El PDF del recibo oficial de su pago vigente, o 404."""
+    recibo = get_object_or_404(services.recibos_de(ficha), pdf__isnull=False)
+    respuesta = HttpResponse(bytes(recibo.pdf), content_type="application/pdf")
+    nombre = f"recibo-{ficha.referencia}.pdf"
+    respuesta["Content-Disposition"] = f'{forma}; filename="{nombre}"'
+    respuesta["Cache-Control"] = "private, no-store"
+    return respuesta
 
 
 class ConceptoViewSet(
@@ -95,6 +106,12 @@ class FichaViewSet(
             "pagos__deposito__conciliado_por",
             # solo cuáles hay: los bytes se piden aparte
             Prefetch("fotos", FotoTicket.objects.defer("imagen")),
+            Prefetch(
+                "pagos__recibo",
+                ReciboOficial.objects.defer("pdf")
+                .annotate(con_pdf=Q(pdf__isnull=False))
+                .select_related("guardado_por"),
+            ),
         )
         if self.action != "list":
             return qs
@@ -104,15 +121,20 @@ class FichaViewSet(
         if texto := params.get("q", "").strip()[:60]:
             junto = texto.replace(" ", "")
             depositos = Pago.objects.filter(clave__iexact=junto)
+            recibos = ReciboOficial.objects.filter(folio__iexact=texto)
             qs = qs.filter(
                 Q(referencia__contains=junto)
                 | Q(alumno__matricula__icontains=texto)
                 | busca_nombre("alumno__nombre", texto)
                 | Q(pk__in=depositos.values("ficha"))
                 | Q(folio_ticket__iexact=junto)
+                | Q(pk__in=recibos.values("pago__ficha"))
             )
         pagada = Exists(Pago.objects.filter(ficha=OuterRef("pk"), anulado=None))
         conciliada = Exists(Deposito.objects.filter(pago__ficha=OuterRef("pk")))
+        con_recibo = Exists(
+            ReciboOficial.objects.filter(pago__ficha=OuterRef("pk"), pago__anulado=None)
+        )
         ahora = timezone.now()
         return {
             "por_pagar": qs.filter(~pagada, avisada=None, vence__gt=ahora),
@@ -120,6 +142,7 @@ class FichaViewSet(
             "vencida": qs.filter(~pagada, avisada=None, vence__lte=ahora),
             "validada": qs.filter(pagada, ~conciliada),
             "conciliada": qs.filter(conciliada),
+            "sin_recibo": qs.filter(pagada, ~con_recibo),
         }.get(params.get("estado"), qs)
 
     def _respuesta(self, pk, **extra) -> Response:
@@ -231,6 +254,28 @@ class FichaViewSet(
         services.anular_pago(self.get_object(), request.user, **entrada.validated_data)
         return self._respuesta(pk)
 
+    @action(
+        detail=True,
+        methods=["post", "delete"],
+        permission_classes=[ConfirmaPagos],
+        parser_classes=[MultiPartParser],
+    )
+    def recibo(self, request, pk=None):
+        """Guarda el recibo oficial del pago, o lo quita si era de otro."""
+        ficha = self.get_object()
+        if request.method == "DELETE":
+            services.recibos_de(ficha).delete()
+        else:
+            entrada = GuardarReciboSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            services.guardar_recibo(ficha, request.user, **entrada.validated_data)
+        return self._respuesta(pk)
+
+    @action(detail=True, methods=["get"], url_path="recibo/pdf")
+    def recibo_pdf(self, request, pk=None):
+        """El PDF del recibo oficial."""
+        return _pdf_del_recibo(self.get_object(), "inline")
+
 
 class AlumnoView(APIView):
     """El alumno de una matrícula, para no hacerle la ficha a otro."""
@@ -267,7 +312,8 @@ class HistorialView(APIView):
                 "total": f"{total['validado']:.2f}",
                 "conciliado": f"{total['conciliado']:.2f}",
                 "pagos": PagoHechoSerializer(
-                    pagos.select_related("ficha__concepto")
+                    pagos.select_related("ficha__concepto", "recibo")
+                    .defer("recibo__pdf")
                     .annotate(conciliado=Q(deposito__isnull=False))
                     .order_by("-fecha", "-id"),
                     many=True,
@@ -412,4 +458,22 @@ class AvisoDocumentoView(AvisoView):
         nombre = documento.archivo_pdf
         respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
         respuesta["Cache-Control"] = "private, no-store"
+        return respuesta
+
+
+class AvisoReciboView(AvisoView):
+    """Con el mismo código, el alumno descarga su recibo oficial."""
+
+    http_method_names = ["get"]
+
+    def get(self, request, codigo):
+        """El PDF que se hizo en el sistema de la Universidad."""
+        ficha = self._ficha(codigo)
+        respuesta = _pdf_del_recibo(ficha, "attachment")
+        anotar(
+            f"alumno {ficha.alumno.matricula}",
+            "Descargó su recibo oficial",
+            ficha.referencia,
+            request=request,
+        )
         return respuesta

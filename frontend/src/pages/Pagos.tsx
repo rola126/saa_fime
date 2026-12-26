@@ -5,7 +5,14 @@ import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { abrirArchivo, mensajeDePdf } from '../api/pdf'
 import { SITUACION_FICHA } from '../api/types'
-import type { Concepto, Documento, FichaDePago, Pagina, SituacionFicha } from '../api/types'
+import type {
+  Concepto,
+  Documento,
+  FichaDePago,
+  PagoDeFicha,
+  Pagina,
+  SituacionFicha,
+} from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
@@ -13,6 +20,7 @@ import type { Contacto, Paso } from '../components/Circuito'
 import DocumentoDePago from '../components/DocumentoDePago'
 import FotosTicket from '../components/FotosTicket'
 import Paginacion from '../components/Paginacion'
+import ReciboOficial from '../components/ReciboOficial'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
@@ -26,6 +34,7 @@ const FILTROS = [
   ['por_rastrear', 'Por validar'],
   ['validada', 'Validadas'],
   ['conciliada', 'Conciliadas'],
+  ['sin_recibo', 'Sin recibo'],
   ['vencida', 'Vencidas'],
   ['', 'Todas'],
 ] as const
@@ -119,6 +128,7 @@ function pasosDe(f: FichaDePago): Paso[] {
           {p.anulado && (
             <>
               <p className="texto-libre">Se anuló porque: {p.motivo_anulacion}</p>
+              {p.recibo && <p>Tenía el recibo oficial {p.recibo.folio}.</p>}
               <p className="ayuda">
                 Anuló {p.anulado_por}, {conHora(p.anulado)}
               </p>
@@ -502,15 +512,16 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
             </p>
           )}
           <DocumentoDePago ficha={f} onCambio={cambio} />
+          {vigente && (
+            <ReciboOficial ficha={f} recibo={vigente.recibo} guarda={confirma} onCambio={cambio} />
+          )}
           <FotosTicket ficha={f} onCambio={cambio} />
           <Circuito pasos={pasosDe(f)} />
           {confirma && !vigente && <FormConfirmar ficha={f} onGuardada={onGuardada} />}
           {confirma && f.situacion === 'por_rastrear' && (
             <FormRechazar ficha={f} onGuardada={onGuardada} />
           )}
-          {confirma && vigente && (
-            <FormAnular ficha={f} pago={vigente.id} onGuardada={onGuardada} />
-          )}
+          {confirma && vigente && <FormAnular ficha={f} pago={vigente} onGuardada={onGuardada} />}
         </>
       )}
     </Panel>
@@ -714,7 +725,7 @@ function FormRechazar({ ficha, onGuardada }: FormFichaProps) {
   )
 }
 
-function FormAnular({ ficha, pago, onGuardada }: FormFichaProps & { pago: number }) {
+function FormAnular({ ficha, pago, onGuardada }: FormFichaProps & { pago: PagoDeFicha }) {
   const [abierto, setAbierto] = useState(false)
   const [motivo, setMotivo] = useState('')
   const [errores, setErrores] = useState(SIN_ERRORES)
@@ -724,7 +735,7 @@ function FormAnular({ ficha, pago, onGuardada }: FormFichaProps & { pago: number
     setGuardando(true)
     setErrores(SIN_ERRORES)
     try {
-      await api.post(`/pagos/fichas/${ficha.id}/anular/`, { pago, motivo })
+      await api.post(`/pagos/fichas/${ficha.id}/anular/`, { pago: pago.id, motivo })
       onGuardada('Se anuló la validación. Su folio ya se puede usar en otra ficha.')
     } catch (e) {
       setErrores(erroresDeFormulario(e))
@@ -751,7 +762,10 @@ function FormAnular({ ficha, pago, onGuardada }: FormFichaProps & { pago: number
         etiqueta="¿Por qué se anula?"
         ayuda={
           'La ficha vuelve a quedar sin pagar. Lo que pasó queda en su recorrido.' +
-          (ficha.documento ? ' Si el alumno ya descargó su documento, cancélalo en Trámites.' : '')
+          (ficha.documento
+            ? ' Si el alumno ya descargó su documento, cancélalo en Trámites.'
+            : '') +
+          (pago.recibo ? ' Cancela también su recibo oficial en el sistema de la Universidad.' : '')
         }
         error={errores.campos.motivo}
       >

@@ -18,7 +18,7 @@ from rest_framework.serializers import ValidationError
 
 from constancias.models import Alumno, Documento, permisos_de
 
-from .models import Concepto, Deposito, Ficha, FotoTicket, Pago
+from .models import Concepto, Deposito, Ficha, FotoTicket, Pago, ReciboOficial
 from .referencia import generar
 
 MAXIMO_PENDIENTES = 2
@@ -230,6 +230,37 @@ def anular_pago(ficha: Ficha, usuario, *, pago: int, motivo: str) -> None:
     Documento.objects.filter(ficha=ficha, recibo=ficha.referencia).update(
         estado_pago=Documento.Pago.PENDIENTE, recibo=""
     )
+
+
+def recibos_de(ficha: Ficha):
+    """El recibo oficial de su pago vigente, si ya se guardó."""
+    return ReciboOficial.objects.filter(pago__ficha=ficha, pago__anulado=None)
+
+
+@transaction.atomic
+def guardar_recibo(
+    ficha: Ficha, usuario, *, folio: str, pdf: bytes | None = None
+) -> None:
+    """Guarda el recibo oficial del pago, o lo corrige; sin PDF nuevo, queda el suyo."""
+    ficha = Ficha.objects.select_for_update().get(pk=ficha.pk)
+    if not ficha.pago:
+        msg = "Primero valida el pago: el recibo es de un pago."
+        raise ValidationError({"detail": msg})
+    # shortcut: dos personas a la vez podrían repetirlo; candado en la base si pasa.
+    usado = (
+        ReciboOficial.objects.filter(folio__iexact=folio, pago__anulado=None)
+        .exclude(pago=ficha.pago)
+        .select_related("pago__ficha")
+        .defer("pdf")
+        .first()
+    )
+    if usado:
+        msg = f"Ese recibo ya está en la ficha {usado.pago.ficha}."
+        raise ValidationError({"folio": msg})
+    datos = {"folio": folio, "guardado_por": usuario, "guardado": timezone.now()}
+    if pdf:
+        datos["pdf"] = pdf
+    ReciboOficial.objects.update_or_create(pago=ficha.pago, defaults=datos)
 
 
 def corte(desde: date | None = None, hasta: date | None = None) -> dict:

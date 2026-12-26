@@ -28,6 +28,8 @@ ACCIONES = {
     ("ficha-confirmar", "POST"): "Validó un pago",
     ("ficha-rechazar", "POST"): "Rechazó el aviso de un pago",
     ("ficha-anular", "POST"): "Anuló la validación de un pago",
+    ("ficha-recibo", "POST"): "Guardó el recibo oficial de un pago",
+    ("ficha-recibo", "DELETE"): "Quitó el recibo oficial de un pago",
     ("pagos-conciliacion", "POST"): "Subió movimientos del banco",
     ("deposito-conciliar", "POST"): "Concilió un depósito",
     ("deposito-deshacer", "POST"): "Deshizo una conciliación",

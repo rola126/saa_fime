@@ -22,6 +22,7 @@ const FICHA: AvisoDePago = {
   situacion: 'por_pagar',
   documento: null,
   rechazo: '',
+  recibo: false,
 }
 const AVISADA: AvisoDePago = {
   ...FICHA,
@@ -127,10 +128,17 @@ describe('El alumno avisa que ya pagó', () => {
     expect(await screen.findByText(/Aquí vas a descargar: Constancia/)).toBeInTheDocument()
     expect(screen.queryByRole('link')).toBeNull()
     cleanup()
-    const listo = { ...AVISADA, situacion: 'pagada', documento: { ...documento, listo: true } }
+    const listo = {
+      ...AVISADA,
+      situacion: 'pagada',
+      documento: { ...documento, listo: true },
+      recibo: true,
+    }
     abrir('/avisar/ABCDEFGHJKMN', respuesta(listo))
     const enlace = await screen.findByRole('link', { name: 'Descargar Constancia de estudios' })
     expect(enlace.getAttribute('href')).toMatch(/\/pagos\/avisos\/ABCDEFGHJKMN\/documento\/$/)
+    const recibo = screen.getByRole('link', { name: 'Descargar tu recibo oficial' })
+    expect(recibo.getAttribute('href')).toMatch(/\/pagos\/avisos\/ABCDEFGHJKMN\/recibo\/$/)
   })
 
   it('un código que no existe se dice, y se puede corregir', async () => {
