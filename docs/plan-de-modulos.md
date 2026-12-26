@@ -1,0 +1,135 @@
+# Plan de los módulos
+
+Uno a la vez, cada uno probado en la laptop antes de empezar el siguiente. Un módulo nuevo llega **apagado** y se enciende
+en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de-despliegue.md](plan-de-despliegue.md)).
+
+**Se queda en los sistemas de la UAdeC:** calificaciones, servicio social, prácticas, tutorías y el horario del alumno.
+
+| Orden | Módulo | Para qué | Qué se aprovecha |
+|---|---|---|---|
+| Hecho | Trámites | Constancias y otros documentos | — |
+| Hecho | Mantenimiento (fallas) | Reportar una falla y seguirla | — |
+| **1** | **Pagos de alumnos** | Recibos, confirmar depósitos y ver quién no ha pagado | `servicios_alumnos-_fime` |
+| 2 | Extracurriculares | Actividades, asistencia, horas y el reporte avanzado | `sistema-ae` |
+| 3 | Mantenimiento: órdenes e insumos | Órdenes de trabajo y lo que se gasta en cada una | El módulo de fallas |
+| 4 | Horarios | Control escolar arma el horario de cada semestre | `sistema-horarios` |
+| 5 | Docentes | Sus materias, sus materiales, academias y asistencia | Sale del horario publicado |
+| 6 | Portal de los alumnos | Que el alumno entre con su propia cuenta | `servicios_alumnos-_fime` |
+| 7 | Cursos en línea y diplomados | Inscribirse, estudiar y terminar con constancia | Pagos, Trámites y el portal |
+| 8 | Badges | Insignias que cualquiera puede comprobar | La verificación con QR de Trámites |
+
+**Por qué este orden.** Pagos y Extracurriculares ya están resueltos en otros sistemas y no dependen de nada. Docentes va
+después de Horarios porque de ahí sale qué materias da cada quien. El portal de los alumnos es un tema aparte, pero los
+cursos y los badges lo necesitan: por eso va antes.
+
+**Tableros (BI).** Cada módulo pone sus cifras en Inicio desde que se enciende. Un módulo propio de tableros tiene sentido
+cuando haya tres o cuatro con datos reales.
+
+## 1. Pagos de alumnos
+
+**Primera versión:** lo que hace el personal. El alumno sube su comprobante y paga desde su cuenta cuando exista el portal.
+
+- **Recibos:** por matrícula, elegir el concepto y sacar la ficha en PDF con su referencia.
+- **Confirmar pagos:** buscar por referencia o matrícula y cotejar fecha, monto y clave contra el estado de cuenta. Si algo no
+  cuadra, pide el motivo. Se puede anular, y queda registrado.
+- **Depósitos:** los del banco por día, con su total, y los que no corresponden a ninguna orden (duplicado, sin identificar,
+  por devolver).
+- **Sin pagar:** cuánto falta por cobrar, por concepto y por alumno.
+- **Documentos por elaborar:** lo ya pagado que falta entregar.
+- **Conceptos y precios:** solo el administrador.
+
+**Permisos:** `usa_pagos` (hacer recibos y ver lo que hay por elaborar) y `confirma_pagos` (confirmar, depósitos y sin
+pagar). Van separados porque quien confirma el pago no debería ser quien entrega el documento.
+
+**Reglas que ya están decididas** (en `docs/requisitos.md` del portal):
+
+- Referencia de 15 dígitos: año (2), concepto (2), matrícula (8), consecutivo (2) y verificador de Luhn. Nunca se reutiliza.
+- Vence a las 72 horas; las inscripciones, a los 5 días hábiles. Máximo 2 órdenes pendientes por alumno y concepto.
+- Nada se acredita solo. Una orden no se paga dos veces y un depósito no paga dos órdenes.
+- El precio se copia a la orden: cambiar el catálogo no altera lo ya entregado.
+
+**Notas técnicas:**
+
+- Copiar de `backend/pagos/` del portal: `referencia.py`, `ordenes.py`, `conciliacion.py`, `elaboracion.py`, `sin_pagar.py`,
+  `ficha.py`, sus modelos y sus pruebas. Las pantallas están en `frontend/src/conciliacion/` y `frontend/src/documentos/`.
+- Usar el `Alumno` de este sistema (`constancias.Alumno`). Su matrícula admite 20 caracteres y la referencia solo 8 dígitos:
+  si no cabe, avisar en lugar de fallar.
+- Sin `Comprobante`, sin el estado «En revisión» y sin la entrada propia: eso es del portal de los alumnos.
+- La cuenta de banco va en variables de entorno (`CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE`), nunca en el código.
+- Propuesta, sin confirmar con la persona: si en Trámites se escribe como recibo una referencia de este módulo, comprobar
+  que esté pagada y que sea de ese alumno.
+
+**Por confirmar:** si el concepto de una transferencia llega completo al estado de cuenta; si el recibo necesita formato
+oficial o factura; qué pasa con las becas; quién suple a quien confirma los pagos.
+
+## 2. Extracurriculares
+
+**Primera versión:** actividades con aprobación y programa en PDF, inscritos, sesiones, asistencia, liberación y reportes.
+
+- Son 6 materias, AE1 a AE6, de 40 horas cada una. Las horas salen de la asistencia a las sesiones.
+- La liberación es masiva, respeta el orden de los niveles y permite una por semestre.
+- **Reporte avanzado:** avance por carrera, rezago (más de 15 días sin actividad) e historial por periodo, en PDF y Excel.
+
+**Notas técnicas:** es PHP con MySQL, así que se traducen las reglas y no el código. Leer `CONTEXTO_PROYECTO.md`,
+`database/schema.sql`, `src/Services/ProgresoService.php` y los controladores `Reportes` y `Liberacion`.
+
+**Por confirmar:** si ya se usa con datos reales que haya que traer, y si alguien más aprueba además del coordinador.
+
+## 3. Mantenimiento: órdenes e insumos
+
+**Primera versión:** de una falla sale una orden de trabajo con responsable, fecha y lo que se usó. Los insumos llevan
+existencia, entradas, salidas y un aviso cuando quedan pocos. También órdenes programadas (preventivo), sin que haya una
+falla.
+
+**Por confirmar:** qué insumos se controlan, dónde se guardan, quién autoriza una compra y si se quiere llevar el costo.
+
+## 4. Horarios
+
+**Primera versión:** capturar materias por plan, docentes con sus horas y disponibilidad, grupos y salones; generar el
+horario; revisar los choques; corregir a mano y publicar.
+
+**Notas técnicas:** el generador (`backend/app/services/optimizer.py`, con OR-Tools) ya cuida las horas de cada materia, que
+las reparta en varios días, que no choquen docente, salón ni grupo, y la disponibilidad. Se copia. Las pantallas de docentes,
+grupos y salones no existen allá: hay que hacerlas. Carreras y planes ya están en este sistema. Generar puede tardar, así que
+no debe bloquear a los demás usuarios.
+
+**Por confirmar:** reglas propias de la facultad (horas máximas por día, turnos, materias en laboratorio) y de dónde se
+obtiene la lista de materias por plan.
+
+## 5. Docentes
+
+**Primera versión:** cada docente entra y ve qué materias dará y su horario; sube sus materiales por materia; ve las reuniones
+de academia en un calendario y confirma si va; y ve los días en que no tiene asistencia registrada.
+
+**Por confirmar:** de dónde sale la asistencia (reloj checador, lista o captura), qué materiales se piden y con qué fecha
+límite, y quién convoca a cada academia.
+
+## 6. Portal de los alumnos
+
+**Primera versión:** entrar con matrícula y un código enviado a su correo, pedir un trámite, subir su comprobante y ver su
+avance de extracurriculares. Es una entrada separada de la del personal: un alumno nunca llega a las pantallas internas.
+
+**Por confirmar:** si los alumnos usan el correo del padrón y si hay matrículas de más de 8 dígitos.
+
+## 7. Cursos en línea y diplomados
+
+**Primera versión:** catálogo, inscripción con su pago, material por temas, avance y constancia o diploma al terminar.
+
+**Por confirmar:** si también los toman personas externas, si hay exámenes en línea y dónde se guardan los videos.
+
+## 8. Badges
+
+**Primera versión:** el administrador crea la insignia, se da al terminar un curso o una actividad, y tiene una página pública
+para comprobarla, como los documentos con QR.
+
+**Por confirmar:** qué insignias habrá y con qué criterio se da cada una.
+
+## Cuándo está terminado un módulo
+
+- Llega apagado, con sus permisos y sin dárselos a nadie.
+- Sus acciones se leen bien en la bitácora.
+- Tiene pruebas de sus reglas y de quién puede entrar, y pasa toda la revisión de GitHub.
+- Se ve bien en celular y con el estilo del sistema.
+- Se probó en la laptop y la persona lo aprobó.
+
+La receta para agregar uno está en el [README](../README.md#módulos-y-permisos).

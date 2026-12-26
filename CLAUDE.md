@@ -1,0 +1,70 @@
+# Sistema FIME: en qué vamos y cómo se trabaja
+
+Sistema interno de la FIME Unidad Norte (UAdeC, Monclova): un solo sistema y un solo usuario para todos los procesos de la
+facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En qué vamos» al terminar cada trabajo**.
+
+## En qué vamos (26 de diciembre de 2026)
+
+- **Hecho:** el cascarón (inicio, menú por módulos, usuarios, grupos, permisos, bitácora, entrada en dos pasos), Trámites y
+  Mantenimiento (fallas).
+- **Ahora:** la persona va a correrlo en su laptop (etapa 1 de `docs/plan-de-despliegue.md`). Falta saber cómo le fue.
+- **Sigue:** el módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1). No se ha escrito nada de su código.
+- **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
+  PDF con una clave (HMAC).
+
+## Lo que pidió la persona
+
+- **Ir paso a paso.** Un módulo a la vez; enseñárselo y esperar su visto bueno antes del siguiente.
+- Respuestas en español, sencillas y breves, sin tecnicismos.
+- Interfaz moderna, que no se vea fea ni sea difícil. El estilo es el de su **portal de pagos** (`servicios_alumnos-_fime`):
+  un circuito eléctrico en azul marino, dorado y gris, con bordes de 2 px, sin sombras ni tarjetas.
+- La idea de **Dolibarr**: módulos que el administrador enciende y apaga, y permisos por grupo y por persona. Módulos arriba.
+- No clonar el sistema de constancias: este crece a partir de él, pero es otro.
+- Que sea a la vez ERP, LMS, SIS y BI, siempre como módulos. Calificaciones, servicio social, prácticas, tutorías y el horario
+  del alumno **se quedan en la UAdeC**.
+- **Ciberseguridad** y robustez en todo: Semgrep y lo nuevo que sirva.
+- Está en desarrollo, sin usuarios reales: no hace falta cuidar compatibilidad con versiones anteriores.
+- Al final lo instala otra persona en **Hostinger**. Railway es solo para enseñarlo.
+
+## Reglas
+
+- Se trabaja en `develop`. `main` no existe todavía y se crea cuando la persona apruebe la versión definitiva. Sin pull
+  requests, a menos que los pida.
+- **El sistema de constancias en uso no se toca** (`Generador-de_Constancias_FIME`, se publica solo desde su `main`) hasta que
+  la persona lo apruebe.
+- Nunca van a git: padrones y otros datos reales, respaldos, `.env`, contraseñas ni la cuenta de banco. En pruebas y
+  demostraciones, solo datos inventados.
+- Todo permiso nace apagado. Una ruta nueva de la API pertenece a un módulo: hay una prueba que lo exige.
+- La solución más chica que resuelva todo: reutilizar lo que hay, sin opciones que nadie pidió. Cada regla nueva lleva su
+  prueba.
+- Código, comentarios y textos en español.
+
+## Dónde está cada cosa
+
+| Qué | Dónde |
+|---|---|
+| Orden de los módulos, reglas de cada uno y dudas por confirmar | `docs/plan-de-modulos.md` |
+| Laptop, Railway y Hostinger | `docs/plan-de-despliegue.md`, `docs/despliegue-vps.md`, `docs/despliegue-railway.md` |
+| Receta para agregar un módulo, y todo lo demás | `README.md` |
+| Catálogo de módulos | `backend/acceso/modulos.py` y `frontend/src/modulos.ts` |
+| Permisos | `PermisosBase` en `backend/constancias/models.py` |
+| Un módulo pequeño para copiar su forma | `backend/mantenimiento/` y `frontend/src/pages/Mantenimiento.tsx` |
+
+Sistemas de la persona de donde se toman reglas, sin modificarlos: `servicios_alumnos-_fime` (pagos), `sistema-ae`
+(extracurriculares) y `sistema-horarios`, todos en `github.com/rola126`.
+
+## Cómo probar
+
+```bash
+docker compose -f docker-compose.local.yml up -d --wait db      # Postgres, solo en 127.0.0.1:55434
+cd backend && pip install -r requirements-dev.txt && export DJANGO_DEBUG=1
+ruff check . && ruff format --check . && python manage.py makemigrations --check --dry-run && python manage.py test
+cd ../frontend && npm ci && npm run lint && npm run format:check && npm test && npm run build
+```
+
+- GitHub repite todo esto en cada cambio y además revisa seguridad e instalación (`.github/workflows/revision.yml`). Hay que
+  esperar a que salga en verde.
+- `force_authenticate` se salta el candado de los módulos: para probar quién entra, usa un token real, como en
+  `backend/acceso/tests/test_modulos.py`.
+- En una sesión en la nube, Docker está instalado pero apagado (`dockerd &`). Ahí `semgrep.dev` y los paquetes de Debian están
+  bloqueados: la imagen completa se comprueba en GitHub.

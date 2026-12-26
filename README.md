@@ -15,7 +15,7 @@ la base y no se apagan.
 
 **Hacia dónde va.** Todo lo de la facultad que la UAdeC no tiene ya en sus sistemas: pagos, extracurriculares, horarios,
 docentes, insumos, cursos y badges. Cada parte llegará como un módulo; **todavía no están hechos** (el orden, en
-[docs/plan-de-despliegue.md](docs/plan-de-despliegue.md)).
+[docs/plan-de-modulos.md](docs/plan-de-modulos.md)).
 
 ```
 backend/    API REST (Django + Django REST Framework + JWT)

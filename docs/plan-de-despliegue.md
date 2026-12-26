@@ -96,16 +96,5 @@ prueba. Tú creas tu propio administrador; la otra persona no necesita una cuent
 
 ## Los módulos que faltan
 
-No detienen el despliegue: llegan **apagados** y se encienden cuando estén listos. Lo que la UAdeC ya tiene (calificaciones,
-servicio social, prácticas, tutorías y el horario del alumno) se queda allá.
-
-| Orden | Módulo | Qué se aprovecha |
-|---|---|---|
-| Hecho | Trámites (constancias) y Mantenimiento (fallas) | — |
-| 1 | Pagos de alumnos | El portal de pagos |
-| 2 | Actividades extracurriculares y su reporte avanzado | `sistema-ae` |
-| 3 | Mantenimiento: órdenes de trabajo e insumos | El módulo de fallas |
-| 4 | Generador de horarios (control escolar) | `sistema-horarios` |
-| 5 | Docentes: materias que darán, materiales, academias por calendario y avisos de asistencia | Sale del horario |
-| 6 | Cursos en línea y diplomados, y badges | — |
-| Aparte | Portal de los alumnos | El portal de pagos |
+No detienen el despliegue: llegan **apagados** y se encienden cuando estén listos. El orden y qué lleva cada uno:
+[plan-de-modulos.md](plan-de-modulos.md).
