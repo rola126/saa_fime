@@ -3,6 +3,7 @@ import { AuthProvider } from './auth/AuthContext'
 import Layout from './components/Layout'
 import Bitacora from './pages/administracion/Bitacora'
 import Carreras from './pages/administracion/Carreras'
+import Conceptos from './pages/administracion/Conceptos'
 import Empleados from './pages/administracion/Empleados'
 import Grupos from './pages/administracion/Grupos'
 import Modulos from './pages/administracion/Modulos'
@@ -18,6 +19,7 @@ import Inicio from './pages/Inicio'
 import Lista from './pages/Lista'
 import Login from './pages/Login'
 import Mantenimiento from './pages/Mantenimiento'
+import Pagos from './pages/Pagos'
 import Verificar from './pages/Verificar'
 
 export default function App() {
@@ -35,6 +37,7 @@ export default function App() {
             <Route path="documento/:folio" element={<Detalle />} />
             <Route path="reportes" element={<Reportes />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
+            <Route path="pagos/:id?" element={<Pagos />} />
             <Route path="administracion">
               <Route index element={<Navigate to="modulos" replace />} />
               <Route path="modulos" element={<Modulos />} />
@@ -46,6 +49,7 @@ export default function App() {
               <Route path="alumnos" element={<Alumnos />} />
               <Route path="carreras" element={<Carreras />} />
               <Route path="tipos" element={<TiposDocumento />} />
+              <Route path="conceptos" element={<Conceptos />} />
               <Route path="bitacora" element={<Bitacora />} />
             </Route>
           </Route>

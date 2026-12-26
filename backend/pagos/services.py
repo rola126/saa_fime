@@ -1,0 +1,128 @@
+"""Hacer fichas, confirmar sus pagos a mano y anular una confirmación.
+
+El banco no avisa nada: una persona coteja el recibo que trae el alumno con el estado
+de cuenta. Lo que no se puede hacer sale como ``ValidationError``, junto a su campo.
+"""
+
+import re
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+from rest_framework.serializers import ValidationError
+
+from constancias.models import Alumno
+
+from .models import Concepto, Ficha, Pago
+from .referencia import generar
+
+MAXIMO_PENDIENTES = 2
+VIGENCIA = timedelta(hours=72)
+DIAS_HABILES_INSCRIPCION = 5
+
+
+def vencimiento(creada: datetime, es_inscripcion: bool) -> datetime:
+    """72 horas, o el final del quinto día hábil si es inscripción."""
+    if not es_inscripcion:
+        return creada + VIGENCIA
+    dia = timezone.localdate(creada)
+    faltan = DIAS_HABILES_INSCRIPCION
+    # shortcut: no conoce días festivos; agregar un calendario si hace falta.
+    while faltan:
+        dia += timedelta(days=1)
+        if dia.weekday() < 5:
+            faltan -= 1
+    return timezone.make_aware(datetime.combine(dia, time(23, 59, 59)))
+
+
+@transaction.atomic
+def crear_ficha(alumno: Alumno, concepto: Concepto, usuario) -> Ficha:
+    """La hace con el siguiente consecutivo; una referencia nunca se reutiliza."""
+    if not re.fullmatch(r"[0-9]{1,8}", alumno.matricula):
+        msg = "La referencia solo admite matrículas de hasta 8 números."
+        raise ValidationError({"matricula": msg})
+    # Dos peticiones del mismo alumno esperan su turno para contar y numerar.
+    Alumno.objects.select_for_update().get(pk=alumno.pk)
+    ahora = timezone.now()
+    pendientes = Ficha.objects.filter(
+        alumno=alumno, concepto=concepto, vence__gt=ahora
+    ).exclude(pagos__in=Pago.objects.filter(anulado=None))
+    if pendientes.count() >= MAXIMO_PENDIENTES:
+        msg = (
+            f"Ya tiene {MAXIMO_PENDIENTES} fichas de este concepto por pagar. "
+            "Puede usar una de esas."
+        )
+        raise ValidationError({"concepto": msg})
+    datos = (timezone.localdate(ahora).year, concepto.clave, alumno.matricula)
+    ultima = (
+        Ficha.objects.filter(referencia__startswith=generar(*datos, 1)[:12])
+        .order_by("-referencia")
+        .values_list("referencia", flat=True)
+        .first()
+    )
+    consecutivo = int(ultima[12:14]) + 1 if ultima else 1
+    if consecutivo > 99:
+        msg = "Ya se hicieron 99 fichas de este concepto en el año: es el máximo."
+        raise ValidationError({"concepto": msg})
+    return Ficha.objects.create(
+        alumno=alumno,
+        concepto=concepto,
+        referencia=generar(*datos, consecutivo),
+        monto=concepto.precio,
+        creada=ahora,
+        vence=vencimiento(ahora, concepto.es_inscripcion),
+        creada_por=usuario,
+    )
+
+
+def _diferencias(ficha: Ficha, fecha: date, monto: Decimal) -> list[str]:
+    diferencias = []
+    # Solo se conoce el día del depósito: el del vencimiento todavía cuenta.
+    if fecha > timezone.localdate(ficha.vence):
+        diferencias.append("se pagó después del vencimiento")
+    if monto != ficha.monto:
+        diferencias.append(f"la ficha es de ${ficha.monto:,.2f}")
+    return diferencias
+
+
+@transaction.atomic
+def confirmar_pago(
+    ficha: Ficha, usuario, *, fecha: date, monto: Decimal, clave: str, motivo: str
+) -> Pago:
+    """Da la ficha por pagada, una sola vez, y registra quién lo hizo."""
+    # Si dos personas confirman a la vez, la segunda espera y ve la ficha ya pagada.
+    ficha = Ficha.objects.select_for_update().get(pk=ficha.pk)
+    if ficha.pago:
+        raise ValidationError({"detail": "Esta ficha ya estaba pagada."})
+    diferencias = _diferencias(ficha, fecha, monto)
+    if diferencias and not motivo:
+        msg = f"No cuadra: {' y '.join(diferencias)}. Escribe por qué se acepta."
+        raise ValidationError({"motivo": msg})
+    try:
+        with transaction.atomic():
+            return Pago.objects.create(
+                ficha=ficha,
+                fecha=fecha,
+                monto=monto,
+                clave=clave,
+                # Si todo cuadra no hay nada que explicar.
+                motivo=motivo if diferencias else "",
+                confirmado_por=usuario,
+            )
+    except IntegrityError as error:
+        usado = Pago.objects.filter(fecha=fecha, clave=clave, anulado=None).first()
+        if usado is None:
+            raise
+        msg = f"Ese depósito ya se usó para la ficha {usado.ficha}."
+        raise ValidationError({"clave": msg}) from error
+
+
+def anular_pago(ficha: Ficha, usuario, *, pago: int, motivo: str) -> None:
+    """Anula una confirmación equivocada y conserva su registro."""
+    # Se anula la que se vio en pantalla, no otra que llegó después.
+    if not ficha.pagos.filter(pk=pago, anulado=None).update(
+        motivo_anulacion=motivo, anulado_por=usuario, anulado=timezone.now()
+    ):
+        msg = "Esta ficha cambió mientras la veías. Ciérrala y vuelve a abrirla."
+        raise ValidationError({"detail": msg})

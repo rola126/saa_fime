@@ -1,9 +1,9 @@
 """Comando: deja en cero lo emitido, para pasar de las pruebas al uso real.
 
-Borra documentos, sus PDF y fotos y los alumnos capturados; **conserva** carreras,
-planes, tipos de documento (con sus campos, prefijos de folio y firmantes) y
-usuarios. Como el folio se cuenta con los documentos que existen, los consecutivos
-vuelven a empezar en 00001 solos.
+Borra documentos, sus PDF y fotos, las fichas de pago y los alumnos capturados;
+**conserva** carreras, planes, conceptos de pago, tipos de documento (con sus campos,
+prefijos de folio y firmantes) y usuarios. Como el folio se cuenta con los documentos
+que existen, los consecutivos vuelven a empezar en 00001 solos.
 
 Sin ``--confirmar`` solo muestra lo que borraría.
 """
@@ -21,12 +21,15 @@ from constancias.models import (
     PlanEstudios,
     TipoDocumento,
 )
+from pagos.models import Ficha, Pago
 
 # De los que dependen a los que protegen: así ningún borrado choca con PROTECT.
 BORRAR = (
     (FotoDocumento, "fotografías"),
     (ArchivoPdf, "archivos PDF emitidos"),
     (Documento, "documentos"),
+    (Pago, "pagos confirmados"),
+    (Ficha, "fichas de pago"),
     (Alumno, "alumnos"),
 )
 

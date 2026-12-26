@@ -239,7 +239,7 @@ def _franja(c, arriba_cm: float, grosor_cm: float, color):
     c.rect(0, _y(arriba_cm + grosor_cm), ANCHO, grosor_cm * cm, stroke=0, fill=1)
 
 
-def _membrete(c):
+def membrete(c):
     """Membrete del Word oficial: logo UAdeC, logo FIME y franja azul gruesa.
 
     Medidas tomadas del encabezado del Word (en cm desde la esquina superior
@@ -274,7 +274,7 @@ def _membrete(c):
     _franja(c, FRANJA_MEMBRETE_CM, 0.127, AZUL)
 
 
-def _pie(c):
+def pie(c):
     """Pie del Word oficial: franja azul, franja dorada y la dirección centrada.
 
     Medidas del pie del Word (cm desde el borde superior): franja azul de 0.153
@@ -863,8 +863,8 @@ def _componer(doc, qr, factor: float, *, muestra: bool = False) -> bytes | None:
     c.setAuthor(settings.DEPENDENCIA)
     if doc.con_validacion:
         c.setSubject(f"Código de verificación {doc.codigo_visible}")
-    _membrete(c)
-    _pie(c)
+    membrete(c)
+    pie(c)
     sencillo = _es_sencillo(doc)
     if not sencillo and doc.con_validacion:
         _validacion(c, doc, qr)

@@ -439,6 +439,7 @@ class PermisosBase(models.Model):
 
     usa_tramites = models.BooleanField(default=False)
     usa_mantenimiento = models.BooleanField(default=False)
+    usa_pagos = models.BooleanField(default=False)
     # Incluye los tipos que se creen después; si no, solo los marcados.
     todos_los_documentos = models.BooleanField(default=False)
     documentos = models.ManyToManyField(TipoDocumento, blank=True, related_name="+")
@@ -453,6 +454,8 @@ class PermisosBase(models.Model):
     configura_tramites = models.BooleanField(default=False)
     # Atender las fallas de todos; reportar y seguir las propias va con entrar.
     mantenimiento = models.BooleanField(default=False)
+    # Aparte de hacer fichas: quien cobra no debería ser quien entrega.
+    confirma_pagos = models.BooleanField(default=False)
 
     class Meta:
         abstract = True

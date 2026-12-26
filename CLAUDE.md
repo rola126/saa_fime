@@ -11,11 +11,14 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   `docker-compose.yml` del servidor con `DOMINIO` = la IP, y una tarea de `cron` que baja `develop` cada minuto (lo que
   se sube a `develop` le llega solo). Lo está probando: falta su visto bueno.
   Si se recarga la página mientras el servidor reinicia, la sesión se conserva y sale un aviso para reintentar.
-- **También ahora:** la persona quiere pulir **Trámites**, paso a paso y directo en `develop`. Hecho: permisos por pestaña,
+- **Trámites** ya se pulió, paso a paso y directo en `develop`: permisos por pestaña,
   «Configurar» sin ser administrador, quitar a una persona lo que da su grupo, la búsqueda y los filtros de Documentos, ver
   la hoja antes de generar, de un documento cancelado hacer otro sin volver a capturar, avisar (sin impedirlo) si el alumno
   ya tiene uno igual de los últimos 30 días, y el permiso de caja para registrar pagos de otros.
-- **Sigue:** el módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1). No se ha escrito nada de su código.
+- **Ahora:** el módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1), por pasos. Hecho el 1: conceptos y precios,
+  fichas con su referencia, y confirmar o anular a mano; falta su visto bueno. Sigue el 2: subir el estado de cuenta para que
+  el sistema proponga y una persona confirme (el banco no manda nada; también se coteja con el recibo en físico). Para eso
+  falta que cuente, en palabras, cómo baja el archivo del banco, qué columnas trae y si la referencia sale completa.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
 

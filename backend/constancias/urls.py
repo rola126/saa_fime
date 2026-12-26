@@ -55,5 +55,6 @@ urlpatterns = [
     path("gestion/modulos/<str:clave>/", ModuloView.as_view(), name="modulo"),
     path("gestion/", include(gestion_router.urls)),
     path("mantenimiento/", include("mantenimiento.urls")),
+    path("pagos/", include("pagos.urls")),
     path("", include(router.urls)),
 ]

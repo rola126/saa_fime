@@ -1,0 +1,306 @@
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from io import StringIO
+
+from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.db import IntegrityError, transaction
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from acceso.models import Evento
+from constancias.models import Alumno, Permisos
+from pagos.ficha import clabe_valida, generar_ficha
+from pagos.models import Concepto, Ficha, Pago
+from pagos.referencia import generar
+from pagos.services import vencimiento
+
+RUTA = "/api/pagos/fichas/"
+# Inventada, con su dígito de control correcto.
+CUENTA = {
+    "beneficiario": "FACULTAD FICTICIA",
+    "numero": "0000000000",
+    "clabe": "072000000000000009",
+}
+
+
+class ReferenciaTest(SimpleTestCase):
+    def test_ejemplo_acordado(self):
+        self.assertEqual(generar(2027, 5, "25059812", 1), "270525059812015")
+        self.assertEqual(generar(2027, 5, "123456", 1)[4:12], "00123456")
+
+    def test_rechaza_lo_que_no_cabe_sin_recortar(self):
+        for datos in (
+            (27, 5, "25059812", 1),
+            (2027, 0, "25059812", 1),
+            (2027, 100, "25059812", 1),
+            (2027, 5, "250598123", 1),
+            (2027, 5, "2505981A", 1),
+            (2027, 5, "٢٥٠٥٩٨١٢", 1),
+            (2027, 5, "25059812", 100),
+        ):
+            with self.subTest(datos), self.assertRaises(ValueError):
+                generar(*datos)
+
+    def test_la_clabe_se_revisa_con_su_digito_de_control(self):
+        self.assertTrue(clabe_valida(CUENTA["clabe"]))
+        self.assertFalse(clabe_valida("072000000000000008"))
+        self.assertFalse(clabe_valida("07200000000000009"))
+
+    def test_plazo_de_72_horas_o_5_dias_habiles(self):
+        jueves = timezone.make_aware(datetime(2026, 12, 3, 10))
+        self.assertEqual(vencimiento(jueves, False), jueves + timedelta(hours=72))
+        limite = timezone.localtime(vencimiento(jueves, True))
+        self.assertEqual((limite.date(), limite.hour), (date(2026, 12, 10), 23))
+
+
+@override_settings(CUENTA=CUENTA)
+class PagosTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_user("admin", password="x", is_staff=True)
+        cls.sec = User.objects.create_user("sec", password="x")
+        cls.caja = User.objects.create_user("caja", password="x")
+        Permisos.objects.create(usuario=cls.sec, usa_pagos=True)
+        Permisos.objects.create(usuario=cls.caja, usa_pagos=True, confirma_pagos=True)
+        cls.alumno = Alumno.objects.create(matricula="25059812", nombre="Ana Peña Ruiz")
+        cls.otro = Alumno.objects.create(matricula="25059813", nombre="Luis Mora")
+        cls.concepto = Concepto.objects.create(
+            clave=5, nombre="Constancia", precio=Decimal("80.00")
+        )
+
+    def cliente(self, usuario):
+        """Con sesión de verdad: ``force_authenticate`` se salta el candado."""
+        cliente = APIClient()
+        token = RefreshToken.for_user(usuario).access_token
+        cliente.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        return cliente
+
+    def setUp(self):
+        self.encender()
+
+    def encender(self, activo=True):
+        r = self.cliente(self.admin).patch(
+            "/api/gestion/modulos/pagos/", {"activo": activo}, format="json"
+        )
+        self.assertEqual(r.status_code, 200)
+
+    def pedir(self, matricula="25059812", concepto=None, usuario=None):
+        datos = {
+            "matricula": matricula,
+            "concepto": (concepto or self.concepto).pk,
+        }
+        return self.cliente(usuario or self.sec).post(RUTA, datos, format="json")
+
+    def ficha(self, **extra):
+        r = self.pedir(**extra)
+        self.assertEqual(r.status_code, 201, r.data)
+        return r.data
+
+    def confirmar(self, ficha, usuario=None, **extra):
+        datos = {
+            "clave": "R-1",
+            "fecha": timezone.localdate().isoformat(),
+            "monto": "80.00",
+            **extra,
+        }
+        ruta = f"{RUTA}{ficha['id']}/confirmar/"
+        return self.cliente(usuario or self.caja).post(ruta, datos, format="json")
+
+    def anular(self, ficha, pago, usuario=None):
+        return self.cliente(usuario or self.caja).post(
+            f"{RUTA}{ficha['id']}/anular/",
+            {"pago": pago, "motivo": "Era de otra persona"},
+            format="json",
+        )
+
+    def buscar(self, **filtros):
+        r = self.cliente(self.sec).get(RUTA, filtros)
+        return [f["referencia"] for f in r.data["results"]]
+
+    # --- quién puede --------------------------------------------------------
+    def test_apagado_o_sin_permiso_no_se_entra(self):
+        nadie = User.objects.create_user("nadie", password="x")
+        self.assertEqual(APIClient().get(RUTA).status_code, 401)
+        self.assertEqual(self.cliente(nadie).get(RUTA).status_code, 403)
+        self.encender(False)
+        self.assertEqual(self.cliente(self.admin).get(RUTA).status_code, 403)
+
+    def test_quien_hace_fichas_no_confirma_ni_mueve_precios(self):
+        ficha = self.ficha()
+        self.assertEqual(self.confirmar(ficha, usuario=self.sec).status_code, 403)
+        self.assertEqual(self.confirmar(ficha).status_code, 200)
+        pago = Pago.objects.get().pk
+        self.assertEqual(self.anular(ficha, pago, self.sec).status_code, 403)
+        ruta = "/api/pagos/conceptos/"
+        nuevo = {"clave": 6, "nombre": "Credencial", "precio": "50"}
+        for usuario, codigo in ((self.sec, 403), (self.caja, 403), (self.admin, 201)):
+            cliente = self.cliente(usuario)
+            self.assertEqual(cliente.get(ruta).status_code, 200)
+            r = cliente.post(ruta, nuevo, format="json")
+            self.assertEqual(r.status_code, codigo)
+            r = cliente.patch(f"{ruta}{self.concepto.pk}/", {"precio": "90"})
+            self.assertEqual(r.status_code, 403 if codigo == 403 else 200)
+
+    def test_la_clave_de_un_concepto_es_unica_y_no_se_cambia(self):
+        cliente, ruta = self.cliente(self.admin), "/api/pagos/conceptos/"
+        for clave in (0, 5, 100):
+            r = cliente.post(ruta, {"clave": clave, "nombre": "X", "precio": "1"})
+            self.assertEqual(list(r.data), ["clave"], clave)
+        r = cliente.patch(f"{ruta}{self.concepto.pk}/", {"clave": 7})
+        self.assertEqual(r.status_code, 400)
+
+    # --- hacer la ficha -----------------------------------------------------
+    def test_nace_por_pagar_con_su_referencia_y_el_precio_de_hoy(self):
+        ficha = self.ficha()
+        anio = timezone.localdate().year
+        self.assertEqual(ficha["referencia"], generar(anio, 5, "25059812", 1))
+        self.assertEqual(
+            (ficha["situacion"], ficha["monto"], ficha["creada_por"], ficha["pagos"]),
+            ("por_pagar", "80.00", "sec", []),
+        )
+        Concepto.objects.update(precio=Decimal("95"))
+        self.assertEqual(Ficha.objects.get().monto, Decimal("80"))
+        self.assertEqual(self.ficha()["monto"], "95.00")
+
+    def test_maximo_dos_por_pagar_y_ninguna_referencia_se_repite(self):
+        primera, segunda = self.ficha(), self.ficha()
+        r = self.pedir()
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("2 fichas", str(r.data["concepto"]))
+        self.ficha(matricula="25059813")  # el tope es de cada alumno
+        self.confirmar(primera)  # la pagada ya no cuenta
+        tercera = self.ficha()
+        Ficha.objects.update(vence=timezone.now())  # ni las vencidas
+        cuarta = self.ficha()
+        consecutivos = [
+            f["referencia"][12:14] for f in (primera, segunda, tercera, cuarta)
+        ]
+        self.assertEqual(consecutivos, ["01", "02", "03", "04"])
+
+    def test_avisa_si_no_se_puede_hacer(self):
+        Alumno.objects.create(matricula="250598123", nombre="Larga")
+        for matricula, dice in (("999", "ningún alumno"), ("250598123", "8 números")):
+            r = self.pedir(matricula=matricula)
+            self.assertEqual(r.status_code, 400)
+            self.assertIn(dice, str(r.data["matricula"]))
+        Concepto.objects.update(activo=False)
+        self.assertIn("ya no se cobra", str(self.pedir().data["concepto"]))
+
+    def test_dice_de_quien_es_la_matricula(self):
+        cliente = self.cliente(self.sec)
+        r = cliente.get("/api/pagos/alumnos/25059812/")
+        self.assertEqual(r.data, {"matricula": "25059812", "nombre": "Ana Peña Ruiz"})
+        self.assertEqual(cliente.get("/api/pagos/alumnos/1/").status_code, 404)
+
+    # --- confirmar ----------------------------------------------------------
+    def test_si_cuadra_queda_pagada_una_sola_vez_y_dice_quien(self):
+        ficha = self.ficha()
+        r = self.confirmar(ficha, motivo="sobra")
+        self.assertEqual((r.status_code, r.data["situacion"]), (200, "pagada"))
+        pago = r.data["pagos"][0]
+        self.assertEqual(
+            (pago["confirmado_por"], pago["clave"], pago["motivo"]), ("caja", "R-1", "")
+        )
+        r = self.confirmar(ficha, clave="R-2")
+        self.assertIn("ya estaba pagada", str(r.data["detail"]))
+        evento = Evento.objects.get(accion="Confirmó un pago")
+        self.assertEqual((evento.usuario, evento.objeto), ("caja", ficha["referencia"]))
+
+    def test_un_deposito_no_paga_dos_fichas(self):
+        self.confirmar(self.ficha(), clave="Rastreo 12")
+        ficha = self.ficha(matricula="25059813")
+        r = self.confirmar(ficha, clave=" rastreo12")  # escrito de otra forma
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("ya se usó", str(r.data["clave"]))
+        self.assertEqual(Pago.objects.count(), 1)
+
+    def test_la_base_tampoco_deja_pagar_dos_veces(self):
+        self.confirmar(self.ficha())
+        pago = Pago.objects.get()
+        for cambio in ({"clave": "OTRA"}, {"ficha_id": self.ficha()["id"]}):
+            pago.pk = None
+            datos = {**pago.__dict__, **cambio}
+            datos.pop("_state")
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                Pago.objects.create(**datos)
+
+    def test_si_no_cuadra_pide_por_que_se_acepta(self):
+        ficha = self.ficha()
+        Ficha.objects.update(vence=timezone.now() - timedelta(days=2))
+        r = self.confirmar(ficha, monto="70")
+        self.assertEqual(r.status_code, 400)
+        for dice in ("después del vencimiento", "$80.00"):
+            self.assertIn(dice, str(r.data["motivo"]))
+        r = self.confirmar(ficha, monto="70", motivo="Lo autorizó la dirección")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["pagos"][0]["motivo"], "Lo autorizó la dirección")
+
+    def test_no_acepta_datos_imposibles(self):
+        ficha = self.ficha()
+        manana = timezone.localdate() + timedelta(days=1)
+        for campo, valor in (
+            ("fecha", manana.isoformat()),
+            ("monto", "0"),
+            ("monto", "80.001"),
+            ("clave", ""),
+            ("clave", "<b>"),
+        ):
+            r = self.confirmar(ficha, **{campo: valor})
+            self.assertEqual((r.status_code, list(r.data)), (400, [campo]), valor)
+
+    def test_al_anular_el_deposito_queda_libre_y_el_registro_se_conserva(self):
+        mala, buena = self.ficha(), self.ficha(matricula="25059813")
+        self.confirmar(mala)
+        pago = Pago.objects.get().pk
+        r = self.anular(mala, pago)
+        self.assertEqual((r.status_code, r.data["situacion"]), (200, "por_pagar"))
+        self.assertEqual(r.data["pagos"][0]["anulado_por"], "caja")
+        self.assertEqual(r.data["pagos"][0]["motivo_anulacion"], "Era de otra persona")
+        self.assertEqual(self.confirmar(buena).status_code, 200)
+        # ni dos veces, ni la de otra ficha
+        self.assertEqual(self.anular(mala, pago).status_code, 400)
+        self.assertEqual(self.anular(buena, pago).status_code, 400)
+
+    # --- buscar -------------------------------------------------------------
+    def test_se_busca_por_referencia_matricula_nombre_o_deposito(self):
+        ana, luis = self.ficha(), self.ficha(matricula="25059813")
+        self.confirmar(luis, clave="ABC 123")
+        r = ana["referencia"]
+        for texto in (r, f"{r[:4]} {r[4:12]} {r[12:]}", "25059812", "pena ana"):
+            self.assertEqual(self.buscar(q=texto), [r], texto)
+        self.assertEqual(self.buscar(q="abc123"), [luis["referencia"]])
+        self.assertEqual(self.buscar(estado="por_pagar"), [r])
+        self.assertEqual(self.buscar(estado="pagada"), [luis["referencia"]])
+        Ficha.objects.update(vence=timezone.now())
+        self.assertEqual(self.buscar(estado="vencida"), [r])
+        self.assertEqual(len(self.buscar()), 2)
+
+    # --- la hoja ------------------------------------------------------------
+    def test_la_hoja_sale_solo_si_se_puede_pagar(self):
+        ficha = self.ficha()
+        ruta, cliente = f"{RUTA}{ficha['id']}/pdf/", self.cliente(self.sec)
+        r = cliente.get(ruta)
+        self.assertEqual((r.status_code, r.content[:5]), (200, b"%PDF-"))
+        for mala in ({**CUENTA, "numero": ""}, {**CUENTA, "clabe": "1" * 18}):
+            with override_settings(CUENTA=mala):
+                r = cliente.get(ruta)
+                self.assertEqual(r.status_code, 409)
+                self.assertIn("cuenta de banco", r.data["detail"])
+        self.confirmar(ficha)
+        self.assertEqual(cliente.get(ruta).status_code, 409)
+
+    def test_la_hoja_cabe_en_una_pagina_con_datos_largos(self):
+        Alumno.objects.update(nombre="MARÍA & <JOSÉ> " * 13)
+        Concepto.objects.update(nombre="Inscripción " * 10)
+        self.ficha()
+        hoja = generar_ficha(Ficha.objects.get())
+        self.assertEqual(hoja.count(b"/Type /Page\n"), 1)
+
+    def test_vaciar_las_pruebas_tambien_borra_las_fichas(self):
+        self.confirmar(self.ficha())
+        call_command("vaciar_documentos", "--confirmar", stdout=StringIO())
+        self.assertEqual((Ficha.objects.count(), Pago.objects.count()), (0, 0))
+        self.assertEqual(Concepto.objects.count(), 1)

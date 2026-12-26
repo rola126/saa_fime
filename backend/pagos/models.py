@@ -1,0 +1,101 @@
+"""Lo que se cobra, las fichas que se entregan y los pagos que se confirman."""
+
+from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.utils import timezone
+
+from constancias.models import Alumno
+
+
+class Concepto(models.Model):
+    """Algo que se cobra, con su precio."""
+
+    clave = models.PositiveSmallIntegerField(
+        unique=True, validators=[MinValueValidator(1), MaxValueValidator(99)]
+    )
+    nombre = models.CharField(max_length=120)
+    precio = models.DecimalField(
+        max_digits=8, decimal_places=2, validators=[MinValueValidator(1)]
+    )
+    # Vence a los 5 días hábiles, no a las 72 horas.
+    es_inscripcion = models.BooleanField("es inscripción", default=False)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Ficha(models.Model):
+    """La hoja con la que el alumno paga en el banco, con su referencia única."""
+
+    alumno = models.ForeignKey(Alumno, on_delete=models.PROTECT)
+    concepto = models.ForeignKey(Concepto, on_delete=models.PROTECT)
+    referencia = models.CharField(max_length=15, unique=True)
+    # Copia del precio: si el catálogo cambia, lo ya entregado vale igual.
+    monto = models.DecimalField(max_digits=8, decimal_places=2)
+    creada = models.DateTimeField(default=timezone.now)
+    vence = models.DateTimeField()
+    creada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-creada", "-id"]
+
+    def __str__(self):
+        return self.referencia
+
+    @property
+    def pago(self):
+        """La confirmación vigente, o ``None``."""
+        return next((p for p in self.pagos.all() if p.anulado is None), None)
+
+    @property
+    def situacion(self) -> str:
+        """No se guarda: sale del pago y del plazo."""
+        if self.pago:
+            return "pagada"
+        return "por_pagar" if self.vence > timezone.now() else "vencida"
+
+
+class Pago(models.Model):
+    """Un depósito del estado de cuenta que alguien confirmó para una ficha."""
+
+    ficha = models.ForeignKey(Ficha, on_delete=models.PROTECT, related_name="pagos")
+    fecha = models.DateField()
+    monto = models.DecimalField(max_digits=8, decimal_places=2)
+    clave = models.CharField(max_length=40)  # folio del recibo o clave de rastreo
+    motivo = models.CharField(max_length=300, blank=True)  # si algo no cuadraba
+    confirmado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    confirmado = models.DateTimeField(default=timezone.now)
+    # Una confirmación equivocada no se borra: se anula.
+    motivo_anulacion = models.CharField(max_length=300, blank=True)
+    anulado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="+"
+    )
+    anulado = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ["-confirmado", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["ficha"],
+                condition=models.Q(anulado__isnull=True),
+                name="ficha_pagada_una_vez",
+            ),
+            # Al anular, el depósito queda libre para la ficha correcta.
+            models.UniqueConstraint(
+                fields=["fecha", "clave"],
+                condition=models.Q(anulado__isnull=True),
+                name="deposito_usado_una_vez",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.ficha}: {self.clave}"

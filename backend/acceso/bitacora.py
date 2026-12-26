@@ -20,6 +20,11 @@ ACCIONES = {
     ("reporte-excel", "GET"): "Descargó el reporte en Excel",
     ("solicitud-list", "POST"): "Reportó una falla",
     ("solicitud-atender", "POST"): "Registró avance de una falla",
+    ("ficha-list", "POST"): "Hizo una ficha de pago",
+    ("ficha-confirmar", "POST"): "Confirmó un pago",
+    ("ficha-anular", "POST"): "Anuló la confirmación de un pago",
+    ("concepto-list", "POST"): "Creó un concepto de pago",
+    ("concepto-detail", "PATCH"): "Cambió un concepto de pago",
     ("gestion-usuario-list", "POST"): "Creó un usuario",
     ("gestion-usuario-detail", "PATCH"): "Cambió un usuario",
     ("gestion-usuario-quitar-codigo", "POST"): "Quitó la app de códigos",
@@ -61,7 +66,7 @@ SIN_ANOTAR = {
 }
 LECTURAS = {"reporte-excel"}  # sacan muchos datos de una vez
 OCULTOS = {"password", "csrfmiddlewaretoken"}
-NOMBRES = ("folio", "codigo", "username", "nombre", "etiqueta", "cargo")
+NOMBRES = ("folio", "referencia", "codigo", "username", "nombre", "etiqueta", "cargo")
 
 
 def _recortar(texto: str, largo: int) -> str:

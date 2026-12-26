@@ -79,6 +79,16 @@ MODULOS = (
         ),
         de_fabrica=True,
     ),
+    Modulo(
+        clave="pagos",
+        nombre="Pagos",
+        descripcion="Fichas de pago con su referencia, y confirmar que se pagaron.",
+        rutas=("/api/pagos",),
+        permisos=(
+            ("usa_pagos", "Entrar: hacer fichas de pago y ver si ya se pagaron"),
+            ("confirma_pagos", "Confirmar pagos con el estado de cuenta, y anularlos"),
+        ),
+    ),
 )
 
 

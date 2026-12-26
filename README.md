@@ -11,9 +11,9 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 **Personas** (padrón de estudiantes y empleados) y **Configuración** (módulos, usuarios, grupos de permisos y bitácora) son
 la base y no se apagan.
 
-**Inicio** junta lo pendiente de los módulos de cada quien: documentos sin pagar y fallas abiertas.
+**Inicio** junta lo pendiente de los módulos de cada quien: documentos sin pagar, fallas abiertas y fichas por pagar.
 
-**Hacia dónde va.** Todo lo de la facultad que la UAdeC no tiene ya en sus sistemas: pagos, extracurriculares, horarios,
+**Hacia dónde va.** Todo lo de la facultad que la UAdeC no tiene ya en sus sistemas: extracurriculares, horarios,
 docentes, insumos, cursos y badges. Cada parte llegará como un módulo; **todavía no están hechos** (el orden, en
 [docs/plan-de-modulos.md](docs/plan-de-modulos.md)).
 
@@ -21,6 +21,7 @@ docentes, insumos, cursos y badges. Cada parte llegará como un módulo; **todav
 backend/    API REST (Django + Django REST Framework + JWT)
   constancias/     Trámites, personas y configuración
   mantenimiento/   Fallas y su seguimiento
+  pagos/           Fichas de pago, su confirmación y los precios
   acceso/          Entrada en dos pasos, bitácora y módulos
 frontend/   SPA responsiva (React + TypeScript + Vite)
 Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker
@@ -198,6 +199,7 @@ base, y a la aplicación solo se entra con usuario y contraseña.
 | Se borra | Se conserva |
 |---|---|
 | Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio |
+| Fichas de pago y sus confirmaciones | Conceptos y precios |
 | Alumnos capturados (se crean solos al emitir) | Tipos de documento (texto, campos, prefijo de folio) y puestos y firmas |
 | Los folios vuelven a empezar en `00001` (se cuentan con los documentos que existen) | Usuarios y contraseñas (también el administrador) |
 
@@ -442,6 +444,21 @@ Quien entra al módulo **reporta una falla** (qué, dónde, tipo y si es urgente
 responsable y nota; para cerrarla hay que escribir qué se hizo. Cada movimiento queda en su historial. En la lista
 sale primero lo urgente y lo más antiguo.
 
+### Pagos
+
+Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siempre confirma una persona**:
+
+1. El administrador captura en **Conceptos y precios** lo que se cobra.
+2. Con la matrícula y el concepto se hace la **ficha de pago** y se imprime. Lleva una referencia de 15 números que nunca se
+   repite. Vence a las 72 horas (las inscripciones, a los 5 días hábiles; no se descuentan los festivos).
+3. El alumno paga en el banco y trae su recibo.
+4. Quien tenga el permiso «Confirmar pagos» busca ese depósito en el estado de cuenta y escribe su folio, fecha y monto. Si
+   pagó tarde u otra cantidad, hay que decir por qué se acepta.
+
+Una ficha no se paga dos veces y un depósito no paga dos fichas. Una confirmación equivocada se **anula** con su motivo: no se
+borra, y el depósito queda libre para la ficha correcta. Quien solo hace fichas no puede confirmarlas. Para que la ficha se
+imprima deben estar los datos de la cuenta en `.env` (`CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE`).
+
 ### Padrón de estudiantes (pestaña Alumnos)
 
 Sirve para tener a los alumnos en el sistema sin capturarlos uno por uno y para saber quién sigue activo.
@@ -495,6 +512,10 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/auth/login/`, `/api/auth/refresh/` | JWT (acceso 15 min, renovación 8 h). El login lleva `username`, `password` y `codigo`; sin `codigo` contesta `{"falta_codigo": true, "configurar": …}` (la clave y el QR, solo si aún no tiene app) |
 | `GET/POST /api/mantenimiento/`, `GET /api/mantenimiento/{id}/` | Fallas: listar, reportar y ver con su historial |
 | `POST /api/mantenimiento/{id}/atender/` | **Quien atiende mantenimiento**: `estado`, `responsable`, `nota` (obligatoria para cerrar) |
+| `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`), hacer, ver e imprimir |
+| `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien confirma pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
+| `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra; crear y cambiar, **solo admin** |
+| `GET /api/pagos/alumnos/{matricula}/` | Nombre del alumno, para no hacerle la ficha a otro |
 | `GET /api/gestion/bitacora/` | **Solo admin**: la bitácora (`q`, `page`) |
 | `POST /api/gestion/usuarios/{id}/quitar-codigo/` | **Solo admin**: le quita la app de códigos |
 | `GET /api/auth/yo/` | Usuario actual, rol, módulos a los que entra y permisos |
@@ -545,6 +566,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |
 | `VERIFY_BASE_URL` | URL del portal de verificación que lleva el QR (p. ej. `https://tramites.fimemonclova.edu.mx/verificar`); el código se agrega al final. En Docker se arma sola con `DOMINIO` |
 | `FIME_SYNC_URL`, `FIME_SYNC_SECRET` | Endpoint receptor en la web de la FIME y secreto HMAC |
+| `CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE` | Cuenta que sale en la ficha de pago (Banorte). Sin las tres, o con la CLABE mal escrita, la ficha no se imprime |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_FROM` | Servidor de correo para **enviar el documento por correo** (opcional: sin `EMAIL_HOST` el envío queda apagado). Ver «Enviar el documento» |
 | `CORREO_DOMINIO` | Dominio al que se permite enviar un documento por correo (por defecto `uadec.edu.mx`; siempre es obligatorio, una variable vacía vuelve al valor por defecto) |
 
@@ -674,7 +696,7 @@ antivirus y el «Acceso controlado a carpetas» de Windows, y no navegar ni leer
 python -m venv $env:TEMP\seguridad; & $env:TEMP\seguridad\Scripts\pip install semgrep bandit pip-audit
 $env:PYTHONUTF8 = "1"
 & $env:TEMP\seguridad\Scripts\semgrep scan --metrics=off --config p/python --config p/django --config p/security-audit --config p/owasp-top-ten --config p/secrets --config p/react --config p/typescript --config p/dockerfile backend frontend/src Dockerfile docker
-& $env:TEMP\seguridad\Scripts\bandit -r backend -x backend/.venv,backend/constancias/tests,backend/mantenimiento/tests,backend/acceso/tests
+& $env:TEMP\seguridad\Scripts\bandit -r backend -x backend/.venv,backend/constancias/tests,backend/mantenimiento/tests,backend/acceso/tests,backend/pagos/tests
 & $env:TEMP\seguridad\Scripts\pip-audit -r backend/requirements.txt --no-deps --disable-pip
 cd frontend; npm audit
 ```

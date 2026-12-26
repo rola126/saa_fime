@@ -42,6 +42,14 @@ const AREAS: Area[] = [
     enlaces: [{ a: '/mantenimiento', texto: 'Fallas' }],
   },
   {
+    clave: 'pagos',
+    nombre: 'Pagos',
+    enlaces: [
+      { a: '/pagos', texto: 'Fichas de pago' },
+      { a: '/administracion/conceptos', texto: 'Conceptos y precios', ve: admin },
+    ],
+  },
+  {
     clave: 'personas',
     nombre: 'Personas',
     base: true,
@@ -85,6 +93,7 @@ export function areaDe(ruta: string): Area | undefined {
 export const NINGUNO: Permisos = {
   usa_tramites: false,
   usa_mantenimiento: false,
+  usa_pagos: false,
   todos_los_documentos: false,
   documentos: [],
   puede_cancelar: false,
@@ -94,6 +103,7 @@ export const NINGUNO: Permisos = {
   empleados: false,
   configura_tramites: false,
   mantenimiento: false,
+  confirma_pagos: false,
   quitados: [],
   documentos_quitados: [],
 }

@@ -1,7 +1,14 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { consultaReporte, periodoDe } from '../api/reportes'
-import type { Documento, Falla, Pagina, ResumenAlumnos, ResumenReporte } from '../api/types'
+import type {
+  Documento,
+  Falla,
+  FichaDePago,
+  Pagina,
+  ResumenAlumnos,
+  ResumenReporte,
+} from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import { Tendencia } from '../components/administracion/Graficas'
@@ -70,6 +77,7 @@ export default function Inicio() {
   const mes = periodoDe('mes')
   const tramites = usa(perfil, 'tramites')
   const mantenimiento = usa(perfil, 'mantenimiento')
+  const pagos = usa(perfil, 'pagos')
   const veReportes = tramites && (perfil?.es_admin || perfil?.permisos?.ve_reportes)
   const emite = tramites && perfil?.permisos?.emite !== false
   const cobrar = useDatos<Pagina<Documento>>(
@@ -84,6 +92,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const fichas = useDatos<Pagina<FichaDePago>>(
+    pagos ? '/pagos/fichas/?estado=por_pagar' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const reporte = useDatos<ResumenReporte>(
     veReportes ? `/reportes/resumen/${consultaReporte(mes.desde, mes.hasta, '')}` : null,
     ERROR,
@@ -94,7 +107,7 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
-  const error = cobrar.error || fallas.error || reporte.error || alumnos.error
+  const error = cobrar.error || fallas.error || fichas.error || reporte.error || alumnos.error
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
 
   return (
@@ -112,10 +125,15 @@ export default function Inicio() {
               Reportar una falla
             </Link>
           )}
+          {pagos && (
+            <Link className="btn secundario" to="/pagos/nueva">
+              Nueva ficha de pago
+            </Link>
+          )}
         </div>
       </div>
       {error && <p className="error">{error}</p>}
-      {!perfil?.es_admin && !tramites && !mantenimiento && (
+      {!perfil?.es_admin && !tramites && !mantenimiento && !pagos && (
         <p className="vacio">
           Todavía no puedes entrar a ningún módulo. Pídele al administrador que te agregue a un
           grupo.
@@ -148,6 +166,14 @@ export default function Inicio() {
               urgente ? 'Hay urgentes' : fallas.datos.count ? 'Ninguna urgente' : 'Todo funciona'
             }
             atencion={urgente}
+          />
+        )}
+        {fichas.datos && (
+          <Ramal
+            a="/pagos"
+            valor={fichas.datos.count}
+            texto="Fichas por pagar"
+            nota={fichas.datos.count ? 'Falta confirmar su pago' : 'Ninguna pendiente'}
           />
         )}
         {alumnos.datos && (

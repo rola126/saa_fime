@@ -100,6 +100,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "constancias",
     "mantenimiento",
+    "pagos",
     "acceso",
 ]
 
@@ -283,6 +284,13 @@ VERIFY_BASE_URL = os.environ.get("VERIFY_BASE_URL") or (
     if DOMINIOS_PUBLICOS
     else "http://localhost:5173/verificar"
 )
+
+# Cuenta donde pagan los alumnos; sale en la ficha. Va en .env, nunca en el código.
+CUENTA = {
+    "beneficiario": os.environ.get("CUENTA_BENEFICIARIO", ""),
+    "numero": os.environ.get("CUENTA_NUMERO", ""),
+    "clabe": os.environ.get("CUENTA_CLABE", ""),
+}
 
 # Sincronización hacia la web de la FIME (vacío = desactivada).
 FIME_SYNC_URL = os.environ.get("FIME_SYNC_URL", "")

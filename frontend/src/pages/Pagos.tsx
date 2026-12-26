@@ -1,0 +1,533 @@
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { api } from '../api/client'
+import { erroresDeFormulario } from '../api/errores'
+import type { ErroresDeFormulario } from '../api/errores'
+import { abrirArchivo, mensajeDePdf } from '../api/pdf'
+import { SITUACION_FICHA } from '../api/types'
+import type { Concepto, FichaDePago, Pagina, SituacionFicha } from '../api/types'
+import { useDatos } from '../api/useDatos'
+import { useAuth } from '../auth/AuthContext'
+import { Circuito, CircuitoCorto } from '../components/Circuito'
+import type { Contacto, Paso } from '../components/Circuito'
+import Paginacion from '../components/Paginacion'
+import { useAvisar } from '../components/administracion/contextoAvisos'
+import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
+import Panel from '../components/administracion/Panel'
+import { haceCuanto } from '../utils/fecha'
+import { pesos } from '../utils/pesos'
+
+const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
+const FILTROS = [
+  ['por_pagar', 'Por pagar'],
+  ['vencida', 'Vencidas'],
+  ['pagada', 'Pagadas'],
+  ['', 'Todas'],
+] as const
+
+/** Ficha hecha, pago confirmado y la lámpara. */
+const CONTACTOS: Record<SituacionFicha, Contacto[]> = {
+  por_pagar: ['cerrado', 'abierto', 'apagado'],
+  vencida: ['cerrado', 'fundido', 'apagado'],
+  pagada: ['cerrado', 'cerrado', 'cerrado'],
+}
+const COLOR: Record<SituacionFicha, string> = {
+  por_pagar: 'pendiente',
+  vencida: 'cancelado',
+  pagada: 'pagado',
+}
+
+const conHora = (iso: string) =>
+  new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
+/** Un día sin hora, sin que la zona horaria lo recorra. */
+const soloDia = (fecha: string) =>
+  new Date(`${fecha}T00:00`).toLocaleDateString('es-MX', { dateStyle: 'medium' })
+/** El mismo día en la forma del campo de fecha: 2026-12-26. */
+const comoCampo = (iso: string) => {
+  const d = new Date(iso)
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+}
+
+function Situacion({ de }: { de: SituacionFicha }) {
+  return <span className={`etiqueta ${COLOR[de]}`}>{SITUACION_FICHA[de]}</span>
+}
+
+/** Lo que le ha pasado a la ficha, también las confirmaciones anuladas. */
+function pasosDe(f: FichaDePago): Paso[] {
+  const pasos: Paso[] = [
+    {
+      contacto: 'cerrado',
+      titulo: 'Ficha hecha',
+      contenido: (
+        <p className="ayuda">
+          {f.creada_por}, {conHora(f.creada)}
+        </p>
+      ),
+    },
+    ...[...f.pagos].reverse().map((p): Paso => ({
+      contacto: p.anulado ? 'fundido' : 'cerrado',
+      titulo: p.anulado ? 'Confirmación anulada' : 'Pago confirmado',
+      contenido: (
+        <>
+          <p>
+            {pesos(p.monto)} del {soloDia(p.fecha)}, depósito {p.clave}
+          </p>
+          {p.motivo && <p className="texto-libre">Se aceptó porque: {p.motivo}</p>}
+          <p className="ayuda">
+            Confirmó {p.confirmado_por}, {conHora(p.confirmado)}
+          </p>
+          {p.anulado && (
+            <>
+              <p className="texto-libre">Se anuló porque: {p.motivo_anulacion}</p>
+              <p className="ayuda">
+                Anuló {p.anulado_por}, {conHora(p.anulado)}
+              </p>
+            </>
+          )}
+        </>
+      ),
+    })),
+  ]
+  if (f.situacion !== 'pagada')
+    pasos.push({
+      contacto: CONTACTOS[f.situacion][1],
+      titulo: f.situacion === 'vencida' ? 'Venció sin pago' : 'Falta confirmar el pago',
+      contenido: (
+        <p className="ayuda">
+          {f.situacion === 'vencida' ? 'Venció' : 'Vence'} el {conHora(f.vence)}
+        </p>
+      ),
+    })
+  return [
+    ...pasos,
+    { contacto: f.situacion === 'pagada' ? 'cerrado' : 'apagado', titulo: 'Pagada' },
+  ]
+}
+
+/** Fichas de pago; `/pagos/nueva` y `/pagos/:id` abren su panel. */
+export default function Pagos() {
+  const { id } = useParams()
+  const navegar = useNavigate()
+  const { perfil } = useAuth()
+  const avisar = useAvisar()
+  const [estado, setEstado] = useState<string>('por_pagar')
+  const [busqueda, setBusqueda] = useState('')
+  const [pagina, setPagina] = useState(1)
+  const buscando = busqueda.trim()
+  const { datos, error, recargar } = useDatos<Pagina<FichaDePago>>(
+    `/pagos/fichas/?estado=${estado}&q=${encodeURIComponent(buscando)}&page=${pagina}`,
+    'No se pudieron cargar las fichas de pago.',
+    60_000,
+  )
+  const cerrar = () => void navegar('/pagos')
+
+  function guardada(texto: string) {
+    avisar(texto)
+    recargar()
+    cerrar()
+  }
+
+  return (
+    <>
+      <div className="encabezado-seccion">
+        <h1>Fichas de pago</h1>
+        <Link className="btn" to="/pagos/nueva">
+          Nueva ficha
+        </Link>
+      </div>
+      <p className="ayuda">
+        El alumno paga en el banco con su ficha y trae su recibo. La ficha queda pagada cuando
+        alguien encuentra ese depósito en el estado de cuenta y lo confirma aquí.
+      </p>
+      <div className="herramientas">
+        <input
+          type="search"
+          placeholder="Nombre, matrícula, referencia o folio del recibo"
+          aria-label="Buscar fichas"
+          value={busqueda}
+          onChange={(e) => {
+            setBusqueda(e.target.value)
+            setPagina(1)
+          }}
+        />
+        <div className="chips" role="group" aria-label="Filtrar por situación">
+          {FILTROS.map(([clave, texto]) => (
+            <button
+              key={clave}
+              className={estado === clave ? 'chip activo' : 'chip'}
+              aria-pressed={estado === clave}
+              onClick={() => {
+                setEstado(clave)
+                setPagina(1)
+              }}
+            >
+              {texto}
+            </button>
+          ))}
+        </div>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {datos && (
+        <>
+          <ul className="derivaciones con-circuito">
+            {datos.results.map((f) => (
+              <li key={f.id}>
+                <Link to={`/pagos/${f.id}`}>{f.alumno.nombre}</Link>
+                <span>{haceCuanto(f.creada)}</span>
+                <span className="entero">
+                  {f.concepto}, {pesos(f.monto)}
+                </span>
+                <CircuitoCorto contactos={CONTACTOS[f.situacion]} />
+                <span>
+                  <Situacion de={f.situacion} />
+                  {f.situacion !== 'pagada' &&
+                    `${f.situacion === 'vencida' ? 'Venció' : 'Vence'} el ${conHora(f.vence)}`}
+                </span>
+                <span className="ayuda">{f.referencia}</span>
+              </li>
+            ))}
+          </ul>
+          {datos.results.length === 0 && (
+            <div className="vacio">
+              <p>
+                {buscando
+                  ? 'Ninguna ficha coincide. Prueba también en «Todas».'
+                  : 'No hay fichas en esta lista.'}
+              </p>
+            </div>
+          )}
+          <Paginacion pagina={pagina} total={datos.count} onCambio={setPagina} />
+        </>
+      )}
+      {id === 'nueva' && (
+        <FormNueva
+          onHecha={(f) => {
+            avisar('La ficha quedó hecha. Imprímela y entrégasela al alumno.')
+            recargar()
+            void navegar(`/pagos/${f.id}`)
+          }}
+          onCancelar={cerrar}
+        />
+      )}
+      {id && id !== 'nueva' && (
+        <Ficha
+          key={id}
+          id={id}
+          confirma={perfil?.es_admin || perfil?.permisos?.confirma_pagos === true}
+          onGuardada={guardada}
+          onCerrar={cerrar}
+        />
+      )}
+    </>
+  )
+}
+
+interface FormNuevaProps {
+  onHecha: (ficha: FichaDePago) => void
+  onCancelar: () => void
+}
+
+function FormNueva({ onHecha, onCancelar }: FormNuevaProps) {
+  const conceptos = useDatos<Concepto[]>(
+    '/pagos/conceptos/',
+    'No se pudieron cargar los conceptos.',
+  )
+  const activos = conceptos.datos?.filter((c) => c.activo)
+  const [matricula, setMatricula] = useState('')
+  const [buscada, setBuscada] = useState('')
+  const [concepto, setConcepto] = useState('')
+  const [errores, setErrores] = useState(SIN_ERRORES)
+  const [guardando, setGuardando] = useState(false)
+  // El nombre sale al terminar de escribir la matrícula, para no hacérsela a otro.
+  const alumno = useDatos<FichaDePago['alumno']>(
+    buscada ? `/pagos/alumnos/${encodeURIComponent(buscada)}/` : null,
+    'No hay ningún alumno con esa matrícula.',
+  )
+  const esLaBuscada = buscada !== '' && matricula.trim() === buscada
+
+  async function guardar() {
+    setGuardando(true)
+    setErrores(SIN_ERRORES)
+    try {
+      onHecha(
+        await api.post<FichaDePago>('/pagos/fichas/', {
+          matricula: matricula.trim(),
+          concepto: Number(concepto),
+        }),
+      )
+    } catch (e) {
+      setErrores(erroresDeFormulario(e))
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <MarcoDeFormulario
+      titulo="Nueva ficha de pago"
+      onSubmit={() => void guardar()}
+      onCancelar={onCancelar}
+      guardando={guardando}
+      general={errores.general || conceptos.error}
+    >
+      <Campo
+        etiqueta="Matrícula"
+        ayuda={esLaBuscada && alumno.datos?.matricula === buscada ? alumno.datos.nombre : undefined}
+        error={errores.campos.matricula || (esLaBuscada ? alumno.error : '')}
+      >
+        <input
+          value={matricula}
+          inputMode="numeric"
+          maxLength={20}
+          onChange={(e) => setMatricula(e.target.value)}
+          onBlur={() => setBuscada(matricula.trim())}
+          required
+        />
+      </Campo>
+      <Campo
+        etiqueta="Qué va a pagar"
+        error={errores.campos.concepto}
+        ayuda={
+          activos?.length === 0
+            ? 'Todavía no hay nada que cobrar: el administrador lo agrega en Conceptos y precios.'
+            : undefined
+        }
+      >
+        <select value={concepto} onChange={(e) => setConcepto(e.target.value)} required>
+          <option value="">Elige una opción</option>
+          {activos?.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.nombre}, {pesos(c.precio)}
+            </option>
+          ))}
+        </select>
+      </Campo>
+    </MarcoDeFormulario>
+  )
+}
+
+interface FichaProps {
+  id: string
+  confirma: boolean
+  onGuardada: (aviso: string) => void
+  onCerrar: () => void
+}
+
+/** La ficha con su recorrido y, para quien confirma, el cotejo del depósito. */
+function Ficha({ id, confirma, onGuardada, onCerrar }: FichaProps) {
+  const { datos: f, error } = useDatos<FichaDePago>(
+    `/pagos/fichas/${id}/`,
+    'No se encontró esta ficha.',
+  )
+  const [errorPdf, setErrorPdf] = useState('')
+  const vigente = f?.pagos.find((p) => !p.anulado)
+  return (
+    <Panel titulo={f ? f.alumno.nombre : 'Ficha de pago'} onCerrar={onCerrar}>
+      {error && <p className="error">{error}</p>}
+      {f && (
+        <>
+          <p>
+            <Situacion de={f.situacion} />
+          </p>
+          <dl className="datos">
+            <dt>Matrícula</dt>
+            <dd>{f.alumno.matricula}</dd>
+            <dt>Concepto</dt>
+            <dd>{f.concepto}</dd>
+            <dt>Monto</dt>
+            <dd>{pesos(f.monto)}</dd>
+            <dt>Referencia</dt>
+            <dd>{f.referencia}</dd>
+          </dl>
+          {f.situacion === 'por_pagar' && (
+            <p>
+              <button
+                className="btn secundario"
+                onClick={() => {
+                  setErrorPdf('')
+                  abrirArchivo(`/pagos/fichas/${f.id}/pdf/`).catch((e) =>
+                    setErrorPdf(mensajeDePdf(e)),
+                  )
+                }}
+              >
+                Imprimir la ficha
+              </button>
+            </p>
+          )}
+          {errorPdf && (
+            <p className="error" role="alert">
+              {errorPdf}
+            </p>
+          )}
+          <Circuito pasos={pasosDe(f)} />
+          {confirma && !vigente && <FormConfirmar ficha={f} onGuardada={onGuardada} />}
+          {confirma && vigente && (
+            <FormAnular ficha={f} pago={vigente.id} onGuardada={onGuardada} />
+          )}
+        </>
+      )}
+    </Panel>
+  )
+}
+
+interface FormFichaProps {
+  ficha: FichaDePago
+  onGuardada: (aviso: string) => void
+}
+
+function FormConfirmar({ ficha, onGuardada }: FormFichaProps) {
+  const [datos, setDatos] = useState({ clave: '', fecha: '', monto: '', motivo: '' })
+  const [errores, setErrores] = useState(SIN_ERRORES)
+  const [guardando, setGuardando] = useState(false)
+  const poner = (cambio: Partial<typeof datos>) => setDatos({ ...datos, ...cambio })
+  const noCuadra = [
+    datos.monto && Number(datos.monto) !== Number(ficha.monto)
+      ? `La ficha es de ${pesos(ficha.monto)}.`
+      : '',
+    datos.fecha > comoCampo(ficha.vence) ? 'Se pagó después del vencimiento.' : '',
+  ].filter(Boolean)
+
+  async function guardar() {
+    setGuardando(true)
+    setErrores(SIN_ERRORES)
+    try {
+      await api.post(`/pagos/fichas/${ficha.id}/confirmar/`, datos)
+      onGuardada(`Quedó pagada la ficha de ${ficha.alumno.nombre}.`)
+    } catch (e) {
+      setErrores(erroresDeFormulario(e))
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <form
+      className="edicion"
+      aria-label="Confirmar el pago"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void guardar()
+      }}
+    >
+      <h4>Confirmar el pago</h4>
+      <p className="ayuda">
+        Busca en el estado de cuenta el depósito del recibo que trae el alumno y copia de ahí estos
+        tres datos.
+      </p>
+      <div className="edicion-campos">
+        <Campo etiqueta="Folio del recibo o clave de rastreo" error={errores.campos.clave}>
+          <input
+            value={datos.clave}
+            maxLength={40}
+            onChange={(e) => poner({ clave: e.target.value })}
+            required
+          />
+        </Campo>
+        <Campo etiqueta="Fecha del depósito" error={errores.campos.fecha}>
+          <input
+            type="date"
+            value={datos.fecha}
+            onChange={(e) => poner({ fecha: e.target.value })}
+            required
+          />
+        </Campo>
+        <Campo etiqueta="Monto depositado" error={errores.campos.monto}>
+          <input
+            type="number"
+            min="0.01"
+            max="999999.99"
+            step="0.01"
+            value={datos.monto}
+            onChange={(e) => poner({ monto: e.target.value })}
+            required
+          />
+        </Campo>
+        {(noCuadra.length > 0 || errores.campos.motivo) && (
+          <Campo
+            etiqueta="No cuadra. ¿Por qué se acepta?"
+            ayuda={noCuadra.join(' ')}
+            error={errores.campos.motivo}
+          >
+            <input
+              value={datos.motivo}
+              maxLength={300}
+              onChange={(e) => poner({ motivo: e.target.value })}
+              required
+            />
+          </Campo>
+        )}
+      </div>
+      {errores.general && (
+        <p className="error" role="alert">
+          {errores.general}
+        </p>
+      )}
+      <div className="acciones">
+        <button className="btn" disabled={guardando}>
+          {guardando ? 'Guardando…' : 'Confirmar pago'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function FormAnular({ ficha, pago, onGuardada }: FormFichaProps & { pago: number }) {
+  const [abierto, setAbierto] = useState(false)
+  const [motivo, setMotivo] = useState('')
+  const [errores, setErrores] = useState(SIN_ERRORES)
+  const [guardando, setGuardando] = useState(false)
+
+  async function guardar() {
+    setGuardando(true)
+    setErrores(SIN_ERRORES)
+    try {
+      await api.post(`/pagos/fichas/${ficha.id}/anular/`, { pago, motivo })
+      onGuardada('Se anuló la confirmación. El depósito ya se puede usar en otra ficha.')
+    } catch (e) {
+      setErrores(erroresDeFormulario(e))
+      setGuardando(false)
+    }
+  }
+
+  if (!abierto)
+    return (
+      <button className="btn secundario" onClick={() => setAbierto(true)}>
+        Anular esta confirmación
+      </button>
+    )
+  return (
+    <form
+      className="edicion"
+      aria-label="Anular la confirmación"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void guardar()
+      }}
+    >
+      <Campo
+        etiqueta="¿Por qué se anula?"
+        ayuda="La ficha vuelve a quedar sin pagar. Lo que pasó queda en su recorrido."
+        error={errores.campos.motivo}
+      >
+        <input
+          value={motivo}
+          maxLength={300}
+          onChange={(e) => setMotivo(e.target.value)}
+          autoFocus
+          required
+        />
+      </Campo>
+      {errores.general && (
+        <p className="error" role="alert">
+          {errores.general}
+        </p>
+      )}
+      <div className="acciones">
+        <button className="btn" disabled={guardando}>
+          {guardando ? 'Anulando…' : 'Anular'}
+        </button>
+        <button className="btn secundario" type="button" onClick={() => setAbierto(false)}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  )
+}

@@ -139,6 +139,7 @@ export interface Perfil {
     /** Tipos de documento, vacaciones, y puestos y firmas. */
     configura?: boolean
     mantenimiento: boolean
+    confirma_pagos?: boolean
   }
 }
 
@@ -146,6 +147,7 @@ export interface Perfil {
 export interface Permisos {
   usa_tramites: boolean
   usa_mantenimiento: boolean
+  usa_pagos: boolean
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -161,6 +163,8 @@ export interface Permisos {
   configura_tramites: boolean
   /** Ver y atender las fallas de todos. */
   mantenimiento: boolean
+  /** Dar por pagada una ficha, y anularlo. */
+  confirma_pagos: boolean
   /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
   quitados?: Interruptor[]
   documentos_quitados?: number[]
@@ -531,4 +535,51 @@ export interface Falla {
 
 export interface FallaDetalle extends Falla {
   avances: { id: number; estado: EstadoFalla; nota: string; usuario: string; fecha: string }[]
+}
+
+/** Algo que se cobra. Los importes viajan como texto para no perder centavos. */
+export interface Concepto {
+  id: number
+  clave: number
+  nombre: string
+  precio: string
+  es_inscripcion: boolean
+  activo: boolean
+}
+
+export type SituacionFicha = 'por_pagar' | 'vencida' | 'pagada'
+
+export const SITUACION_FICHA: Record<SituacionFicha, string> = {
+  por_pagar: 'Por pagar',
+  vencida: 'Vencida',
+  pagada: 'Pagada',
+}
+
+/** Un depósito confirmado para una ficha; con `anulado`, ya no cuenta. */
+export interface PagoDeFicha {
+  id: number
+  fecha: string
+  monto: string
+  clave: string
+  motivo: string
+  confirmado_por: string
+  confirmado: string
+  motivo_anulacion: string
+  anulado_por: string | null
+  anulado: string | null
+}
+
+/** La hoja con la que el alumno paga en el banco. */
+export interface FichaDePago {
+  id: number
+  referencia: string
+  alumno: { matricula: string; nombre: string }
+  concepto: string
+  monto: string
+  creada: string
+  vence: string
+  situacion: SituacionFicha
+  creada_por: string
+  /** Del más reciente al más antiguo. */
+  pagos: PagoDeFicha[]
 }

@@ -1,0 +1,223 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { FichaDePago, Perfil } from '../api/types'
+import Avisos from '../components/administracion/Avisos'
+import { areasDe } from '../modulos'
+import Conceptos from '../pages/administracion/Conceptos'
+import Pagos from '../pages/Pagos'
+
+let perfil: Partial<Perfil>
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ perfil }) }))
+
+const NADA = { emite: false, cancela: false, ve_reportes: false, mantenimiento: false }
+const CAJA = { modulos: ['pagos'], permisos: { ...NADA, confirma_pagos: true } }
+const CONCEPTO = {
+  id: 3,
+  clave: 5,
+  nombre: 'Constancia',
+  precio: '80.00',
+  es_inscripcion: false,
+  activo: true,
+}
+const FICHA: FichaDePago = {
+  id: 1,
+  referencia: '260525059812013',
+  alumno: { matricula: '25059812', nombre: 'Ana Peña' },
+  concepto: 'Constancia',
+  monto: '80.00',
+  creada: '2026-12-20T16:00:00Z',
+  vence: '2026-12-23T16:00:00Z',
+  situacion: 'por_pagar',
+  creada_por: 'sec1',
+  pagos: [],
+}
+const PAGADA: FichaDePago = {
+  ...FICHA,
+  situacion: 'pagada',
+  pagos: [
+    {
+      id: 9,
+      fecha: '2026-12-22',
+      monto: '80.00',
+      clave: 'R-2',
+      motivo: '',
+      confirmado_por: 'caja',
+      confirmado: '2026-12-22T18:00:00Z',
+      motivo_anulacion: '',
+      anulado_por: null,
+      anulado: null,
+    },
+    {
+      id: 8,
+      fecha: '2026-12-21',
+      monto: '80.00',
+      clave: 'R-1',
+      motivo: '',
+      confirmado_por: 'caja',
+      confirmado: '2026-12-21T18:00:00Z',
+      motivo_anulacion: 'Era de otra persona',
+      anulado_por: 'jefe',
+      anulado: '2026-12-21T19:00:00Z',
+    },
+  ],
+}
+
+type Respuesta = [cuerpo: unknown, estado?: number]
+type Responder = (metodo: string, ruta: string) => Respuesta | undefined
+
+function abrir(ruta: string, ficha = FICHA, responder: Responder = () => undefined) {
+  const enviadas: { ruta: string; cuerpo: unknown }[] = []
+  vi.spyOn(globalThis, 'fetch').mockImplementation((entrada, init) => {
+    const url = String(entrada).replace('/api', '')
+    const metodo = init?.method ?? 'GET'
+    if (init?.body) enviadas.push({ ruta: url, cuerpo: JSON.parse(String(init.body)) })
+    const [cuerpo, estado = 200] =
+      responder(metodo, url) ??
+      (url.startsWith('/pagos/conceptos/')
+        ? [[CONCEPTO, { ...CONCEPTO, id: 4, nombre: 'Viejo', activo: false }]]
+        : url === '/pagos/alumnos/25059812/'
+          ? [FICHA.alumno]
+          : /fichas\/(\d|$)/.test(url)
+            ? [ficha]
+            : url.startsWith('/pagos/fichas/?')
+              ? [{ count: 1, results: [ficha] }]
+              : [{}, 404])
+    return Promise.resolve(new Response(JSON.stringify(cuerpo), { status: estado }))
+  })
+  render(
+    <Avisos>
+      <MemoryRouter initialEntries={[ruta]}>
+        <Routes>
+          <Route path="pagos/:id?" element={<Pagos />} />
+          <Route path="conceptos" element={<Conceptos />} />
+        </Routes>
+      </MemoryRouter>
+    </Avisos>,
+  )
+  return enviadas
+}
+
+const escribir = (etiqueta: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(etiqueta), { target: { value } })
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('Fichas de pago', () => {
+  it('dice de quién es la matrícula, solo ofrece lo que se cobra y abre la ficha hecha', async () => {
+    perfil = CAJA
+    const enviadas = abrir('/pagos/nueva')
+    await screen.findByRole('option', { name: 'Constancia, $80.00' })
+    expect(screen.queryByRole('option', { name: /Viejo/ })).not.toBeInTheDocument()
+    const panel = within(screen.getByRole('dialog'))
+    for (const [matricula, dice] of [
+      ['1', 'No hay ningún alumno con esa matrícula.'],
+      ['25059812', 'Ana Peña'],
+    ]) {
+      escribir('Matrícula', matricula)
+      expect(panel.queryByText(dice)).not.toBeInTheDocument()
+      fireEvent.blur(screen.getByLabelText('Matrícula'))
+      expect(await panel.findByText(dice)).toBeInTheDocument()
+    }
+    escribir('Qué va a pagar', '3')
+    fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByRole('dialog', { name: 'Ana Peña' })).toBeInTheDocument()
+    expect(enviadas).toEqual([
+      { ruta: '/pagos/fichas/', cuerpo: { matricula: '25059812', concepto: 3 } },
+    ])
+  })
+
+  it('confirma con lo del estado de cuenta; si no cuadra, pide por qué se acepta', async () => {
+    perfil = CAJA
+    const enviadas = abrir('/pagos/1')
+    await screen.findByLabelText('Monto depositado')
+    escribir('Folio del recibo o clave de rastreo', 'R-7')
+    escribir('Fecha del depósito', '2026-12-22')
+    escribir('Monto depositado', '80')
+    expect(screen.queryByLabelText(/No cuadra/)).not.toBeInTheDocument()
+    escribir('Monto depositado', '70')
+    expect(screen.getByLabelText(/No cuadra/)).toBeRequired()
+    expect(screen.getByText('La ficha es de $80.00.')).toBeInTheDocument()
+    escribir('Fecha del depósito', '2026-12-24')
+    expect(screen.getByText(/después del vencimiento/)).toBeInTheDocument()
+    escribir(/No cuadra/, 'Lo autorizó la dirección')
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar pago' }))
+    await screen.findByText('Quedó pagada la ficha de Ana Peña.')
+    expect(enviadas).toEqual([
+      {
+        ruta: '/pagos/fichas/1/confirmar/',
+        cuerpo: {
+          clave: 'R-7',
+          fecha: '2026-12-24',
+          monto: '70',
+          motivo: 'Lo autorizó la dirección',
+        },
+      },
+    ])
+  })
+
+  it('muestra junto al folio que ese depósito ya se usó', async () => {
+    perfil = CAJA
+    abrir('/pagos/1', FICHA, (metodo) =>
+      metodo === 'POST' ? [{ clave: ['Ese depósito ya se usó.'] }, 400] : undefined,
+    )
+    await screen.findByLabelText('Monto depositado')
+    fireEvent.submit(screen.getByRole('form', { name: 'Confirmar el pago' }))
+    expect(await screen.findByText('Ese depósito ya se usó.')).toBeInTheDocument()
+  })
+
+  it('una pagada cuenta lo que pasó, ya no se imprime y se anula con su motivo', async () => {
+    perfil = CAJA
+    const enviadas = abrir('/pagos/1', PAGADA)
+    const panel = within(await screen.findByRole('dialog', { name: 'Ana Peña' }))
+    const pasos = panel.getAllByRole('listitem')
+    expect(pasos.map((li) => li.className)).toEqual(['cerrado', 'fundido', 'cerrado', 'cerrado'])
+    expect(pasos[1]).toHaveTextContent('Era de otra persona')
+    expect(pasos[2]).toHaveTextContent('$80.00 del 22 dic 2026')
+    expect(panel.queryByRole('button', { name: 'Imprimir la ficha' })).not.toBeInTheDocument()
+    expect(panel.queryByRole('button', { name: 'Confirmar pago' })).not.toBeInTheDocument()
+
+    fireEvent.click(panel.getByRole('button', { name: 'Anular esta confirmación' }))
+    escribir('¿Por qué se anula?', 'Me equivoqué')
+    fireEvent.click(panel.getByRole('button', { name: 'Anular' }))
+    await screen.findByText(/Se anuló la confirmación/)
+    expect(enviadas).toEqual([
+      { ruta: '/pagos/fichas/1/anular/', cuerpo: { pago: 9, motivo: 'Me equivoqué' } },
+    ])
+  })
+
+  it('quien no confirma ve e imprime la ficha, pero no la mueve', async () => {
+    perfil = { modulos: ['pagos'], permisos: NADA }
+    abrir('/pagos/1', FICHA, (_, ruta) =>
+      ruta.endsWith('/pdf/') ? [{ detail: 'Faltan los datos de la cuenta.' }, 409] : undefined,
+    )
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    fireEvent.click(await screen.findByRole('button', { name: 'Imprimir la ficha' }))
+    expect(await screen.findByText('Faltan los datos de la cuenta.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirmar pago' })).not.toBeInTheDocument()
+  })
+
+  it('los precios solo salen en el menú del administrador', () => {
+    const enlaces = (es_admin: boolean) =>
+      areasDe({ ...CAJA, es_admin } as Perfil)
+        .find((a) => a.clave === 'pagos')
+        ?.enlaces.map((e) => e.texto)
+    expect(enlaces(false)).toEqual(['Fichas de pago'])
+    expect(enlaces(true)).toEqual(['Fichas de pago', 'Conceptos y precios'])
+  })
+})
+
+describe('Conceptos y precios', () => {
+  it('cambia el precio sin mover la clave, y apaga lo que ya no se cobra', async () => {
+    const enviadas = abrir('/conceptos')
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar Constancia' }))
+    expect(screen.getByLabelText('Clave (del 1 al 99)')).toBeDisabled()
+    escribir('Precio', '95')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await screen.findByText('Se guardó «Constancia».')
+    fireEvent.click(screen.getByRole('switch', { name: 'Cobrar Constancia' }))
+    await waitFor(() => expect(enviadas).toHaveLength(2))
+    expect(enviadas[0]).toMatchObject({ ruta: '/pagos/conceptos/3/', cuerpo: { precio: '95' } })
+    expect(enviadas[1]).toEqual({ ruta: '/pagos/conceptos/3/', cuerpo: { activo: false } })
+  })
+})
