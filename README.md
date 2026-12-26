@@ -586,7 +586,7 @@ Llega apagado: se enciende en Módulos. Sirve para lo que se compra y para tener
    no está), y lo demás, quien compra. Se anota cuánto llegó, qué día, con qué remisión o factura, y si algo venía mal. Si llega
    en partes, la orden sigue abierta hasta que llegue lo demás, o hasta que se marque que ya no va a llegar y por qué. Queda
    quién recibió cada entrega. Si se anotó mal, quien autoriza quita la última.
-6. **Se guarda la factura del proveedor**: folio, fecha, total y su PDF o su foto (hasta 7 MB). La misma factura no entra dos veces, ni
+6. **Se guarda la factura del proveedor**: folio, fecha, total y su PDF (hasta 7 MB) o una foto del celular, que se reduce sola. La misma factura no entra dos veces, ni
    en otra orden. Si pasa de lo autorizado por más de un peso, la guarda quien autoriza. La orden enseña juntos lo autorizado, lo que vale
    lo que llegó, lo facturado y lo pagado.
 7. **Se registra el pago**, completo o en partes: día, cuánto, cómo (transferencia, cheque, tarjeta o efectivo), su clave de rastreo o

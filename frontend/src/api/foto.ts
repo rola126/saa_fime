@@ -28,8 +28,7 @@ async function abrir(archivo: File): Promise<ImageBitmap | HTMLImageElement> {
   }
 }
 
-/** Devuelve la foto como «data:image/jpeg;base64,…» con el lado mayor ≤ `lado`. */
-export async function reducirFoto(archivo: File, lado = FOTO_LADO_MAX): Promise<string> {
+async function enLienzo(archivo: File, lado: number): Promise<HTMLCanvasElement> {
   if (!archivo.type.startsWith('image/')) throw new Error(MENSAJE_FOTO_ILEGIBLE)
   const imagen = await abrir(archivo)
   const ancho = 'naturalWidth' in imagen ? imagen.naturalWidth : imagen.width
@@ -45,7 +44,25 @@ export async function reducirFoto(archivo: File, lado = FOTO_LADO_MAX): Promise<
   ctx.fillRect(0, 0, lienzo.width, lienzo.height)
   ctx.drawImage(imagen, 0, 0, lienzo.width, lienzo.height)
   if ('close' in imagen) imagen.close()
-  return lienzo.toDataURL('image/jpeg', FOTO_CALIDAD)
+  return lienzo
+}
+
+/** Devuelve la foto como «data:image/jpeg;base64,…» con el lado mayor ≤ `lado`. */
+export async function reducirFoto(archivo: File, lado = FOTO_LADO_MAX): Promise<string> {
+  return (await enLienzo(archivo, lado)).toDataURL('image/jpeg', FOTO_CALIDAD)
+}
+
+/** Una factura o un comprobante: la foto va reducida; lo demás, tal cual, y el servidor decide. */
+export async function reducirPapel(archivo: File): Promise<Blob> {
+  try {
+    const lienzo = await enLienzo(archivo, TICKET_LADO_MAX)
+    const foto = await new Promise<Blob | null>((listo) =>
+      lienzo.toBlob(listo, 'image/jpeg', FOTO_CALIDAD),
+    )
+    return foto ?? archivo
+  } catch {
+    return archivo
+  }
 }
 
 export const MENSAJE_CAMARA_SIN_IMAGEN =

@@ -5,8 +5,10 @@ import {
   FOTO_LADO_MAX,
   MENSAJE_CAMARA_SIN_IMAGEN,
   MENSAJE_FOTO_ILEGIBLE,
+  TICKET_LADO_MAX,
   fotoDeVideo,
   reducirFoto,
+  reducirPapel,
 } from '../api/foto'
 import FotoCampo from '../components/FotoCampo'
 
@@ -45,6 +47,17 @@ describe('reducirFoto', () => {
     expect(aDataUrl).toHaveBeenCalledWith('image/jpeg', FOTO_CALIDAD)
     expect(ctx.fillRect).toHaveBeenCalled() // fondo blanco antes de dibujar
     expect(cerrar).toHaveBeenCalled()
+  })
+
+  it('la foto de un papel va reducida; un PDF va tal cual', async () => {
+    const { ctx } = prepararLienzo(8000, 6000)
+    const chica = new Blob(['chica'], { type: 'image/jpeg' })
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((listo) => listo(chica))
+    expect(await reducirPapel(archivo())).toBe(chica)
+    const [, , , ancho, alto] = ctx.drawImage.mock.calls[0]
+    expect([ancho, alto]).toEqual([TICKET_LADO_MAX, 1200])
+    const pdf = archivo('application/pdf', 'a.pdf')
+    expect(await reducirPapel(pdf)).toBe(pdf)
   })
 
   it('una foto ya chica no se agranda', async () => {

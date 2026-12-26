@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { api } from '../api/client'
 import { erroresDeFormulario } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
+import { reducirPapel } from '../api/foto'
 import { abrirArchivo, mensajeDePdf } from '../api/pdf'
 import { MEDIO_PAGO } from '../api/types'
 import type { FacturaDeCompra, MedioPago, OrdenDeCompra, PagoAProveedor } from '../api/types'
@@ -17,7 +18,8 @@ const CLAVE: Record<MedioPago, string> = {
   tarjeta: 'Número de autorización',
   efectivo: '',
 }
-const ARCHIVOS = 'application/pdf,image/jpeg,image/png'
+// Con «image/*» el celular ofrece la cámara.
+const ARCHIVOS = 'application/pdf,image/*'
 
 interface Props {
   orden: OrdenDeCompra
@@ -221,10 +223,10 @@ function Marco({ titulo, boton, guardar, onVolver, children }: MarcoProps) {
   )
 }
 
-function comoFormulario(datos: Record<string, string>, archivo?: File): FormData {
+async function comoFormulario(datos: Record<string, string>, archivo?: File) {
   const formulario = new FormData()
   for (const [campo, valor] of Object.entries(datos)) formulario.append(campo, valor)
-  if (archivo) formulario.append('archivo', archivo)
+  if (archivo) formulario.append('archivo', await reducirPapel(archivo))
   return formulario
 }
 
@@ -247,7 +249,7 @@ function FormFactura({ orden: o, guardar, onVolver }: FormProps) {
     <Marco
       titulo="Guardar la factura del proveedor"
       boton="Guardar"
-      guardar={() => guardar(comoFormulario(datos, archivo))}
+      guardar={async () => guardar(await comoFormulario(datos, archivo))}
       onVolver={onVolver}
     >
       {(errores) => (
@@ -273,7 +275,11 @@ function FormFactura({ orden: o, guardar, onVolver }: FormProps) {
           >
             <CampoDeMonto valor={datos.total} onCambio={(total) => poner({ total })} />
           </Campo>
-          <Campo etiqueta="La factura" ayuda="En PDF, o una foto." error={errores.archivo}>
+          <Campo
+            etiqueta="La factura"
+            ayuda="El PDF, o una foto tomada con el celular."
+            error={errores.archivo}
+          >
             <input
               type="file"
               accept={ARCHIVOS}
@@ -309,7 +315,9 @@ function FormPago({
     <Marco
       titulo={`Registrar el pago de la factura ${factura.folio}`}
       boton="Registrar pago"
-      guardar={() => guardar(comoFormulario({ ...datos, factura: String(factura.id) }, archivo))}
+      guardar={async () =>
+        guardar(await comoFormulario({ ...datos, factura: String(factura.id) }, archivo))
+      }
       onVolver={onVolver}
     >
       {(errores) => (
@@ -358,7 +366,11 @@ function FormPago({
               />
             </Campo>
           )}
-          <Campo etiqueta="El comprobante" ayuda="En PDF, o una foto." error={errores.archivo}>
+          <Campo
+            etiqueta="El comprobante"
+            ayuda="El PDF, o una foto tomada con el celular."
+            error={errores.archivo}
+          >
             <input
               type="file"
               accept={ARCHIVOS}
