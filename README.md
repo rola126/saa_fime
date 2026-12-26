@@ -61,7 +61,7 @@ Para probar el sistema completo (API, frontend y base de datos) sin instalar Pyt
 `http://localhost:8010`, sin dominio ni HTTPS:
 
 ```powershell
-docker compose -f docker-compose.local.yml up -d --build
+docker compose -f docker-compose.local.yml up -d --build --wait
 docker compose -f docker-compose.local.yml exec web python manage.py createsuperuser   # primer administrador
 ```
 
@@ -137,7 +137,7 @@ Resumen, en el servidor (Docker Engine con Docker Compose **2.24 o más nuevo**)
 cp .env.example .env        # edita DJANGO_SECRET_KEY y DOMINIO; luego: chmod 600 .env
 docker run --rm python:3.13-slim python -c "import secrets; print(secrets.token_urlsafe(50))"   # para la clave
 
-docker compose up -d --build
+docker compose up -d --build --wait
 docker compose exec web python manage.py createsuperuser     # primer administrador
 ```
 

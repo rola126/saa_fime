@@ -1,7 +1,7 @@
 # PRUEBA LOCAL en Docker: el sistema completo (API + frontend + base de datos) en http://localhost:8010,
 # sin dominio, sin Caddy y sin HTTPS. Es independiente de docker-compose.yml (el del servidor en internet).
 #
-#   docker compose -f docker-compose.local.yml up -d --build
+#   docker compose -f docker-compose.local.yml up -d --build --wait
 #   docker compose -f docker-compose.local.yml exec web python manage.py createsuperuser   # primer administrador
 #
 # Solo escucha en 127.0.0.1. La base es un Postgres propio (volumen «pgdatos»), que también

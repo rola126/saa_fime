@@ -90,7 +90,7 @@ correo son opcionales (ver los comentarios de `.env.example`).
 ## 5. Arrancar
 
 ```bash
-docker compose up -d --build
+docker compose up -d --build --wait   # espera a que la base quede lista
 docker compose ps                  # los tres servicios deben estar «running»
 docker compose logs -f caddy       # debe decir que obtuvo el certificado; Ctrl+C para salir
 ```

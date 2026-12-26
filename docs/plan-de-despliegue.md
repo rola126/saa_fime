@@ -23,7 +23,7 @@ activar WSL 2, acepta y reinicia. No hace falta instalar Python, Node ni una bas
 3. Copia y pega (la primera vez tarda varios minutos, porque descarga todo):
 
    ```
-   docker compose -f docker-compose.local.yml up -d --build
+   docker compose -f docker-compose.local.yml up -d --build --wait
    ```
 
 4. Crea tu usuario. La contraseña lleva 10 caracteres o más y no se ve mientras la escribes; el correo se puede dejar
