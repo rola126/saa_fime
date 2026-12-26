@@ -81,6 +81,13 @@ describe('Inicio', () => {
     expect(pedidas.some((p) => p.ruta.includes('/documentos/'))).toBe(false)
   })
 
+  it('a caja sí, aunque no emita', async () => {
+    perfil = { modulos: TODOS, permisos: { ...PERMISOS, emite: false, registra_pagos: true } }
+    abrir('/')
+    expect(await screen.findByText('Documentos no pagados')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Nuevo documento' })).not.toBeInTheDocument()
+  })
+
   it('no pregunta nada de un módulo apagado', () => {
     perfil = { es_admin: true, modulos: [], permisos: PERMISOS }
     const pedidas = abrir('/')

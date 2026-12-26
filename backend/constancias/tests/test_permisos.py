@@ -85,6 +85,7 @@ class PermisosTest(TestCase):
                 **SECRETARIA,
                 "documentos": [],
                 "usa_mantenimiento": False,
+                "registra_pagos": False,
                 "empleados": False,
                 "configura_tramites": False,
                 "mantenimiento": False,
@@ -101,6 +102,23 @@ class PermisosTest(TestCase):
         self.assertEqual(r.status_code, 403)
         r = cliente.post(f"{ruta}cancelar/", {"motivo": "error"}, format="json")
         self.assertEqual((r.status_code, r.data["cancelado_por"]), (200, "sec"))
+
+    def test_caja_registra_el_pago_de_lo_que_emiten_otros_y_nada_mas(self):
+        folio = self.emitir(self.otra, self.si).data["codigo"]
+        sec, _ = self.nueva(permisos={"usa_tramites": True, "registra_pagos": True})
+        caja, ruta = self.cliente(sec), f"/api/documentos/{folio}/"
+        self.assertTrue(caja.get("/api/auth/yo/").data["permisos"]["registra_pagos"])
+        self.assertEqual(caja.get("/api/documentos/").data["count"], 1)
+        r = caja.patch(ruta, {"recibo": "R-2"}, format="json")
+        self.assertEqual((r.status_code, r.data["recibo"]), (200, "R-2"))
+        # ni emite, ni cancela
+        self.assertEqual(self.emitir(sec, self.si).status_code, 400)
+        r = caja.post(f"{ruta}cancelar/", {"motivo": "x"}, format="json")
+        self.assertEqual(r.status_code, 403)
+        # al quitárselo deja de ver y de registrar
+        self.quitar(sec, registra_pagos=False)
+        r = caja.patch(ruta, {"recibo": "R-3"}, format="json")
+        self.assertEqual(r.status_code, 404)
 
     def test_lo_que_se_le_quita_ya_no_lo_hace(self):
         self.emitir(self.otra, self.si)

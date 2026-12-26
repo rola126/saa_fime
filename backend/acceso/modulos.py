@@ -55,6 +55,10 @@ MODULOS = (
             ),
             ("puede_cancelar", "Cancelar documentos"),
             ("ve_todo", "Ver los documentos de todos (si no, solo los que emite)"),
+            (
+                "registra_pagos",
+                "Caja: ver los documentos de todos y registrar su pago",
+            ),
             ("ve_reportes", "Ver reportes y descargar Excel"),
             ("empleados", "Emitir y ver documentos de empleados"),
             (

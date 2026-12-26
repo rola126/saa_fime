@@ -73,7 +73,9 @@ export default function Inicio() {
   const veReportes = tramites && (perfil?.es_admin || perfil?.permisos?.ve_reportes)
   const emite = tramites && perfil?.permisos?.emite !== false
   const cobrar = useDatos<Pagina<Documento>>(
-    emite ? '/documentos/?estado_pago=pendiente' : null,
+    emite || (tramites && perfil?.permisos?.registra_pagos)
+      ? '/documentos/?estado_pago=pendiente'
+      : null,
     ERROR,
     CADA_MINUTO,
   )

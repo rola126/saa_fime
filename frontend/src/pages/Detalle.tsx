@@ -40,10 +40,12 @@ export default function Detalle() {
 
   async function guardar(e: FormEvent) {
     e.preventDefault()
-    if (!pago) return
+    if (!doc || !pago) return
     setErrores({})
+    // Solo lo que cambió: así no se borra lo que caja registró con esta pantalla abierta.
+    const cambios = Object.entries(pago).filter(([k, v]) => v !== doc[k as keyof DatosPago])
     try {
-      const d = await api.patch<Documento>(`/documentos/${folio}/`, pago)
+      const d = await api.patch<Documento>(`/documentos/${folio}/`, Object.fromEntries(cambios))
       setDoc(d)
       setPago(aPago(d))
       avisar('Datos de pago actualizados.')
@@ -65,6 +67,8 @@ export default function Detalle() {
   }
 
   if (!doc || !pago) return <p>{errores.general ?? 'Cargando…'}</p>
+  const registraPago =
+    perfil?.es_admin || perfil?.permisos?.registra_pagos || doc.emitido_por === perfil?.username
 
   return (
     <>
@@ -139,7 +143,7 @@ export default function Detalle() {
         </p>
       )}
 
-      {doc.lleva_pago && (perfil?.es_admin || doc.emitido_por === perfil?.username) && (
+      {doc.lleva_pago && registraPago && (
         <>
           <h2>Control de pago</h2>
           <form onSubmit={guardar} className="formulario">

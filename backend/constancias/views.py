@@ -68,6 +68,7 @@ class PerfilView(APIView):
                 "permisos": {
                     "emite": perfil.emite_algo,
                     "cancela": perfil.puede_cancelar,
+                    "registra_pagos": perfil.registra_pagos,
                     "ve_reportes": perfil.ve_reportes,
                     "configura": perfil.configura_tramites,
                     "mantenimiento": perfil.mantenimiento,
@@ -234,10 +235,13 @@ class DocumentoViewSet(
         return Response(DocumentoSerializer(self.get_object()).data)
 
     def perform_update(self, serializer):
-        """El pago lo registra quien emitió el documento, o el administrador."""
+        """El pago lo registra quien emitió el documento, o caja."""
         usuario = self.request.user
-        if not usuario.is_staff and serializer.instance.emitido_por_id != usuario.pk:
-            msg = "El pago lo registra quien emitió el documento o el administrador."
+        if (
+            serializer.instance.emitido_por_id != usuario.pk
+            and not permisos_de(usuario).registra_pagos
+        ):
+            msg = "El pago lo registra quien emitió el documento o caja."
             raise PermissionDenied(msg)
         serializer.save()
 

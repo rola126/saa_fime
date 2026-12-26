@@ -444,6 +444,8 @@ class PermisosBase(models.Model):
     documentos = models.ManyToManyField(TipoDocumento, blank=True, related_name="+")
     puede_cancelar = models.BooleanField(default=False)
     ve_todo = models.BooleanField(default=False)  # si no, solo lo que emite
+    # Caja: el pago de los documentos de otros; para cobrarlos, también los ve.
+    registra_pagos = models.BooleanField(default=False)
     ve_reportes = models.BooleanField(default=False)
     # Emitir y ver documentos de empleados (datos laborales).
     empleados = models.BooleanField(default=False)
@@ -518,7 +520,7 @@ class Permisos(PermisosBase):
 
     def filtrar(self, documentos, usuario):
         """De esos documentos, los que quien tiene estos permisos puede ver."""
-        if not self.ve_todo:
+        if not (self.ve_todo or self.registra_pagos):
             documentos = documentos.filter(emitido_por=usuario)
         if not self.empleados:
             documentos = documentos.filter(empleado__isnull=True)

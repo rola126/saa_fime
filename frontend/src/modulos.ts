@@ -89,6 +89,7 @@ export const NINGUNO: Permisos = {
   documentos: [],
   puede_cancelar: false,
   ve_todo: false,
+  registra_pagos: false,
   ve_reportes: false,
   empleados: false,
   configura_tramites: false,

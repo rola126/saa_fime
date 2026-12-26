@@ -356,6 +356,8 @@ Un documento «No pagado» o cancelado no se puede enviar por ningún medio.
   formato a quien emite «todos», los que se creen después ya no le llegan solos: se le marcan.
 - **Configurar Trámites** (`configura_tramites`): abre Tipos de documento, Vacaciones y Puestos y firmas a quien no es
   administrador, y nada más. Es delicado: ahí se cambia lo que dicen los documentos y quién los firma.
+- **Caja** (`registra_pagos`): ve los documentos de todos y registra su pago, sin poder emitir ni cancelar. Los de
+  empleados siguen necesitando su propio permiso. Quién registró cada pago queda en la bitácora.
 - El panel `/admin/` no depende de los módulos: ahí el administrador siempre ve los datos.
 
 **Agregar un módulo** (programación): su app de Django en `INSTALLED_APPS`; su renglón en `backend/acceso/modulos.py`
@@ -384,7 +386,8 @@ El administrador ve en el menú, además, **Personas** y **Configuración**. Tod
   (observaciones, recibo…) se guarda como texto, nunca como fórmula.
 - **Usuarios**: búsqueda en vivo y filtros (administradores, personal, inactivos). El personal nace
   sin nada: se le agrega a un grupo o se le marca lo suyo (qué documentos emite, cancelar, ver los documentos de
-  todos o solo los suyos, ver reportes, atender mantenimiento). El pago lo registra quien emitió el documento o el administrador.
+  todos o solo los suyos, ver reportes, atender mantenimiento). El pago lo registra quien emitió el documento, el administrador o quien
+  tenga el permiso de caja.
   Una cuenta creada en `/admin/` tampoco puede nada hasta que se le dé. El **interruptor**
   activa o desactiva la cuenta al instante; «Editar» abre un panel lateral (nombre, correo, rol y contraseña
   nueva opcional). Nadie se borra: sus documentos quedan a su nombre. Uno no puede quitarse su propio rol ni

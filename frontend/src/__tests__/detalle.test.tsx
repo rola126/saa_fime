@@ -1,10 +1,11 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Detalle from '../pages/Detalle'
 
+let permisos: object | undefined
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ perfil: { username: 'sec1', es_admin: false } }),
+  useAuth: () => ({ perfil: { username: 'sec1', es_admin: false, permisos } }),
 }))
 
 function documento(extra: Record<string, unknown>) {
@@ -39,7 +40,10 @@ function abrir(doc: unknown) {
   )
 }
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  permisos = undefined
+})
 
 describe('Detalle', () => {
   it('un documento que siempre es gratis no muestra el control de pago', async () => {
@@ -53,6 +57,29 @@ describe('Detalle', () => {
     abrir(documento({ tipo: 'Constancia de Estudios', lleva_pago: true, estado_pago: 'pendiente' }))
     expect(await screen.findByText('Control de pago')).toBeInTheDocument()
     expect(screen.getByLabelText('Estado de pago')).toBeInTheDocument()
+  })
+
+  it('el pago de lo que emitió otra persona solo lo registra caja', async () => {
+    const ajeno = documento({ emitido_por: 'sec2', lleva_pago: true, estado_pago: 'pendiente' })
+    abrir(ajeno)
+    expect(await screen.findByText('No pagado')).toBeInTheDocument()
+    expect(screen.queryByText('Control de pago')).not.toBeInTheDocument()
+    cleanup()
+
+    permisos = { registra_pagos: true }
+    abrir(ajeno)
+    fireEvent.change(await screen.findByLabelText('Estado de pago'), {
+      target: { value: 'pagado' },
+    })
+    fireEvent.change(screen.getByLabelText('Folio de recibo'), { target: { value: 'R-9' } })
+    vi.mocked(fetch).mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+    // solo lo que cambió: no pisa lo que otra persona haya registrado mientras tanto
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toEqual({
+      estado_pago: 'pagado',
+      recibo: 'R-9',
+    })
   })
 
   it('un documento no pagado no deja descargar el PDF y explica por qué', async () => {

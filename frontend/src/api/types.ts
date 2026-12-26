@@ -133,6 +133,8 @@ export interface Perfil {
   permisos?: {
     emite: boolean
     cancela: boolean
+    /** Caja: registra el pago de los documentos de otros. */
+    registra_pagos?: boolean
     ve_reportes: boolean
     /** Tipos de documento, vacaciones, y puestos y firmas. */
     configura?: boolean
@@ -150,6 +152,8 @@ export interface Permisos {
   puede_cancelar: boolean
   /** false: solo ve lo que emite. */
   ve_todo: boolean
+  /** Caja: ver los documentos de todos y registrar su pago. */
+  registra_pagos: boolean
   ve_reportes: boolean
   /** Emitir y ver documentos de empleados. */
   empleados: boolean
