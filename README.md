@@ -497,7 +497,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/auth/yo/` | Usuario actual, rol, módulos a los que entra y permisos |
 | `GET /api/gestion/modulos/`, `PATCH …/{clave}/` | **Solo admin**: el catálogo / `{"activo": true\|false}` |
 | `/api/gestion/grupos/` | **Solo admin**: grupos de permisos (listar, crear, `PATCH`, `DELETE`; 400 si tiene personas) |
-| `GET/POST /api/documentos/` | Listar (filtros `q`, `estado_pago`, `tipo`, paginado) / emitir |
+| `GET/POST /api/documentos/` | Listar (filtros `q`, `estado_pago`, `tipo`, paginado) / emitir. `q` busca por nombre (en cualquier orden y sin importar acentos), matrícula o expediente, folio, código o recibo |
 | `GET/PATCH /api/documentos/{folio}/` | Detalle / actualizar pago |
 | `POST /api/documentos/{folio}/cancelar/` | Cancelar (solo admin) |
 | `POST /api/documentos/{folio}/correo/` | Manda el PDF adjunto a `{"correo": "…@uadec.edu.mx"}`; otro dominio (o un subdominio) se rechaza con 400 (mismas reglas que la descarga: 402 si «No pagado», 409 si cancelado; 503 si el servidor no tiene correo configurado; máximo 30 por hora por usuario). No guarda la dirección |

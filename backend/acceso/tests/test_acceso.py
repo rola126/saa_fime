@@ -166,7 +166,7 @@ class BitacoraTest(ConUsuarios):
         self.assertEqual(self.como(self.sec).get(ruta).status_code, 403)
         self.assertEqual(self.como(self.admin).get(ruta).data["count"], 1)
         self.assertEqual(self.api.get(ruta, {"q": "sec1"}).data["count"], 1)
-        self.assertEqual(self.api.get(ruta, {"q": "zz\x00"}).data["count"], 0)
+        self.assertEqual(self.api.get(ruta, {"q": "zz"}).data["count"], 0)
         self.assertEqual(self.api.delete(ruta).status_code, 405)
 
     def test_sin_ip_tambien_se_anota(self):

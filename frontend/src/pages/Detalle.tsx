@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { ApiError, api, urlApi } from '../api/client'
+import { codigoConGuiones } from '../api/codigo'
 import { AYUDA_PDF_NO_PAGADO, abrirPdf, mensajeDePdf } from '../api/pdf'
 import type { DatosPago, Documento } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
@@ -95,7 +96,7 @@ export default function Detalle() {
         {doc.con_validacion !== false && (
           <div>
             <dt>Código de verificación</dt>
-            <dd>{doc.codigo.replace(/(.{4})(?=.)/g, '$1-')}</dd>
+            <dd>{codigoConGuiones(doc.codigo)}</dd>
           </div>
         )}
       </dl>

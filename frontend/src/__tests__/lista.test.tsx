@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Lista from '../pages/Lista'
 
@@ -102,5 +102,58 @@ describe('Lista', () => {
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([u]) => String(u).includes('tipo=2'))).toBe(true),
     )
+  })
+
+  it('los filtros siguen ahí al volver de un documento, y el menú los quita', async () => {
+    const pedidas = simular()
+    const ultima = () =>
+      pedidas.mock.calls.map(([u]) => String(u)).findLast((u) => u.includes('/documentos/'))
+    const Volver = () => {
+      const ir = useNavigate()
+      return <button onClick={() => void ir(-1)}>Volver</button>
+    }
+    render(
+      <MemoryRouter initialEntries={['/documentos?pago=pendiente&pagina=3']}>
+        <Link to="/documentos">Menú</Link>
+        <Volver />
+        <Routes>
+          <Route path="documentos" element={<Lista />} />
+          <Route path="documento/:folio" element={<p>Detalle</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    const abrir = () => screen.findByRole('link', { name: 'SACAD-2026-00001' })
+    await abrir()
+    expect(ultima()).toBe('/api/documentos/?page=3&estado_pago=pendiente')
+    // buscar vuelve a la primera página y conserva el otro filtro
+    fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: 'ana ' } })
+    await waitFor(() =>
+      expect(ultima()).toBe('/api/documentos/?page=1&q=ana&estado_pago=pendiente'),
+    )
+    expect(screen.getByLabelText('Buscar')).toHaveValue('ana ') // no se come lo que se escribe
+
+    fireEvent.click(await abrir())
+    await screen.findByText('Detalle')
+    fireEvent.click(screen.getByText('Volver'))
+    await abrir()
+    expect(screen.getByLabelText('Buscar')).toHaveValue('ana')
+    expect(screen.getByLabelText('Filtrar por pago')).toHaveValue('pendiente')
+
+    fireEvent.click(screen.getByText('Menú'))
+    await waitFor(() => expect(screen.getByLabelText('Buscar')).toHaveValue(''))
+    await waitFor(() => expect(ultima()).toBe('/api/documentos/?page=1'))
+    fireEvent.click(screen.getByText('Volver'))
+    await waitFor(() => expect(screen.getByLabelText('Buscar')).toHaveValue('ana'))
+  })
+
+  it('sin folio se identifica por su código', async () => {
+    simular([{ ...documento, folio: null }])
+    render(
+      <MemoryRouter>
+        <Lista />
+      </MemoryRouter>,
+    )
+    const enlace = await screen.findByRole('link', { name: 'ABCD-EFGH-JKMN' })
+    expect(enlace).toHaveAttribute('href', '/documento/ABCDEFGHJKMN')
   })
 })

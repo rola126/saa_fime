@@ -12,6 +12,7 @@ la lista: toda respuesta, venga de donde venga, pasa por él al salir.
   algunos scripts dentro de la página.
 * ``IpRealMiddleware``: detrás de un proxy que deja la IP del visitante en otra cabecera
   (Railway: ``X-Real-IP``), la pone donde leen los límites de intentos.
+* ``SinNulosMiddleware``: una dirección con el carácter nulo se rechaza con 400.
 * ``LimiteAccesoAdminMiddleware``: frena la fuerza bruta contra el formulario de
   ``/admin/login/``, que (a diferencia del login de la API) no tiene límite propio.
 
@@ -23,7 +24,7 @@ import ipaddress
 
 from django.conf import settings
 from django.core.cache import cache
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseBadRequest
 from rest_framework.throttling import BaseThrottle
 
 POLITICA_CSP = "; ".join(
@@ -66,6 +67,22 @@ class CabecerasSeguridadMiddleware:
         if es_html and settings.CSP_ACTIVA and not request.path.startswith("/admin/"):
             respuesta.headers.setdefault("Content-Security-Policy", POLITICA_CSP)
         return respuesta
+
+
+class SinNulosMiddleware:
+    """Postgres no admite el carácter nulo: buscarlo daría un error 500.
+
+    En los datos que se mandan (JSON) ya lo rechazan los serializadores.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        """Nadie escribe un nulo en una dirección: es un error o un ataque."""
+        if "%00" in request.META.get("QUERY_STRING", "") or "\0" in request.path_info:
+            return HttpResponseBadRequest("Dirección no válida.")
+        return self.get_response(request)
 
 
 class LimiteAccesoAdminMiddleware:

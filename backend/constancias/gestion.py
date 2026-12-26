@@ -919,17 +919,21 @@ _VARIANTES = {
 }
 
 
-def _patron_de_nombre(texto: str) -> str:
-    """Expresión regular para buscar un nombre sin importar acentos, Ñ ni mayúsculas.
+def busca_nombre(campo: str, texto: str) -> Q:
+    """Busca un nombre sin importar acentos, Ñ, mayúsculas ni el orden de las palabras.
 
     Al normalizar, la Ñ pierde su tilde y queda como N; cada vocal y la N se buscan
     con y sin acento.
 
-    «nunez» encuentra «NUÑEZ» y «perez» encuentra «PÉREZ» (y al revés).
+    «ana nunez» encuentra «NUÑEZ DÍAZ ANA», y «perez» encuentra «PÉREZ» (y al revés).
     """
     base = unicodedata.normalize("NFD", texto.upper())
     base = "".join(c for c in base if unicodedata.category(c) != "Mn")
-    return "".join(_VARIANTES.get(c) or re.escape(c) for c in " ".join(base.split()))
+    filtro = Q()
+    for palabra in base.split():
+        patron = "".join(_VARIANTES.get(c) or re.escape(c) for c in palabra)
+        filtro &= Q(**{f"{campo}__iregex": patron})
+    return filtro
 
 
 class AlumnoViewSet(
@@ -963,8 +967,7 @@ class AlumnoViewSet(
         texto = self.request.query_params.get("q", "").strip()[:60]
         if texto:
             consulta = consulta.filter(
-                Q(matricula__startswith=texto)
-                | Q(nombre__iregex=_patron_de_nombre(texto))
+                Q(matricula__startswith=texto) | busca_nombre("nombre", texto)
             )
         return consulta.order_by("nombre", "matricula")
 
@@ -1205,8 +1208,7 @@ class EmpleadoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         texto = self.request.query_params.get("q", "").strip()[:60]
         if texto:
             consulta = consulta.filter(
-                Q(expediente__startswith=texto)
-                | Q(nombre__iregex=_patron_de_nombre(texto))
+                Q(expediente__startswith=texto) | busca_nombre("nombre", texto)
             )
         return consulta
 

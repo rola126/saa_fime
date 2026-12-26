@@ -153,6 +153,19 @@ class ApiTest(TestCase):
     def pdf(self, doc):
         return self.cliente(self.sec1).get(f"/api/documentos/{doc.folio}/pdf/")
 
+    def test_se_busca_como_la_gente_escribe(self):
+        alumno = {**ALUMNO, "nombre": "NÚÑEZ GARZA ANA SOFÍA"}
+        r = self.emitir(alumno=alumno, recibo="B-778")
+        self.assertEqual(r.status_code, 201, r.data)
+        otro = {**ALUMNO, "matricula": "7654321", "nombre": "SOFÍA NADA"}
+        self.assertEqual(self.emitir(alumno=otro, recibo="R-2").status_code, 201)
+        codigo = r.data["codigo"]
+        con_guiones = f"{codigo[:4]}-{codigo[4:8]}-{codigo[8:]}".lower()
+        for q in ("nunez", "Ana Núñez", "sofia garza", r.data["folio"], "b-778",
+                  codigo, con_guiones, f"  {ALUMNO['matricula']} "):  # fmt: skip
+            lista = self.cliente(self.sec1).get("/api/documentos/", {"q": q}).data
+            self.assertEqual([d["codigo"] for d in lista["results"]], [codigo], q)
+
     def test_no_pagado_no_deja_descargar_el_pdf(self):
         r = self.emitir(estado_pago="pendiente", recibo="")
         self.assertEqual(r.status_code, 201, r.data)

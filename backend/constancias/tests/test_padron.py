@@ -593,7 +593,7 @@ class PadronApiTest(SinLimites, GestionBase):
 
     def test_busca_por_matricula_o_por_nombre_sin_importar_mayusculas_ni_acentos(self):
         self.prueba_con_alumnos()
-        for q in ("2000000", "nuñez", "NUNEZ DIAZ", "diaz"):
+        for q in ("2000000", "nuñez", "NUNEZ DIAZ", "diaz nunez"):
             r = self.lista(estado="todos", q=q)
             self.assertGreaterEqual(r.data["count"], 1, q)
         self.assertEqual(self.lista(estado="todos", q="20000002").data["count"], 1)

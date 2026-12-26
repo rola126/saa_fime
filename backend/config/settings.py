@@ -108,6 +108,7 @@ MIDDLEWARE = [
     "constancias.seguridad.IpRealMiddleware",
     # Cabeceras de seguridad: también ve las respuestas que WhiteNoise da por su cuenta.
     "constancias.seguridad.CabecerasSeguridadMiddleware",
+    "constancias.seguridad.SinNulosMiddleware",
     "django.middleware.security.SecurityMiddleware",
     # Tras SecurityMiddleware se inserta WhiteNoise (ver STATIC_ROOT, más abajo).
     "corsheaders.middleware.CorsMiddleware",

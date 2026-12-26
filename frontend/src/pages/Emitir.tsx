@@ -133,13 +133,13 @@ export default function Emitir() {
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
-    // No se puede editar y solo el administrador cancela: se revisa antes de emitir.
+    // Ya emitido no se puede editar: se revisa antes.
     const revisado = window.confirm(
       `Revisa antes de generar:\n\n${tipo?.nombre}\n` +
         (paraEmpleado
           ? `${datosEmpleado?.nombre ?? ''}\nExpediente: ${expediente}`
           : `${datosAlumno.nombre}\nMatrícula: ${alumno.matricula}`) +
-        '\n\nDespués solo el administrador puede cancelarlo. ¿Generar el documento?',
+        '\n\nYa generado no se puede editar: si algo está mal, se cancela y se hace otro. ¿Generar?',
     )
     if (!revisado) return
     setErrores({})

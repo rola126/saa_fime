@@ -140,7 +140,7 @@ class BitacoraView(generics.ListAPIView):
 
     def get_queryset(self):
         """Todo, o lo que coincida con ``q``."""
-        texto = self.request.query_params.get("q", "").replace("\x00", "").strip()
+        texto = self.request.query_params.get("q", "").strip()
         if not texto:
             return Evento.objects.all()
         return Evento.objects.filter(

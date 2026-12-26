@@ -1,47 +1,61 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { api } from '../api/client'
 import { AYUDA_PDF_NO_PAGADO, abrirPdf, mensajeDePdf } from '../api/pdf'
+import { codigoConGuiones } from '../api/codigo'
 import { ETIQUETA_PAGO } from '../api/types'
 import type { Documento, Pagina, TipoDocumento } from '../api/types'
+import { useDatos } from '../api/useDatos'
 import PagoBadge from '../components/PagoBadge'
+import Paginacion from '../components/Paginacion'
+
+const CADA_MINUTO = 60_000
 
 export default function Lista() {
-  const [q, setQ] = useState('')
-  const [enlace] = useSearchParams() // el inicio enlaza a los no pagados con ?pago=pendiente
-  const [estado, setEstado] = useState(enlace.get('pago') ?? '')
-  const [tipo, setTipo] = useState('')
-  const [tipos, setTipos] = useState<TipoDocumento[]>([])
-  const [pagina, setPagina] = useState(1)
-  const [datos, setDatos] = useState<Pagina<Documento> | null>(null)
-  const [error, setError] = useState('')
+  // Los filtros van en la dirección: al volver de un documento siguen ahí.
+  const [filtros, setFiltros] = useSearchParams()
+  const q = filtros.get('q') ?? ''
+  const pago = filtros.get('pago') ?? ''
+  const tipo = filtros.get('tipo') ?? ''
+  const pagina = Number(filtros.get('pagina')) || 1
+  const [busqueda, setBusqueda] = useState(q)
+  const pedida = useRef(q) // la última que puso esta pantalla en la dirección
+  const [errorPdf, setErrorPdf] = useState('')
 
-  useEffect(() => {
-    api
-      .get<TipoDocumento[]>('/tipos/')
-      .then(setTipos)
-      .catch(() => setTipos([])) // sin tipos solo se pierde el filtro
-  }, [])
+  /** Cambia un filtro; salvo al pasar de página, se vuelve a la primera. */
+  function filtrar(clave: string, valor: string) {
+    const nuevos = new URLSearchParams(filtros)
+    nuevos.delete('pagina')
+    if (valor) nuevos.set(clave, valor)
+    else nuevos.delete(clave)
+    setFiltros(nuevos, { replace: true })
+  }
 
+  // Pequeña espera para no consultar en cada tecla.
   useEffect(() => {
-    const params = new URLSearchParams({ page: String(pagina) })
-    if (q.trim()) params.set('q', q.trim())
-    if (estado) params.set('estado_pago', estado)
-    if (tipo) params.set('tipo', tipo)
-    // Pequeña espera para no consultar en cada tecla.
+    if (busqueda.trim() === q) return
     const espera = setTimeout(() => {
-      api
-        .get<Pagina<Documento>>(`/documentos/?${params}`)
-        .then((d) => {
-          setDatos(d)
-          setError('')
-        })
-        .catch(() => setError('No se pudo cargar la lista.'))
+      pedida.current = busqueda.trim()
+      filtrar('q', pedida.current)
     }, 250)
     return () => clearTimeout(espera)
-  }, [q, estado, tipo, pagina])
+  })
+  // La cambió el menú «Documentos» o el botón Atrás: lo escrito la sigue.
+  useEffect(() => {
+    if (q === pedida.current) return
+    pedida.current = q
+    setBusqueda(q)
+  }, [q])
 
-  const totalPaginas = datos ? Math.max(1, Math.ceil(datos.count / 25)) : 1
+  const { datos: tipos } = useDatos<TipoDocumento[]>('/tipos/', '') // sin ellos solo falta el filtro
+  const consulta = new URLSearchParams({ page: String(pagina) })
+  if (q) consulta.set('q', q)
+  if (pago) consulta.set('estado_pago', pago)
+  if (tipo) consulta.set('tipo', tipo)
+  const { datos, error, enCurso } = useDatos<Pagina<Documento>>(
+    `/documentos/?${consulta}`,
+    'No se pudo cargar la lista.',
+    CADA_MINUTO,
+  )
 
   return (
     <>
@@ -49,24 +63,18 @@ export default function Lista() {
       <div className="filtros">
         <input
           type="search"
-          placeholder="Buscar por nombre, matrícula o folio"
+          placeholder="Nombre, matrícula, folio, código o recibo"
           aria-label="Buscar"
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value)
-            setPagina(1)
-          }}
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
         />
         <select
           aria-label="Filtrar por tipo de documento"
           value={tipo}
-          onChange={(e) => {
-            setTipo(e.target.value)
-            setPagina(1)
-          }}
+          onChange={(e) => filtrar('tipo', e.target.value)}
         >
           <option value="">Todos los documentos</option>
-          {tipos.map((t) => (
+          {tipos?.map((t) => (
             <option key={t.id} value={t.id}>
               {t.clave} · {t.nombre}
             </option>
@@ -74,11 +82,8 @@ export default function Lista() {
         </select>
         <select
           aria-label="Filtrar por pago"
-          value={estado}
-          onChange={(e) => {
-            setEstado(e.target.value)
-            setPagina(1)
-          }}
+          value={pago}
+          onChange={(e) => filtrar('pago', e.target.value)}
         >
           <option value="">Todos los pagos</option>
           {Object.entries(ETIQUETA_PAGO).map(([v, l]) => (
@@ -88,15 +93,15 @@ export default function Lista() {
           ))}
         </select>
       </div>
-      {error && <p className="error">{error}</p>}
+      {(error || errorPdf) && <p className="error">{error || errorPdf}</p>}
       {datos && (
-        <>
+        <div className={enCurso ? 'resultado cargando' : 'resultado'}>
           <p>{datos.count} documento(s)</p>
           <table className="tabla-responsiva">
             <thead>
               <tr>
-                <th>Folio</th>
-                <th>Alumno</th>
+                <th>Folio o código</th>
+                <th>Nombre</th>
                 <th>Documento</th>
                 <th>Fecha</th>
                 <th>Pago</th>
@@ -106,22 +111,28 @@ export default function Lista() {
             <tbody>
               {datos.results.map((d) => (
                 <tr key={d.codigo}>
-                  <td data-label="Folio">
-                    <Link to={`/documento/${d.folio ?? d.codigo}`}>{d.folio ?? 'Sin folio'}</Link>
+                  <td data-label="Folio o código">
+                    <Link className="folio" to={`/documento/${d.folio ?? d.codigo}`}>
+                      {d.folio ?? codigoConGuiones(d.codigo)}
+                    </Link>
                   </td>
-                  <td data-label="Alumno">
+                  <td data-label="Nombre">
                     <div>
                       {d.destinatario}
                       <span className="sub">{d.alumno?.matricula ?? d.identificador}</span>
                     </div>
                   </td>
                   <td data-label="Documento">
-                    <span className="clave">{d.tipo_clave}</span> {d.tipo}
+                    <div>
+                      <span className="clave">{d.tipo_clave}</span> {d.tipo}
+                    </div>
                   </td>
                   <td data-label="Fecha">{new Date(d.fecha).toLocaleDateString('es-MX')}</td>
                   <td data-label="Pago">
-                    <PagoBadge estado={d.estado_pago} />
-                    {d.cancelado && <span className="etiqueta cancelado">Cancelado</span>}
+                    <div>
+                      <PagoBadge estado={d.estado_pago} />
+                      {d.cancelado && <span className="etiqueta cancelado">Cancelado</span>}
+                    </div>
                   </td>
                   <td>
                     {!d.cancelado && (
@@ -129,9 +140,10 @@ export default function Lista() {
                         className="btn pequeno"
                         disabled={!d.pdf_disponible}
                         title={d.pdf_disponible ? undefined : AYUDA_PDF_NO_PAGADO}
-                        onClick={() =>
-                          abrirPdf(d.folio ?? d.codigo).catch((e) => setError(mensajeDePdf(e)))
-                        }
+                        onClick={() => {
+                          setErrorPdf('')
+                          abrirPdf(d.folio ?? d.codigo).catch((e) => setErrorPdf(mensajeDePdf(e)))
+                        }}
                       >
                         PDF
                       </button>
@@ -141,31 +153,17 @@ export default function Lista() {
               ))}
               {datos.results.length === 0 && (
                 <tr>
-                  <td colSpan={7}>Sin resultados.</td>
+                  <td colSpan={6}>Sin resultados.</td>
                 </tr>
               )}
             </tbody>
           </table>
-          <div className="paginacion">
-            <button
-              className="btn secundario"
-              disabled={pagina <= 1}
-              onClick={() => setPagina(pagina - 1)}
-            >
-              ← Anterior
-            </button>
-            <span>
-              Página {pagina} de {totalPaginas}
-            </span>
-            <button
-              className="btn secundario"
-              disabled={pagina >= totalPaginas}
-              onClick={() => setPagina(pagina + 1)}
-            >
-              Siguiente →
-            </button>
-          </div>
-        </>
+          <Paginacion
+            pagina={pagina}
+            total={datos.count}
+            onCambio={(p) => filtrar('pagina', String(p))}
+          />
+        </div>
       )}
     </>
   )

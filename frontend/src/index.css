@@ -774,6 +774,11 @@ h3 .etiqueta {
   background: #fff;
 }
 
+/* Un folio o código partido en dos renglones no se lee */
+.folio {
+  white-space: nowrap;
+}
+
 /* Segundo dato de una celda (la matrícula bajo el nombre) */
 .sub {
   display: block;

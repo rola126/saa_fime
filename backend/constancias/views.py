@@ -19,6 +19,7 @@ from rest_framework.views import APIView
 from acceso.modulos import modulos_de
 
 from . import reportes, services
+from .gestion import busca_nombre
 from .models import (
     Alumno,
     CargaPadron,
@@ -163,13 +164,16 @@ class DocumentoViewSet(
         user = self.request.user
         qs = permisos_de(user).filtrar(qs, user)
         params = self.request.query_params
-        if texto := params.get("q", "").strip():
+        if texto := params.get("q", "").strip()[:60]:
             qs = qs.filter(
-                Q(alumno__nombre__icontains=texto)
+                busca_nombre("alumno__nombre", texto)
                 | Q(alumno__matricula__icontains=texto)
-                | Q(empleado__nombre__icontains=texto)
+                | busca_nombre("empleado__nombre", texto)
                 | Q(empleado__expediente__icontains=texto)
                 | Q(folio__icontains=texto)
+                | Q(recibo__icontains=texto)
+                # En la hoja va con guiones: ABCD-EFGH-JKMN.
+                | Q(codigo__istartswith=texto.replace("-", ""))
             )
         if estado := params.get("estado_pago"):
             qs = qs.filter(estado_pago=estado)

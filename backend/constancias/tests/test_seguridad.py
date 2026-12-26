@@ -397,3 +397,15 @@ class ConfiguracionDeBaseDeDatosTest(SimpleTestCase):
 
     def test_sin_repetidos_conserva_el_orden(self):
         self.assertEqual(sin_repetidos(["b", "a", "b", "c", "a"]), ["b", "a", "c"])
+
+
+class SinNulosTest(TestCase):
+    def test_un_nulo_en_la_direccion_da_400_y_no_500(self):
+        cliente = APIClient()
+        cliente.force_authenticate(User.objects.create_user("a", is_staff=True))
+        for ruta in ("documentos/?q=%00", "documentos/?estado_pago=%00",
+                     "gestion/alumnos/?q=%00", "alumnos/%00/"):  # fmt: skip
+            self.assertEqual(cliente.get(f"/api/{ruta}").status_code, 400, ruta)
+        # «%2500» es el texto «%00», no un nulo
+        r = cliente.get("/api/documentos/?q=%2500")
+        self.assertEqual(r.status_code, 200)
