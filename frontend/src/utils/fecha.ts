@@ -20,6 +20,16 @@ export function mesLargo(fecha: string): string {
   return texto[0].toUpperCase() + texto.slice(1)
 }
 
+/** «22 dic 2026, 10:30 a.m.». */
+export const conHora = (iso: string) =>
+  new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
+
+/** Ese día en la forma del campo de fecha: 2026-12-26. */
+export const comoCampo = (iso?: string) => {
+  const d = iso ? new Date(iso) : new Date()
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+}
+
 /** «22 dic 2026». A un día sin hora se le pone una, para que la zona horaria no lo recorra. */
 export const soloDia = (fecha: string) =>
   new Date(fecha.length === 10 ? `${fecha}T00:00` : fecha).toLocaleDateString('es-MX', {

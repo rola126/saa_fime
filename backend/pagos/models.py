@@ -23,14 +23,23 @@ def solo_alumnos() -> list[str]:
 
 
 class Concepto(models.Model):
-    """Algo que se cobra: un servicio, un curso o un trámite, con su precio."""
+    """Un producto o servicio: lo que se cobra, lo que se compra, o las dos cosas."""
 
+    # La clave y el precio son de lo que se cobra; lo que solo se compra no los lleva.
     clave = models.PositiveSmallIntegerField(
-        unique=True, validators=[MinValueValidator(1), MaxValueValidator(99)]
+        unique=True,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(99)],
     )
     nombre = models.CharField(max_length=120)
+    unidad = models.CharField(max_length=20, blank=True)  # pieza, caja, hora…
     precio = models.DecimalField(
-        max_digits=8, decimal_places=2, validators=[MinValueValidator(1)]
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1)],
     )
     # Vence a los 5 días hábiles, no a las 72 horas.
     es_inscripcion = models.BooleanField("es inscripción", default=False)
@@ -38,23 +47,35 @@ class Concepto(models.Model):
     para = models.JSONField(default=solo_alumnos)
     # Se anuncia en la página de alumnos y externos, solo a quien se le cobra.
     en_linea = models.BooleanField(default=False)
-    activo = models.BooleanField(default=True)
+    activo = models.BooleanField("se cobra", default=True)
+    se_compra = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["nombre"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(activo=False)
+                | models.Q(clave__isnull=False, precio__isnull=False),
+                name="lo_que_se_cobra_lleva_precio",
+            ),
+        ]
 
     def __str__(self):
         return self.nombre
 
 
 class Tercero(models.Model):
-    """Un cliente sin matrícula: un exalumno, otra persona o una empresa.
+    """Un cliente sin matrícula o un proveedor: una persona o una empresa.
 
-    Como en Dolibarr, se registra una vez y se reutiliza; aquí entrarán también los
-    proveedores. Su número hace las veces de matrícula en el número de ficha.
+    Como en Dolibarr, se registra una vez y se reutiliza; puede ser las dos cosas. Su
+    número hace las veces de matrícula en el número de ficha.
     """
 
     nombre = models.CharField(max_length=200)
+    es_proveedor = models.BooleanField(default=False)
+    rfc = models.CharField("RFC", max_length=13, blank=True)
+    telefono = models.CharField("teléfono", max_length=30, blank=True)
+    correo = models.EmailField(blank=True)
 
     class Meta:
         ordering = ["nombre"]

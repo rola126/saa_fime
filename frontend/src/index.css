@@ -1407,7 +1407,7 @@ h3 {
   flex: 1 1 100%;
 }
 
-.renglon > .campo:nth-child(2) {
+.renglon > .campo:not(:first-child) {
   width: 7rem;
 }
 

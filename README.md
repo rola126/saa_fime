@@ -13,8 +13,8 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 **Personas** (padrón de estudiantes y empleados) y **Configuración** (módulos, usuarios, grupos de permisos y bitácora) son
 la base y no se apagan.
 
-**Inicio** junta lo pendiente de los módulos de cada quien: documentos sin pagar, fallas abiertas, solicitudes en línea y
-fichas por pagar.
+**Inicio** junta lo pendiente de los módulos de cada quien: documentos sin pagar, fallas abiertas, solicitudes en línea,
+fichas por pagar y compras por autorizar.
 
 **Hacia dónde va.** Todo lo de la facultad que la UAdeC no tiene ya en sus sistemas: extracurriculares, horarios,
 docentes, insumos, cursos y badges. Cada parte llegará como un módulo; **todavía no están hechos** (el orden, en
@@ -26,6 +26,7 @@ backend/    API REST (Django + Django REST Framework + JWT)
   mantenimiento/   Fallas y su seguimiento
   pagos/           Fichas de pago, validarlas, conciliarlas y los precios
   solicitudes/     La página de los alumnos y lo que piden en ella
+  compras/         Órdenes de compra, proveedores y el catálogo completo
   acceso/          Entrada en dos pasos, bitácora y módulos
 frontend/   SPA responsiva (React + TypeScript + Vite)
 Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker
@@ -203,7 +204,7 @@ base, y a la aplicación solo se entra con usuario y contraseña.
 | Se borra | Se conserva |
 |---|---|
 | Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio |
-| Fichas de pago, sus validaciones, las fotos de los tickets, los recibos oficiales, los depósitos del banco y los clientes sin matrícula | Conceptos y precios |
+| Fichas de pago, sus validaciones, las fotos de los tickets, los recibos oficiales, los depósitos del banco, las órdenes de compra, los clientes sin matrícula y los proveedores | Productos y servicios, con sus precios |
 | Alumnos capturados (se crean solos al emitir), sus cuentas y lo que pidieron en línea | Tipos de documento (texto, campos, prefijo de folio) y puestos y firmas |
 | Los folios vuelven a empezar en `00001` (se cuentan con los documentos que existen) | Usuarios y contraseñas (también el administrador) |
 
@@ -561,6 +562,22 @@ Los enlaces y los QR de las fichas salen con esa dirección, y los que ya se hab
 Si se cancela el documento que se le hizo, su solicitud vuelve a la lista. Su sesión dura una hora y termina también al cambiar
 su contraseña. Para quitarle la cuenta a alguien: `/admin/`, Cuentas.
 
+### Productos y compras
+
+Llega apagado: se enciende en Módulos. Sirve para lo que se compra y para tener en una sola lista lo que se vende.
+
+1. **Se hace la orden:** el proveedor, qué se pide, cuánto y su costo sin IVA. El proveedor o el producto que se escribe por primera
+   vez se registra solo; después se elige de la lista.
+2. **Alguien con permiso la autoriza.** Mientras tanto se puede cambiar; autorizada, ya no.
+3. **Sale su hoja en PDF** para mandársela al proveedor, con su folio (`OC-0001`).
+4. **Cuando llega todo**, se anota qué día. Si ya no se va a comprar, se cancela con su motivo; lo ya autorizado solo lo cancela
+   quien autoriza.
+
+En **Productos y servicios** (solo el administrador) está todo el catálogo: cada cosa dice si se vende, si se compra o las dos. Lo que
+se vende es lo mismo que en Conceptos y precios, y es lo único que sale en las fichas de pago. En **Proveedores** van su RFC, teléfono
+y correo; si alguien ya era cliente, es el mismo registro. Con una orden ya autorizada, sus datos los cambia quien autoriza, porque salen
+en la hoja.
+
 ### Padrón de estudiantes (pestaña Alumnos)
 
 Sirve para tener a los alumnos en el sistema sin capturarlos uno por uno y para saber quién sigue activo.
@@ -641,6 +658,11 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/solicitudes/`, `…/{id}/`, `…/{id}/captura/` | Lo que piden los alumnos (`estado=atendidas` para lo ya atendido, `q`, `page`) y sus datos para «Nuevo documento» |
 | `POST /api/solicitudes/{id}/emitir/`, `…/rechazar/` | Hacer el documento, con lo mismo que `POST /api/documentos/`, o rechazarla con `motivo` |
 | `POST /api/solicitudes/codigos/` | Dar a un alumno (`matricula`) su código para entrar; solo se ve en esa respuesta |
+| `GET/POST /api/compras/ordenes/`, `GET/PATCH …/{id}/` | Órdenes de compra (`estado`, `q`, `page`): `proveedor`, `renglones` (`nombre`, `unidad`, `cantidad`, `costo`), `iva` (16, 8 o 0) y `notas`. Autorizada ya no se cambia |
+| `POST /api/compras/ordenes/{id}/autorizar/` | **Quien autoriza compras**: `cambiada`, la de la orden que vio |
+| `POST /api/compras/ordenes/{id}/recibir/`, `…/cancelar/`, `GET …/pdf/` | Qué `fecha` llegó; cancelar con `motivo` (lo autorizado, solo quien autoriza); y la hoja, solo de lo autorizado |
+| `GET/POST /api/compras/proveedores/`, `PATCH …/{id}/` | A quién se le compra (`q`, `page`). Si ya tiene órdenes autorizadas, lo cambia quien autoriza |
+| `GET/POST /api/compras/productos/`, `PATCH …/{id}/` | Todo el catálogo, lo que se vende y lo que se compra; crear y cambiar, **solo admin** |
 | `GET /api/gestion/bitacora/` | **Solo admin**: la bitácora (`q`, `page`) |
 | `POST /api/gestion/usuarios/{id}/quitar-codigo/` | **Solo admin**: le quita la app de códigos |
 | `GET /api/auth/yo/` | Usuario actual, rol, módulos a los que entra y permisos |

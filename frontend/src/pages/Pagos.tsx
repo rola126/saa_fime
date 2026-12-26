@@ -28,7 +28,7 @@ import type { RenglonEscrito } from '../components/RenglonesDeFicha'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
-import { haceCuanto, soloDia } from '../utils/fecha'
+import { comoCampo, conHora, haceCuanto, soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 import { sinAcentos } from '../utils/texto'
 
@@ -63,14 +63,6 @@ const TIPOS = Object.keys(TIPO_PERSONA) as TipoPersona[]
 
 /** Validada y, además, con su depósito en el banco. */
 const depositoDe = (f: FichaDePago) => f.pagos.find((p) => !p.anulado)?.deposito ?? null
-
-const conHora = (iso: string) =>
-  new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
-/** El mismo día en la forma del campo de fecha: 2026-12-26. */
-const comoCampo = (iso: string) => {
-  const d = new Date(iso)
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
-}
 
 const plazo = (f: FichaDePago) =>
   `${new Date(f.vence) < new Date() ? 'Venció' : 'Vence'} el ${conHora(f.vence)}`

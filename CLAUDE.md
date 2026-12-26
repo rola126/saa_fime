@@ -32,7 +32,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   sistema de la Universidad: aquí se guarda su número y su PDF, y «Sin recibo» dice cuáles faltan. El cobro es
   tipo Dolibarr: el administrador carga los servicios y dice a quién se le cobra cada uno (**alumnos, exalumnos o externos**;
   una constancia, nunca a un externo), y la ficha lleva uno o varios con su cantidad. Quien no tiene matrícula se registra
-  una vez, en la lista de terceros donde después entrarán los proveedores. Quien paga valida primero lo que otra persona le
+  una vez, en la lista de terceros, la misma de los proveedores. Quien paga valida primero lo que otra persona le
   cargó, con un enlace que se le manda por WhatsApp o correo, sin cuenta. Falta su visto bueno, y que diga el horario de
   atención y cuánto tarda la revisión.
 - **Hecho, falta su visto bueno:** la página de los alumnos (`/alumnos`, módulo «Solicitudes en línea», sección 6 del plan),
@@ -42,6 +42,10 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   (`DOMINIO_ALUMNOS`; confirmado): ahí no existe la entrada del personal. El administrador elige qué ve cada perfil; los
   externos ven sus servicios en `/servicios`. Para una **beca** acuden con la secretaria y llevan la convocatoria.
   Extracurriculares va después.
+- **Hecho, falta su visto bueno:** «Productos y compras» (sección 10 del plan), que la persona pidió el 26 de diciembre de 2026: un solo
+  catálogo de lo que se vende y lo que se compra (el mismo de Pagos), proveedores y órdenes de compra (por autorizar →
+  autorizada → recibida), con su hoja en PDF. Falta que diga quién autoriza, si la Universidad pide su propio formato y qué
+  comprobante se guarda de cada compra. Sin existencias ni facturas del proveedor todavía.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
 

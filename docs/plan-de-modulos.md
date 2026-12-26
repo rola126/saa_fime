@@ -15,6 +15,7 @@ en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de
 | 4 | Horarios | Control escolar arma el horario de cada semestre | `sistema-horarios` |
 | 5 | Docentes | Sus materias, sus materiales, academias y asistencia | Sale del horario publicado |
 | Hecho, falta su visto bueno | Portal de los alumnos (sección 6) | Que el alumno entre con su propia cuenta y pida su constancia | `servicios_alumnos-_fime` |
+| Hecho, falta su visto bueno | Productos y compras (sección 10) | Lo que se vende y lo que se compra en una sola lista, proveedores y órdenes de compra | Pagos |
 | 7 | Cursos en línea y diplomados | Inscribirse, estudiar y terminar con constancia | Pagos, Trámites y el portal |
 | 8 | Badges | Insignias que cualquiera puede comprobar | La verificación con QR de Trámites |
 | Por acordar | Contabilidad de la FIME | Conciliar los ingresos **y los egresos** de la cuenta, como el banco de Dolibarr | La conciliación de Pagos |
@@ -76,8 +77,7 @@ le cobra, y nace solo para alumnos. La ficha guarda el tipo, porque quien hoy es
 
 **Tipo Dolibarr** (lo pidió ese día, para ir agregando módulos): los servicios se cargan antes y el cobro se arma como un
 pedido, con varios renglones y cantidades. Los clientes sin matrícula están en una sola lista de **terceros**
-(`pagos.Tercero`), donde cada quien se registra una vez y solo lleva su nombre; los proveedores entran en esa misma lista
-cuando haya egresos (sección 9).
+(`pagos.Tercero`), donde cada quien se registra una vez; los proveedores están en esa misma lista (sección 10).
 
 **Quien paga valida lo que otra persona le cargó** (lo pidió ese día): también los externos, con un enlace que se les manda por
 WhatsApp o correo. Es el mismo `/avisar` de su ficha: dice si está bien o qué está mal antes de pagar.
@@ -144,7 +144,9 @@ a quien confirma los pagos.
 existencia, entradas, salidas y un aviso cuando quedan pocos. También órdenes programadas (preventivo), sin que haya una
 falla.
 
-**Por confirmar:** qué insumos se controlan, dónde se guardan, quién autoriza una compra y si se quiere llevar el costo.
+**Notas técnicas:** los insumos salen del mismo catálogo de Productos y compras (sección 10): recibir una orden sería la entrada.
+
+**Por confirmar:** qué insumos se controlan, dónde se guardan y si se quiere llevar el costo.
 
 ## 4. Horarios
 
@@ -213,11 +215,34 @@ banco de Dolibarr: cada movimiento que aparece en la cuenta se liga con lo que e
 
 - La conciliación de Pagos ya resuelve los ingresos. Para los egresos hay que leer también la columna de retiros
   (`backend/pagos/banco.py`) y tener con qué ligarlos: el gasto, su **proveedor** y su comprobante.
-- Los proveedores van en la misma lista que los clientes (`pagos.Tercero`), como los terceros de Dolibarr. Falta marcar cuál
-  es cuál y sus datos.
+- Los proveedores ya están en la misma lista que los clientes, y lo que se compra, en órdenes autorizadas (sección 10): un
+  egreso se puede ligar con su orden.
 
 **Por confirmar:** qué lugar le toca entre los módulos, qué gastos se registran, qué comprobante lleva cada uno y quién los
 autoriza.
+
+## 10. Productos y compras
+
+Lo pidió la persona el 26 de diciembre de 2026: un módulo para los productos y servicios que se compran o se venden, con órdenes
+de compra.
+
+**Primera versión, hecha** (`backend/compras/` y `frontend/src/pages/Compras.tsx`):
+
+- **Un solo catálogo**, como en Dolibarr: cada producto o servicio dice si se vende, si se compra o las dos cosas. Es la misma
+  tabla que «Conceptos y precios» (`pagos.Concepto`); lo que solo se compra no lleva precio ni clave, y no sale en Pagos.
+- **Proveedores** en la misma lista que los clientes (`pagos.Tercero`), con RFC, teléfono y correo.
+- **Orden de compra:** por autorizar → autorizada → recibida, o cancelada con su motivo. Lo autorizado ya no se cambia. Si alguien la
+  cambia mientras otra persona la ve, no se autoriza lo que no se vio. Lo que se escribe por primera vez (proveedor o
+  producto) se registra solo.
+- **Permisos:** `usa_compras` (hacer órdenes y anotar que llegaron) y `autoriza_compras` (autorizar, y cancelar lo ya autorizado). Van
+  separados para que quien pide no sea quien autoriza. Por lo mismo, con una orden autorizada los datos del proveedor solo los
+  cambia quien autoriza.
+
+**Se dejó fuera, por ahora:** existencias (sección 3), recibir una orden por partes, guardar la factura del proveedor y ligar la
+compra con el retiro del banco (sección 9).
+
+**Por confirmar:** quién autoriza y si depende del monto; si la Universidad pide su propio formato o folio; qué comprobante
+se guarda de cada compra; si hay cosas con IVA y sin IVA en una misma orden.
 
 ## Cuándo está terminado un módulo
 

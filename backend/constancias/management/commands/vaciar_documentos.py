@@ -1,9 +1,10 @@
 """Comando: deja en cero lo emitido, para pasar de las pruebas al uso real.
 
-Borra documentos, sus PDF y fotos, las fichas de pago y los alumnos capturados;
-**conserva** carreras, planes, conceptos de pago, tipos de documento (con sus campos,
-prefijos de folio y firmantes) y usuarios. Como el folio se cuenta con los documentos
-que existen, los consecutivos vuelven a empezar en 00001 solos.
+Borra documentos, sus PDF y fotos, las fichas de pago, las órdenes de compra y los
+alumnos capturados; **conserva** carreras, planes, productos y servicios, tipos de
+documento (con sus campos, prefijos de folio y firmantes) y usuarios. Como el folio se
+cuenta con los documentos que existen, los consecutivos vuelven a empezar en 00001
+solos.
 
 Sin ``--confirmar`` solo muestra lo que borraría.
 """
@@ -12,6 +13,7 @@ from django.core.management.base import BaseCommand
 from django.core.management.color import no_style
 from django.db import connection, transaction
 
+from compras.models import Orden
 from constancias.models import (
     Alumno,
     ArchivoPdf,
@@ -31,7 +33,8 @@ BORRAR = (
     (ReciboOficial, "recibos oficiales"),
     (Pago, "pagos validados"),
     (Ficha, "fichas de pago"),
-    (Tercero, "clientes sin matrícula"),
+    (Orden, "órdenes de compra"),
+    (Tercero, "clientes sin matrícula y proveedores"),
     (Solicitud, "solicitudes en línea"),
     (Cuenta, "cuentas de alumnos"),
     (FotoDocumento, "fotografías"),

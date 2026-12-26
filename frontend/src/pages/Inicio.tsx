@@ -5,6 +5,7 @@ import type {
   Documento,
   Falla,
   FichaDePago,
+  OrdenDeCompra,
   Pagina,
   ResumenAlumnos,
   ResumenReporte,
@@ -104,6 +105,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const compras = useDatos<Pagina<OrdenDeCompra>>(
+    usa(perfil, 'compras') ? '/compras/ordenes/?estado=por_autorizar' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const reporte = useDatos<ResumenReporte>(
     veReportes ? `/reportes/resumen/${consultaReporte(mes.desde, mes.hasta, '')}` : null,
     ERROR,
@@ -114,7 +120,9 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
-  const error = [cobrar, fallas, fichas, solicitudes, reporte, alumnos].find((d) => d.error)?.error
+  const error = [cobrar, fallas, fichas, solicitudes, compras, reporte, alumnos].find(
+    (d) => d.error,
+  )?.error
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
 
   return (
@@ -191,6 +199,17 @@ export default function Inicio() {
             texto={rastrea ? 'Pagos por validar' : 'Fichas por pagar'}
             nota={fichas.datos.count ? 'Falta validar su pago' : 'Ninguna pendiente'}
             atencion={rastrea && fichas.datos.count > 0}
+          />
+        )}
+        {compras.datos && (
+          <Ramal
+            a="/compras"
+            valor={compras.datos.count}
+            texto="Compras por autorizar"
+            nota={compras.datos.count ? 'Falta autorizarlas' : 'Ninguna pendiente'}
+            atencion={
+              (perfil?.es_admin || perfil?.permisos?.autoriza_compras) && compras.datos.count > 0
+            }
           />
         )}
         {alumnos.datos && (

@@ -61,6 +61,15 @@ const AREAS: Area[] = [
     enlaces: [{ a: '/solicitudes', texto: 'Solicitudes en línea' }],
   },
   {
+    clave: 'compras',
+    nombre: 'Compras',
+    enlaces: [
+      { a: '/compras', texto: 'Órdenes de compra' },
+      { a: '/productos', texto: 'Productos y servicios', ve: admin },
+      { a: '/proveedores', texto: 'Proveedores' },
+    ],
+  },
+  {
     clave: 'personas',
     nombre: 'Personas',
     base: true,
@@ -106,6 +115,7 @@ export const NINGUNO: Permisos = {
   usa_mantenimiento: false,
   usa_pagos: false,
   usa_solicitudes: false,
+  usa_compras: false,
   todos_los_documentos: false,
   documentos: [],
   puede_cancelar: false,
@@ -116,6 +126,7 @@ export const NINGUNO: Permisos = {
   configura_tramites: false,
   mantenimiento: false,
   confirma_pagos: false,
+  autoriza_compras: false,
   quitados: [],
   documentos_quitados: [],
 }

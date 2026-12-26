@@ -110,6 +110,7 @@ INSTALLED_APPS = [
     "mantenimiento",
     "pagos",
     "solicitudes",
+    "compras",
     "acceso",
 ]
 

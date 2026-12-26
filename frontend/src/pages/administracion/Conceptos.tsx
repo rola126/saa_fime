@@ -3,25 +3,41 @@ import { api } from '../../api/client'
 import { erroresDeFormulario, primerMensaje } from '../../api/errores'
 import type { ErroresDeFormulario } from '../../api/errores'
 import { TIPO_PERSONA } from '../../api/types'
-import type { Concepto, TipoPersona } from '../../api/types'
+import type { Producto, TipoPersona } from '../../api/types'
 import { useDatos } from '../../api/useDatos'
 import { useAvisar } from '../../components/administracion/contextoAvisos'
 import { Campo, Casilla, MarcoDeFormulario } from '../../components/administracion/Formulario'
 import Interruptor from '../../components/administracion/Interruptor'
 import { pesos } from '../../utils/pesos'
+import { contiene } from '../../utils/texto'
 
-/** Lo que se cobra y cuánto cuesta. Lo que ya no se cobra se apaga, no se borra. */
-export default function Conceptos() {
+const FILTROS = [
+  ['', 'Todo'],
+  ['activo', 'Se vende'],
+  ['se_compra', 'Se compra'],
+] as const
+
+/**
+ * Lo que se cobra y cuánto cuesta. Lo que ya no se cobra se apaga, no se borra.
+ * `completo` es el mismo catálogo visto desde Compras: también lo que se compra.
+ */
+export default function Conceptos({ completo = false }: { completo?: boolean }) {
   const avisar = useAvisar()
-  const { datos, error, recargar } = useDatos<Concepto[]>(
-    '/pagos/conceptos/',
+  const ruta = completo ? '/compras/productos/' : '/pagos/conceptos/'
+  const { datos, error, recargar } = useDatos<Producto[]>(
+    ruta,
     'No se pudieron cargar los conceptos.',
   )
-  const [editando, setEditando] = useState<Concepto | 'nuevo' | null>(null)
+  const [editando, setEditando] = useState<Producto | 'nuevo' | null>(null)
+  const [busqueda, setBusqueda] = useState('')
+  const [filtro, setFiltro] = useState<(typeof FILTROS)[number][0]>('')
+  const visibles = datos?.filter(
+    (c) => (filtro === '' || c[filtro]) && contiene(c.nombre, busqueda),
+  )
 
-  async function cambiar(c: Concepto, activo: boolean) {
+  async function cambiar(c: Producto, activo: boolean) {
     try {
-      await api.patch(`/pagos/conceptos/${c.id}/`, { activo })
+      await api.patch(`${ruta}${c.id}/`, { activo })
       avisar(activo ? `Ya se cobra ${c.nombre}.` : `Ya no se cobra ${c.nombre}.`)
       recargar()
     } catch (e) {
@@ -32,26 +48,58 @@ export default function Conceptos() {
   return (
     <>
       <div className="encabezado-seccion">
-        <h1>Conceptos y precios</h1>
+        <h1>{completo ? 'Productos y servicios' : 'Conceptos y precios'}</h1>
         <button className="btn" onClick={() => setEditando('nuevo')}>
-          Nuevo concepto
+          {completo ? 'Nuevo producto o servicio' : 'Nuevo concepto'}
         </button>
       </div>
       <p className="ayuda">
-        Lo que se puede cobrar con una ficha: trámites, cursos y servicios, y a quién. Un precio
-        nuevo vale para las fichas que se hagan desde ahora; las ya entregadas conservan el suyo.
+        {completo
+          ? 'Todo lo que se vende y lo que se compra, en una sola lista. Lo que se vende es lo mismo que se cobra en Pagos; lo nuevo que se escribe en una orden de compra se agrega aquí solo.'
+          : 'Lo que se puede cobrar con una ficha: trámites, cursos y servicios, y a quién. Un precio nuevo vale para las fichas que se hagan desde ahora; las ya entregadas conservan el suyo.'}
       </p>
+      {completo && (
+        <div className="herramientas">
+          <input
+            type="search"
+            placeholder="Buscar por nombre"
+            aria-label="Buscar productos y servicios"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+          />
+          <div className="chips" role="group" aria-label="Filtrar por uso">
+            {FILTROS.map(([clave, texto]) => (
+              <button
+                key={clave}
+                className={filtro === clave ? 'chip activo' : 'chip'}
+                aria-pressed={filtro === clave}
+                onClick={() => setFiltro(clave)}
+              >
+                {texto}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
       <ul className="filas">
-        {datos?.map((c) => (
-          <li key={c.id} className={c.activo ? 'fila' : 'fila apagada'}>
+        {visibles?.map((c) => (
+          <li
+            key={c.id}
+            className={c.activo || (completo && c.se_compra) ? 'fila' : 'fila apagada'}
+          >
             <div className="fila-datos">
               <strong>{c.nombre}</strong>
               <div className="ayuda">
-                {pesos(c.precio)}. Clave {c.clave}
-                {c.es_inscripcion && '. Vence a los 5 días hábiles'}
-                {`. Para ${c.para.map((t) => `${t}s`).join(', ')}`}
-                {c.en_linea && '. Se ve en línea'}
+                {[
+                  completo && c.se_compra && `Se compra${c.unidad && `, por ${c.unidad}`}`,
+                  c.precio && `${pesos(c.precio)}. Clave ${c.clave}`,
+                  c.precio && c.es_inscripcion && 'Vence a los 5 días hábiles',
+                  c.precio && `Para ${c.para.map((t) => `${t}s`).join(', ')}`,
+                  c.precio && c.en_linea && 'Se ve en línea',
+                ]
+                  .filter(Boolean)
+                  .join('. ')}
               </div>
             </div>
             <button
@@ -61,22 +109,33 @@ export default function Conceptos() {
             >
               Editar
             </button>
-            <span className="fila-interruptor">
-              <Interruptor
-                activo={c.activo}
-                etiqueta={`Cobrar ${c.nombre}`}
-                onCambio={(activo) => void cambiar(c, activo)}
-              />
-              <span className="ayuda">{c.activo ? 'Se cobra' : 'Apagado'}</span>
-            </span>
+            {/* Sin precio no hay qué prender: primero se edita. */}
+            {c.precio && (
+              <span className="fila-interruptor">
+                <Interruptor
+                  activo={c.activo}
+                  etiqueta={`Cobrar ${c.nombre}`}
+                  onCambio={(activo) => void cambiar(c, activo)}
+                />
+                <span className="ayuda">{`${c.activo ? 'Se' : 'No se'} ${completo ? 'vende' : 'cobra'}`}</span>
+              </span>
+            )}
           </li>
         ))}
       </ul>
-      {datos?.length === 0 && (
-        <p className="vacio">Todavía no hay conceptos. Agrega el primero para hacer fichas.</p>
+      {visibles?.length === 0 && (
+        <p className="vacio">
+          {datos?.length
+            ? 'Nada coincide.'
+            : completo
+              ? 'Todavía no hay nada. Agrega el primero, o haz una orden de compra.'
+              : 'Todavía no hay conceptos. Agrega el primero para hacer fichas.'}
+        </p>
       )}
       {editando && (
         <FormConcepto
+          ruta={ruta}
+          completo={completo}
           concepto={editando === 'nuevo' ? null : editando}
           onGuardado={(nombre) => {
             setEditando(null)
@@ -91,13 +150,18 @@ export default function Conceptos() {
 }
 
 interface FormConceptoProps {
-  concepto: Concepto | null
+  ruta: string
+  completo: boolean
+  concepto: Producto | null
   onGuardado: (nombre: string) => void
   onCancelar: () => void
 }
 
-function FormConcepto({ concepto, onGuardado, onCancelar }: FormConceptoProps) {
+function FormConcepto({ ruta, completo, concepto, onGuardado, onCancelar }: FormConceptoProps) {
   const [datos, setDatos] = useState({
+    unidad: concepto?.unidad ?? '',
+    se_compra: concepto?.se_compra ?? false,
+    activo: concepto?.activo ?? true,
     clave: String(concepto?.clave ?? ''),
     nombre: concepto?.nombre ?? '',
     precio: concepto?.precio ?? '',
@@ -109,11 +173,20 @@ function FormConcepto({ concepto, onGuardado, onCancelar }: FormConceptoProps) {
   const [guardando, setGuardando] = useState(false)
   const poner = (cambio: Partial<typeof datos>) => setDatos({ ...datos, ...cambio })
 
+  // Lo que no se cobra no lleva precio ni clave; si ya los tenía, los conserva.
+  const seCobra = !completo || datos.activo
+  const { nombre, unidad, se_compra, activo, ...cobro } = datos
+  const cuerpo = {
+    nombre,
+    ...(completo && { unidad, se_compra, activo }),
+    ...(seCobra && cobro),
+  }
+
   async function guardar() {
     setGuardando(true)
     try {
-      if (concepto) await api.patch(`/pagos/conceptos/${concepto.id}/`, datos)
-      else await api.post('/pagos/conceptos/', datos)
+      if (concepto) await api.patch(`${ruta}${concepto.id}/`, cuerpo)
+      else await api.post(ruta, cuerpo)
       onGuardado(datos.nombre.trim())
     } catch (e) {
       setErrores(erroresDeFormulario(e))
@@ -123,7 +196,13 @@ function FormConcepto({ concepto, onGuardado, onCancelar }: FormConceptoProps) {
 
   return (
     <MarcoDeFormulario
-      titulo={concepto ? `Editar ${concepto.nombre}` : 'Nuevo concepto'}
+      titulo={
+        concepto
+          ? `Editar ${concepto.nombre}`
+          : completo
+            ? 'Nuevo producto o servicio'
+            : 'Nuevo concepto'
+      }
       onSubmit={() => void guardar()}
       onCancelar={onCancelar}
       guardando={guardando}
@@ -138,65 +217,93 @@ function FormConcepto({ concepto, onGuardado, onCancelar }: FormConceptoProps) {
           required
         />
       </Campo>
-      <Campo etiqueta="Precio" error={errores.campos.precio}>
-        <input
-          type="number"
-          min="1"
-          max="999999.99"
-          step="0.01"
-          value={datos.precio}
-          onChange={(e) => poner({ precio: e.target.value })}
-          required
-        />
-      </Campo>
-      <Campo
-        etiqueta="Clave (del 1 al 99)"
-        ayuda="Va dentro del número de ficha y ya no se cambia."
-        error={errores.campos.clave}
-      >
-        <input
-          type="number"
-          min="1"
-          max="99"
-          value={datos.clave}
-          disabled={concepto !== null}
-          onChange={(e) => poner({ clave: e.target.value })}
-          required
-        />
-      </Campo>
-      <fieldset className="campo">
-        <legend>A quién se le cobra</legend>
-        {(Object.keys(TIPO_PERSONA) as TipoPersona[]).map((tipo) => (
+      {completo && (
+        <>
+          <Campo etiqueta="Unidad (opcional)" error={errores.campos.unidad}>
+            <input
+              value={datos.unidad}
+              maxLength={20}
+              placeholder="Ej. pieza, caja, hora"
+              onChange={(e) => poner({ unidad: e.target.value })}
+            />
+          </Campo>
           <Casilla
-            key={tipo}
-            etiqueta={`${TIPO_PERSONA[tipo]}s`}
-            marcada={datos.para.includes(tipo)}
-            onCambio={(si) =>
-              poner({ para: si ? [...datos.para, tipo] : datos.para.filter((t) => t !== tipo) })
-            }
+            etiqueta="Se compra"
+            ayuda="Se puede pedir en una orden de compra."
+            marcada={datos.se_compra}
+            onCambio={(se_compra) => poner({ se_compra })}
           />
-        ))}
-        <span className="ayuda">
-          Si el precio cambia según quién paga, agrega uno para cada quien.
-        </span>
-        {errores.campos.para && (
-          <span className="error" role="alert">
-            {errores.campos.para}
-          </span>
-        )}
-      </fieldset>
-      <Casilla
-        etiqueta="Se ve en la página de alumnos y externos"
-        ayuda="Con su precio, y solo a quien marcaste arriba. Necesita encendido «Solicitudes en línea»."
-        marcada={datos.en_linea}
-        onCambio={(en_linea) => poner({ en_linea })}
-      />
-      <Casilla
-        etiqueta="Es inscripción"
-        ayuda="Su ficha vence a los 5 días hábiles. Las demás, a las 72 horas."
-        marcada={datos.es_inscripcion}
-        onCambio={(es_inscripcion) => poner({ es_inscripcion })}
-      />
+          <Casilla
+            etiqueta="Se vende"
+            ayuda="Se cobra con una ficha de pago, con su precio."
+            marcada={datos.activo}
+            onCambio={(activo) => poner({ activo })}
+          />
+        </>
+      )}
+      {seCobra && (
+        <>
+          <Campo etiqueta="Precio" error={errores.campos.precio}>
+            <input
+              type="number"
+              min="1"
+              max="999999.99"
+              step="0.01"
+              value={datos.precio}
+              onChange={(e) => poner({ precio: e.target.value })}
+              required
+            />
+          </Campo>
+          <Campo
+            etiqueta="Clave (del 1 al 99)"
+            ayuda="Va dentro del número de ficha y ya no se cambia."
+            error={errores.campos.clave}
+          >
+            <input
+              type="number"
+              min="1"
+              max="99"
+              value={datos.clave}
+              disabled={Boolean(concepto?.clave)}
+              onChange={(e) => poner({ clave: e.target.value })}
+              required
+            />
+          </Campo>
+          <fieldset className="campo">
+            <legend>A quién se le cobra</legend>
+            {(Object.keys(TIPO_PERSONA) as TipoPersona[]).map((tipo) => (
+              <Casilla
+                key={tipo}
+                etiqueta={`${TIPO_PERSONA[tipo]}s`}
+                marcada={datos.para.includes(tipo)}
+                onCambio={(si) =>
+                  poner({ para: si ? [...datos.para, tipo] : datos.para.filter((t) => t !== tipo) })
+                }
+              />
+            ))}
+            <span className="ayuda">
+              Si el precio cambia según quién paga, agrega uno para cada quien.
+            </span>
+            {errores.campos.para && (
+              <span className="error" role="alert">
+                {errores.campos.para}
+              </span>
+            )}
+          </fieldset>
+          <Casilla
+            etiqueta="Se ve en la página de alumnos y externos"
+            ayuda="Con su precio, y solo a quien marcaste arriba. Necesita encendido «Solicitudes en línea»."
+            marcada={datos.en_linea}
+            onCambio={(en_linea) => poner({ en_linea })}
+          />
+          <Casilla
+            etiqueta="Es inscripción"
+            ayuda="Su ficha vence a los 5 días hábiles. Las demás, a las 72 horas."
+            marcada={datos.es_inscripcion}
+            onCambio={(es_inscripcion) => poner({ es_inscripcion })}
+          />
+        </>
+      )}
     </MarcoDeFormulario>
   )
 }

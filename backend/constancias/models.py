@@ -443,6 +443,7 @@ class PermisosBase(models.Model):
     usa_mantenimiento = models.BooleanField(default=False)
     usa_pagos = models.BooleanField(default=False)
     usa_solicitudes = models.BooleanField(default=False)
+    usa_compras = models.BooleanField(default=False)
     # Incluye los tipos que se creen después; si no, solo los marcados.
     todos_los_documentos = models.BooleanField(default=False)
     documentos = models.ManyToManyField(TipoDocumento, blank=True, related_name="+")
@@ -459,6 +460,8 @@ class PermisosBase(models.Model):
     mantenimiento = models.BooleanField(default=False)
     # Aparte de hacer fichas: quien cobra no debería ser quien entrega.
     confirma_pagos = models.BooleanField(default=False)
+    # Aparte de hacer órdenes: quien pide no debería ser quien autoriza.
+    autoriza_compras = models.BooleanField(default=False)
 
     class Meta:
         abstract = True

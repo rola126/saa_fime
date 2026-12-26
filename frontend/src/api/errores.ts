@@ -12,7 +12,9 @@ export function erroresDeFormulario(e: unknown): ErroresDeFormulario {
   if (!(e instanceof ApiError)) {
     return { general: 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.', campos: {} }
   }
-  const texto = (v: unknown) => (Array.isArray(v) ? v.map(String).join(' ') : String(v))
+  // Los de una lista de renglones vienen uno dentro de otro: se dicen todos seguidos.
+  const texto = (v: unknown): string =>
+    v && typeof v === 'object' ? Object.values(v).map(texto).filter(Boolean).join(' ') : String(v)
   const campos: Record<string, string> = {}
   let general = typeof e.detalle.detail === 'string' ? e.detalle.detail : ''
   for (const [clave, valor] of Object.entries(e.detalle)) {

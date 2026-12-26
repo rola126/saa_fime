@@ -15,6 +15,7 @@ import Vacaciones from './pages/administracion/Vacaciones'
 import Avisar from './pages/Avisar'
 import Alumnos from './pages/administracion/Alumnos'
 import Alumno from './pages/Alumno'
+import Compras from './pages/Compras'
 import Conciliacion from './pages/Conciliacion'
 import Corte from './pages/Corte'
 import Detalle from './pages/Detalle'
@@ -25,6 +26,7 @@ import Lista from './pages/Lista'
 import Login from './pages/Login'
 import Mantenimiento from './pages/Mantenimiento'
 import Pagos from './pages/Pagos'
+import Proveedores from './pages/Proveedores'
 import Servicios from './pages/Servicios'
 import Solicitudes from './pages/Solicitudes'
 import Verificar from './pages/Verificar'
@@ -49,6 +51,9 @@ export default function App() {
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="pagos/:id?" element={<Pagos />} />
             <Route path="solicitudes/:id?" element={<Solicitudes />} />
+            <Route path="compras/:id?" element={<Compras />} />
+            <Route path="productos" element={<Conceptos completo />} />
+            <Route path="proveedores" element={<Proveedores />} />
             <Route path="conciliacion" element={<Conciliacion />} />
             <Route path="corte" element={<Corte />} />
             <Route path="pagos/alumno/:matricula" element={<HistorialPagos />} />

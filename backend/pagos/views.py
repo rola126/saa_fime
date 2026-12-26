@@ -114,7 +114,7 @@ class ConceptoViewSet(
 ):
     """Lo ven todos los del módulo; los precios los mueve el administrador."""
 
-    queryset = Concepto.objects.all()
+    queryset = Concepto.objects.exclude(clave=None)  # lo que solo se compra no va aquí
     serializer_class = ConceptoSerializer
     pagination_class = None
     http_method_names = ["get", "post", "patch", "head", "options"]

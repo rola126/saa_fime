@@ -142,6 +142,7 @@ export interface Perfil {
     configura?: boolean
     mantenimiento: boolean
     confirma_pagos?: boolean
+    autoriza_compras?: boolean
   }
 }
 
@@ -151,6 +152,7 @@ export interface Permisos {
   usa_mantenimiento: boolean
   usa_pagos: boolean
   usa_solicitudes: boolean
+  usa_compras: boolean
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -168,6 +170,8 @@ export interface Permisos {
   mantenimiento: boolean
   /** Validar pagos, conciliarlos, anularlos y ver el corte. */
   confirma_pagos: boolean
+  /** Autorizar órdenes de compra, y cancelar las ya autorizadas. */
+  autoriza_compras: boolean
   /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
   quitados?: Interruptor[]
   documentos_quitados?: number[]
@@ -554,6 +558,57 @@ export interface Concepto {
   /** Se anuncia en la página de alumnos y externos, a quien se le cobra. */
   en_linea: boolean
   activo: boolean
+}
+
+/** Todo el catálogo: lo que solo se compra no lleva clave ni precio. */
+export interface Producto extends Omit<Concepto, 'clave' | 'precio'> {
+  clave: number | null
+  precio: string | null
+  /** Pieza, caja, hora… */
+  unidad: string
+  se_compra: boolean
+}
+
+export interface Proveedor {
+  id: number
+  nombre: string
+  rfc: string
+  telefono: string
+  correo: string
+}
+
+export const SITUACION_ORDEN = {
+  por_autorizar: 'Por autorizar',
+  autorizada: 'Autorizada',
+  recibida: 'Recibida',
+  cancelada: 'Cancelada',
+} as const
+export type SituacionOrden = keyof typeof SITUACION_ORDEN
+
+export interface OrdenDeCompra {
+  id: number
+  /** «OC-0001». */
+  folio: string
+  proveedor: Proveedor
+  renglones: { nombre: string; unidad: string; cantidad: string; costo: string; importe: string }[]
+  /** Por ciento, sobre todo lo de la orden. */
+  iva: number
+  subtotal: string
+  monto_iva: string
+  total: string
+  notas: string
+  situacion: SituacionOrden
+  /** Se regresa al autorizar, para no autorizar algo que cambió mientras se veía. */
+  cambiada: string
+  creada: string
+  creada_por: string
+  autorizada: string | null
+  autorizada_por: string | null
+  recibida: string | null
+  recibida_por: string | null
+  cancelada: string | null
+  cancelada_por: string | null
+  motivo: string
 }
 
 /** Lo que se anuncia de un concepto. */

@@ -85,6 +85,26 @@ def _aviso(ficha: Ficha, pagina: str) -> Table:
     return tabla
 
 
+def hoja_membretada(titulo: str, contenido: list) -> bytes:
+    """El PDF con el membrete y el pie de la Universidad."""
+
+    def hoja(c, _):
+        membrete(c)
+        pie(c)
+
+    salida = io.BytesIO()
+    SimpleDocTemplate(
+        salida,
+        pagesize=letter,
+        leftMargin=MARGEN_X,
+        rightMargin=MARGEN_X,
+        topMargin=3.6 * cm,
+        bottomMargin=3 * cm,
+        title=titulo,
+    ).build(contenido, onFirstPage=hoja, onLaterPages=hoja)
+    return salida.getvalue()
+
+
 def generar_ficha(ficha: Ficha, pagina: str) -> bytes:
     """El PDF con los datos, cómo pagar y la ``pagina`` donde se avisa."""
     vence = timezone.localtime(ficha.vence)
@@ -152,19 +172,4 @@ def generar_ficha(ficha: Ficha, pagina: str) -> bytes:
             ETIQUETA,
         ),
     ]
-
-    def hoja(c, _):
-        membrete(c)
-        pie(c)
-
-    salida = io.BytesIO()
-    SimpleDocTemplate(
-        salida,
-        pagesize=letter,
-        leftMargin=MARGEN_X,
-        rightMargin=MARGEN_X,
-        topMargin=3.6 * cm,
-        bottomMargin=3 * cm,
-        title=f"Ficha de pago {ficha.referencia}",
-    ).build(contenido, onFirstPage=hoja)
-    return salida.getvalue()
+    return hoja_membretada(f"Ficha de pago {ficha.referencia}", contenido)

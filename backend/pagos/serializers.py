@@ -31,7 +31,7 @@ def _imprimible(valor: str) -> str:
 
 
 class ConceptoSerializer(serializers.ModelSerializer):
-    """El catálogo de lo que se cobra."""
+    """El catálogo: lo que se cobra y lo que se compra."""
 
     para = serializers.ListField(
         child=serializers.ChoiceField(TipoPersona),
@@ -43,19 +43,36 @@ class ConceptoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Concepto
         fields = [
-            "id", "clave", "nombre", "precio", "es_inscripcion", "para", "en_linea",
-            "activo",
+            "id", "clave", "nombre", "unidad", "precio", "es_inscripcion", "para",
+            "en_linea", "activo", "se_compra",
         ]  # fmt: skip
 
     def validate_nombre(self, valor: str) -> str:
         """Solo caracteres que el PDF dibuja."""
         return _imprimible(valor)
 
-    def validate_clave(self, valor: int) -> int:
+    def validate_unidad(self, valor: str) -> str:
+        """Solo caracteres que el PDF dibuja."""
+        return _imprimible(valor)
+
+    def validate_clave(self, valor: int | None) -> int | None:
         """Va dentro de las referencias ya entregadas: no cambia."""
-        if self.instance and valor != self.instance.clave:
+        clave = self.instance and self.instance.clave
+        if clave and valor != clave:
             raise serializers.ValidationError("La clave de un concepto no se cambia.")
         return valor
+
+    def validate(self, attrs):
+        """Lo que se cobra lleva su clave y su precio."""
+        queda = {
+            campo: attrs.get(campo, getattr(self.instance, campo, sin))
+            for campo, sin in (("activo", True), ("clave", None), ("precio", None))
+        }
+        faltan = [c for c in ("clave", "precio") if queda[c] is None]
+        if queda["activo"] and faltan:
+            msg = "Hace falta para poder cobrarlo."
+            raise serializers.ValidationError(dict.fromkeys(faltan, msg))
+        return attrs
 
 
 class AlumnoSerializer(serializers.ModelSerializer):
