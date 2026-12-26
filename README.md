@@ -340,7 +340,8 @@ Un documento «No pagado» o cancelado no se puede enviar por ningún medio.
 - **Administrador** (`is_staff`): ve todos los documentos, cancela, y crea usuarios y plantillas en
   `/admin/`. En el panel es la casilla «Administrador» del usuario (al guardar se sincroniza con
   `is_superuser`, así que quien es administrador también puede usar `/admin/`).
-- **Personal** (usuario sin `is_staff`): puede lo que le dan sus grupos, más lo que se le marque a esa persona.
+- **Personal** (usuario sin `is_staff`): puede lo que le dan sus grupos, más o menos lo que se le marque o se le quite a
+  esa persona.
 - Los documentos emitidos **no se editan ni se borran**: se cancelan. Solo el control de pago es editable.
 
 ### Módulos y permisos
@@ -350,8 +351,11 @@ Un documento «No pagado» o cancelado no se puede enviar por ningún medio.
   la verificación pública de lo ya emitido sigue funcionando.
 - **Configuración → Grupos de permisos**: lo que puede hacer en cada módulo todo un grupo. Vienen dos para empezar,
   **Secretarias** y **Mantenimiento**; se cambian o se borran (solo si ya no tienen personas).
-- **Configuración → Usuarios → Editar**: en qué grupos está la persona y qué se le da además a ella sola. Todo se suma: lo
-  que da un grupo se quita en el grupo.
+- **Configuración → Usuarios → Editar**: en qué grupos está la persona, y qué se le da o se le quita a ella sola: cualquier
+  permiso o formato que dé su grupo se le puede desmarcar sin cambiar a los demás. Lo quitado gana siempre. Al quitarle un
+  formato a quien emite «todos», los que se creen después ya no le llegan solos: se le marcan.
+- **Configurar Trámites** (`configura_tramites`): abre Tipos de documento, Vacaciones y Puestos y firmas a quien no es
+  administrador, y nada más. Es delicado: ahí se cambia lo que dicen los documentos y quién los firma.
 - El panel `/admin/` no depende de los módulos: ahí el administrador siempre ve los datos.
 
 **Agregar un módulo** (programación): su app de Django en `INSTALLED_APPS`; su renglón en `backend/acceso/modulos.py`
@@ -500,11 +504,11 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/documentos/{folio}/pdf/` | El PDF tal como se emitió (siempre el mismo archivo). **No se entrega** si el documento está «No pagado» (402) o cancelado (409); con Pagado, Beca o Sin costo sí. Al registrar el pago se habilita |
 | `GET /api/reportes/resumen/` | **Solo admin**: conteos del periodo (`desde`, `hasta` = `AAAA-MM-DD`, inclusivos; `tipo` = id; todo opcional). Fechas al revés o inválidas: 400 |
 | `GET /api/reportes/documentos.xlsx` | **Solo admin**: el mismo periodo en Excel (hojas «Resumen» y «Documentos») |
-| `POST /api/gestion/tipos/` | **Solo admin**: crea un documento (`nombre`, opcional `copiar_de` = id de otro tipo); nace con `activo=false` |
-| `POST /api/gestion/tipos/{id}/vista-previa/`, `…/vista-previa-pdf/` | **Solo admin**: con `{"cuerpo": "…"}` devuelve la hoja con datos de ejemplo (JSON) o su PDF; no crea documentos ni gasta folio. 400 con la lista de problemas del texto |
-| `POST /api/gestion/tipos/{id}/orden-campos/` | **Solo admin**: `{"ids": [...]}` con todos los campos del tipo, en el orden nuevo |
-| `POST/PATCH/DELETE /api/gestion/campos/` | **Solo admin**: campos de un documento (`tipo_documento`, `clave`, `etiqueta`, `tipo`, `opciones`, `requerido`, `valor_inicial`). 409 si no se puede quitar (documentos emitidos o texto que lo usa) |
-| `/api/gestion/usuarios/`, `/carreras/`, `/planes/`, `/tipos/` | **Solo admin**: la gestión de la pantalla Administración (listar, crear y `PATCH`; no hay `DELETE`: se desactiva). Usuario: `username`, `first_name`, `last_name`, `email`, `es_admin`, `is_active`, `password`, `grupos`, `permisos`. 400 con el motivo por campo |
+| `POST /api/gestion/tipos/` | **Admin o «Configurar»**: crea un documento (`nombre`, opcional `copiar_de` = id de otro tipo); nace con `activo=false` |
+| `POST /api/gestion/tipos/{id}/vista-previa/`, `…/vista-previa-pdf/` | **Admin o «Configurar»**: con `{"cuerpo": "…"}` devuelve la hoja con datos de ejemplo (JSON) o su PDF; no crea documentos ni gasta folio. 400 con la lista de problemas del texto |
+| `POST /api/gestion/tipos/{id}/orden-campos/` | **Admin o «Configurar»**: `{"ids": [...]}` con todos los campos del tipo, en el orden nuevo |
+| `POST/PATCH/DELETE /api/gestion/campos/` | **Admin o «Configurar»**: campos de un documento (`tipo_documento`, `clave`, `etiqueta`, `tipo`, `opciones`, `requerido`, `valor_inicial`). 409 si no se puede quitar (documentos emitidos o texto que lo usa) |
+| `/api/gestion/usuarios/`, `/carreras/`, `/planes/`, `/tipos/` | **Solo admin** (`/tipos/`, `/vacaciones/` y `/puestos/`, también «Configurar»): la gestión de la pantalla Administración (listar, crear y `PATCH`; no hay `DELETE`: se desactiva). Usuario: `username`, `first_name`, `last_name`, `email`, `es_admin`, `is_active`, `password`, `grupos`, `permisos`. 400 con el motivo por campo |
 | `GET /api/gestion/alumnos/` | **Solo admin**: alumnos paginados (50), con `estado` = `activos` (por defecto), `por_clasificar`, `egresados`, `bajas` o `todos`, y `q` (matrícula que empieza así o parte del nombre, sin importar acentos ni Ñ) |
 | `GET /api/gestion/alumnos/resumen/` | **Solo admin**: cuántos hay en cada estado y la última carga del padrón |
 | `PATCH /api/gestion/alumnos/{id}/` | **Solo admin**: cambia solo `estado` (`activo`, `egresado`, `baja`, `por_clasificar`) |
@@ -618,7 +622,8 @@ usa. Falta repetir la prueba en modo producción cuando se instale.
 - Lo que nadie dio, no se puede: toda cuenta y todo grupo nacen sin permisos, y todo módulo nuevo llega apagado.
 - Cambiar la contraseña cierra las sesiones que esa cuenta tenga abiertas.
 - Todo exige sesión, salvo el portal de verificación (código de 12 caracteres no adivinable, con límite de
-  consultas). Los permisos y los módulos se revisan en el servidor, no solo en el menú; solo el administrador configura o cambia la fecha.
+  consultas). Los permisos y los módulos se revisan en el servidor, no solo en el menú; solo el administrador da permisos o
+  cambia la fecha, y solo él o quien tenga «Configurar» cambia los tipos de documento, las vacaciones y quién firma.
 - Tokens de 15 min (renovables 8 h); los sin firma o firmados con otra clave se rechazan. Límite de intentos de
   inicio de sesión por minuto: 10 por usuario y 20 por IP (la facultad sale a internet con una sola), y 10 y 10 en
   el formulario de `/admin/login/`;

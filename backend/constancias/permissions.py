@@ -17,6 +17,17 @@ class EsAdministrador(BasePermission):
         )
 
 
+class ConfiguraTramites(BasePermission):
+    """El administrador o quien tiene permiso para configurar Trámites."""
+
+    message = "No tienes permiso para configurar Trámites."
+
+    def has_permission(self, request, view) -> bool:
+        """Lo deciden los permisos del usuario."""
+        usuario = request.user
+        return usuario.is_authenticated and permisos_de(usuario).configura_tramites
+
+
 class PuedeCancelar(BasePermission):
     """El administrador o un perfil con permiso para cancelar."""
 

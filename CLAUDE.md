@@ -11,6 +11,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   `docker-compose.yml` del servidor con `DOMINIO` = la IP, y una tarea de `cron` que baja `develop` cada minuto (lo que
   se sube a `develop` le llega solo). Lo está probando: falta su visto bueno.
   Si se recarga la página mientras el servidor reinicia, la sesión se conserva y sale un aviso para reintentar.
+- **También ahora:** la persona quiere pulir **Trámites**. Ya está en `develop` y lo va a probar en la HP: una pestaña que no sale en el menú no se abre por su dirección; permiso «Configurar»
+  (tipos, vacaciones y puestos sin ser administrador); y a cada persona se le puede quitar un permiso o un formato aunque lo
+  dé su grupo.
 - **Sigue:** el módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1). No se ha escrito nada de su código.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).

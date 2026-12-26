@@ -74,9 +74,10 @@ export default function Usuarios() {
         </button>
       </div>
       <p className="ayuda">
-        El <strong>personal</strong> puede lo que le dan sus grupos, más lo que le marques en
-        Editar. Los <strong>administradores</strong> ven todo, cancelan y administran. Un usuario no
-        se borra (sus documentos quedan a su nombre): se apaga su interruptor.
+        El <strong>personal</strong> puede lo que le dan sus grupos. En Editar le das o le quitas
+        algo solo a esa persona, por ejemplo un formato. Los <strong>administradores</strong> ven
+        todo, cancelan y administran. Un usuario no se borra (sus documentos quedan a su nombre): se
+        apaga su interruptor.
       </p>
       {error && <p className="error">{error}</p>}
       {datos && (

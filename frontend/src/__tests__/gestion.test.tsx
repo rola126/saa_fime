@@ -309,7 +309,7 @@ describe('Usuarios', () => {
     })
   })
 
-  it('una cuenta nueva nace sin nada; lo que da su grupo sale marcado y fijo', async () => {
+  it('una cuenta nueva nace sin nada; lo que da su grupo sale marcado y se le puede quitar', async () => {
     const llamadas = simular((m, r, c) =>
       m === 'POST' ? json(usuario({ id: 9 }), 201) : lista(m, r, c),
     )
@@ -320,12 +320,83 @@ describe('Usuarios', () => {
     expect(panel.queryByLabelText('Cancelar documentos')).not.toBeInTheDocument()
     fireEvent.click(await panel.findByLabelText('Secretarias'))
     expect(panel.getByLabelText('Cancelar documentos')).toBeChecked()
-    expect(panel.getByLabelText('Cancelar documentos')).toBeDisabled()
+    fireEvent.click(panel.getByLabelText('Cancelar documentos'))
+    expect(panel.getByLabelText('Cancelar documentos')).not.toBeChecked()
+    expect(
+      panel.getByText('El grupo Secretarias lo da; a esta persona se le quitó.'),
+    ).toBeInTheDocument()
     fireEvent.change(panel.getByLabelText('Usuario'), { target: { value: 'nueva' } })
     fireEvent.change(panel.getByLabelText(/^Contraseña/), { target: { value: 'Clave-larga-2026' } })
     fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
     await screen.findByText('Se creó el usuario «nueva».')
-    expect(llamadas[0].cuerpo).toMatchObject({ grupos: [7], permisos: NINGUNO })
+    expect(llamadas[0].cuerpo).toMatchObject({
+      grupos: [7],
+      permisos: { ...NINGUNO, quitados: ['puede_cancelar'] },
+    })
+  })
+
+  it('se le quita un formato que da su grupo, y se le puede devolver', async () => {
+    const formatos = [
+      { id: 1, nombre: 'Constancia' },
+      { id: 2, nombre: 'Kárdex' },
+      { id: 3, nombre: 'Carta laboral', para_empleados: true },
+    ]
+    const editar = async (grupo: Partial<GrupoPermisos>, tocar: string[]) => {
+      const llamadas = simular((m, r, c) =>
+        m === 'PATCH'
+          ? json(usuario({ id: 2 }))
+          : r === '/gestion/tipos/'
+            ? json(formatos)
+            : r === '/gestion/grupos/'
+              ? json([{ ...SECRETARIAS, ...grupo }])
+              : r === '/gestion/usuarios/'
+                ? json([usuario({ id: 2, grupos: [7], permisos: NINGUNO })])
+                : lista(m, r, c),
+      )
+      const { unmount } = pintar(<Usuarios />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Editar sec1' }))
+      const panel = within(screen.getByRole('dialog'))
+      expect(await panel.findByLabelText('Emitir Kárdex')).toBeChecked()
+      // los de empleados van con su propio permiso
+      expect(panel.queryByLabelText('Emitir Carta laboral')).not.toBeInTheDocument()
+      for (const etiqueta of tocar) fireEvent.click(panel.getByLabelText(etiqueta))
+      const marcado = (e: string) => panel.getByLabelText<HTMLInputElement>(e).checked
+      const quedan = ['Emitir todos', 'Emitir Constancia', 'Emitir Kárdex'].map(marcado)
+      fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
+      await screen.findByText('Se guardaron los cambios de «sec1».')
+      unmount()
+      const { quitados, documentos, documentos_quitados } = llamadas[0].cuerpo.permisos as Permisos
+      return { quedan, quitados, documentos, documentos_quitados }
+    }
+
+    // el grupo da todos: quedan los demás, uno por uno
+    const todos = { todos_los_documentos: true }
+    expect(await editar(todos, ['Emitir Kárdex'])).toEqual({
+      quedan: [false, true, false],
+      quitados: ['todos_los_documentos'],
+      documentos: [1],
+      documentos_quitados: [],
+    })
+    expect(await editar(todos, ['Emitir Kárdex', 'Emitir todos'])).toEqual({
+      quedan: [true, true, true],
+      quitados: [],
+      documentos: [],
+      documentos_quitados: [],
+    })
+    // el grupo los da uno por uno: se anota solo el quitado
+    const sueltos = { documentos: [1, 2] }
+    expect(await editar(sueltos, ['Emitir Kárdex'])).toEqual({
+      quedan: [false, true, false],
+      quitados: [],
+      documentos: [],
+      documentos_quitados: [2],
+    })
+    expect(await editar(sueltos, ['Emitir Kárdex', 'Emitir Kárdex'])).toEqual({
+      quedan: [false, true, true],
+      quitados: [],
+      documentos: [],
+      documentos_quitados: [],
+    })
   })
 
   it('restablece la contraseña cuando se escribe una nueva', async () => {

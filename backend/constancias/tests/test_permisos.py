@@ -86,7 +86,10 @@ class PermisosTest(TestCase):
                 "documentos": [],
                 "usa_mantenimiento": False,
                 "empleados": False,
+                "configura_tramites": False,
                 "mantenimiento": False,
+                "quitados": [],
+                "documentos_quitados": [],
             },
         )
         cliente = self.cliente(sec)

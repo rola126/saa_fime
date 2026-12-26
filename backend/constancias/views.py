@@ -67,6 +67,7 @@ class PerfilView(APIView):
                     "emite": perfil.emite_algo,
                     "cancela": perfil.puede_cancelar,
                     "ve_reportes": perfil.ve_reportes,
+                    "configura": perfil.configura_tramites,
                     "mantenimiento": perfil.mantenimiento,
                 },
                 "correo_configurado": settings.CORREO_ACTIVO,

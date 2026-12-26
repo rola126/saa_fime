@@ -18,6 +18,7 @@ export interface Area {
 }
 
 const admin = (p: Perfil) => p.es_admin
+const configura = (p: Perfil) => p.es_admin || p.permisos?.configura
 
 /** El menú: un área por módulo, con la misma clave que en `acceso/modulos.py`. */
 const AREAS: Area[] = [
@@ -29,9 +30,9 @@ const AREAS: Area[] = [
       { a: '/documentos', texto: 'Documentos' },
       { a: '/emitir', texto: 'Nuevo documento', ve: (p) => p.permisos?.emite !== false },
       { a: '/reportes', texto: 'Reportes', ve: (p) => p.es_admin || p.permisos?.ve_reportes },
-      { a: '/administracion/tipos', texto: 'Tipos de documento', ve: admin },
-      { a: '/administracion/vacaciones', texto: 'Vacaciones', ve: admin },
-      { a: '/administracion/puestos', texto: 'Puestos y firmas', ve: admin },
+      { a: '/administracion/tipos', texto: 'Tipos de documento', ve: configura },
+      { a: '/administracion/vacaciones', texto: 'Vacaciones', ve: configura },
+      { a: '/administracion/puestos', texto: 'Puestos y firmas', ve: configura },
     ],
     rutas: ['/documento/'],
   },
@@ -90,5 +91,8 @@ export const NINGUNO: Permisos = {
   ve_todo: false,
   ve_reportes: false,
   empleados: false,
+  configura_tramites: false,
   mantenimiento: false,
+  quitados: [],
+  documentos_quitados: [],
 }

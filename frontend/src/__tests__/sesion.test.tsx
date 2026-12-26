@@ -242,7 +242,7 @@ describe('menú', () => {
     guardarSesion('a', 'r')
     servidor().modulos = ['mantenimiento']
     abrir('/emitir')
-    expect(await screen.findByText(/Este módulo está apagado/)).toBeInTheDocument()
+    expect(await screen.findByText(/su módulo está apagado/)).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Trámites' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Nombre completo')).not.toBeInTheDocument()
   })

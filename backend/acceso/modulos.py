@@ -57,6 +57,10 @@ MODULOS = (
             ("ve_todo", "Ver los documentos de todos (si no, solo los que emite)"),
             ("ve_reportes", "Ver reportes y descargar Excel"),
             ("empleados", "Emitir y ver documentos de empleados"),
+            (
+                "configura_tramites",
+                "Configurar: tipos de documento, vacaciones, y puestos y firmas",
+            ),
         ),
         de_fabrica=True,
     ),
