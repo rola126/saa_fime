@@ -163,7 +163,7 @@ export interface Permisos {
   configura_tramites: boolean
   /** Ver y atender las fallas de todos. */
   mantenimiento: boolean
-  /** Dar por pagada una ficha, anularlo y ver el corte. */
+  /** Validar pagos, conciliarlos, anularlos y ver el corte. */
   confirma_pagos: boolean
   /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
   quitados?: Interruptor[]
@@ -551,12 +551,12 @@ export type SituacionFicha = 'por_pagar' | 'por_rastrear' | 'vencida' | 'pagada'
 
 export const SITUACION_FICHA: Record<SituacionFicha, string> = {
   por_pagar: 'Por pagar',
-  por_rastrear: 'Por rastrear',
+  por_rastrear: 'Por validar',
   vencida: 'Vencida',
-  pagada: 'Pagada',
+  pagada: 'Validada',
 }
 
-/** Un depósito confirmado para una ficha; con `anulado`, ya no cuenta. */
+/** Lo que se validó que se pagó de una ficha; con `anulado`, ya no cuenta. */
 export interface PagoDeFicha {
   id: number
   fecha: string
@@ -568,8 +568,16 @@ export interface PagoDeFicha {
   motivo_anulacion: string
   anulado_por: string | null
   anulado: string | null
-  /** El renglón del banco que lo comprueba, si ya se subió y se concilió. */
-  deposito: { descripcion: string; archivo: string; subido: string; subido_por: string } | null
+  /** El renglón del banco: con él está conciliado; sin él, solo validado. */
+  deposito: {
+    fecha: string
+    descripcion: string
+    archivo: string
+    subido: string
+    subido_por: string
+    /** Vacío si se ligó solo, por su folio. */
+    conciliado_por: string | null
+  } | null
 }
 
 /** La hoja con la que el alumno paga en el banco. */
@@ -609,7 +617,9 @@ export interface DocumentoDeFicha {
 /** Lo que ha pagado un alumno, sin lo anulado. */
 export interface HistorialDePagos {
   alumno: FichaDePago['alumno']
+  /** Todo lo validado; de eso, `conciliado` ya está en el banco. */
   total: string
+  conciliado: string
   pagos: {
     ficha: number
     referencia: string
@@ -617,20 +627,27 @@ export interface HistorialDePagos {
     fecha: string
     monto: string
     clave: string
+    conciliado: boolean
   }[]
   /** Marcado «Pagado» en Trámites, sin ficha: no se sabe el monto. */
   a_mano: DocumentoDeFicha[]
 }
 
-interface Cobrado {
+export interface Cobrado {
   pagos: number
   total: string
 }
 
+/** Lo que ya está en el banco y lo que solo se validó: nunca se suman juntos. */
+export interface Separado {
+  conciliado: Cobrado
+  validado: Cobrado
+}
+
 /** Lo cobrado en un periodo, por la fecha del depósito y sin lo anulado. */
-export interface CorteDePagos extends Cobrado {
-  por_concepto: (Cobrado & { id: number; nombre: string })[]
-  por_mes: (Cobrado & { mes: string; dias: (Cobrado & { fecha: string })[] })[]
+export interface CorteDePagos extends Separado {
+  por_concepto: (Separado & { id: number; nombre: string })[]
+  por_mes: (Separado & { mes: string; dias: (Separado & { fecha: string })[] })[]
 }
 
 /** Lo que se elige al decir de quién es un depósito. */
@@ -640,9 +657,12 @@ export interface FichaCorta {
   matricula: string
   concepto: string
   monto: string
+  /** El día del pago, si ya se validó. */
+  validado: string | null
+  clave: string
 }
 
-/** Un depósito del banco que todavía no comprueba ningún pago. */
+/** Un ingreso del banco que falta conciliar. */
 export interface DepositoLibre {
   id: number
   fecha: string
@@ -650,20 +670,34 @@ export interface DepositoLibre {
   descripcion: string
   /** La ficha que parece ser la suya. */
   propuesta: number | null
-  porque: 'folio' | 'referencia' | 'matricula' | 'nombre' | 'a_mano' | 'monto' | 'varias' | ''
+  porque: 'folio' | 'referencia' | 'matricula' | 'nombre' | 'validado' | 'monto' | 'varias' | ''
 }
 
-/** Los depósitos de un periodo contra los pagos. */
+/** Un ingreso ya conciliado: de qué ficha es o, si no es de un alumno, qué fue. */
+export interface DepositoConciliado {
+  id: number
+  fecha: string
+  monto: string
+  descripcion: string
+  ficha: number | null
+  alumno: string
+  concepto: string
+  conciliado_por: string | null
+}
+
+/** Los ingresos de la cuenta en un periodo y los pagos que faltan en ella. */
 export interface Conciliacion {
   /** El día del depósito más nuevo que se ha subido. */
   ultimo: string | null
   banco: Cobrado
   conciliado: Cobrado
-  sin_dueno: Cobrado
-  libres: DepositoLibre[]
-  por_pagar: FichaCorta[]
-  /** Confirmados a mano que ningún depósito subido comprueba. */
-  sin_deposito: (FichaCorta & { fecha: string; clave: string })[]
+  falta: Cobrado
+  /** Lo que solo se validó: su depósito no está en el banco. */
+  validado: Cobrado
+  por_conciliar: DepositoLibre[]
+  /** De dónde se elige: lo que falta validar y lo validado que falta conciliar. */
+  fichas: FichaCorta[]
+  sin_conciliar: FichaCorta[]
 }
 
 /** Qué pasó al subir los movimientos del banco. */

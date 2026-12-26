@@ -66,7 +66,7 @@ class Ficha(models.Model):
 
     @property
     def pago(self):
-        """La confirmación vigente, o ``None``."""
+        """Lo que se validó, o ``None``; si está en el banco, tiene su depósito."""
         return next((p for p in self.pagos.all() if p.anulado is None), None)
 
     @property
@@ -99,7 +99,7 @@ class FotoTicket(models.Model):
 
 
 class Pago(models.Model):
-    """Un depósito del estado de cuenta que alguien confirmó para una ficha."""
+    """Lo que una persona validó que se pagó de una ficha."""
 
     ficha = models.ForeignKey(Ficha, on_delete=models.PROTECT, related_name="pagos")
     fecha = models.DateField()
@@ -110,7 +110,7 @@ class Pago(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
     confirmado = models.DateTimeField(default=timezone.now)
-    # Una confirmación equivocada no se borra: se anula.
+    # Una validación equivocada no se borra: se anula.
     motivo_anulacion = models.CharField(max_length=300, blank=True)
     anulado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="+"
@@ -138,7 +138,10 @@ class Pago(models.Model):
 
 
 class Deposito(models.Model):
-    """Un depósito tal como lo dio el banco: la evidencia del pago que comprueba."""
+    """Un ingreso de la cuenta, tal como lo dio el banco.
+
+    Se concilia con el pago que comprueba o, si no es de un alumno, diciendo qué fue.
+    """
 
     fecha = models.DateField()
     monto = models.DecimalField(max_digits=10, decimal_places=2)
@@ -153,8 +156,15 @@ class Deposito(models.Model):
     pago = models.OneToOneField(
         Pago, on_delete=models.PROTECT, null=True, related_name="deposito"
     )
+    concepto = models.CharField(max_length=200, blank=True)  # qué fue, si no hay pago
+    conciliado = models.DateTimeField(null=True)
+    # Vacío si se ligó solo, por su folio.
+    conciliado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="+"
+    )
 
     class Meta:
+        ordering = ["-fecha", "-monto", "pk"]
         constraints = [
             models.UniqueConstraint(
                 fields=["fecha", "monto", "orden"], name="deposito_una_sola_vez"

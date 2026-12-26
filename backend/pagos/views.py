@@ -32,6 +32,7 @@ from .serializers import (
     AvisoPublicoSerializer,
     AvisoSerializer,
     ConceptoSerializer,
+    ConciliadoSerializer,
     ConciliarSerializer,
     ConfirmarSerializer,
     DocumentoSerializer,
@@ -45,9 +46,9 @@ from .serializers import (
 
 
 class ConfirmaPagos(IsAuthenticated):
-    """El administrador o quien tiene permiso para confirmar pagos."""
+    """El administrador o quien tiene permiso para validar pagos."""
 
-    message = "No tienes permiso para confirmar pagos."
+    message = "No tienes permiso para validar pagos."
 
     def has_permission(self, request, view) -> bool:
         """Lo deciden los permisos del usuario."""
@@ -78,7 +79,7 @@ class ConceptoViewSet(
 class FichaViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
 ):
-    """Hacer fichas, buscarlas y confirmar que se pagaron."""
+    """Hacer fichas, buscarlas y validar que se pagaron."""
 
     lookup_value_regex = r"\d+"
     serializer_class = FichaSerializer
@@ -91,6 +92,7 @@ class FichaViewSet(
             "pagos__confirmado_por",
             "pagos__anulado_por",
             "pagos__deposito__subido_por",
+            "pagos__deposito__conciliado_por",
             # solo cuáles hay: los bytes se piden aparte
             Prefetch("fotos", FotoTicket.objects.defer("imagen")),
         )
@@ -110,12 +112,14 @@ class FichaViewSet(
                 | Q(folio_ticket__iexact=junto)
             )
         pagada = Exists(Pago.objects.filter(ficha=OuterRef("pk"), anulado=None))
+        conciliada = Exists(Deposito.objects.filter(pago__ficha=OuterRef("pk")))
         ahora = timezone.now()
         return {
             "por_pagar": qs.filter(~pagada, avisada=None, vence__gt=ahora),
             "por_rastrear": qs.filter(~pagada, avisada__isnull=False),
             "vencida": qs.filter(~pagada, avisada=None, vence__lte=ahora),
-            "pagada": qs.filter(pagada),
+            "validada": qs.filter(pagada, ~conciliada),
+            "conciliada": qs.filter(conciliada),
         }.get(params.get("estado"), qs)
 
     def _respuesta(self, pk, **extra) -> Response:
@@ -202,7 +206,7 @@ class FichaViewSet(
 
     @action(detail=True, methods=["post"], permission_classes=[ConfirmaPagos])
     def confirmar(self, request, pk=None):
-        """La da por pagada; si algo no cuadra, exige el motivo."""
+        """Valida que se pagó; si algo no cuadra, exige el motivo."""
         entrada = ConfirmarSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         pago = services.confirmar_pago(
@@ -221,7 +225,7 @@ class FichaViewSet(
 
     @action(detail=True, methods=["post"], permission_classes=[ConfirmaPagos])
     def anular(self, request, pk=None):
-        """Deshace una confirmación equivocada; el registro se conserva."""
+        """Deshace una validación equivocada; el registro se conserva."""
         entrada = AnularSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         services.anular_pago(self.get_object(), request.user, **entrada.validated_data)
@@ -241,10 +245,13 @@ class HistorialView(APIView):
     """Todo lo que ha pagado un alumno, sin lo anulado."""
 
     def get(self, request, matricula):
-        """Lo confirmado con ficha y, aparte, lo marcado a mano en Trámites."""
+        """Lo validado con ficha y, aparte, lo marcado a mano en Trámites."""
         alumno = get_object_or_404(Alumno, matricula=matricula)
         pagos = Pago.objects.filter(ficha__alumno=alumno, anulado=None)
-        total = pagos.aggregate(total=Sum("monto", default=0))["total"]
+        total = pagos.aggregate(
+            validado=Sum("monto", default=0),
+            conciliado=Sum("monto", filter=Q(deposito__isnull=False), default=0),
+        )
         permisos = permisos_de(request.user)
         a_mano = Documento.objects.none()
         if "tramites" in modulos_de(permisos):  # con las mismas reglas que allá
@@ -257,9 +264,12 @@ class HistorialView(APIView):
         return Response(
             {
                 "alumno": AlumnoSerializer(alumno).data,
-                "total": f"{total:.2f}",
+                "total": f"{total['validado']:.2f}",
+                "conciliado": f"{total['conciliado']:.2f}",
                 "pagos": PagoHechoSerializer(
-                    pagos.select_related("ficha__concepto").order_by("-fecha", "-id"),
+                    pagos.select_related("ficha__concepto")
+                    .annotate(conciliado=Q(deposito__isnull=False))
+                    .order_by("-fecha", "-id"),
                     many=True,
                 ).data,
                 "a_mano": DocumentoSerializer(
@@ -270,7 +280,7 @@ class HistorialView(APIView):
 
 
 class CorteView(APIView):
-    """Cuánto se cobró en un periodo; es de quien confirma los pagos."""
+    """Cuánto se cobró en un periodo; es de quien valida los pagos."""
 
     permission_classes = [ConfirmaPagos]
 
@@ -282,7 +292,7 @@ class CorteView(APIView):
 
 
 class ConciliacionView(APIView):
-    """Los depósitos del banco contra los pagos confirmados."""
+    """Qué pagos ya están en la cuenta del banco, y cuáles solo se validaron."""
 
     permission_classes = [ConfirmaPagos]
     parser_classes = [MultiPartParser]
@@ -307,18 +317,39 @@ class ConciliacionView(APIView):
         return Response({**cargado, "sin_fecha": sin_fecha[:10]})
 
 
-class DepositoView(APIView):
-    """Decir de quién es un depósito."""
+class DepositoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """Los depósitos ya conciliados; y conciliar uno, o deshacerlo."""
 
     permission_classes = [ConfirmaPagos]
+    serializer_class = ConciliadoSerializer
+    lookup_value_regex = r"\d+"
 
-    def post(self, request, pk):
-        """Confirma el pago de esa ficha con el depósito, o liga el ya confirmado."""
-        deposito = get_object_or_404(Deposito, pk=pk)
+    def get_queryset(self):
+        """Todos; en la lista, los conciliados de ese periodo."""
+        qs = Deposito.objects.select_related("pago__ficha__alumno", "conciliado_por")
+        if self.action != "list":
+            return qs
+        entrada = PeriodoSerializer(data=self.request.query_params)
+        entrada.is_valid(raise_exception=True)
+        return qs.filter(conciliacion.en(**entrada.validated_data)).exclude(
+            conciliado=None
+        )
+
+    @action(detail=True, methods=["post"])
+    def conciliar(self, request, pk=None):
+        """Con la ficha que paga o, si no es de un alumno, con lo que fue."""
         entrada = ConciliarSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
-        conciliacion.conciliar(deposito, usuario=request.user, **entrada.validated_data)
-        return Response({"ficha": entrada.validated_data["ficha"].pk})
+        conciliacion.conciliar(
+            self.get_object(), request.user, **entrada.validated_data
+        )
+        return Response(self.get_serializer(self.get_object()).data)
+
+    @action(detail=True, methods=["post"])
+    def deshacer(self, request, pk=None):
+        """Se concilió con quien no era; la validación de su ficha no cambia."""
+        conciliacion.deshacer(self.get_object())
+        return Response(self.get_serializer(self.get_object()).data)
 
 
 class AvisoView(APIView):

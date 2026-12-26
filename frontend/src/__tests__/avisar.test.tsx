@@ -67,7 +67,7 @@ describe('El alumno avisa que ya pagó', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Avisar que ya pagué' }))
     // En revisión no es pagada, y ya no se puede avisar otra vez.
     expect(await screen.findByText(/En revisión.*Todavía no es un comprobante/)).toBeInTheDocument()
-    expect(screen.queryByText('Encontramos tu pago')).toBeNull()
+    expect(screen.queryByText('La Facultad revisó tu pago')).toBeNull()
     expect(screen.queryByRole('heading', { name: '¿Cómo pagaste?' })).toBeNull()
     expect(enviados).toEqual([{ forma: 'spei', folio: 'MBAN01' }])
     expect(pedidas.every((p) => p.endsWith('/pagos/avisos/ABCDEFGHJKMN/'))).toBe(true)
@@ -115,7 +115,7 @@ describe('El alumno avisa que ya pagó', () => {
 
   it('una pagada ya no pide avisar', async () => {
     abrir('/avisar/ABCDEFGHJKMN', respuesta({ ...FICHA, situacion: 'pagada' }))
-    expect(await screen.findByText('Encontramos tu pago')).toBeInTheDocument()
+    expect(await screen.findByText('La Facultad revisó tu pago')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tu pago')
     expect(screen.queryByText('Avisaste que ya pagaste')).toBeNull() // la confirmaron sin aviso
     expect(screen.queryByRole('heading', { name: '¿Cómo pagaste?' })).toBeNull()

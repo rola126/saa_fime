@@ -131,7 +131,7 @@ function Avance({ ficha, codigo }: { ficha: AvisoDePago; codigo: string }) {
           },
           {
             contacto: pagada ? 'cerrado' : avisada ? 'abierto' : 'apagado',
-            titulo: pagada ? 'Encontramos tu pago' : 'La Facultad revisa tu pago',
+            titulo: pagada ? 'La Facultad revisó tu pago' : 'La Facultad revisa tu pago',
             contenido: avisada && !pagada && (
               <p>
                 En revisión. Lo buscamos en el horario de atención de la Facultad: vuelve a abrir
@@ -141,7 +141,7 @@ function Avance({ ficha, codigo }: { ficha: AvisoDePago; codigo: string }) {
           },
           {
             contacto: pagada ? 'cerrado' : 'apagado',
-            titulo: 'Pago confirmado',
+            titulo: 'Pago validado',
             contenido:
               ficha.documento &&
               (ficha.documento.listo ? (

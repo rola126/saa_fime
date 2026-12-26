@@ -12,18 +12,21 @@ export default function HistorialPagos() {
     'No se pudo cargar el historial de ese alumno.',
   )
   if (!datos) return <p className={error && 'error'}>{error || 'Cargando…'}</p>
-  const { alumno, total, pagos, a_mano } = datos
+  const { alumno, total, conciliado, pagos, a_mano } = datos
   return (
     <>
       <h1>{alumno.nombre}</h1>
       <p>
         Matrícula {alumno.matricula}.{' '}
         {pagos.length > 0 ? (
-          <strong>
-            Ha pagado {pesos(total)} en {pagos.length} {pagos.length === 1 ? 'pago' : 'pagos'}.
-          </strong>
+          <>
+            <strong>
+              Ha pagado {pesos(total)} en {pagos.length} {pagos.length === 1 ? 'pago' : 'pagos'}.
+            </strong>{' '}
+            Ya conciliado con el banco: {pesos(conciliado)}.
+          </>
         ) : (
-          'Todavía no tiene pagos confirmados.'
+          'Todavía no tiene pagos validados.'
         )}
       </p>
       {pagos.length > 0 && (
@@ -34,6 +37,7 @@ export default function HistorialPagos() {
               <th>Qué pagó</th>
               <th>Monto</th>
               <th>Folio o clave de rastreo</th>
+              <th>En el banco</th>
               <th>Ficha</th>
             </tr>
           </thead>
@@ -44,6 +48,7 @@ export default function HistorialPagos() {
                 <td data-label="Qué pagó">{p.concepto}</td>
                 <td data-label="Monto">{pesos(p.monto)}</td>
                 <td data-label="Folio o clave de rastreo">{p.clave}</td>
+                <td data-label="En el banco">{p.conciliado ? 'Conciliado' : 'Falta'}</td>
                 <td data-label="Ficha">
                   <Link className="folio" to={`/pagos/${p.ficha}`}>
                     {p.referencia}

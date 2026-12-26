@@ -33,7 +33,7 @@ class FichaAdmin(SoloLectura):
 
 @admin.register(Pago)
 class PagoAdmin(SoloLectura):
-    """Las confirmaciones, también las anuladas."""
+    """Los pagos validados, también los anulados."""
 
     list_display = ("ficha", "fecha", "monto", "clave", "confirmado_por", "anulado")
     list_filter = ("fecha",)

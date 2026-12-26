@@ -2,11 +2,21 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
-import { erroresDeFormulario, listaDeErrores } from '../api/errores'
+import { erroresDeFormulario, listaDeErrores, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { alReves, consultaReporte, periodoDe } from '../api/reportes'
-import type { CargaDelBanco, Conciliacion as Estado, DepositoLibre, FichaCorta } from '../api/types'
+import type { Periodo } from '../api/reportes'
+import type {
+  CargaDelBanco,
+  Cobrado,
+  Conciliacion as Estado,
+  DepositoConciliado,
+  DepositoLibre,
+  FichaCorta,
+  Pagina,
+} from '../api/types'
 import { useDatos } from '../api/useDatos'
+import Paginacion from '../components/Paginacion'
 import CamposPeriodo from '../components/administracion/CamposPeriodo'
 import { Campo } from '../components/administracion/Formulario'
 import { useAvisar } from '../components/administracion/contextoAvisos'
@@ -18,14 +28,14 @@ const PORQUE: Record<DepositoLibre['porque'], string> = {
   referencia: 'El depósito trae su número de ficha.',
   matricula: 'El depósito trae su matrícula.',
   nombre: 'El depósito trae su nombre.',
-  a_mano: 'Ya se confirmó a mano, con ese día y ese monto.',
+  validado: 'Ya se validó, con ese día y ese monto.',
   monto: 'Solo coincide el monto: compáralo con su ticket.',
   varias: 'Puede ser de más de uno: búscalo tú.',
   '': 'No se sabe de quién es.',
 }
-const cuantos = (n: number) => `${n} ${n === 1 ? 'depósito' : 'depósitos'}`
+const AJENO = 'ajeno' // lo que se elige si el ingreso no es de un alumno
 
-/** Los depósitos que dio el banco contra los pagos: el sistema propone y la persona confirma. */
+/** Los ingresos de la cuenta: el sistema propone de quién es cada uno y la persona concilia. */
 export default function Conciliacion() {
   const [periodo, setPeriodo] = useState(() => periodoDe('mes'))
   const { datos, error, enCurso, recargar } = useDatos<Estado>(
@@ -40,9 +50,9 @@ export default function Conciliacion() {
     <>
       <h1>Conciliación</h1>
       <p className="ayuda">
-        Baja los movimientos de la cuenta en el banco, en Excel, y súbelos aquí. El sistema dice de
-        quién parece ser cada depósito y tú confirmas; el renglón del banco queda guardado como
-        evidencia de ese pago. Los retiros y el saldo no se guardan.
+        Un pago se concilia cuando su depósito aparece en la cuenta del banco; mientras tanto, solo
+        está validado. Baja del banco los movimientos en Excel y súbelos aquí: el sistema dice de
+        quién parece ser cada ingreso y tú confirmas. Los retiros y el saldo no se guardan.
       </p>
       <SubirMovimientos
         onSubidos={(r) => {
@@ -55,6 +65,7 @@ export default function Conciliacion() {
       {error && <p className="error">{error}</p>}
       {datos && !alReves(periodo) && (
         <div className={enCurso ? 'resultado cargando' : 'resultado'}>
+          <h2>En la cuenta del banco</h2>
           <p>
             {datos.ultimo
               ? `El último depósito subido es del ${soloDia(datos.ultimo)}.`
@@ -63,13 +74,12 @@ export default function Conciliacion() {
           {datos.ultimo && (
             <>
               <div className="cifras">
-                <Cifra de="En el banco" {...datos.banco} />
-                <Cifra de="Ya conciliado" {...datos.conciliado} />
-                <Cifra de="Falta decir de quién es" {...datos.sin_dueno} />
+                <Cifra de="Ingresos" cobrado={datos.banco} />
+                <Cifra de="Conciliado" cobrado={datos.conciliado} />
+                <Cifra de="Por conciliar" cobrado={datos.falta} />
               </div>
-              <h2>Depósitos por conciliar</h2>
-              {datos.libres.length === 0 ? (
-                <p className="vacio">No falta ninguno en estas fechas.</p>
+              {datos.por_conciliar.length === 0 ? (
+                <p className="vacio">No falta conciliar ninguno en estas fechas.</p>
               ) : (
                 <table className="tabla-responsiva en-bloque">
                   <thead>
@@ -80,48 +90,59 @@ export default function Conciliacion() {
                     </tr>
                   </thead>
                   <tbody>
-                    {datos.libres.map((d) => (
-                      <Deposito key={d.id} deposito={d} estado={datos} onCambio={recargar} />
+                    {datos.por_conciliar.map((d) => (
+                      <Deposito key={d.id} deposito={d} fichas={datos.fichas} onCambio={recargar} />
                     ))}
                   </tbody>
                 </table>
               )}
-              <h2>Pagos confirmados que no están en el banco</h2>
-              {datos.sin_deposito.length === 0 ? (
-                <p className="vacio">Todos tienen su depósito.</p>
-              ) : (
-                <>
-                  <p className="ayuda">
-                    Se confirmaron a mano y ningún depósito subido los comprueba. Revisa su folio y
-                    su fecha; si fue un error, anúlalo en su ficha.
-                  </p>
-                  <table className="tabla-responsiva">
-                    <thead>
-                      <tr>
-                        <th>Alumno</th>
-                        <th>Concepto</th>
-                        <th>Fecha</th>
-                        <th>Monto</th>
-                        <th>Folio o clave</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {datos.sin_deposito.map((p) => (
-                        <tr key={p.id}>
-                          <td data-label="Alumno">
-                            <Link to={`/pagos/${p.id}`}>{p.alumno}</Link>
-                            <span className="sub">{p.matricula}</span>
-                          </td>
-                          <td data-label="Concepto">{p.concepto}</td>
-                          <td data-label="Fecha">{soloDia(p.fecha)}</td>
-                          <td data-label="Monto">{pesos(p.monto)}</td>
-                          <td data-label="Folio o clave">{p.clave}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </>
+              {datos.conciliado.pagos > 0 && (
+                <Conciliados
+                  key={consultaReporte(periodo.desde, periodo.hasta, '')}
+                  periodo={periodo}
+                  cuantos={datos.conciliado.pagos}
+                  onCambio={recargar}
+                />
               )}
+            </>
+          )}
+          <h2>Solo validados</h2>
+          <p className="ayuda">
+            Alguien revisó que se pagaron, pero su depósito no está en los movimientos que se han
+            subido: no están conciliados.
+          </p>
+          {datos.sin_conciliar.length === 0 ? (
+            <p className="vacio">No hay ninguno en estas fechas.</p>
+          ) : (
+            <>
+              <div className="cifras">
+                <Cifra de="Sin conciliar" cobrado={datos.validado} />
+              </div>
+              <table className="tabla-responsiva">
+                <thead>
+                  <tr>
+                    <th>Alumno</th>
+                    <th>Concepto</th>
+                    <th>Fecha</th>
+                    <th>Monto</th>
+                    <th>Folio o clave</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {datos.sin_conciliar.map((p) => (
+                    <tr key={p.id}>
+                      <td data-label="Alumno">
+                        <Link to={`/pagos/${p.id}`}>{p.alumno}</Link>
+                        <span className="sub">{p.matricula}</span>
+                      </td>
+                      <td data-label="Concepto">{p.concepto}</td>
+                      <td data-label="Fecha">{p.validado && soloDia(p.validado)}</td>
+                      <td data-label="Monto">{pesos(p.monto)}</td>
+                      <td data-label="Folio o clave">{p.clave}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </>
           )}
         </div>
@@ -130,14 +151,101 @@ export default function Conciliacion() {
   )
 }
 
-function Cifra({ de, pagos, total }: { de: string; pagos: number; total: string }) {
+function Cifra({ de, cobrado }: { de: string; cobrado: Cobrado }) {
   return (
     <div className="cifra">
-      <strong>{pesos(total)}</strong>
+      <strong>{pesos(cobrado.total)}</strong>
       <span>
-        {de}: {cuantos(pagos)}
+        {de}: {cobrado.pagos}
       </span>
     </div>
+  )
+}
+
+interface ConciliadosProps {
+  periodo: Periodo
+  cuantos: number
+  onCambio: () => void
+}
+
+/** Lo ya conciliado en el periodo; se pide al abrirlo. */
+function Conciliados({ periodo, cuantos, onCambio }: ConciliadosProps) {
+  const [abierto, setAbierto] = useState(false)
+  const [pagina, setPagina] = useState(1)
+  const consulta = consultaReporte(periodo.desde, periodo.hasta, '')
+  // `cuantos` no lo usa el servidor: al conciliar otro, cambia y se vuelve a pedir.
+  const { datos, error } = useDatos<Pagina<DepositoConciliado>>(
+    abierto
+      ? `/pagos/depositos/${consulta}${consulta ? '&' : '?'}page=${pagina}&de=${cuantos}`
+      : null,
+    'No se pudo cargar lo conciliado.',
+  )
+  const avisar = useAvisar()
+
+  async function deshacer(d: DepositoConciliado) {
+    try {
+      await api.post(`/pagos/depositos/${d.id}/deshacer/`, {})
+      avisar(
+        d.ficha
+          ? 'Ya no está conciliado. La ficha sigue validada: si no se pagó, anúlala.'
+          : 'Ya no está conciliado.',
+      )
+      setPagina(1)
+      onCambio()
+    } catch (e) {
+      avisar(primerMensaje(e), 'error')
+    }
+  }
+
+  return (
+    <details className="mes ancho" onToggle={(e) => setAbierto(e.currentTarget.open)}>
+      <summary>
+        <strong>Ver lo ya conciliado</strong>
+      </summary>
+      {error && <p className="error">{error}</p>}
+      {datos && (
+        <>
+          <table className="tabla-responsiva en-bloque">
+            <thead>
+              <tr>
+                <th>Depósito</th>
+                <th>Monto</th>
+                <th>De quién es</th>
+              </tr>
+            </thead>
+            <tbody>
+              {datos.results.map((d) => (
+                <tr key={d.id}>
+                  <td data-label="Depósito">
+                    {soloDia(d.fecha)}
+                    <span className="sub">{d.descripcion}</span>
+                  </td>
+                  <td data-label="Monto">{pesos(d.monto)}</td>
+                  <td data-label="De quién es">
+                    {d.ficha ? <Link to={`/pagos/${d.ficha}`}>{d.alumno}</Link> : d.concepto}
+                    <span className="sub">
+                      {d.conciliado_por
+                        ? `Concilió ${d.conciliado_por}`
+                        : 'Se concilió por su folio'}
+                    </span>
+                    <p className="acciones">
+                      <button
+                        className="btn secundario pequeno"
+                        aria-label={`Deshacer la conciliación de ${d.alumno || d.concepto}`}
+                        onClick={() => void deshacer(d)}
+                      >
+                        Deshacer
+                      </button>
+                    </p>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <Paginacion pagina={pagina} total={datos.count} onCambio={setPagina} />
+        </>
+      )}
+    </details>
   )
 }
 
@@ -201,39 +309,42 @@ function SubirMovimientos({ onSubidos }: { onSubidos: (r: CargaDelBanco) => void
 }
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
-const enTexto = (f: FichaCorta) => `${f.alumno}, ${f.matricula}: ${f.concepto}, ${pesos(f.monto)}`
+const enTexto = (f: FichaCorta) =>
+  `${f.alumno}, ${f.matricula}: ${f.concepto}, ${pesos(f.monto)}${f.validado ? `, validado el ${soloDia(f.validado)}` : ''}`
 
 interface DepositoProps {
   deposito: DepositoLibre
-  estado: Estado
+  fichas: FichaCorta[]
   onCambio: () => void
 }
 
-/** Un depósito: de quién parece ser, con su botón; o se busca en la lista. */
-function Deposito({ deposito: d, estado, onCambio }: DepositoProps) {
+/** Un depósito: de quién parece ser, con su botón; o se busca, o se escribe qué fue. */
+function Deposito({ deposito: d, fichas, onCambio }: DepositoProps) {
   const [buscando, setBuscando] = useState(false)
   const [elegida, setElegida] = useState('')
   const [motivo, setMotivo] = useState('')
+  const [concepto, setConcepto] = useState('')
   const [errores, setErrores] = useState(SIN_ERRORES)
   const [guardando, setGuardando] = useState(false)
   const avisar = useAvisar()
-  // Lo confirmado a mano solo puede ser este depósito si es del mismo día y monto.
-  const confirmadas = estado.sin_deposito.filter((p) => p.fecha === d.fecha && p.monto === d.monto)
-  const propuesta = [...estado.por_pagar, ...confirmadas].find((f) => f.id === d.propuesta)
+  const porValidar = fichas.filter((f) => !f.validado)
+  // Lo ya validado solo puede ser este depósito si es del mismo monto.
+  const validadas = fichas.filter((f) => f.validado && f.monto === d.monto)
+  const propuesta = fichas.find((f) => f.id === d.propuesta)
 
-  async function confirmar(ficha: number) {
+  async function conciliar(cuerpo: { ficha: number; motivo: string } | { concepto: string }) {
     setGuardando(true)
     setErrores(SIN_ERRORES)
     try {
-      await api.post(`/pagos/depositos/${d.id}/`, { ficha, motivo })
-      avisar('Depósito conciliado: esa ficha quedó pagada.')
+      await api.post(`/pagos/depositos/${d.id}/conciliar/`, cuerpo)
+      avisar('Quedó conciliado.')
       onCambio()
     } catch (e) {
       const nuevos = erroresDeFormulario(e)
       setErrores(nuevos)
       // No cuadra con la propuesta: se abre el formulario para escribir por qué se acepta.
-      if (nuevos.campos.motivo) {
-        setElegida(String(ficha))
+      if (nuevos.campos.motivo && 'ficha' in cuerpo) {
+        setElegida(String(cuerpo.ficha))
         setBuscando(true)
       }
       setGuardando(false)
@@ -250,15 +361,18 @@ function Deposito({ deposito: d, estado, onCambio }: DepositoProps) {
       <td data-label="De quién es">
         {propuesta && !buscando && <strong>{enTexto(propuesta)}</strong>}
         {!buscando && (
-          <span className="sub">{PORQUE[propuesta || !d.propuesta ? d.porque : '']}</span>
+          <span className="sub">
+            {PORQUE[propuesta || !d.propuesta ? d.porque : '']}
+            {propuesta && !propuesta.validado && ' Falta validarlo: al conciliarlo queda validado.'}
+          </span>
         )}
         {buscando ? (
           <form
             className="edicion"
-            aria-label="De quién es el depósito"
+            aria-label="Conciliar el depósito"
             onSubmit={(e) => {
               e.preventDefault()
-              void confirmar(Number(elegida))
+              void conciliar(elegida === AJENO ? { concepto } : { ficha: Number(elegida), motivo })
             }}
           >
             <Campo etiqueta="Ficha de pago" error={errores.campos.ficha}>
@@ -273,10 +387,21 @@ function Deposito({ deposito: d, estado, onCambio }: DepositoProps) {
                 autoFocus
               >
                 <option value="">Elige al alumno</option>
-                <Opciones titulo="Por pagar" fichas={estado.por_pagar} />
-                <Opciones titulo="Ya confirmadas a mano" fichas={confirmadas} />
+                <option value={AJENO}>No es de un alumno</option>
+                <Opciones titulo="Ya validados" fichas={validadas} />
+                <Opciones titulo="Por validar" fichas={porValidar} />
               </select>
             </Campo>
+            {elegida === AJENO && (
+              <Campo etiqueta="¿Qué fue?" error={errores.campos.concepto}>
+                <input
+                  value={concepto}
+                  maxLength={200}
+                  onChange={(e) => setConcepto(e.target.value)}
+                  required
+                />
+              </Campo>
+            )}
             {(errores.campos.motivo || motivo) && (
               <Campo etiqueta="¿Por qué se acepta?" error={errores.campos.motivo}>
                 <input
@@ -289,7 +414,7 @@ function Deposito({ deposito: d, estado, onCambio }: DepositoProps) {
             )}
             <div className="acciones">
               <button className="btn" disabled={guardando}>
-                Es de este alumno
+                Conciliar
               </button>
               <button
                 type="button"
@@ -310,7 +435,7 @@ function Deposito({ deposito: d, estado, onCambio }: DepositoProps) {
               <button
                 className="btn pequeno"
                 disabled={guardando}
-                onClick={() => void confirmar(propuesta.id)}
+                onClick={() => void conciliar({ ficha: propuesta.id, motivo })}
               >
                 Sí, es suyo
               </button>

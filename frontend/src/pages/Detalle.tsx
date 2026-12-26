@@ -168,12 +168,12 @@ export default function Detalle() {
           {ficha ? (
             <p>
               Se cobra con la ficha {ficha.referencia},{' '}
-              {SITUACION_FICHA[ficha.situacion].toLowerCase()}. El pago se confirma ahí y este
+              {SITUACION_FICHA[ficha.situacion].toLowerCase()}. El pago se valida ahí y este
               documento se libera solo. Si ya no se va a cobrar así, quítalo de su ficha.
             </p>
           ) : (
             <p>
-              El alumno la paga y avisa desde su celular. Al confirmar el pago, este documento se
+              El alumno la paga y avisa desde su celular. Al validar el pago, este documento se
               libera solo.
             </p>
           )}
@@ -187,7 +187,7 @@ export default function Detalle() {
       )}
       {conFicha && fichas.error && <p className="error">{fichas.error}</p>}
 
-      {/* Con ficha se confirma allá: marcarlo aquí la dejaría sin pagar. */}
+      {/* Con ficha se valida allá: marcarlo aquí la dejaría sin pagar. */}
       {doc.lleva_pago && registraPago && !ficha && !esperando && (
         <>
           <h2>Control de pago</h2>

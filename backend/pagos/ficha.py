@@ -131,8 +131,7 @@ def generar_ficha(ficha: Ficha, pagina: str) -> bytes:
         _aviso(ficha, pagina),
         Spacer(1, 6),
         Paragraph(
-            "Esta ficha no comprueba el pago: la Facultad lo confirma con su estado de "
-            "cuenta.",
+            "Esta ficha no comprueba el pago: lo valida la Facultad.",
             ETIQUETA,
         ),
     ]

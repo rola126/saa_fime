@@ -9,7 +9,7 @@ en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de
 |---|---|---|---|
 | Hecho | Trámites | Constancias y otros documentos | — |
 | Hecho | Mantenimiento (fallas) | Reportar una falla y seguirla | — |
-| **1** | **Pagos de alumnos** | Recibos, confirmar depósitos y ver quién no ha pagado | `servicios_alumnos-_fime` |
+| **1** | **Pagos de alumnos** | Fichas, validar que se pagaron, conciliar con el banco y ver quién no ha pagado | `servicios_alumnos-_fime` |
 | 2 | Extracurriculares | Actividades, asistencia, horas y el reporte avanzado | `sistema-ae` |
 | 3 | Mantenimiento: órdenes e insumos | Órdenes de trabajo y lo que se gasta en cada una | El módulo de fallas |
 | 4 | Horarios | Control escolar arma el horario de cada semestre | `sistema-horarios` |
@@ -17,6 +17,7 @@ en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de
 | 6 | Portal de los alumnos | Que el alumno entre con su propia cuenta | `servicios_alumnos-_fime` |
 | 7 | Cursos en línea y diplomados | Inscribirse, estudiar y terminar con constancia | Pagos, Trámites y el portal |
 | 8 | Badges | Insignias que cualquiera puede comprobar | La verificación con QR de Trámites |
+| Por acordar | Contabilidad de la FIME | Conciliar los ingresos **y los egresos** de la cuenta, como el banco de Dolibarr | La conciliación de Pagos |
 
 **Por qué este orden.** Pagos y Extracurriculares ya están resueltos en otros sistemas y no dependen de nada. Docentes va
 después de Horarios porque de ahí sale qué materias da cada quien. El portal de los alumnos es un tema aparte, pero los
@@ -29,10 +30,14 @@ cuando haya tres o cuatro con datos reales.
 
 **Primera versión:** lo que hace el personal, y que el alumno avise que ya pagó. Lo demás del alumno espera al portal.
 
-**Cómo se confirma** (lo decidió la persona el 26 de diciembre de 2026): el banco no manda nada. La facultad sube el estado de
+**Cómo se valida** (lo decidió la persona el 26 de diciembre de 2026): el banco no manda nada. La facultad sube el estado de
 cuenta y coteja contra él y contra los tickets en físico que traen los alumnos. Por SPEI no hay ticket: el alumno avisa con
 su clave de rastreo y la persona lo rastrea; sin ella, dos transferencias iguales el mismo día no se distinguen. Siempre
-confirma una persona.
+valida una persona.
+
+**Validar no es conciliar** (también lo decidió ese día): **validar** es que una persona revisó que se pagó, y con eso se libera
+la constancia; **conciliar** es que el depósito ya aparece en la cuenta del banco. Si no está en la cuenta, no se concilia. Van
+separados en todo el módulo (ficha, lista, historial y corte) y nunca se suman juntos.
 
 **Sin referencia en el banco** (la persona lo confirmó con Banorte el 26 de diciembre de 2026): no dejan ponerla. La ficha solo
 trae la CLABE y la cuenta: SPEI, o ventanilla o practicaja. Los 15 dígitos quedan como **número de ficha**, de uso interno. El
@@ -40,9 +45,9 @@ paso 2 propone sobre todo por el folio del ticket o la clave de rastreo, la matr
 
 | Paso | Qué | Estado |
 |---|---|---|
-| 1 | Conceptos y precios, fichas, el aviso del alumno (SPEI o foto del ticket), y confirmar o anular a mano | Hecho; falta el visto bueno |
+| 1 | Conceptos y precios, fichas, el aviso del alumno (SPEI o foto del ticket), y validar o anular a mano | Hecho; falta el visto bueno |
 | 1 | Lo que pidió al probarlo: la ficha desde la constancia, el historial de cada alumno y el corte de caja | Hecho; falta el visto bueno |
-| 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona confirma | Hecho con archivos inventados; falta probarlo con uno de Banorte |
+| 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona concilia; lo solo validado, aparte | Hecho con archivos inventados; falta probarlo con uno de Banorte |
 | 3 | Depósitos sin identificar o por devolver, sin pagar, y documentos por elaborar | Pendiente |
 
 **Ticket:** para saber de quién es, el alumno escribe atrás su nombre y matrícula, o lo firma por enfrente. Las indicaciones
@@ -50,20 +55,21 @@ salen junto a donde se sube la foto y en la ficha impresa.
 
 **Aviso del alumno** (lo pidió la persona el 26 de diciembre de 2026, para validar más rápido): con el QR o el código de su
 ficha abre `/avisar`, sin cuenta, y escribe la clave de rastreo de su SPEI o sube su ticket con el folio. Se le contesta «en revisión», nunca
-«pagado», hasta que una persona confirma. El código es al azar porque el número de ficha se puede adivinar. También puede
+«pagado», hasta que una persona lo valida. El código es al azar porque el número de ficha se puede adivinar. También puede
 avisar en la ventanilla de su secretaria. Si no se puede validar, se rechaza con un motivo (de una lista o escrito a mano), el
 alumno lo lee ahí y avisa otra vez.
 
 **Conciliación** (la pidió ese mismo día): se suben los movimientos que se bajan del banco. Según una guía de Banorte, salen en
 «Consulta de movimientos» → «Exportar», en Excel (csv) o texto; no se pudo confirmar qué columnas traen, así que se buscan
-por su título y, si no se encuentran, el sistema dice qué títulos vio. El lector está en `backend/pagos/banco.py`.
+por su título y, si no se encuentran, el sistema dice qué títulos vio. El lector está en `backend/pagos/banco.py`. Aquí solo entran los
+ingresos; los egresos los pidió para la contabilidad (sección 9).
 
 **Auditorías** (lo dijo ese día): cada ingreso necesita su **recibo oficial** y sus evidencias; factura no. La evidencia ya queda
-junta en la ficha: el renglón del banco, la foto del ticket, quién confirmó y la constancia. El recibo oficial falta: hay que
+junta en la ficha: el renglón del banco, la foto del ticket, quién validó, quién concilió y la constancia. El recibo oficial falta: hay que
 saber si lo da la Universidad y aquí se guarda, o si lo hace este sistema, con qué formato, folio y firma.
 
 **Entrega de la constancia** (también lo pidió ese día): la hace la secretaria, como siempre, y la deja «No pagada»; en la
-ficha elige cuál se entrega. Al confirmar el pago se libera sola y el alumno la descarga en `/avisar`. Solo se automatizó la
+ficha elige cuál se entrega. Al validar el pago se libera sola y el alumno la descarga en `/avisar`. Solo se automatizó la
 entrega: que el sistema la redacte sin que nadie la revise se propuso no hacerlo, porque un dato mal saldría ya en un
 documento oficial.
 
@@ -168,6 +174,17 @@ usan el correo del padrón y si hay matrículas de más de 8 dígitos.
 para comprobarla, como los documentos con QR.
 
 **Por confirmar:** qué insignias habrá y con qué criterio se da cada una.
+
+## 9. Contabilidad de la FIME
+
+Lo pidió la persona el 26 de diciembre de 2026: aquí se van a **conciliar los ingresos y los egresos** de la cuenta, como en el
+banco de Dolibarr: cada movimiento que aparece en la cuenta se liga con lo que es.
+
+- La conciliación de Pagos ya resuelve los ingresos. Para los egresos hay que leer también la columna de retiros
+  (`backend/pagos/banco.py`) y tener con qué ligarlos: el gasto y su comprobante.
+
+**Por confirmar:** qué lugar le toca entre los módulos, qué gastos se registran, qué comprobante lleva cada uno y quién los
+autoriza.
 
 ## Cuándo está terminado un módulo
 

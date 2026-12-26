@@ -16,6 +16,7 @@ from pagos.models import Deposito, Ficha, Pago
 from .test_pagos import RUTA, BaseDePagos
 
 CONCILIACION = "/api/pagos/conciliacion/"
+DEPOSITOS = "/api/pagos/depositos/"
 HOY = timezone.localdate()
 
 
@@ -100,7 +101,7 @@ class ConciliacionTest(BaseDePagos):
 
     def conciliar(self, deposito, ficha, usuario=None, **extra):
         return self.cliente(usuario or self.caja).post(
-            f"/api/pagos/depositos/{deposito.pk}/",
+            f"{DEPOSITOS}{deposito.pk}/conciliar/",
             {"ficha": ficha["id"], **extra},
             format="json",
         )
@@ -112,7 +113,7 @@ class ConciliacionTest(BaseDePagos):
         self.assertEqual(r.status_code, 200, r.data)
 
     def propuestas(self):
-        return [(d["propuesta"], d["porque"]) for d in self.estado()["libres"]]
+        return [(d["propuesta"], d["porque"]) for d in self.estado()["por_conciliar"]]
 
     def test_solo_es_de_quien_confirma_pagos(self):
         ficha = self.ficha()
@@ -153,7 +154,7 @@ class ConciliacionTest(BaseDePagos):
         self.assertEqual(pago["deposito"]["subido_por"], "caja")
         estado = self.estado()
         self.assertEqual(estado["conciliado"], {"pagos": 1, "total": "80.00"})
-        self.assertEqual(estado["sin_dueno"], {"pagos": 0, "total": "0.00"})
+        self.assertEqual(estado["falta"], {"pagos": 0, "total": "0.00"})
         self.assertTrue(Evento.objects.filter(accion="Concilió un depósito").exists())
         # Ese depósito ya no paga otra ficha.
         self.assertEqual(self.conciliar(deposito, otra).status_code, 400)
@@ -210,31 +211,69 @@ class ConciliacionTest(BaseDePagos):
         pago = Pago.objects.get()
         self.assertEqual((pago.monto, pago.deposito), (Decimal("75.00"), deposito))
 
-    def test_lo_confirmado_a_mano_se_liga_solo_por_su_folio(self):
-        ficha = self.ficha()
-        self.confirmar(ficha, clave="MBAN-0123")
-        # Mientras no se suba ese día no se puede decir que falte.
-        self.assertEqual(self.estado()["sin_deposito"], [])
-        self.subir_banco((0, "SPEI MBAN 0123", "80"))
-        self.assertEqual(Deposito.objects.get().pago.ficha_id, ficha["id"])
-        # Y al revés: primero el estado de cuenta y luego la confirmación a mano.
-        otra = self.ficha(matricula="25059813")
-        self.subir_banco((0, "SPEI MBAN 0123", "80"), (0, "SPEI BNET 777", "80"))
-        self.confirmar(otra, clave="BNET777")
-        self.assertEqual(self.estado()["conciliado"]["pagos"], 2)
+    def situaciones(self, ficha):
+        """En qué listas de fichas sale, y qué dice su historial."""
+        cliente = self.cliente(self.sec)
+        listas = [
+            estado
+            for estado in ("por_rastrear", "validada", "conciliada")
+            if cliente.get(RUTA, {"estado": estado, "q": ficha["referencia"]}).data[
+                "count"
+            ]
+        ]
+        ruta = f"/api/pagos/alumnos/{ficha['alumno']['matricula']}/pagos/"
+        datos = cliente.get(ruta).data
+        return listas, datos["total"], datos["conciliado"]
 
-    def test_lo_confirmado_sin_el_folio_del_banco_se_propone_y_se_liga(self):
+    def test_validar_no_concilia_y_lo_que_no_esta_en_el_banco_queda_aparte(self):
         ficha = self.ficha()
         self.confirmar(ficha, clave="TICKET-1")
-        self.subir_banco((0, "EFECTIVO", "80"), (0, "EFECTIVO", "95"))
+        # Validada: su constancia se libera, pero no cuenta como conciliada.
+        self.assertEqual(self.situaciones(ficha), (["validada"], "80.00", "0.00"))
+        self.subir_banco((0, "OTRA COSA", "500"))
         estado = self.estado()
-        self.assertEqual([p["id"] for p in estado["sin_deposito"]], [ficha["id"]])
-        self.assertEqual(self.propuestas()[1], (ficha["id"], "a_mano"))
+        self.assertEqual(estado["validado"], {"pagos": 1, "total": "80.00"})
+        self.assertEqual(estado["conciliado"], {"pagos": 0, "total": "0.00"})
+        self.assertEqual([p["id"] for p in estado["sin_conciliar"]], [ficha["id"]])
+
+        self.subir_banco((0, "SPEI TICKET-1", "80"))
+        self.assertEqual(self.situaciones(ficha), (["conciliada"], "80.00", "80.00"))
+        estado = self.estado()
+        self.assertEqual(estado["validado"], {"pagos": 0, "total": "0.00"})
+        self.assertEqual(estado["conciliado"], {"pagos": 1, "total": "80.00"})
+        self.assertEqual(estado["sin_conciliar"], [])
+
+    def test_si_el_deposito_ya_estaba_al_validar_se_liga_por_su_folio(self):
+        ficha = self.ficha()
+        self.subir_banco((0, "SPEI BNET 777", "80"))
+        self.confirmar(ficha, clave="BNET777")
+        self.assertEqual(Deposito.objects.get().pago.ficha_id, ficha["id"])
+
+    def test_lo_validado_se_propone_y_solo_se_concilia_con_el_mismo_monto(self):
+        ficha = self.ficha()
+        self.confirmar(ficha, clave="TICKET-1")
+        self.subir_banco((0, "EFECTIVO", "80"), (0, "EFECTIVO TICKET-1", "95"))
+        self.assertEqual(self.propuestas(), [(None, ""), (ficha["id"], "validado")])
         de_80, de_95 = Deposito.objects.order_by("monto")
         self.assertEqual(self.conciliar(de_95, ficha).status_code, 400)
         self.assertEqual(self.conciliar(de_80, ficha).status_code, 200)
         self.assertEqual(Pago.objects.count(), 1)
-        self.assertEqual(self.estado()["sin_deposito"], [])
+        self.assertEqual(self.situaciones(ficha)[0], ["conciliada"])
+
+    def test_si_el_banco_lo_puso_otro_dia_se_propone_y_se_concilia(self):
+        ficha = self.ficha()
+        ayer = (HOY - timedelta(1)).isoformat()
+        self.confirmar(ficha, clave="TICKET-1", fecha=ayer)
+        self.subir_banco((0, "SPEI TICKET-1", "80"))
+        self.assertEqual(self.propuestas(), [(ficha["id"], "folio")])
+        # Aunque se vea solo el día del depósito, lo validado el día anterior se ofrece.
+        hoy = HOY.isoformat()
+        datos = self.estado(desde=hoy, hasta=hoy)
+        self.assertEqual(datos["sin_conciliar"], [])
+        self.assertEqual(datos["fichas"][0]["validado"], HOY - timedelta(1))
+        r = self.conciliar(Deposito.objects.get(), ficha)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.estado(desde=hoy)["conciliado"]["pagos"], 1)
 
     def test_al_anular_el_deposito_vuelve_a_quedar_sin_dueno(self):
         ficha = self.ficha()
@@ -242,9 +281,48 @@ class ConciliacionTest(BaseDePagos):
         self.conciliar(Deposito.objects.get(), ficha)
         r = self.anular(ficha, Pago.objects.get().pk)
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(self.estado()["sin_dueno"]["pagos"], 1)
+        self.assertEqual(self.estado()["falta"]["pagos"], 1)
         r = self.conciliar(Deposito.objects.get(), ficha)
         self.assertEqual(r.status_code, 200)
+
+    def conciliados(self, usuario=None, **periodo):
+        return self.cliente(usuario or self.caja).get(DEPOSITOS, periodo)
+
+    def test_un_ingreso_que_no_es_de_un_alumno_se_concilia_diciendo_que_fue(self):
+        self.subir_banco((0, "TRASPASO RECTORIA", "5000"), (0, "EFECTIVO", "80"))
+        ingreso = Deposito.objects.get(monto=5000)
+        ruta = f"{DEPOSITOS}{ingreso.pk}/conciliar/"
+        caja = self.cliente(self.caja)
+        for datos in ({}, {"concepto": " "}, {"concepto": "A", "ficha": 1}):
+            with self.subTest(datos):
+                self.assertEqual(caja.post(ruta, datos).status_code, 400)
+        r = caja.post(ruta, {"concepto": "Apoyo de rectoría"})
+        self.assertEqual((r.status_code, r.data["ficha"]), (200, None))
+        self.assertEqual(caja.post(ruta, {"concepto": "Otra"}).status_code, 400)
+
+        self.assertFalse(Pago.objects.exists())  # no se cobró nada a un alumno
+        self.assertEqual(self.estado()["conciliado"]["total"], "5000.00")
+        fila = self.conciliados().data["results"][0]
+        self.assertEqual(fila["concepto"], "Apoyo de rectoría")
+        self.assertEqual(fila["conciliado_por"], "caja")
+        antes = (HOY - timedelta(1)).isoformat()
+        self.assertEqual(self.conciliados(hasta=antes).data["count"], 0)
+        self.assertEqual(self.conciliados(self.sec).status_code, 403)
+
+    def test_deshacer_la_conciliacion_no_quita_la_validacion(self):
+        ficha = self.ficha()
+        self.confirmar(ficha, clave="TICKET-1")
+        self.subir_banco((0, "SPEI TICKET-1", "80"))
+        fila = self.conciliados().data["results"][0]
+        self.assertEqual(
+            (fila["ficha"], fila["alumno"]), (ficha["id"], "Ana Peña Ruiz")
+        )
+        self.assertIsNone(fila["conciliado_por"])  # se ligó solo, por su folio
+        ruta = f"{DEPOSITOS}{fila['id']}/deshacer/"
+        self.assertEqual(self.cliente(self.sec).post(ruta).status_code, 403)
+        self.assertEqual(self.cliente(self.caja).post(ruta).status_code, 200)
+        self.assertEqual(self.situaciones(ficha), (["validada"], "80.00", "0.00"))
+        self.assertEqual(self.estado()["falta"]["pagos"], 1)
 
     def test_vaciar_las_pruebas_tambien_borra_los_depositos(self):
         self.subir_banco((0, "EFECTIVO", "80"))
@@ -257,7 +335,7 @@ class ConciliacionTest(BaseDePagos):
         vencio = timezone.now() - timedelta(days=5)
         Ficha.objects.update(vence=vencio, creada=vencio - timedelta(days=3))
         self.subir_banco((0, "EFECTIVO", "80"))
-        self.assertEqual([f["id"] for f in self.estado()["por_pagar"]], [ficha["id"]])
+        self.assertEqual([f["id"] for f in self.estado()["fichas"]], [ficha["id"]])
 
     def test_va_por_periodo_y_el_archivo_malo_no_guarda_nada(self):
         self.subir_banco((40, "A", "80"), (0, "B", "90"))

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { alReves, consultaReporte, periodoDe } from '../api/reportes'
-import type { CorteDePagos } from '../api/types'
+import type { Cobrado, CorteDePagos, Separado } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import CamposPeriodo from '../components/administracion/CamposPeriodo'
 import { mesLargo, soloDia } from '../utils/fecha'
@@ -9,7 +9,7 @@ import { pesos } from '../utils/pesos'
 const CADA_MINUTO = 60_000
 const cuantos = (n: number) => `${n} ${n === 1 ? 'pago' : 'pagos'}`
 
-/** Lo cobrado en un periodo: por concepto, y por mes con sus días. */
+/** Lo cobrado en un periodo, por concepto y por mes: lo conciliado, aparte de lo validado. */
 export default function Corte() {
   const [periodo, setPeriodo] = useState(() => periodoDe('mes'))
   const { datos, error, enCurso } = useDatos<CorteDePagos>(
@@ -21,21 +21,21 @@ export default function Corte() {
     <>
       <h1>Corte de caja</h1>
       <p className="ayuda">
-        Los pagos ya confirmados, por la fecha del depósito, igual que en el estado de cuenta. No
-        cuenta lo anulado ni lo que se marcó «Pagado» a mano en Trámites, que no trae monto.
+        Lo <strong>conciliado</strong> ya está en la cuenta del banco. Lo{' '}
+        <strong>solo validado</strong> se revisó con su ticket o su transferencia, pero su depósito
+        no está en los movimientos que se han subido. Solo cuenta lo que pagaron los alumnos, por la
+        fecha del depósito y sin lo anulado.
       </p>
       <CamposPeriodo periodo={periodo} onCambio={setPeriodo} />
       {error && <p className="error">{error}</p>}
       {datos && !alReves(periodo) && (
         <div className={enCurso ? 'resultado cargando' : 'resultado'}>
           <div className="cifras">
-            <div className="cifra">
-              <strong>{pesos(datos.total)}</strong>
-              <span>Cobrado en {cuantos(datos.pagos)}</span>
-            </div>
+            <Cifra de="Conciliado" cobrado={datos.conciliado} />
+            <Cifra de="Solo validado" cobrado={datos.validado} />
           </div>
-          {datos.pagos === 0 ? (
-            <p className="vacio">No hay pagos confirmados con depósito en estas fechas.</p>
+          {datos.por_mes.length === 0 ? (
+            <p className="vacio">No hay pagos en estas fechas.</p>
           ) : (
             <>
               <h2>Por concepto</h2>
@@ -48,8 +48,9 @@ export default function Corte() {
                 // Con un solo mes se ven sus días de una vez.
                 <details key={m.mes} className="mes" open={datos.por_mes.length === 1 || undefined}>
                   <summary>
-                    <strong>{mesLargo(m.mes)}</strong> <span>{cuantos(m.pagos)}</span>{' '}
-                    <strong>{pesos(m.total)}</strong>
+                    <strong>{mesLargo(m.mes)}</strong>{' '}
+                    <span>Conciliado {pesos(m.conciliado.total)}</span>{' '}
+                    <span>Solo validado {pesos(m.validado.total)}</span>
                   </summary>
                   <Tabla
                     titulo="Día"
@@ -65,11 +66,20 @@ export default function Corte() {
   )
 }
 
-interface Fila {
+function Cifra({ de, cobrado }: { de: string; cobrado: Cobrado }) {
+  return (
+    <div className="cifra">
+      <strong>{pesos(cobrado.total)}</strong>
+      <span>
+        {de}: {cuantos(cobrado.pagos)}
+      </span>
+    </div>
+  )
+}
+
+interface Fila extends Separado {
   clave: string | number
   texto: string
-  pagos: number
-  total: string
 }
 
 function Tabla({ titulo, filas }: { titulo: string; filas: Fila[] }) {
@@ -78,16 +88,20 @@ function Tabla({ titulo, filas }: { titulo: string; filas: Fila[] }) {
       <thead>
         <tr>
           <th>{titulo}</th>
-          <th>Pagos</th>
-          <th>Cobrado</th>
+          <th>Conciliado</th>
+          <th>Solo validado</th>
         </tr>
       </thead>
       <tbody>
         {filas.map((f) => (
           <tr key={f.clave}>
             <td>{f.texto}</td>
-            <td>{f.pagos}</td>
-            <td>{pesos(f.total)}</td>
+            {[f.conciliado, f.validado].map((c, i) => (
+              <td key={i}>
+                {pesos(c.total)}
+                <span className="sub">{cuantos(c.pagos)}</span>
+              </td>
+            ))}
           </tr>
         ))}
       </tbody>

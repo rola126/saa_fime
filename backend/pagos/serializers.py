@@ -45,10 +45,29 @@ class DepositoSerializer(serializers.ModelSerializer):
     """El renglón del banco que comprueba un pago, y de qué archivo salió."""
 
     subido_por = serializers.StringRelatedField()
+    conciliado_por = serializers.StringRelatedField()
 
     class Meta:
         model = Deposito
-        fields = ["descripcion", "archivo", "subido", "subido_por"]
+        fields = [
+            "fecha", "descripcion", "archivo", "subido", "subido_por", "conciliado",
+            "conciliado_por",
+        ]  # fmt: skip
+
+
+class ConciliadoSerializer(serializers.ModelSerializer):
+    """Un depósito ya conciliado: de qué ficha es, o qué fue."""
+
+    ficha = serializers.IntegerField(source="pago.ficha_id", default=None)
+    alumno = serializers.CharField(source="pago.ficha.alumno.nombre", default="")
+    conciliado_por = serializers.StringRelatedField()
+
+    class Meta:
+        model = Deposito
+        fields = [
+            "id", "fecha", "monto", "descripcion", "ficha", "alumno", "concepto",
+            "conciliado", "conciliado_por",
+        ]  # fmt: skip
 
 
 class PagoSerializer(serializers.ModelSerializer):
@@ -71,10 +90,13 @@ class PagoHechoSerializer(serializers.ModelSerializer):
 
     referencia = serializers.CharField(source="ficha.referencia")
     concepto = serializers.CharField(source="ficha.concepto.nombre")
+    conciliado = serializers.BooleanField()
 
     class Meta:
         model = Pago
-        fields = ["ficha", "referencia", "concepto", "fecha", "monto", "clave"]
+        fields = [
+            "ficha", "referencia", "concepto", "fecha", "monto", "clave", "conciliado",
+        ]  # fmt: skip
 
 
 class DocumentoSerializer(serializers.ModelSerializer):
@@ -218,7 +240,7 @@ class AvisoAlumnoSerializer(serializers.Serializer):
 
 
 class ConfirmarSerializer(serializers.Serializer):
-    """Lo que dice el estado de cuenta."""
+    """Lo que dice el ticket o el comprobante de la transferencia."""
 
     clave = FolioField()
     fecha = serializers.DateField()
@@ -248,7 +270,16 @@ class AnularSerializer(serializers.Serializer):
 
 
 class ConciliarSerializer(serializers.Serializer):
-    """De qué ficha es un depósito y, si no cuadra, por qué se acepta."""
+    """De qué ficha es (y por qué se acepta, si no cuadra), o qué fue."""
 
-    ficha = serializers.PrimaryKeyRelatedField(queryset=Ficha.objects.all())
+    ficha = serializers.PrimaryKeyRelatedField(
+        queryset=Ficha.objects.all(), required=False
+    )
     motivo = serializers.CharField(max_length=300, required=False, allow_blank=True)
+    concepto = serializers.CharField(max_length=200, required=False)
+
+    def validate(self, attrs):
+        """Una de las dos cosas."""
+        if ("ficha" in attrs) == ("concepto" in attrs):
+            raise serializers.ValidationError("Di de qué alumno es o qué fue.")
+        return attrs

@@ -1,8 +1,8 @@
-"""Hacer fichas, confirmar sus pagos a mano y anular una confirmación.
+"""Hacer fichas, validar que se pagaron y anular lo que se validó por error.
 
-El banco no avisa nada: una persona busca el depósito en el estado de cuenta, con el
-ticket que trae el alumno o, si fue por SPEI, rastreándolo. Lo que no se puede hacer
-sale como ``ValidationError``, junto a su campo.
+Validar no es conciliar: aquí una persona revisa el ticket o la transferencia; que el
+depósito esté en la cuenta del banco se ve aparte, en ``conciliacion.py``. Lo que no se
+puede hacer sale como ``ValidationError``, junto a su campo.
 """
 
 import re
@@ -12,6 +12,7 @@ from itertools import groupby
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q, Sum
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework.serializers import ValidationError
 
@@ -221,7 +222,10 @@ def anular_pago(ficha: Ficha, usuario, *, pago: int, motivo: str) -> None:
     ):
         msg = "Esta ficha cambió mientras la veías. Ciérrala y vuelve a abrirla."
         raise ValidationError({"detail": msg})
-    Deposito.objects.filter(pago=pago).update(pago=None)  # vuelve a estar sin dueño
+    # Su depósito vuelve a quedar por conciliar.
+    Deposito.objects.filter(pago=pago).update(
+        pago=None, conciliado=None, conciliado_por=None
+    )
     # El documento deja de entregarse, si lo pagó esta ficha y no otra cosa.
     Documento.objects.filter(ficha=ficha, recibo=ficha.referencia).update(
         estado_pago=Documento.Pago.PENDIENTE, recibo=""
@@ -231,38 +235,52 @@ def anular_pago(ficha: Ficha, usuario, *, pago: int, motivo: str) -> None:
 def corte(desde: date | None = None, hasta: date | None = None) -> dict:
     """Lo cobrado entre esos días de depósito (inclusive), sin lo anulado.
 
-    Va por concepto, y por mes con sus días, de lo más nuevo a lo más viejo.
+    Lo conciliado (su depósito está en el banco) y lo que solo se validó nunca se suman
+    juntos. Va por concepto, y por mes con sus días, de lo más nuevo a lo más viejo.
     """
+    # El día de lo conciliado es el del banco, para compararlo con el estado de cuenta.
     pagos = Pago.objects.filter(anulado=None).order_by()
+    pagos = pagos.annotate(dia=Coalesce("deposito__fecha", "fecha"))
     if desde:
-        pagos = pagos.filter(fecha__gte=desde)
+        pagos = pagos.filter(dia__gte=desde)
     if hasta:
-        pagos = pagos.filter(fecha__lte=hasta)
-    cuenta = {"pagos": Count("pk"), "total": Sum("monto")}
+        pagos = pagos.filter(dia__lte=hasta)
+    en_banco = Q(deposito__isnull=False)
+    cuenta = {
+        "conciliados": Count("pk", filter=en_banco),
+        "conciliado": Sum("monto", filter=en_banco, default=Decimal(0)),
+        "validados": Count("pk", filter=~en_banco),
+        "validado": Sum("monto", filter=~en_banco, default=Decimal(0)),
+    }
 
     def suma(filas) -> dict:
-        """Cuántos y cuánto, con el monto como lo manda el resto de la API."""
-        total = sum((f["total"] for f in filas), Decimal(0))
-        return {"pagos": sum(f["pagos"] for f in filas), "total": f"{total:.2f}"}
+        """Cuántos y cuánto de cada lado, con el monto como lo manda el resto."""
+        return {
+            lado: {
+                "pagos": sum(f[f"{lado}s"] for f in filas),
+                "total": f"{sum((f[lado] for f in filas), Decimal(0)):.2f}",
+            }
+            for lado in ("conciliado", "validado")
+        }
 
-    dias = list(pagos.values("fecha").annotate(**cuenta).order_by("-fecha"))
+    dias = list(pagos.values("dia").annotate(**cuenta).order_by("-dia"))
     nombre = "ficha__concepto__nombre"
     conceptos = pagos.values("ficha__concepto", nombre).annotate(**cuenta)
     meses = [
         (mes, list(filas))
-        for mes, filas in groupby(dias, key=lambda d: d["fecha"].replace(day=1))
+        for mes, filas in groupby(dias, key=lambda d: d["dia"].replace(day=1))
     ]
     return {
         **suma(dias),
         "por_concepto": [
             {"id": c["ficha__concepto"], "nombre": c[nombre], **suma([c])}
-            for c in conceptos.order_by("-total", nombre)
+            for c in conceptos.order_by(nombre)
         ],
         "por_mes": [
             {
                 "mes": mes,
                 **suma(filas),
-                "dias": [{"fecha": d["fecha"], **suma([d])} for d in filas],
+                "dias": [{"fecha": d["dia"], **suma([d])} for d in filas],
             }
             for mes, filas in meses
         ],

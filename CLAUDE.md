@@ -16,16 +16,18 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   la hoja antes de generar, de un documento cancelado hacer otro sin volver a capturar, avisar (sin impedirlo) si el alumno
   ya tiene uno igual de los últimos 30 días, y el permiso de caja para registrar pagos de otros.
 - **Ahora:** el módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1), por pasos. Hecho el 1; lo probó y pidió seguir
-  mejorándolo: conceptos y precios, fichas, y confirmar o anular a mano. El alumno avisa desde su celular, sin cuenta, con
+  mejorándolo: conceptos y precios, fichas, y validar o anular a mano. El alumno avisa desde su celular, sin cuenta, con
   el QR o el código de su ficha (`/avisar`): escribe la clave de rastreo de su SPEI o sube la foto de su ticket, marcado con
-  su nombre o su firma, y ve «en revisión» hasta que una persona confirma o lo rechaza con su motivo; también puede avisar
+  su nombre o su firma, y ve «en revisión» hasta que una persona lo valida o lo rechaza con su motivo; también puede avisar
   en la ventanilla de su secretaria. La constancia la hace antes la secretaria, «No pagada», y desde ahí le hace su ficha
-  con todo puesto; al confirmar se libera sola y el alumno la descarga ahí mismo. Banorte no deja poner referencia: los 15
+  con todo puesto; al validar se libera sola y el alumno la descarga ahí mismo. Banorte no deja poner referencia: los 15
   dígitos son solo el número de ficha. Cada alumno tiene su historial de lo que ha pagado, con su total (desde su ficha o en
   Alumnos), y caja tiene su corte: lo cobrado por concepto, por mes y por día, según la fecha del depósito.
-  Hecho el 2, la conciliación: se suben los movimientos del banco (Excel o texto), el sistema propone de quién es cada depósito
-  y una persona confirma; el renglón del banco queda como evidencia del pago. Falta probarla con un archivo real de Banorte
-  (no se conocen sus columnas) y su visto bueno.
+  Hecho el 2, la conciliación. **Validar no es conciliar**, y van separados en todo el módulo: validar es que una persona
+  revisó que se pagó (libera la constancia); conciliar, que el depósito ya está en la cuenta. Se suben los movimientos del
+  banco (Excel o texto), el sistema propone de quién es cada ingreso y una persona lo concilia; el renglón del banco queda
+  como evidencia. Los egresos son para el módulo de contabilidad (sección 9 del plan). Falta probarla con un archivo real de
+  Banorte (no se conocen sus columnas) y su visto bueno.
   Para sus auditorías necesita el **recibo oficial** y las evidencias de cada pago (factura no). Falta que diga si el recibo lo
   da la Universidad o lo hace el sistema, el horario de atención y cuánto tarda la revisión.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los

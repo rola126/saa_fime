@@ -67,10 +67,12 @@ const PAGADA: FichaDePago = {
       anulado_por: null,
       anulado: null,
       deposito: {
+        fecha: '2026-12-23',
         descripcion: 'SPEI R-2 ANA',
         archivo: 'dic.csv',
         subido: '2026-12-22T17:00:00Z',
         subido_por: 'caja',
+        conciliado_por: 'jefe',
       },
     },
     {
@@ -193,8 +195,8 @@ describe('Fichas de pago', () => {
     escribir('Fecha del depósito', '2026-12-24')
     expect(screen.getByText(/después del vencimiento/)).toBeInTheDocument()
     escribir(/No cuadra/, 'Lo autorizó la dirección')
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar pago' }))
-    await screen.findByText('Quedó pagada la ficha de Ana Peña.')
+    fireEvent.click(screen.getByRole('button', { name: 'Validar pago' }))
+    await screen.findByText('Quedó validado el pago de Ana Peña.')
     expect(enviadas).toEqual([
       {
         ruta: '/pagos/fichas/1/confirmar/',
@@ -219,13 +221,13 @@ describe('Fichas de pago', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Avisó que ya transfirió' }))
       escribir('Clave de rastreo, si la trae', clave)
       fireEvent.click(screen.getByRole('button', { name: 'Anotar el aviso' }))
-      await screen.findByText('Anotado: ya está en «Por rastrear».')
+      await screen.findByText('Anotado: ya está en «Por validar».')
       cleanup()
       abrir('/pagos/1', { ...FICHA, situacion: 'por_rastrear', avisada: '2026-12-21T16:00:00Z' })
       const panel = within(await screen.findByRole('dialog', { name: 'Ana Peña' }))
       const pasos = panel.getAllByRole('listitem').filter((li) => li.closest('.circuito'))
       expect(pasos.map((li) => li.className)).toEqual(['cerrado', 'cerrado', 'abierto', 'apagado'])
-      expect(pasos[2]).toHaveTextContent('Falta encontrar el depósito')
+      expect(pasos[2]).toHaveTextContent('Falta validar el pago')
       expect(panel.queryByRole('button', { name: 'Imprimir la ficha' })).not.toBeInTheDocument()
       expect(panel.getByRole('button', { name: 'Quitar el aviso' })).toBeInTheDocument()
       expect(enviadas).toEqual([{ ruta: '/pagos/fichas/1/avisar/', cuerpo }])
@@ -271,6 +273,7 @@ describe('Fichas de pago', () => {
     const historial = {
       alumno: FICHA.alumno,
       total: '1280.00',
+      conciliado: '1200.00',
       pagos: [
         {
           ficha: 1,
@@ -279,6 +282,7 @@ describe('Fichas de pago', () => {
           fecha: '2026-12-22',
           monto: '1200.00',
           clave: 'MBAN01',
+          conciliado: true,
         },
         {
           ficha: 2,
@@ -287,6 +291,7 @@ describe('Fichas de pago', () => {
           fecha: '2026-12-01',
           monto: '80.00',
           clave: '77',
+          conciliado: false,
         },
       ],
       a_mano: [
@@ -306,8 +311,10 @@ describe('Fichas de pago', () => {
     fireEvent.click(await screen.findByRole('link', { name: 'Ver todo lo que ha pagado' }))
     expect(await screen.findByText('Ha pagado $1,280.00 en 2 pagos.')).toBeInTheDocument()
     const fila = screen.getByRole('row', { name: /Inscripción/ })
-    expect(fila).toHaveTextContent('22 dic 2026Inscripción$1,200.00MBAN01R1')
+    expect(fila).toHaveTextContent('22 dic 2026Inscripción$1,200.00MBAN01ConciliadoR1')
     expect(within(fila).getByRole('link')).toHaveAttribute('href', '/pagos/1')
+    expect(screen.getByRole('row', { name: /Constancia/ })).toHaveTextContent('Falta')
+    expect(screen.getByText(/Ya conciliado con el banco: \$1,200.00/)).toBeInTheDocument()
     expect(screen.getByRole('row', { name: /Kárdex/ })).toHaveTextContent('CAJA-7')
     cleanup()
     abrir('/pagos/alumno/25059812', FICHA, () => [{ ...historial, pagos: [], a_mano: [] }])
@@ -336,7 +343,7 @@ describe('Fichas de pago', () => {
     )
     cleanup()
     abrir('/pagos/1', { ...FICHA, documento })
-    expect(await screen.findByText(/Se libera solo al confirmar/)).toBeInTheDocument()
+    expect(await screen.findByText(/Se libera solo al validar/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Quitar el documento' })).toBeInTheDocument()
     cleanup()
     abrir('/pagos/1', { ...PAGADA, documento })
@@ -370,7 +377,7 @@ describe('Fichas de pago', () => {
     cleanup()
     perfil = { modulos: ['pagos'], permisos: NADA }
     abrir('/pagos/1', { ...FICHA, situacion: 'por_rastrear' })
-    await screen.findByText('Falta encontrar el depósito')
+    await screen.findByText('Falta validar el pago')
     expect(screen.queryByRole('button', { name: 'Rechazar el aviso' })).toBeNull()
   })
 
@@ -385,7 +392,7 @@ describe('Fichas de pago', () => {
   it('desde Inicio se llega directo a lo que falta rastrear', async () => {
     perfil = CAJA
     abrir('/pagos?estado=por_rastrear')
-    const filtro = await screen.findByRole('button', { name: 'Por rastrear' })
+    const filtro = await screen.findByRole('button', { name: 'Por validar' })
     expect(filtro).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -395,7 +402,7 @@ describe('Fichas de pago', () => {
       metodo === 'POST' ? [{ clave: ['Ese depósito ya se usó.'] }, 400] : undefined,
     )
     await screen.findByLabelText('Monto depositado')
-    fireEvent.submit(screen.getByRole('form', { name: 'Confirmar el pago' }))
+    fireEvent.submit(screen.getByRole('form', { name: 'Validar el pago' }))
     expect(await screen.findByText('Ese depósito ya se usó.')).toBeInTheDocument()
   })
 
@@ -410,18 +417,18 @@ describe('Fichas de pago', () => {
     expect(pasos[2]).toHaveTextContent('Avisó que ya transfirió') // por orden de hora
     expect(pasos[3]).toHaveTextContent('$80.00 del 22 dic 2026')
     expect(panel.queryByRole('button', { name: 'Imprimir la ficha' })).not.toBeInTheDocument()
-    expect(panel.queryByRole('button', { name: 'Confirmar pago' })).not.toBeInTheDocument()
+    expect(panel.queryByRole('button', { name: 'Validar pago' })).not.toBeInTheDocument()
 
-    fireEvent.click(panel.getByRole('button', { name: 'Anular esta confirmación' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Anular esta validación' }))
     escribir('¿Por qué se anula?', 'Me equivoqué')
     fireEvent.click(panel.getByRole('button', { name: 'Anular' }))
-    await screen.findByText(/Se anuló la confirmación/)
+    await screen.findByText(/Se anuló la validación/)
     expect(enviadas).toEqual([
       { ruta: '/pagos/fichas/1/anular/', cuerpo: { pago: 9, motivo: 'Me equivoqué' } },
     ])
   })
 
-  it('quien no confirma ve e imprime la ficha, pero no la mueve', async () => {
+  it('quien no valida ve e imprime la ficha, pero no la mueve', async () => {
     perfil = { modulos: ['pagos'], permisos: NADA }
     abrir('/pagos/1', FICHA, (_, ruta) =>
       ruta.endsWith('/pdf/') ? [{ detail: 'Faltan los datos de la cuenta.' }, 409] : undefined,
@@ -429,7 +436,7 @@ describe('Fichas de pago', () => {
     vi.spyOn(window, 'open').mockReturnValue(null)
     fireEvent.click(await screen.findByRole('button', { name: 'Imprimir la ficha' }))
     expect(await screen.findByText('Faltan los datos de la cuenta.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Confirmar pago' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Validar pago' })).not.toBeInTheDocument()
   })
 
   it('la conciliación y el corte son de caja y los precios, del administrador', () => {
@@ -449,18 +456,19 @@ describe('Fichas de pago', () => {
 
   it('el corte: lo cobrado por concepto, por mes y por día', async () => {
     perfil = CAJA
-    const dia = (fecha: string, pagos: number, total: string) => ({ fecha, pagos, total })
+    const montos = (conciliado: [number, string], validado: [number, string]) => ({
+      conciliado: { pagos: conciliado[0], total: conciliado[1] },
+      validado: { pagos: validado[0], total: validado[1] },
+    })
     const nov = {
       mes: '2026-11-01',
-      pagos: 3,
-      total: '1360.50',
-      dias: [dia('2026-11-30', 2, '1280.50'), dia('2026-11-01', 1, '80.00')],
+      ...montos([2, '1280.50'], [1, '70.00']),
+      dias: [{ fecha: '2026-11-30', ...montos([2, '1280.50'], [0, '0.00']) }],
     }
-    const oct = { ...nov, mes: '2026-10-01', dias: [dia('2026-10-31', 1, '80.00')] }
+    const oct = { ...nov, mes: '2026-10-01', dias: [] }
     const corte = {
-      pagos: 4,
-      total: '1440.50',
-      por_concepto: [{ id: 3, nombre: 'Constancia', pagos: 3, total: '240.00' }],
+      ...montos([3, '1360.50'], [1, '70.00']),
+      por_concepto: [{ id: 3, nombre: 'Constancia', ...montos([2, '160.00'], [1, '70.00']) }],
       por_mes: [nov, oct],
     }
     const pedidas: string[] = []
@@ -469,10 +477,13 @@ describe('Fichas de pago', () => {
       pedidas.push(ruta)
       return [{ ...corte, por_mes: meses }]
     })
-    expect(await screen.findByText('$1,440.50')).toBeInTheDocument()
-    expect(screen.getByText('Cobrado en 4 pagos')).toBeInTheDocument()
-    expect(screen.getByRole('row', { name: 'Constancia 3 $240.00' })).toBeInTheDocument()
-    expect(screen.getByText('30 nov 2026').closest('tr')).toHaveTextContent('2$1,280.50')
+    expect(await screen.findByText('$1,360.50')).toBeInTheDocument()
+    expect(screen.getByText('Conciliado: 3 pagos')).toBeInTheDocument()
+    expect(screen.getByText('Solo validado: 1 pago')).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /^Constancia/ })).toHaveTextContent(
+      'Constancia$160.002 pagos$70.001 pago',
+    )
+    expect(screen.getByText('30 nov 2026').closest('tr')).toHaveTextContent('$1,280.50')
     const mes = () => screen.getByText('Noviembre de 2026').closest('details')
     expect(mes()).not.toHaveAttribute('open') // con varios meses, cada quien abre el suyo
 
@@ -485,7 +496,7 @@ describe('Fichas de pago', () => {
     escribir('Desde', '2026-12-02')
     escribir('Hasta', '2026-12-01')
     expect(screen.getByText('La fecha final es anterior a la inicial.')).toBeInTheDocument()
-    expect(screen.queryByText('$1,440.50')).toBeNull()
+    expect(screen.queryByText('$1,360.50')).toBeNull()
   })
 })
 
@@ -496,8 +507,11 @@ describe('Conciliación', () => {
     matricula: '25059812',
     concepto: 'Constancia',
     monto: '80.00',
+    validado: null,
+    clave: '',
   }
   const LUIS = { ...ANA, id: 2, alumno: 'Luis Mora', matricula: '25059813' }
+  const EVA = { ...ANA, id: 3, alumno: 'Eva Ríos', validado: '2026-12-22', clave: 'TICKET-9' }
   const DEPOSITO = {
     id: 7,
     fecha: '2026-12-22',
@@ -511,16 +525,16 @@ describe('Conciliación', () => {
     ultimo: '2026-12-24',
     banco: { pagos: 3, total: '235.00' },
     conciliado: { pagos: 1, total: '80.00' },
-    sin_dueno: { pagos: 2, total: '155.00' },
-    libres: [DEPOSITO, SIN_DUENO],
-    por_pagar: [ANA, LUIS],
-    sin_deposito: [
-      { ...ANA, id: 3, alumno: 'Eva Ríos', fecha: '2026-12-22', clave: 'TICKET-9' },
-      { ...ANA, id: 4, alumno: 'Raúl Paz', fecha: '2026-12-21', clave: 'TICKET-8' },
-    ],
+    falta: { pagos: 2, total: '155.00' },
+    validado: { pagos: 1, total: '80.00' },
+    por_conciliar: [DEPOSITO, SIN_DUENO],
+    fichas: [ANA, LUIS, EVA],
+    sin_conciliar: [EVA],
   }
+  const fila = (monto: string) =>
+    within(screen.getAllByText(monto, { selector: '[data-label="Monto"]' })[0].closest('tr')!)
 
-  it('sube los movimientos, propone de quién es cada depósito y la persona confirma', async () => {
+  it('sube los movimientos, propone de quién es cada depósito y la persona concilia', async () => {
     perfil = CAJA
     let estado = { ...ESTADO, ultimo: null as string | null }
     const pedidas: string[] = []
@@ -542,49 +556,89 @@ describe('Conciliación', () => {
     expect(await screen.findByText('$155.00')).toBeInTheDocument()
     expect(pedidas.at(-1)).toBe('/pagos/conciliacion/?desde=2026-12-20&hasta=2026-12-24')
 
-    const [conDueno, sinDueno] = ['$80.00', '$75.00'].map((monto) =>
-      within(screen.getAllByText(monto, { selector: '[data-label="Monto"]' })[0].closest('tr')!),
-    )
+    const [conDueno, sinDueno] = [fila('$80.00'), fila('$75.00')]
     expect(conDueno.getByText('Ana Peña, 25059812: Constancia, $80.00')).toBeInTheDocument()
-    expect(conDueno.getByText('El depósito trae el folio o la clave que dio.')).toBeInTheDocument()
+    expect(
+      conDueno.getByText(/trae el folio o la clave que dio. Falta validarlo/),
+    ).toBeInTheDocument()
     expect(sinDueno.getByText('No se sabe de quién es.')).toBeInTheDocument()
     expect(sinDueno.queryByRole('button', { name: 'Sí, es suyo' })).toBeNull()
     fireEvent.click(conDueno.getByRole('button', { name: 'Sí, es suyo' }))
-    await screen.findByText(/^Depósito conciliado/)
+    await screen.findByText('Quedó conciliado.')
     expect(enviadas).toEqual([
       { ruta: '/pagos/conciliacion/', cuerpo: 'dic.csv' },
-      { ruta: '/pagos/depositos/7/', cuerpo: { ficha: 1, motivo: '' } },
+      { ruta: '/pagos/depositos/7/conciliar/', cuerpo: { ficha: 1, motivo: '' } },
     ])
   })
 
-  it('si es de otro lo busca, y si no cuadra pide por qué se acepta', async () => {
+  it('lo solo validado sale aparte, y se ofrece para un depósito del mismo monto', async () => {
+    perfil = CAJA
+    abrir('/conciliacion', FICHA, () => [ESTADO])
+    expect(await screen.findByRole('heading', { name: 'Solo validados' })).toBeInTheDocument()
+    expect(screen.getByText('Sin conciliar: 1')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Eva Ríos' })).toHaveAttribute('href', '/pagos/3')
+    fireEvent.click(fila('$80.00').getByRole('button', { name: 'Es de otro' }))
+    expect(screen.getByRole('option', { name: /Eva Ríos.*validado el 22 dic/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar de quién es' }))
+    expect(screen.queryByRole('option', { name: /Eva Ríos/ })).toBeNull()
+  })
+
+  it('si no cuadra pide por qué se acepta; si no es de un alumno, qué fue', async () => {
     perfil = CAJA
     const enviadas = abrir('/conciliacion', FICHA, (metodo) =>
       metodo === 'GET' ? [ESTADO] : [{ motivo: 'No cuadra: la ficha es de $80.00.' }, 400],
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Es de otro' }))
-    // Lo confirmado a mano se ofrece solo si es del mismo día y monto.
-    expect(screen.getByRole('option', { name: /Eva Ríos/ })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: /Raúl Paz/ })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
-
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar de quién es' }))
+    const conciliar = () => fireEvent.click(screen.getByRole('button', { name: 'Conciliar' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Buscar de quién es' }))
     escribir('Ficha de pago', '2')
     expect(screen.queryByLabelText(/Por qué se acepta/)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Es de este alumno' }))
+    conciliar()
     expect(await screen.findByText('No cuadra: la ficha es de $80.00.')).toBeInTheDocument()
     escribir(/Por qué se acepta/, 'Trae los 5 en la mano')
-    fireEvent.click(screen.getByRole('button', { name: 'Es de este alumno' }))
+    conciliar()
     await waitFor(() => expect(enviadas).toHaveLength(2))
     expect(enviadas[1].cuerpo).toEqual({ ficha: 2, motivo: 'Trae los 5 en la mano' })
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Conciliar' })).toBeEnabled())
+    escribir('Ficha de pago', 'ajeno')
+    escribir('¿Qué fue?', 'Apoyo de rectoría')
+    conciliar()
+    await waitFor(() => expect(enviadas).toHaveLength(3))
+    expect(enviadas[2].cuerpo).toEqual({ concepto: 'Apoyo de rectoría' })
   })
 
-  it('la ficha pagada dice con qué renglón del banco se comprobó', async () => {
+  it('lo ya conciliado se ve al abrirlo, y se puede deshacer', async () => {
+    perfil = CAJA
+    const hecho = { ...DEPOSITO, ficha: 1, alumno: 'Ana Peña', concepto: '', conciliado_por: null }
+    const pedidas: string[] = []
+    abrir('/conciliacion', FICHA, (metodo, ruta) => {
+      pedidas.push(`${metodo} ${ruta}`)
+      return [ruta.startsWith('/pagos/depositos/?') ? { count: 1, results: [hecho] } : ESTADO]
+    })
+    const abrirlo = (await screen.findByText('Ver lo ya conciliado')).closest('details')!
+    expect(pedidas.some((p) => p.includes('/depositos/'))).toBe(false)
+    abrirlo.open = true
+    fireEvent(abrirlo, new Event('toggle'))
+    expect(await screen.findByText('Se concilió por su folio')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Deshacer la conciliación de Ana Peña' }))
+    await screen.findByText(/La ficha sigue validada/)
+    expect(pedidas).toContain('POST /pagos/depositos/7/deshacer/')
+  })
+
+  it('la ficha distingue lo validado de lo conciliado, con el renglón del banco', async () => {
     perfil = CAJA
     abrir('/pagos/1', PAGADA)
-    expect(await screen.findByText(/Comprobado en el banco: «SPEI R-2 ANA»/)).toHaveTextContent(
-      'dic.csv que subió caja',
-    )
+    const panel = within(await screen.findByRole('dialog'))
+    expect(await panel.findByText('Conciliada')).toBeInTheDocument()
+    expect(panel.getByText('Depósito del 23 dic 2026: SPEI R-2 ANA')).toBeInTheDocument()
+    expect(panel.getByText(/Concilió jefe. Archivo dic.csv/)).toBeInTheDocument()
+    cleanup()
+    vi.restoreAllMocks()
+    abrir('/pagos/1', { ...PAGADA, pagos: [{ ...PAGADA.pagos[0], deposito: null }] })
+    const otro = within(await screen.findByRole('dialog'))
+    expect(await otro.findByText('Validada')).toBeInTheDocument()
+    expect(otro.getByText(/Falta: su depósito no está/)).toBeInTheDocument()
   })
 })
 

@@ -82,13 +82,13 @@ MODULOS = (
     Modulo(
         clave="pagos",
         nombre="Pagos",
-        descripcion="Fichas de pago con su referencia, y confirmar que se pagaron.",
+        descripcion="Fichas de pago, validar que se pagaron y conciliar con el banco.",
         rutas=("/api/pagos",),
         permisos=(
             ("usa_pagos", "Entrar: hacer fichas de pago y ver si ya se pagaron"),
             (
                 "confirma_pagos",
-                "Caja: confirmar pagos contra el banco, anularlos y ver el corte",
+                "Caja: validar pagos, conciliarlos, anularlos y ver el corte",
             ),
         ),
     ),

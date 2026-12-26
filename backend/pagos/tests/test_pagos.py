@@ -22,7 +22,7 @@ from constancias.models import (
 )
 from constancias.tests.test_foto import data_url, imagen
 from pagos.ficha import clabe_valida, generar_ficha
-from pagos.models import Concepto, Ficha, FotoTicket, Pago
+from pagos.models import Concepto, Deposito, Ficha, FotoTicket, Pago
 from pagos.referencia import generar
 from pagos.services import vencimiento
 
@@ -34,6 +34,7 @@ CUENTA = {
     "clabe": "072000000000000009",
 }
 
+SEPARADOS = ("conciliado", "validado")
 SPEI = {"forma": "spei", "folio": "MBAN 01"}  # como lo manda el alumno
 
 
@@ -501,7 +502,7 @@ class PagosTest(BaseDePagos):
         )
         r = self.confirmar(ficha, clave="R-2")
         self.assertIn("ya estaba pagada", str(r.data["detail"]))
-        evento = Evento.objects.get(accion="Confirmó un pago")
+        evento = Evento.objects.get(accion="Validó un pago")
         self.assertEqual((evento.usuario, evento.objeto), ("caja", ficha["referencia"]))
 
     def test_un_deposito_no_paga_dos_fichas(self):
@@ -568,7 +569,7 @@ class PagosTest(BaseDePagos):
             self.assertEqual(self.buscar(q=texto), [r], texto)
         self.assertEqual(self.buscar(q="abc123"), [luis["referencia"]])
         self.assertEqual(self.buscar(estado="por_pagar"), [r])
-        self.assertEqual(self.buscar(estado="pagada"), [luis["referencia"]])
+        self.assertEqual(self.buscar(estado="validada"), [luis["referencia"]])
         Ficha.objects.update(vence=timezone.now())
         self.assertEqual(self.buscar(estado="vencida"), [r])
         self.assertEqual(len(self.buscar()), 2)
@@ -620,7 +621,11 @@ class PagosTest(BaseDePagos):
         def corte(usuario=self.caja, **periodo):
             return self.cliente(usuario).get("/api/pagos/corte/", periodo)
 
-        nada = {"pagos": 0, "total": "0.00", "por_concepto": [], "por_mes": []}
+        def lados(fila):
+            return [(fila[x]["pagos"], fila[x]["total"]) for x in SEPARADOS]
+
+        cero = {"pagos": 0, "total": "0.00"}
+        nada = {"conciliado": cero, "validado": cero, "por_concepto": [], "por_mes": []}
         self.assertEqual(corte().data, nada)
         otro = Concepto.objects.create(clave=1, nombre="Inscripción", precio="1200.50")
         for n, (concepto, monto, fecha, matricula) in enumerate(
@@ -636,27 +641,37 @@ class PagosTest(BaseDePagos):
         anulada = self.ficha(matricula="25059813")
         self.confirmar(anulada, clave="R-9", fecha="2026-11-30")
         self.anular(anulada, Pago.objects.get(clave="R-9").pk)
+        # Lo del 31 de octubre salió en el banco el 1 de noviembre: ese es su día.
+        Deposito.objects.create(
+            pago=Pago.objects.get(clave="R-0"),
+            fecha="2026-11-01",
+            monto="80",
+            orden=0,
+            archivo="nov.csv",
+            subido_por=self.caja,
+        )
 
         r = corte().json()
-        self.assertEqual((r["pagos"], r["total"]), (4, "1440.50"))
+        self.assertEqual(lados(r), [(1, "80.00"), (3, "1360.50")])
         self.assertEqual(
-            [(c["nombre"], c["pagos"], c["total"]) for c in r["por_concepto"]],
-            [("Inscripción", 1, "1200.50"), ("Constancia", 3, "240.00")],
-        )
-        self.assertEqual(
-            [(m["mes"], m["pagos"], m["total"]) for m in r["por_mes"]],
-            [("2026-11-01", 3, "1360.50"), ("2026-10-01", 1, "80.00")],
-        )
-        self.assertEqual(
-            r["por_mes"][0]["dias"],
+            [(c["nombre"], *lados(c)) for c in r["por_concepto"]],
             [
-                {"fecha": "2026-11-30", "pagos": 2, "total": "1280.50"},
-                {"fecha": "2026-11-01", "pagos": 1, "total": "80.00"},
+                ("Constancia", (1, "80.00"), (2, "160.00")),
+                ("Inscripción", (0, "0.00"), (1, "1200.50")),
+            ],
+        )
+        self.assertEqual([m["mes"] for m in r["por_mes"]], ["2026-11-01"])
+        self.assertEqual(lados(r["por_mes"][0]), lados(r))
+        self.assertEqual(
+            [(d["fecha"], *lados(d)) for d in r["por_mes"][0]["dias"]],
+            [
+                ("2026-11-30", (0, "0.00"), (2, "1280.50")),
+                ("2026-11-01", (1, "80.00"), (1, "80.00")),
             ],
         )
         # los dos días del periodo cuentan
         r = corte(desde="2026-10-31", hasta="2026-11-01")
-        self.assertEqual(r.data["total"], "160.00")
+        self.assertEqual(lados(r.data), [(1, "80.00"), (1, "80.00")])
         r = corte(desde="2026-11-02", hasta="2026-11-01")
         self.assertEqual((r.status_code, list(r.data)), (400, ["hasta"]))
         self.assertEqual(corte(self.sec).status_code, 403)

@@ -21,7 +21,7 @@ docentes, insumos, cursos y badges. Cada parte llegará como un módulo; **todav
 backend/    API REST (Django + Django REST Framework + JWT)
   constancias/     Trámites, personas y configuración
   mantenimiento/   Fallas y su seguimiento
-  pagos/           Fichas de pago, su confirmación y los precios
+  pagos/           Fichas de pago, validarlas, conciliarlas y los precios
   acceso/          Entrada en dos pasos, bitácora y módulos
 frontend/   SPA responsiva (React + TypeScript + Vite)
 Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker
@@ -199,7 +199,7 @@ base, y a la aplicación solo se entra con usuario y contraseña.
 | Se borra | Se conserva |
 |---|---|
 | Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio |
-| Fichas de pago, sus confirmaciones y las fotos de los tickets | Conceptos y precios |
+| Fichas de pago, sus validaciones, las fotos de los tickets y los depósitos del banco | Conceptos y precios |
 | Alumnos capturados (se crean solos al emitir) | Tipos de documento (texto, campos, prefijo de folio) y puestos y firmas |
 | Los folios vuelven a empezar en `00001` (se cuentan con los documentos que existen) | Usuarios y contraseñas (también el administrador) |
 
@@ -446,7 +446,7 @@ sale primero lo urgente y lo más antiguo.
 
 ### Pagos
 
-Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siempre confirma una persona**:
+Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siempre valida una persona**:
 
 1. El administrador captura en **Conceptos y precios** lo que se cobra.
 2. Con la matrícula y el concepto se hace la **ficha de pago** y se imprime. Lleva un número de 15 dígitos que
@@ -457,35 +457,43 @@ Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siemp
    ticket con el folio. El ticket lleva atrás su nombre y matrícula, o su firma por enfrente. Ahí mismo ve si su pago ya
    quedó. Con ese código no se ve su nombre ni sus fotos, y nada se da por pagado. También puede ir a la ventanilla de su
    secretaria, que anota el aviso (con la clave, si la trae) o sube las fotos (hasta 4 por ficha; solo las ve quien entra a
-   Pagos). La ficha queda **por rastrear**, aunque venza mientras tanto.
-4. Quien tenga el permiso «Confirmar pagos» busca el depósito en el estado de cuenta y escribe el folio del ticket o la clave
-   de rastreo, fecha y monto. El que dio el alumno ya viene puesto, para compararlo. Si pagó tarde u otra
+   Pagos). La ficha queda **por validar**, aunque venza mientras tanto.
+4. Quien tenga el permiso de caja **valida** que se pagó: escribe el folio del ticket o la clave de rastreo, la fecha y el
+   monto. El que dio el alumno ya viene puesto, para compararlo. Si pagó tarde u otra
    cantidad, hay que decir por qué se acepta.
    Si el aviso no se puede validar, lo **rechaza** con un motivo de la lista o escrito a mano: el alumno lo lee en la misma
    página y puede avisar otra vez. Sus fotos nuevas reemplazan a las rechazadas.
 5. **La constancia se entrega sola.** La secretaria la hace en Trámites como «No pagado» y ahí mismo usa «Hacer su ficha de
    pago», que ya trae al alumno y el documento (o, si la ficha ya existía, elige en ella «Entregar…»). Mientras tenga ficha
-   vigente, quien usa Pagos no marca el pago en Trámites: lo confirma en la ficha. Al confirmar el pago, el documento queda
+   vigente, quien usa Pagos no marca el pago en Trámites: lo valida en la ficha. Al validar el pago, el documento queda
    «Pagado» con el número de ficha como recibo, y el alumno lo descarga en la misma página donde avisó. Si se anula la
-   confirmación, vuelve a «No pagado»; lo que ya se descargó se invalida cancelándolo en Trámites.
+   validación, vuelve a «No pagado»; lo que ya se descargó se invalida cancelándolo en Trámites.
 
 El **historial de cada alumno** se abre desde su ficha («Ver todo lo que ha pagado») o en Alumnos («Pagos»): fecha, qué pagó,
-monto, folio o clave, y el total. Se arma solo con cada pago confirmado; lo anulado no cuenta. Lo que se marcó «Pagado» a mano
+monto, folio o clave, si ya está en el banco, y los totales. Se arma solo con cada pago validado; lo anulado no cuenta. Lo que se marcó «Pagado» a mano
 en Trámites sale aparte, sin monto, y cada quien ve ahí los mismos documentos que en Trámites.
 
-La **conciliación** (`/conciliacion`) es de quien confirma pagos. Se bajan del banco los movimientos en Excel (`.csv`, `.xlsx`,
+**Validar y conciliar son dos cosas**, y nunca se suman juntas:
+
+- **Validado:** una persona revisó que se pagó, con el ticket o el comprobante. Con eso se libera la constancia.
+- **Conciliado:** su depósito ya aparece en la cuenta del banco.
+
+La **conciliación** (`/conciliacion`) es de quien valida pagos. Se bajan del banco los movimientos en Excel (`.csv`, `.xlsx`,
 `.xls`) o texto y se suben ahí; el PDF no sirve. Busca las columnas por su título: una que empiece con «Fecha» y una de
-depósitos, abonos o créditos. Guarda solo los depósitos, nunca los retiros ni el saldo, y el mismo periodo se puede subir
-muchas veces sin repetirlos. De cada depósito **propone** de quién es, por el folio o la clave que dio el alumno, su número de
-ficha, su matrícula, su nombre o, si no hay otro igual, el monto; si le queda a varios, no escoge. La persona confirma con un
-clic, y el pago queda con el renglón del banco, el archivo y quién lo subió como evidencia. Lo que ya se había confirmado a
-mano se liga solo cuando coinciden día, monto y folio, y lo que ningún depósito comprueba sale en una lista aparte.
+depósitos, abonos o créditos. Guarda solo los ingresos, nunca los retiros ni el saldo, y el mismo periodo se puede subir
+muchas veces sin repetirlos. De cada ingreso **propone** de quién es, por el folio o la clave que dio el alumno, su número de
+ficha, su matrícula, su nombre o, si no hay otro igual, el día y el monto; si le queda a varios, no escoge. La persona lo
+concilia con un clic; si la ficha no estaba validada, también queda validada. Si el ingreso no es de un alumno, escribe qué fue.
+Lo ya validado se concilia solo cuando coinciden día, monto y folio. Lo que sigue solo validado sale en una lista aparte, y una
+conciliación equivocada se puede deshacer: la ficha sigue validada. Cada pago guarda como evidencia el renglón del banco, el
+archivo, quién lo subió y quién lo concilió.
 
-El **corte de caja** (`/corte`) es de quien confirma pagos: cuánto se cobró en un periodo, por concepto, y por mes con sus días.
-Va por la fecha del depósito, para compararlo con el estado de cuenta, y no cuenta lo anulado ni lo marcado a mano en Trámites.
+El **corte de caja** (`/corte`) es de quien valida pagos: cuánto se cobró en un periodo, por concepto, y por mes con sus días,
+con lo conciliado en una columna y lo solo validado en otra. Va por la fecha del depósito, para compararlo con el estado de
+cuenta, y no cuenta lo anulado ni lo marcado a mano en Trámites.
 
-Una ficha no se paga dos veces y un depósito no paga dos fichas. Una confirmación equivocada se **anula** con su motivo: no se
-borra, y el depósito queda libre para la ficha correcta. Quien solo hace fichas no puede confirmarlas. Para que la ficha se
+Una ficha no se paga dos veces y un depósito no paga dos fichas. Una validación equivocada se **anula** con su motivo: no se
+borra, y el depósito queda libre para la ficha correcta. Quien solo hace fichas no puede validarlas. Para que la ficha se
 imprima deben estar los datos de la cuenta en `.env` (`CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE`).
 
 ### Padrón de estudiantes (pestaña Alumnos)
@@ -546,15 +554,16 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/pagos/avisos/{codigo}/` | **Sin sesión**, con el código de la ficha: en qué va, y avisar: `forma` (`spei` o `ticket`), `folio` (el del ticket o la clave de rastreo) y, con ticket, `fotos` (1 o 2). Una sola vez |
 | `GET /api/pagos/avisos/{codigo}/documento/` | **Sin sesión**: el PDF del documento de esa ficha, solo si ya está pagada |
 | `GET/POST /api/pagos/fichas/{id}/documento/` | Qué documentos «No pagados» de ese alumno se pueden entregar, y elegir uno (`documento`: su código, o nulo para quitarlo) |
-| `POST /api/pagos/fichas/{id}/fotos/`, `GET/DELETE …/fotos/{foto}/` | Foto del ticket del banco (`foto` en base64); no se quita si el pago ya está confirmado |
-| `POST /api/pagos/fichas/{id}/rechazar/` | **Quien confirma pagos**: no acepta el aviso; `motivo`, que lee el alumno |
-| `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien confirma pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
+| `POST /api/pagos/fichas/{id}/fotos/`, `GET/DELETE …/fotos/{foto}/` | Foto del ticket del banco (`foto` en base64); no se quita si el pago ya está validado |
+| `POST /api/pagos/fichas/{id}/rechazar/` | **Quien valida pagos**: no acepta el aviso; `motivo`, que lee el alumno |
+| `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien valida pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
 | `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra; crear y cambiar, **solo admin** |
 | `GET /api/pagos/alumnos/{matricula}/` | Nombre del alumno, para no hacerle la ficha a otro |
-| `GET/POST /api/pagos/conciliacion/` | **Quien confirma pagos**: los depósitos del banco contra los pagos entre `desde` y `hasta`, y subir los movimientos (`archivo`, multipart, 5 MB) |
-| `POST /api/pagos/depositos/{id}/` | **Quien confirma pagos**: de qué `ficha` es ese depósito, y `motivo` si no cuadra; confirma su pago o, si ya se confirmó a mano, lo liga |
-| `GET /api/pagos/corte/` | **Quien confirma pagos**: lo cobrado entre `desde` y `hasta` (días de depósito, inclusivos; opcionales): `total`, `pagos`, `por_concepto` y `por_mes` con sus `dias` |
-| `GET /api/pagos/alumnos/{matricula}/pagos/` | Su historial: `pagos` confirmados, `total` y `a_mano` (lo marcado «Pagado» en Trámites sin ficha, que no trae monto) |
+| `GET/POST /api/pagos/conciliacion/` | **Quien valida pagos**: los ingresos del banco contra los pagos entre `desde` y `hasta`, y subir los movimientos (`archivo`, multipart, 5 MB) |
+| `GET /api/pagos/depositos/` | **Quien valida pagos**: los ya conciliados entre `desde` y `hasta` (`page`) |
+| `POST /api/pagos/depositos/{id}/conciliar/`, `…/deshacer/` | **Quien valida pagos**: de qué `ficha` es ese ingreso (y `motivo` si no cuadra) o, si no es de un alumno, `concepto`: qué fue. Si la ficha no estaba validada, la valida. Deshacer no quita la validación |
+| `GET /api/pagos/corte/` | **Quien valida pagos**: lo cobrado entre `desde` y `hasta` (días de depósito, inclusivos; opcionales): `conciliado` y `validado` aparte, igual en `por_concepto` y en `por_mes` con sus `dias` |
+| `GET /api/pagos/alumnos/{matricula}/pagos/` | Su historial: `pagos` validados (cada uno dice si ya está `conciliado`), `total` y `a_mano` (lo marcado «Pagado» en Trámites sin ficha, que no trae monto) |
 | `GET /api/gestion/bitacora/` | **Solo admin**: la bitácora (`q`, `page`) |
 | `POST /api/gestion/usuarios/{id}/quitar-codigo/` | **Solo admin**: le quita la app de códigos |
 | `GET /api/auth/yo/` | Usuario actual, rol, módulos a los que entra y permisos |

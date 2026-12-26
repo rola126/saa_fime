@@ -23,25 +23,30 @@ import { sinAcentos } from '../utils/texto'
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
 const FILTROS = [
   ['por_pagar', 'Por pagar'],
-  ['por_rastrear', 'Por rastrear'],
+  ['por_rastrear', 'Por validar'],
+  ['validada', 'Validadas'],
+  ['conciliada', 'Conciliadas'],
   ['vencida', 'Vencidas'],
-  ['pagada', 'Pagadas'],
   ['', 'Todas'],
 ] as const
 
-/** Ficha hecha, pago confirmado y la lámpara. */
+/** Ficha hecha, pago validado y la lámpara, que prende al conciliarse con el banco. */
 const CONTACTOS: Record<SituacionFicha, Contacto[]> = {
   por_pagar: ['cerrado', 'abierto', 'apagado'],
   por_rastrear: ['cerrado', 'abierto', 'apagado'],
   vencida: ['cerrado', 'fundido', 'apagado'],
-  pagada: ['cerrado', 'cerrado', 'cerrado'],
+  pagada: ['cerrado', 'cerrado', 'apagado'],
 }
+const CONCILIADA: Contacto[] = ['cerrado', 'cerrado', 'cerrado']
 const COLOR: Record<SituacionFicha, string> = {
   por_pagar: 'pendiente',
   por_rastrear: 'beca',
   vencida: 'cancelado',
-  pagada: 'pagado',
+  pagada: 'pendiente',
 }
+
+/** Validada y, además, con su depósito en el banco. */
+const depositoDe = (f: FichaDePago) => f.pagos.find((p) => !p.anulado)?.deposito ?? null
 
 const conHora = (iso: string) =>
   new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
@@ -54,11 +59,40 @@ const comoCampo = (iso: string) => {
 const plazo = (f: FichaDePago) =>
   `${new Date(f.vence) < new Date() ? 'Venció' : 'Vence'} el ${conHora(f.vence)}`
 
-function Situacion({ de }: { de: SituacionFicha }) {
-  return <span className={`etiqueta ${COLOR[de]}`}>{SITUACION_FICHA[de]}</span>
+function Situacion({ de }: { de: FichaDePago }) {
+  if (depositoDe(de)) return <span className="etiqueta pagado">Conciliada</span>
+  return <span className={`etiqueta ${COLOR[de.situacion]}`}>{SITUACION_FICHA[de.situacion]}</span>
 }
 
-/** Lo que le ha pasado a la ficha, también las confirmaciones anuladas. */
+/** La lámpara: prende cuando su depósito está en el banco. */
+function pasoDelBanco(f: FichaDePago): Paso {
+  const d = depositoDe(f)
+  if (!d)
+    return {
+      contacto: 'apagado',
+      titulo: 'Conciliada con el banco',
+      contenido: f.situacion === 'pagada' && (
+        <p className="ayuda">Falta: su depósito no está en los movimientos que se han subido.</p>
+      ),
+    }
+  return {
+    contacto: 'cerrado',
+    titulo: 'Conciliada con el banco',
+    contenido: (
+      <>
+        <p>
+          Depósito del {soloDia(d.fecha)}: {d.descripcion}
+        </p>
+        <p className="ayuda">
+          {d.conciliado_por ? `Concilió ${d.conciliado_por}. ` : 'Se concilió por su folio. '}
+          Archivo {d.archivo}, lo subió {d.subido_por}, {conHora(d.subido)}
+        </p>
+      </>
+    ),
+  }
+}
+
+/** Lo que le ha pasado a la ficha, también lo que se anuló. */
 function pasosDe(f: FichaDePago): Paso[] {
   const pasos: Paso[] = [
     {
@@ -72,23 +106,16 @@ function pasosDe(f: FichaDePago): Paso[] {
     },
     ...[...f.pagos].reverse().map((p): Paso => ({
       contacto: p.anulado ? 'fundido' : 'cerrado',
-      titulo: p.anulado ? 'Confirmación anulada' : 'Pago confirmado',
+      titulo: p.anulado ? 'Validación anulada' : 'Pago validado',
       contenido: (
         <>
           <p>
-            {pesos(p.monto)} del {soloDia(p.fecha)}, depósito {p.clave}
+            {pesos(p.monto)} del {soloDia(p.fecha)}, folio {p.clave}
           </p>
           {p.motivo && <p className="texto-libre">Se aceptó porque: {p.motivo}</p>}
           <p className="ayuda">
-            Confirmó {p.confirmado_por}, {conHora(p.confirmado)}
+            Validó {p.confirmado_por}, {conHora(p.confirmado)}
           </p>
-          {!p.anulado && (
-            <p className="ayuda">
-              {p.deposito
-                ? `Comprobado en el banco: «${p.deposito.descripcion}», del archivo ${p.deposito.archivo} que subió ${p.deposito.subido_por}, ${conHora(p.deposito.subido)}`
-                : 'Falta comprobarlo en Conciliación, con los movimientos del banco.'}
-            </p>
-          )}
           {p.anulado && (
             <>
               <p className="texto-libre">Se anuló porque: {p.motivo_anulacion}</p>
@@ -120,16 +147,13 @@ function pasosDe(f: FichaDePago): Paso[] {
     pasos.push({
       contacto: CONTACTOS[f.situacion][1],
       titulo: {
-        por_pagar: 'Falta confirmar el pago',
-        por_rastrear: 'Falta encontrar el depósito',
+        por_pagar: 'Falta validar el pago',
+        por_rastrear: 'Falta validar el pago',
         vencida: 'Venció sin pago',
       }[f.situacion],
       contenido: <p className="ayuda">{plazo(f)}</p>,
     })
-  return [
-    ...pasos,
-    { contacto: f.situacion === 'pagada' ? 'cerrado' : 'apagado', titulo: 'Pagada' },
-  ]
+  return [...pasos, pasoDelBanco(f)]
 }
 
 /** Fichas de pago; `/pagos/nueva` y `/pagos/:id` abren su panel. */
@@ -166,7 +190,8 @@ export default function Pagos() {
       </div>
       <p className="ayuda">
         El alumno paga y avisa desde su celular con el código de su ficha: fue por SPEI, o sube su
-        ticket. La ficha queda pagada cuando alguien encuentra el depósito y lo confirma aquí.
+        ticket. Una persona lo valida aquí y su constancia se libera. Se concilia aparte, cuando su
+        depósito aparece en el banco.
       </p>
       <div className="herramientas">
         <input
@@ -206,9 +231,9 @@ export default function Pagos() {
                 <span className="entero">
                   {f.concepto}, {pesos(f.monto)}
                 </span>
-                <CircuitoCorto contactos={CONTACTOS[f.situacion]} />
+                <CircuitoCorto contactos={depositoDe(f) ? CONCILIADA : CONTACTOS[f.situacion]} />
                 <span>
-                  <Situacion de={f.situacion} />
+                  <Situacion de={f} />
                   {f.situacion === 'por_rastrear' && f.avisada
                     ? `Avisó ${haceCuanto(f.avisada)}, ${f.fotos.length ? 'con ticket' : 'por SPEI'}`
                     : f.situacion !== 'pagada' && plazo(f)}
@@ -319,7 +344,7 @@ function FormNueva({ documento, onHecha, onCancelar }: FormNuevaProps) {
     >
       {entrega && (
         <p>
-          Al confirmar el pago se libera {entrega.tipo}
+          Al validar el pago se libera {entrega.tipo}
           {entrega.folio && `, ${entrega.folio}`}.
         </p>
       )}
@@ -372,7 +397,7 @@ interface FichaProps {
   onCerrar: () => void
 }
 
-/** La ficha con su recorrido y, para quien confirma, el cotejo del depósito. */
+/** La ficha con su recorrido y, para quien valida, los datos del pago. */
 function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
   const {
     datos: f,
@@ -387,7 +412,7 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
     setErrorAccion('')
     try {
       await api.post(`/pagos/fichas/${id}/avisar/`, { avisada, ...(clave && { folio: clave }) })
-      onGuardada(avisada ? 'Anotado: ya está en «Por rastrear».' : 'Se quitó el aviso.')
+      onGuardada(avisada ? 'Anotado: ya está en «Por validar».' : 'Se quitó el aviso.')
     } catch (e) {
       setErrorAccion(primerMensaje(e))
     }
@@ -405,7 +430,7 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
       {f && (
         <>
           <p>
-            <Situacion de={f.situacion} />
+            <Situacion de={f} />
           </p>
           <dl className="datos">
             <dt>Matrícula</dt>
@@ -519,7 +544,7 @@ function FormConfirmar({ ficha, onGuardada }: FormFichaProps) {
     setErrores(SIN_ERRORES)
     try {
       await api.post(`/pagos/fichas/${ficha.id}/confirmar/`, datos)
-      onGuardada(`Quedó pagada la ficha de ${ficha.alumno.nombre}.`)
+      onGuardada(`Quedó validado el pago de ${ficha.alumno.nombre}.`)
     } catch (e) {
       setErrores(erroresDeFormulario(e))
       setGuardando(false)
@@ -529,21 +554,24 @@ function FormConfirmar({ ficha, onGuardada }: FormFichaProps) {
   return (
     <form
       className="edicion"
-      aria-label="Confirmar el pago"
+      aria-label="Validar el pago"
       onSubmit={(e) => {
         e.preventDefault()
         void guardar()
       }}
     >
-      <h4>Confirmar el pago</h4>
+      <h4>Validar el pago</h4>
       <p className="ayuda">
-        Busca el depósito en el estado de cuenta y copia de ahí estos tres datos. Si fue por
-        transferencia no hace falta ticket: escribe su clave de rastreo.
+        Copia estos tres datos de su ticket o, si fue por transferencia, de su comprobante. Con esto
+        se libera su constancia, pero todavía no queda conciliado: eso es hasta que su depósito
+        aparezca en el banco.
       </p>
       <div className="edicion-campos">
         <Campo
           etiqueta="Folio del ticket o clave de rastreo"
-          ayuda={ficha.folio_ticket && 'Lo dio el alumno: compáralo con el estado de cuenta.'}
+          ayuda={
+            ficha.folio_ticket && 'Lo dio el alumno: compáralo con su ticket o su comprobante.'
+          }
           error={errores.campos.clave}
         >
           <input
@@ -594,7 +622,7 @@ function FormConfirmar({ ficha, onGuardada }: FormFichaProps) {
       )}
       <div className="acciones">
         <button className="btn" disabled={guardando}>
-          {guardando ? 'Guardando…' : 'Confirmar pago'}
+          {guardando ? 'Guardando…' : 'Validar pago'}
         </button>
       </div>
     </form>
@@ -697,7 +725,7 @@ function FormAnular({ ficha, pago, onGuardada }: FormFichaProps & { pago: number
     setErrores(SIN_ERRORES)
     try {
       await api.post(`/pagos/fichas/${ficha.id}/anular/`, { pago, motivo })
-      onGuardada('Se anuló la confirmación. El depósito ya se puede usar en otra ficha.')
+      onGuardada('Se anuló la validación. Su folio ya se puede usar en otra ficha.')
     } catch (e) {
       setErrores(erroresDeFormulario(e))
       setGuardando(false)
@@ -707,13 +735,13 @@ function FormAnular({ ficha, pago, onGuardada }: FormFichaProps & { pago: number
   if (!abierto)
     return (
       <button className="btn secundario" onClick={() => setAbierto(true)}>
-        Anular esta confirmación
+        Anular esta validación
       </button>
     )
   return (
     <form
       className="edicion"
-      aria-label="Anular la confirmación"
+      aria-label="Anular la validación"
       onSubmit={(e) => {
         e.preventDefault()
         void guardar()

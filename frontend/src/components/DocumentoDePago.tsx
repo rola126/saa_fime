@@ -53,7 +53,7 @@ export default function DocumentoDePago({ ficha, onCambio }: Props) {
         <p className="ayuda">
           {ficha.situacion === 'pagada'
             ? 'Ya se liberó: el alumno lo descarga con el código de su ficha.'
-            : 'Se libera solo al confirmar el pago, y el alumno lo descarga con el código de su ficha.'}
+            : 'Se libera solo al validar el pago, y el alumno lo descarga con el código de su ficha.'}
         </p>
       )}
       {falta && posibles.datos?.length === 0 && (

@@ -802,6 +802,10 @@ h3 .etiqueta {
   border-top: 2px solid var(--azul);
 }
 
+.mes.ancho {
+  max-width: none;
+}
+
 .mes summary {
   padding: 0.7rem 0.5rem;
   cursor: pointer;
@@ -810,11 +814,6 @@ h3 .etiqueta {
 .mes summary span {
   margin-left: 0.8rem;
   color: var(--suave);
-}
-
-.mes summary strong:last-child {
-  float: right;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Un folio o código partido en dos renglones no se lee */
