@@ -15,12 +15,14 @@ from pagos.views import ConceptoViewSet
 
 from . import services
 from .hoja import generar_orden
-from .models import Orden
+from .models import Orden, Renglon
 from .serializers import (
     AutorizarSerializer,
     CancelarSerializer,
+    CompradoSerializer,
     NuevaOrdenSerializer,
     OrdenSerializer,
+    PedirSerializer,
     ProveedorSerializer,
     RecibirSerializer,
 )
@@ -39,10 +41,23 @@ class AutorizaCompras(IsAuthenticated):
         )
 
 
+def _ultimas_compras(por: str, **de) -> Response:
+    """La última vez que se compró, una por cada ``por``."""
+    comprado = Renglon.objects.filter(orden__cancelada=None, **de)
+    ultimas = comprado.order_by(por, "-id").distinct(por)
+    datos = ultimas.select_related("orden__proveedor")
+    return Response(CompradoSerializer(datos, many=True).data)
+
+
 class ProductoViewSet(ConceptoViewSet):
     """Todo el catálogo: lo que se vende y lo que se compra."""
 
     queryset = Concepto.objects.all()
+
+    @action(detail=True, methods=["get"])
+    def proveedores(self, request, pk=None):
+        """A quién se le ha comprado, con qué número de ellos y a cuánto."""
+        return _ultimas_compras("orden__proveedor_id", producto=self.get_object())
 
 
 class ProveedorViewSet(
@@ -71,6 +86,11 @@ class ProveedorViewSet(
             raise PermissionDenied(msg)
         serializer.save()
 
+    @action(detail=True, methods=["get"])
+    def productos(self, request, pk=None):
+        """Lo que ya se le ha comprado, con su número y su último costo."""
+        return _ultimas_compras("producto_id", orden__proveedor=self.get_object())
+
 
 class OrdenViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
@@ -83,17 +103,27 @@ class OrdenViewSet(
     def get_queryset(self):
         """Todas; en la lista, las que se buscan."""
         qs = Orden.objects.select_related(
-            "proveedor", "creada_por", "autorizada_por", "recibida_por", "cancelada_por"
-        ).prefetch_related("renglones")
+            "proveedor", "creada_por", "autorizada_por", "pedida_por", "cancelada_por"
+        ).prefetch_related(
+            "renglones__recibidos",
+            "recepciones__recibio",
+            "recepciones__recibidos__renglon",
+        )
         if self.action != "list":
             return qs
         params = self.request.query_params
         if situacion := Orden.SITUACIONES.get(params.get("estado")):
             qs = qs.filter(situacion)
         if texto := params.get("q", "").strip()[:60]:
-            busca = busca_nombre("proveedor__nombre", texto) | Q(
-                pk__in=Orden.objects.filter(busca_nombre("renglones__nombre", texto))
+            renglones = Renglon.objects.filter(
+                busca_nombre("nombre", texto)
+                | Q(numero__icontains=texto)
+                | Q(numero_proveedor__icontains=texto)
             )
+            busca = busca_nombre("proveedor__nombre", texto) | Q(
+                pk__in=renglones.values("orden")
+            )
+            busca |= Q(pedido_proveedor__icontains=texto)
             numero = texto.upper().removeprefix("OC-")
             if numero.isascii() and numero.isdigit():
                 busca |= Q(pk=numero)
@@ -129,10 +159,23 @@ class OrdenViewSet(
         return self._respuesta(pk)
 
     @action(detail=True, methods=["post"])
+    def pedir(self, request, pk=None):
+        """Ya se le mandó al proveedor."""
+        datos = self._entrada(PedirSerializer)
+        services.pedir(self.get_object(), request.user, **datos)
+        return self._respuesta(pk)
+
+    @action(detail=True, methods=["post"])
     def recibir(self, request, pk=None):
-        """Llegó lo que se pidió."""
+        """Confirma una entrega, completa o en partes."""
         datos = self._entrada(RecibirSerializer)
         services.recibir(self.get_object(), request.user, **datos)
+        return self._respuesta(pk)
+
+    @action(detail=True, methods=["post"], permission_classes=[AutorizaCompras])
+    def deshacer(self, request, pk=None):
+        """Quita la última entrega, si se anotó mal."""
+        services.deshacer(self.get_object())
         return self._respuesta(pk)
 
     @action(detail=True, methods=["post"])
@@ -148,7 +191,7 @@ class OrdenViewSet(
     def pdf(self, request, pk=None):
         """La hoja para el proveedor; antes de autorizarla no vale."""
         orden = self.get_object()
-        if orden.situacion not in ("autorizada", "recibida"):
+        if not orden.autorizada or orden.cancelada:
             msg = "Solo se imprime una orden autorizada."
             return Response({"detail": msg}, status=status.HTTP_409_CONFLICT)
         respuesta = HttpResponse(generar_orden(orden), content_type="application/pdf")

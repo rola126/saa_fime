@@ -43,8 +43,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   externos ven sus servicios en `/servicios`. Para una **beca** acuden con la secretaria y llevan la convocatoria.
   Extracurriculares va después.
 - **Hecho, falta su visto bueno:** «Productos y compras» (sección 10 del plan), que la persona pidió el 26 de diciembre de 2026: un solo
-  catálogo de lo que se vende y lo que se compra (el mismo de Pagos), proveedores y órdenes de compra (por autorizar →
-  autorizada → recibida), con su hoja en PDF. Falta que diga quién autoriza, si la Universidad pide su propio formato y qué
+  catálogo de lo que se vende y lo que se compra (el mismo de Pagos), proveedores y órdenes de compra con los pasos de Dolibarr (por autorizar →
+  autorizada → pedida → recibida), con su hoja en PDF, los números de parte (el nuestro y el del proveedor) y la recepción confirmada
+  producto por producto, aunque llegue en partes. Falta que diga quién autoriza, si la Universidad pide su propio formato y qué
   comprobante se guarda de cada compra. Sin existencias ni facturas del proveedor todavía.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).

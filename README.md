@@ -567,13 +567,19 @@ su contraseña. Para quitarle la cuenta a alguien: `/admin/`, Cuentas.
 Llega apagado: se enciende en Módulos. Sirve para lo que se compra y para tener en una sola lista lo que se vende.
 
 1. **Se hace la orden:** el proveedor, qué se pide, cuánto y su costo sin IVA. El proveedor o el producto que se escribe por primera
-   vez se registra solo; después se elige de la lista.
+   vez se registra solo; después se elige de la lista. Cada renglón lleva dos **números de parte**, opcionales: el nuestro, que
+   queda en el catálogo y no se repite, y el del proveedor. Al volver a comprarle lo mismo salen los dos, con el último costo.
 2. **Alguien con permiso la autoriza.** Mientras tanto se puede cambiar; autorizada, ya no.
-3. **Sale su hoja en PDF** para mandársela al proveedor, con su folio (`OC-0001`).
-4. **Cuando llega todo**, se anota qué día. Si ya no se va a comprar, se cancela con su motivo; lo ya autorizado solo lo cancela
-   quien autoriza.
+3. **Se le pide al proveedor:** sale su hoja en PDF, con su folio (`OC-0001`), y se marca como pedida: qué día, cómo (correo, WhatsApp,
+   teléfono, en persona o en su página) y el número de pedido que le puso él, aunque lo dé después.
+4. **Se confirma la recepción**, producto por producto: cuánto llegó, qué día, con qué remisión o factura, y si algo venía mal. Si llega
+   en partes, la orden sigue abierta hasta que llegue lo demás, o hasta que se marque que ya no va a llegar y por qué. Queda
+   quién recibió cada entrega. Si se anotó mal, quien autoriza quita la última.
+5. **Si ya no se va a comprar**, se cancela con su motivo, siempre que no haya llegado nada; lo ya autorizado solo lo cancela quien
+   autoriza.
 
-En **Productos y servicios** (solo el administrador) está todo el catálogo: cada cosa dice si se vende, si se compra o las dos. Lo que
+En **Productos y servicios** (solo el administrador) está todo el catálogo: cada cosa dice si se vende, si se compra o las dos, y a
+quién se le ha comprado, con qué número de parte y a cuánto. Lo que
 se vende es lo mismo que en Conceptos y precios, y es lo único que sale en las fichas de pago. En **Proveedores** van su RFC, teléfono
 y correo; si alguien ya era cliente, es el mismo registro. Con una orden ya autorizada, sus datos los cambia quien autoriza, porque salen
 en la hoja.
@@ -658,10 +664,13 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/solicitudes/`, `…/{id}/`, `…/{id}/captura/` | Lo que piden los alumnos (`estado=atendidas` para lo ya atendido, `q`, `page`) y sus datos para «Nuevo documento» |
 | `POST /api/solicitudes/{id}/emitir/`, `…/rechazar/` | Hacer el documento, con lo mismo que `POST /api/documentos/`, o rechazarla con `motivo` |
 | `POST /api/solicitudes/codigos/` | Dar a un alumno (`matricula`) su código para entrar; solo se ve en esa respuesta |
-| `GET/POST /api/compras/ordenes/`, `GET/PATCH …/{id}/` | Órdenes de compra (`estado`, `q`, `page`): `proveedor`, `renglones` (`nombre`, `unidad`, `cantidad`, `costo`), `iva` (16, 8 o 0) y `notas`. Autorizada ya no se cambia |
+| `GET/POST /api/compras/ordenes/`, `GET/PATCH …/{id}/` | Órdenes de compra (`estado`, `q`, `page`): `proveedor`, `renglones` (`nombre`, `numero`, `numero_proveedor`, `unidad`, `cantidad`, `costo`), `iva` (16, 8 o 0) y `notas`. Autorizada ya no se cambia |
 | `POST /api/compras/ordenes/{id}/autorizar/` | **Quien autoriza compras**: `cambiada`, la de la orden que vio |
-| `POST /api/compras/ordenes/{id}/recibir/`, `…/cancelar/`, `GET …/pdf/` | Qué `fecha` llegó; cancelar con `motivo` (lo autorizado, solo quien autoriza); y la hoja, solo de lo autorizado |
+| `POST /api/compras/ordenes/{id}/pedir/` | Ya se le pidió al proveedor: `fecha`, `medio` y `pedido_proveedor`, su número. Otra vez, lo corrige |
+| `POST /api/compras/ordenes/{id}/recibir/`, `…/cancelar/`, `GET …/pdf/` | Confirmar una entrega: `renglones` (`id`, `cantidad`), `fecha`, `remision`, `notas` y `cerrar` si lo que falta ya no va a llegar; cancelar con `motivo` (lo autorizado, solo quien autoriza); y la hoja, solo de lo autorizado |
+| `POST /api/compras/ordenes/{id}/deshacer/` | **Quien autoriza compras**: quita la última recepción, si se anotó mal |
 | `GET/POST /api/compras/proveedores/`, `PATCH …/{id}/` | A quién se le compra (`q`, `page`). Si ya tiene órdenes autorizadas, lo cambia quien autoriza |
+| `GET /api/compras/proveedores/{id}/productos/`, `GET /api/compras/productos/{id}/proveedores/` | Lo que ya se le ha comprado a ese proveedor, y a quién se le ha comprado ese producto (**solo admin**): su número de parte y su último costo |
 | `GET/POST /api/compras/productos/`, `PATCH …/{id}/` | Todo el catálogo, lo que se vende y lo que se compra; crear y cambiar, **solo admin** |
 | `GET /api/gestion/bitacora/` | **Solo admin**: la bitácora (`q`, `page`) |
 | `POST /api/gestion/usuarios/{id}/quitar-codigo/` | **Solo admin**: le quita la app de códigos |

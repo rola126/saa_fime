@@ -33,6 +33,7 @@ class Concepto(models.Model):
         validators=[MinValueValidator(1), MaxValueValidator(99)],
     )
     nombre = models.CharField(max_length=120)
+    numero = models.CharField("número de parte", max_length=40, blank=True)  # nuestro
     unidad = models.CharField(max_length=20, blank=True)  # pieza, caja, hora…
     precio = models.DecimalField(
         max_digits=8,
@@ -57,6 +58,11 @@ class Concepto(models.Model):
                 condition=models.Q(activo=False)
                 | models.Q(clave__isnull=False, precio__isnull=False),
                 name="lo_que_se_cobra_lleva_precio",
+            ),
+            models.UniqueConstraint(
+                Upper("numero"),
+                condition=~models.Q(numero=""),
+                name="numero_de_parte_unico",
             ),
         ]
 

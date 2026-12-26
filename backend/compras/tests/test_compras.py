@@ -60,9 +60,24 @@ class ComprasTest(TestCase):
     def mover(self, orden, accion, usuario=None, **cuerpo):
         return self.mandar(f"{RUTA}{orden['id']}/{accion}/", cuerpo, usuario)
 
+    def llego(self, orden, *cantidades, **extra):
+        """Confirma cuánto llegó de cada renglón, hoy."""
+        renglones = [
+            {"id": r["id"], "cantidad": n}
+            for r, n in zip(orden["renglones"], cantidades, strict=True)
+        ]
+        hoy = timezone.localdate().isoformat()
+        datos = {"renglones": renglones, "fecha": hoy, **extra}
+        return self.mover(orden, "recibir", **datos)
+
     def autorizar(self, orden, usuario=None):
         cambiada = orden["cambiada"]
         return self.mover(orden, "autorizar", usuario or self.jefa, cambiada=cambiada)
+
+    def pedir(self, orden, **extra):
+        """Se le pidió hoy al proveedor."""
+        hoy = timezone.localdate().isoformat()
+        return self.mover(orden, "pedir", **{"fecha": hoy, "medio": "correo", **extra})
 
     def buscar(self, **params):
         r = self.cliente(self.pide).get(RUTA, params)
@@ -80,21 +95,33 @@ class ComprasTest(TestCase):
             ["630.83", "100.93", "731.76", "por_autorizar"],
         )
         self.assertEqual(orden["renglones"][1]["importe"], "0.83")
-        self.assertEqual(
-            self.mover(orden, "recibir", fecha="2026-12-26").status_code, 400
-        )
+        self.assertEqual(self.llego(orden, 3, "2.5").status_code, 400)
         self.assertEqual(self.autorizar(orden, self.pide).status_code, 403)
         r = self.autorizar(orden)
         self.assertEqual(
             (r.status_code, r.data["situacion"], r.data["autorizada_por"]),
             (200, "autorizada", "jefa"),
         )
+        # Primero se le pide al proveedor; después llega.
+        self.assertEqual(self.llego(orden, 3, "2.5").status_code, 400)
         hoy = timezone.localdate()
-        for mal in (hoy + timedelta(days=1), hoy - timedelta(days=1)):
-            r = self.mover(orden, "recibir", fecha=mal.isoformat())
+        otro_dia = (hoy + timedelta(days=1), hoy - timedelta(days=1))
+        for mal in ({"medio": "paloma"}, *({"fecha": d.isoformat()} for d in otro_dia)):
+            r = self.pedir(orden, **mal)
+            self.assertEqual((r.status_code, list(r.data)), (400, list(mal)))
+        self.assertEqual(self.pedir(orden).data["situacion"], "pedida")
+        # El número que le pone el proveedor suele llegar después.
+        r = self.pedir(orden, pedido_proveedor="P-4471")
+        self.assertEqual(
+            (r.data["pedido_proveedor"], r.data["pedida_por"]), ("P-4471", "pide")
+        )
+        self.assertEqual(self.buscar(q="4471"), [orden["folio"]])
+        for mal in otro_dia:
+            r = self.llego(orden, 3, "2.5", fecha=mal.isoformat())
             self.assertEqual((r.status_code, list(r.data)), (400, ["fecha"]))
-        r = self.mover(orden, "recibir", fecha=hoy.isoformat())
+        r = self.llego(orden, 3, "2.5", remision="R-88")
         self.assertEqual((r.status_code, r.data["situacion"]), (200, "recibida"))
+        self.assertEqual(r.data["recepciones"][0]["recibio"], "pide")
         # Lo recibido ya no se mueve.
         r = self.mover(orden, "cancelar", self.jefa, motivo="Tarde")
         self.assertEqual(r.status_code, 400)
@@ -107,7 +134,9 @@ class ComprasTest(TestCase):
             [
                 "Hizo una orden de compra",
                 "Autorizó una orden de compra",
-                "Anotó que llegó una compra",
+                "Anotó que se pidió una compra al proveedor",
+                "Anotó que se pidió una compra al proveedor",
+                "Confirmó que llegó una compra",
             ],
         )
 
@@ -178,23 +207,102 @@ class ComprasTest(TestCase):
                 self.assertEqual((r.status_code, list(r.data)), (400, [campo]))
         self.assertEqual(Orden.objects.count(), 0)
 
-    def test_se_busca_por_folio_proveedor_o_producto(self):
+    def test_se_confirma_por_partes_lo_que_va_llegando(self):
+        orden = self.orden(renglones=[CEMENTO, {**CEMENTO, "nombre": "Varilla"}]).data
+        self.autorizar(orden)
+        self.assertEqual(self.buscar(estado="por_pedir"), [orden["folio"]])
+        self.assertEqual(self.buscar(estado="por_recibir"), [])
+        self.pedir(orden)
+        ajeno = [{"id": 0, "cantidad": 1}]
+        for campo, mal in (
+            ("renglones", self.llego(orden, 0, 0)),
+            ("renglones", self.llego(orden, "3.01", 0)),
+            ("renglones", self.llego(orden, -1, 0)),
+            ("renglones", self.llego(orden, 0, 0, renglones=ajeno)),
+            ("renglones", self.llego(orden, 0, 0, cerrar=True, notas="Nada")),
+        ):
+            self.assertEqual((mal.status_code, list(mal.data)), (400, [campo]))
+        r = self.llego(orden, 2, 0, remision="R-1", notas="Un bulto roto")
+        self.assertEqual((r.status_code, r.data["situacion"]), (200, "parcial"))
+        self.assertEqual([x["recibido"] for x in r.data["renglones"]], ["2.00", "0.00"])
+        self.assertEqual(self.buscar(estado="por_recibir"), [orden["folio"]])
+        # Ya llegó algo: no se cancela, y solo falta uno.
+        r = self.mover(orden, "cancelar", self.jefa, motivo="x")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.llego(orden, 2, 3).status_code, 400)
+        r = self.llego(orden, 1, 3)
+        self.assertEqual(
+            (r.data["situacion"], len(r.data["recepciones"])), ("recibida", 2)
+        )
+        self.assertEqual(self.llego(orden, 1, 0).status_code, 400)
+        # Se anotó mal: lo corrige quien autoriza.
+        self.assertEqual(self.mover(orden, "deshacer").status_code, 403)
+        r = self.mover(orden, "deshacer", self.jefa)
+        self.assertEqual((r.data["situacion"], r.data["recibida"]), ("parcial", None))
+        # Lo que falta ya no va a llegar.
+        r = self.llego(orden, 0, 0, cerrar=True)
+        self.assertEqual((r.status_code, list(r.data)), (400, ["notas"]))
+        r = self.llego(orden, 0, 0, cerrar=True, notas="Ya no lo fabrican")
+        self.assertEqual((r.status_code, r.data["situacion"]), (200, "recibida"))
+        self.assertEqual(r.data["renglones"][0]["recibido"], "2.00")
+
+    def test_numeros_de_parte_nuestros_y_del_proveedor(self):
+        con_numero = {**CEMENTO, "numero": "CEM-01", "numero_proveedor": "AC 9"}
+        r = self.orden(renglones=[con_numero])
+        self.assertEqual(r.status_code, 201, r.data)
+        proveedor = r.data["proveedor"]["id"]
+        # El nuestro queda en el catálogo; el de ellos, con ese proveedor.
+        otro = {**CEMENTO, "numero": "OTRO", "numero_proveedor": "X-1", "costo": "200"}
+        r = self.orden("Ferretera", [otro])
+        self.assertEqual(r.data["renglones"][0]["numero"], "CEM-01")
+        producto = Concepto.objects.get().pk
+        for ruta, esperado in (
+            (f"{PROVEEDORES}{proveedor}/productos/", [("AC 9", "210.00")]),
+            (
+                f"{PRODUCTOS}{producto}/proveedores/",
+                [("AC 9", "210.00"), ("X-1", "200.00")],
+            ),
+        ):
+            r = self.cliente(self.admin).get(ruta)
+            visto = [(c["numero_proveedor"], c["costo"]) for c in r.data]
+            self.assertEqual((r.status_code, visto), (200, esperado))
+        # Dos cosas no llevan el mismo número nuestro.
+        varilla = {**CEMENTO, "nombre": "Varilla", "numero": "cem-01"}
+        r = self.orden(renglones=[varilla])
+        self.assertEqual((r.status_code, list(r.data)), (400, ["renglones"]))
+        self.orden(renglones=[{**varilla, "numero": ""}])
+        ruta = f"{PRODUCTOS}{Concepto.objects.get(nombre='Varilla').pk}/"
+        r = self.mandar(ruta, {"numero": "Cem-01"}, self.admin, "patch")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["numero"]))
+        r = self.mandar(ruta, {"numero": "VAR-3"}, self.admin, "patch")
+        self.assertEqual(r.status_code, 200)
+
+    def test_se_busca_por_folio_proveedor_producto_o_numero_de_parte(self):
         primera = self.orden().data
-        otra = self.orden("Papelería Ñandú", [{**CEMENTO, "nombre": "Hojas"}]).data
+        hojas = {**CEMENTO, "nombre": "Hojas", "numero": "PAP-7"}
+        hojas["numero_proveedor"] = "HX9"
+        otra = self.orden("Papelería Ñandú", [hojas]).data
         self.autorizar(otra)
-        for q in ("nandu", "hojas", otra["folio"].lower(), str(otra["id"])):
+        for q in (
+            "nandu",
+            "hojas",
+            "pap-7",
+            "hx9",
+            otra["folio"].lower(),
+            str(otra["id"]),
+        ):
             with self.subTest(q):
                 self.assertEqual(self.buscar(q=q), [otra["folio"]])
         self.assertEqual(self.buscar(q="9" * 40), [])
         self.assertEqual(self.buscar(estado="por_autorizar"), [primera["folio"]])
-        self.assertEqual(self.buscar(estado="autorizada"), [otra["folio"]])
+        self.assertEqual(self.buscar(estado="por_pedir"), [otra["folio"]])
         self.assertEqual(len(self.buscar()), 2)
 
     def test_la_hoja_es_solo_de_lo_autorizado(self):
         Tercero.objects.create(
             nombre="Aceros <del> Norte & Cía", rfc="ANO010101AB1", telefono="866 000"
         )
-        largos = [{**CEMENTO, "nombre": "Tubo & <codo> " * 8}] * 40
+        largos = [{**CEMENTO, "nombre": "Tubo & <codo> " * 8, "numero": "<A&1>"}] * 40
         orden = self.orden("Aceros <del> Norte & Cía", largos, notas="Entregar <hoy>")
         self.assertEqual(orden.status_code, 201, orden.data)
         ruta = f"{RUTA}{orden.data['id']}/pdf/"
@@ -277,7 +385,10 @@ class ComprasTest(TestCase):
         self.assertEqual(self.cliente(self.admin).get(RUTA).status_code, 403)
 
     def test_vaciar_las_pruebas_borra_ordenes_y_proveedores_no_productos(self):
-        self.orden()
+        orden = self.orden().data
+        self.autorizar(orden)
+        self.pedir(orden)
+        self.llego(orden, 1)
         call_command("vaciar_documentos", "--confirmar", stdout=StringIO())
         self.assertEqual((Orden.objects.count(), Tercero.objects.count()), (0, 0))
         self.assertEqual(Concepto.objects.count(), 1)

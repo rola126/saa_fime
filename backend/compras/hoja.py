@@ -19,6 +19,16 @@ def _cantidad(cantidad) -> str:
     return f"{cantidad:,.2f}".rstrip("0").rstrip(".")
 
 
+def _descripcion(renglon) -> str:
+    """Qué es y sus números de parte: el del proveedor primero, que es quien surte."""
+    lineas = [
+        f"<b>{escape(renglon.nombre)}</b>",
+        renglon.numero_proveedor and f"Su n.º: {escape(renglon.numero_proveedor)}",
+        renglon.numero and f"Nuestro n.º: {escape(renglon.numero)}",
+    ]
+    return "<br/>".join(filter(None, lineas))
+
+
 def generar_orden(orden: Orden) -> bytes:
     """El PDF de una orden autorizada."""
     proveedor = orden.proveedor
@@ -39,7 +49,7 @@ def generar_orden(orden: Orden) -> bytes:
     filas += [
         [
             Paragraph(escape(f"{_cantidad(r.cantidad)} {r.unidad}"), TEXTO),
-            Paragraph(escape(r.nombre), DATO),
+            Paragraph(_descripcion(r), TEXTO),
             Paragraph(f"${r.costo:,.2f}", DERECHA),
             Paragraph(f"${r.importe:,.2f}", DERECHA),
         ]

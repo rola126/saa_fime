@@ -564,6 +564,8 @@ export interface Concepto {
 export interface Producto extends Omit<Concepto, 'clave' | 'precio'> {
   clave: number | null
   precio: string | null
+  /** Nuestro número de parte. */
+  numero: string
   /** Pieza, caja, hora… */
   unidad: string
   se_compra: boolean
@@ -577,20 +579,66 @@ export interface Proveedor {
   correo: string
 }
 
+/** Cómo se le compró algo a un proveedor la última vez. */
+export interface Comprado {
+  producto: number
+  proveedor: string
+  fecha: string
+  numero_proveedor: string
+  costo: string
+}
+
 export const SITUACION_ORDEN = {
   por_autorizar: 'Por autorizar',
   autorizada: 'Autorizada',
+  pedida: 'Pedida',
+  parcial: 'Llegó una parte',
   recibida: 'Recibida',
   cancelada: 'Cancelada',
 } as const
 export type SituacionOrden = keyof typeof SITUACION_ORDEN
+
+/** Cómo se le hizo llegar al proveedor. */
+export const MEDIO_PEDIDO = {
+  correo: 'Por correo',
+  whatsapp: 'Por WhatsApp',
+  telefono: 'Por teléfono',
+  en_persona: 'En persona',
+  en_linea: 'En su página',
+} as const
+export type MedioPedido = keyof typeof MEDIO_PEDIDO
+
+export interface RenglonDeOrden {
+  id: number
+  nombre: string
+  /** Número de parte: el nuestro y el del proveedor. */
+  numero: string
+  numero_proveedor: string
+  unidad: string
+  cantidad: string
+  costo: string
+  importe: string
+  /** Cuánto ha llegado, en todas sus entregas. */
+  recibido: string
+}
+
+export interface Recepcion {
+  id: number
+  fecha: string
+  /** El papel con que llegó: remisión o factura. */
+  remision: string
+  notas: string
+  recibio: string
+  creada: string
+  recibidos: { nombre: string; unidad: string; cantidad: string }[]
+}
 
 export interface OrdenDeCompra {
   id: number
   /** «OC-0001». */
   folio: string
   proveedor: Proveedor
-  renglones: { nombre: string; unidad: string; cantidad: string; costo: string; importe: string }[]
+  renglones: RenglonDeOrden[]
   /** Por ciento, sobre todo lo de la orden. */
   iva: number
   subtotal: string
@@ -604,8 +652,14 @@ export interface OrdenDeCompra {
   creada_por: string
   autorizada: string | null
   autorizada_por: string | null
+  pedida: string | null
+  pedida_por: string | null
+  medio: MedioPedido | ''
+  /** El número que le puso el proveedor a este pedido. */
+  pedido_proveedor: string
+  /** Cuando ya no se espera nada más. */
   recibida: string | null
-  recibida_por: string | null
+  recepciones: Recepcion[]
   cancelada: string | null
   cancelada_por: string | null
   motivo: string

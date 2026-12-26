@@ -5,7 +5,7 @@ from rest_framework import serializers
 from constancias.serializers import _imprimible
 from pagos.models import Tercero
 
-from .models import CENTAVO, Orden, Renglon
+from .models import CENTAVO, Orden, Recepcion, Recibido, Renglon
 
 
 class _Texto(serializers.CharField):
@@ -64,16 +64,57 @@ class RenglonSerializer(serializers.ModelSerializer):
     """Una cosa de las que se piden."""
 
     nombre = _Texto(max_length=120)
+    numero = _Texto(max_length=40, allow_blank=True, default="")
+    numero_proveedor = _Texto(max_length=40, allow_blank=True, default="")
     unidad = _Texto(max_length=20, allow_blank=True, default="")
     cantidad = serializers.DecimalField(
         max_digits=8, decimal_places=2, min_value=CENTAVO
     )
     costo = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=CENTAVO)
     importe = serializers.DecimalField(max_digits=16, decimal_places=2, read_only=True)
+    recibido = serializers.DecimalField(max_digits=16, decimal_places=2, read_only=True)
 
     class Meta:
         model = Renglon
-        fields = ["nombre", "unidad", "cantidad", "costo", "importe"]
+        fields = [
+            "id", "nombre", "numero", "numero_proveedor", "unidad", "cantidad", "costo",
+            "importe", "recibido",
+        ]  # fmt: skip
+
+
+class CompradoSerializer(serializers.ModelSerializer):
+    """Cómo se le compró algo a un proveedor la última vez."""
+
+    proveedor = serializers.CharField(source="orden.proveedor.nombre")
+    fecha = serializers.DateTimeField(source="orden.creada")
+
+    class Meta:
+        model = Renglon
+        fields = ["producto", "proveedor", "numero_proveedor", "costo", "fecha"]
+
+
+class RecibidoSerializer(serializers.ModelSerializer):
+    """Cuánto llegó de un renglón."""
+
+    nombre = serializers.CharField(source="renglon.nombre")
+    unidad = serializers.CharField(source="renglon.unidad")
+
+    class Meta:
+        model = Recibido
+        fields = ["nombre", "unidad", "cantidad"]
+
+
+class RecepcionSerializer(serializers.ModelSerializer):
+    """Una entrega del proveedor."""
+
+    recibio = serializers.StringRelatedField()
+    recibidos = RecibidoSerializer(many=True)
+
+    class Meta:
+        model = Recepcion
+        fields = [
+            "id", "fecha", "remision", "notas", "recibio", "creada", "recibidos",
+        ]  # fmt: skip
 
 
 class NuevaOrdenSerializer(serializers.ModelSerializer):
@@ -101,7 +142,8 @@ class OrdenSerializer(serializers.ModelSerializer):
     total = serializers.DecimalField(max_digits=18, decimal_places=2)
     creada_por = serializers.StringRelatedField()
     autorizada_por = serializers.StringRelatedField()
-    recibida_por = serializers.StringRelatedField()
+    pedida_por = serializers.StringRelatedField()
+    recepciones = RecepcionSerializer(many=True)
     cancelada_por = serializers.StringRelatedField()
 
     class Meta:
@@ -109,7 +151,8 @@ class OrdenSerializer(serializers.ModelSerializer):
         fields = [
             "id", "folio", "proveedor", "renglones", "iva", "subtotal", "monto_iva",
             "total", "notas", "situacion", "cambiada", "creada", "creada_por",
-            "autorizada", "autorizada_por", "recibida", "recibida_por", "cancelada",
+            "autorizada", "autorizada_por", "pedida", "pedida_por",
+            "medio", "pedido_proveedor", "recibida", "recepciones", "cancelada",
             "cancelada_por", "motivo",
         ]  # fmt: skip
 
@@ -120,10 +163,33 @@ class AutorizarSerializer(serializers.Serializer):
     cambiada = serializers.DateTimeField()
 
 
-class RecibirSerializer(serializers.Serializer):
-    """Qué día llegó."""
+class PedirSerializer(serializers.ModelSerializer):
+    """Qué día y cómo se le pidió, y el número que le puso el proveedor."""
 
     fecha = serializers.DateField()
+    medio = serializers.ChoiceField(Orden.Medio)
+    pedido_proveedor = _Texto(max_length=40, allow_blank=True, default="")
+
+    class Meta:
+        model = Orden
+        fields = ["fecha", "medio", "pedido_proveedor"]
+
+
+class LlegoSerializer(serializers.Serializer):
+    """Cuánto llegó de un renglón; cero si nada."""
+
+    id = serializers.IntegerField()
+    cantidad = serializers.DecimalField(max_digits=8, decimal_places=2, min_value=0)
+
+
+class RecibirSerializer(serializers.Serializer):
+    """Una entrega: qué llegó, qué día y con qué papel."""
+
+    renglones = LlegoSerializer(many=True, max_length=40)
+    fecha = serializers.DateField()
+    remision = _Texto(max_length=40, allow_blank=True, default="")
+    notas = _Texto(max_length=300, allow_blank=True, default="")
+    cerrar = serializers.BooleanField(default=False)
 
 
 class CancelarSerializer(serializers.Serializer):

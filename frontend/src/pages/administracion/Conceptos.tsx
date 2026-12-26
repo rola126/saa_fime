@@ -3,11 +3,12 @@ import { api } from '../../api/client'
 import { erroresDeFormulario, primerMensaje } from '../../api/errores'
 import type { ErroresDeFormulario } from '../../api/errores'
 import { TIPO_PERSONA } from '../../api/types'
-import type { Producto, TipoPersona } from '../../api/types'
+import type { Comprado, Producto, TipoPersona } from '../../api/types'
 import { useDatos } from '../../api/useDatos'
 import { useAvisar } from '../../components/administracion/contextoAvisos'
 import { Campo, Casilla, MarcoDeFormulario } from '../../components/administracion/Formulario'
 import Interruptor from '../../components/administracion/Interruptor'
+import { soloDia } from '../../utils/fecha'
 import { pesos } from '../../utils/pesos'
 import { contiene } from '../../utils/texto'
 
@@ -32,7 +33,7 @@ export default function Conceptos({ completo = false }: { completo?: boolean }) 
   const [busqueda, setBusqueda] = useState('')
   const [filtro, setFiltro] = useState<(typeof FILTROS)[number][0]>('')
   const visibles = datos?.filter(
-    (c) => (filtro === '' || c[filtro]) && contiene(c.nombre, busqueda),
+    (c) => (filtro === '' || c[filtro]) && contiene(`${c.nombre} ${c.numero}`, busqueda),
   )
 
   async function cambiar(c: Producto, activo: boolean) {
@@ -62,7 +63,7 @@ export default function Conceptos({ completo = false }: { completo?: boolean }) 
         <div className="herramientas">
           <input
             type="search"
-            placeholder="Buscar por nombre"
+            placeholder="Nombre o número de parte"
             aria-label="Buscar productos y servicios"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
@@ -92,6 +93,7 @@ export default function Conceptos({ completo = false }: { completo?: boolean }) 
               <strong>{c.nombre}</strong>
               <div className="ayuda">
                 {[
+                  completo && c.numero && `N.º ${c.numero}`,
                   completo && c.se_compra && `Se compra${c.unidad && `, por ${c.unidad}`}`,
                   c.precio && `${pesos(c.precio)}. Clave ${c.clave}`,
                   c.precio && c.es_inscripcion && 'Vence a los 5 días hábiles',
@@ -159,6 +161,7 @@ interface FormConceptoProps {
 
 function FormConcepto({ ruta, completo, concepto, onGuardado, onCancelar }: FormConceptoProps) {
   const [datos, setDatos] = useState({
+    numero: concepto?.numero ?? '',
     unidad: concepto?.unidad ?? '',
     se_compra: concepto?.se_compra ?? false,
     activo: concepto?.activo ?? true,
@@ -172,13 +175,17 @@ function FormConcepto({ ruta, completo, concepto, onGuardado, onCancelar }: Form
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
   const [guardando, setGuardando] = useState(false)
   const poner = (cambio: Partial<typeof datos>) => setDatos({ ...datos, ...cambio })
+  const compras = useDatos<Comprado[]>(
+    completo && concepto ? `${ruta}${concepto.id}/proveedores/` : null,
+    'No se pudo ver a quién se le ha comprado.',
+  )
 
   // Lo que no se cobra no lleva precio ni clave; si ya los tenía, los conserva.
   const seCobra = !completo || datos.activo
-  const { nombre, unidad, se_compra, activo, ...cobro } = datos
+  const { nombre, numero, unidad, se_compra, activo, ...cobro } = datos
   const cuerpo = {
     nombre,
-    ...(completo && { unidad, se_compra, activo }),
+    ...(completo && { numero, unidad, se_compra, activo }),
     ...(seCobra && cobro),
   }
 
@@ -219,6 +226,18 @@ function FormConcepto({ ruta, completo, concepto, onGuardado, onCancelar }: Form
       </Campo>
       {completo && (
         <>
+          <Campo
+            etiqueta="Número de parte nuestro (opcional)"
+            ayuda="El de cada proveedor se escribe en su orden de compra."
+            error={errores.campos.numero}
+          >
+            <input
+              value={datos.numero}
+              maxLength={40}
+              autoComplete="off"
+              onChange={(e) => poner({ numero: e.target.value })}
+            />
+          </Campo>
           <Campo etiqueta="Unidad (opcional)" error={errores.campos.unidad}>
             <input
               value={datos.unidad}
@@ -233,6 +252,23 @@ function FormConcepto({ ruta, completo, concepto, onGuardado, onCancelar }: Form
             marcada={datos.se_compra}
             onCambio={(se_compra) => poner({ se_compra })}
           />
+          {compras.error && <p className="error">{compras.error}</p>}
+          {compras.datos && compras.datos.length > 0 && (
+            <div className="campo">
+              <strong>A quién se le ha comprado</strong>
+              <ul className="renglones">
+                {compras.datos.map((c) => (
+                  <li key={c.proveedor}>
+                    {c.proveedor}
+                    <span className="sub">
+                      {c.numero_proveedor && `Su n.º: ${c.numero_proveedor}. `}
+                      {pesos(c.costo)} sin IVA, {soloDia(c.fecha)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <Casilla
             etiqueta="Se vende"
             ayuda="Se cobra con una ficha de pago, con su precio."

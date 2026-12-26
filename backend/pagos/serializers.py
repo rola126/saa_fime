@@ -43,12 +43,21 @@ class ConceptoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Concepto
         fields = [
-            "id", "clave", "nombre", "unidad", "precio", "es_inscripcion", "para",
-            "en_linea", "activo", "se_compra",
+            "id", "clave", "nombre", "numero", "unidad", "precio",
+            "es_inscripcion", "para", "en_linea", "activo", "se_compra",
         ]  # fmt: skip
 
     def validate_nombre(self, valor: str) -> str:
         """Solo caracteres que el PDF dibuja."""
+        return _imprimible(valor)
+
+    def validate_numero(self, valor: str) -> str:
+        """El nuestro: dos cosas no llevan el mismo."""
+        otros = Concepto.objects.filter(numero__iexact=valor)
+        if self.instance:
+            otros = otros.exclude(pk=self.instance.pk)
+        if valor and (otro := otros.first()):
+            raise serializers.ValidationError(f"Ese número ya es de «{otro}».")
         return _imprimible(valor)
 
     def validate_unidad(self, valor: str) -> str:

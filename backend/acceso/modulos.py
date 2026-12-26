@@ -110,8 +110,11 @@ MODULOS = (
         descripcion="Lo que se compra y se vende, proveedores y órdenes de compra.",
         rutas=("/api/compras",),
         permisos=(
-            ("usa_compras", "Entrar: hacer órdenes de compra y anotar que llegaron"),
-            ("autoriza_compras", "Autorizar órdenes, y cancelar las ya autorizadas"),
+            ("usa_compras", "Entrar: hacer órdenes de compra y confirmar lo que llega"),
+            (
+                "autoriza_compras",
+                "Autorizar órdenes, cancelar las ya autorizadas y corregir recepciones",
+            ),
         ),
     ),
 )

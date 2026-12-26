@@ -4,39 +4,53 @@ import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { abrirArchivo, mensajeDePdf } from '../api/pdf'
-import { SITUACION_ORDEN } from '../api/types'
-import type { OrdenDeCompra, Pagina, Producto, Proveedor, SituacionOrden } from '../api/types'
+import { MEDIO_PEDIDO, SITUACION_ORDEN } from '../api/types'
+import type {
+  Comprado,
+  OrdenDeCompra,
+  Pagina,
+  Producto,
+  Proveedor,
+  SituacionOrden,
+} from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
 import type { Contacto, Paso } from '../components/Circuito'
+import ConfirmarRecepcion from '../components/ConfirmarRecepcion'
+import MarcarPedida from '../components/MarcarPedida'
 import Paginacion from '../components/Paginacion'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
-import { comoCampo, conHora, haceCuanto, soloDia } from '../utils/fecha'
-import { pesos } from '../utils/pesos'
+import { conHora, haceCuanto, soloDia } from '../utils/fecha'
+import { cantidad, pesos } from '../utils/pesos'
 import { sinAcentos } from '../utils/texto'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
 const FILTROS = [
   ['por_autorizar', 'Por autorizar'],
-  ['autorizada', 'Por recibir'],
+  ['por_pedir', 'Por pedir'],
+  ['por_recibir', 'Por recibir'],
   ['recibida', 'Recibidas'],
   ['cancelada', 'Canceladas'],
   ['', 'Todas'],
 ] as const
 
-/** Hecha, autorizada y la lámpara, que prende cuando llega lo que se pidió. */
+/** Hecha, autorizada, pedida y la lámpara, que prende cuando llega lo que se pidió. */
 const CONTACTOS: Record<SituacionOrden, Contacto[]> = {
-  por_autorizar: ['cerrado', 'abierto', 'apagado'],
-  autorizada: ['cerrado', 'cerrado', 'apagado'],
-  recibida: ['cerrado', 'cerrado', 'cerrado'],
-  cancelada: ['cerrado', 'fundido', 'apagado'],
+  por_autorizar: ['cerrado', 'abierto', 'apagado', 'apagado'],
+  autorizada: ['cerrado', 'cerrado', 'abierto', 'apagado'],
+  pedida: ['cerrado', 'cerrado', 'cerrado', 'apagado'],
+  parcial: ['cerrado', 'cerrado', 'cerrado', 'apagado'],
+  recibida: ['cerrado', 'cerrado', 'cerrado', 'cerrado'],
+  cancelada: ['cerrado', 'fundido', 'apagado', 'apagado'],
 }
 const COLOR: Record<SituacionOrden, string> = {
   por_autorizar: 'pendiente',
   autorizada: 'beca',
+  pedida: 'beca',
+  parcial: 'pendiente',
   recibida: 'pagado',
   cancelada: 'cancelado',
 }
@@ -44,9 +58,6 @@ const COLOR: Record<SituacionOrden, string> = {
 const Situacion = ({ de }: { de: SituacionOrden }) => (
   <span className={`etiqueta ${COLOR[de]}`}>{SITUACION_ORDEN[de]}</span>
 )
-
-/** «3» o «2.5», sin los ceros con que lo manda la API. */
-const cantidad = (texto: string) => Number(texto).toLocaleString('es-MX')
 
 function pasosDe(o: OrdenDeCompra): Paso[] {
   const quien = (usuario: string | null, fecha: string) => (
@@ -64,6 +75,22 @@ function pasosDe(o: OrdenDeCompra): Paso[] {
       contenido: quien(o.autorizada_por, conHora(o.autorizada)),
     })
   else if (!o.cancelada) pasos.push({ contacto: 'abierto', titulo: 'Falta autorizarla' })
+  if (o.situacion === 'autorizada')
+    pasos.push({ contacto: 'abierto', titulo: 'Falta pedirla al proveedor' })
+  if (o.pedida)
+    pasos.push({
+      contacto: 'cerrado',
+      titulo: 'Pedida al proveedor',
+      contenido: (
+        <>
+          <p>
+            {o.medio && MEDIO_PEDIDO[o.medio]}
+            {o.pedido_proveedor && `. Su número de pedido: ${o.pedido_proveedor}`}
+          </p>
+          {quien(o.pedida_por, soloDia(o.pedida))}
+        </>
+      ),
+    })
   if (o.cancelada)
     pasos.push({
       contacto: 'fundido',
@@ -75,12 +102,32 @@ function pasosDe(o: OrdenDeCompra): Paso[] {
         </>
       ),
     })
+  for (const r of o.recepciones)
+    pasos.push({
+      contacto: 'cerrado',
+      titulo: `Entrega del ${soloDia(r.fecha)}${r.remision && `, remisión ${r.remision}`}`,
+      contenido: (
+        <>
+          {r.recibidos.map((x) => (
+            <p key={x.nombre}>
+              {cantidad(x.cantidad)} {x.unidad} de {x.nombre}
+            </p>
+          ))}
+          {r.notas && <p className="texto-libre">{r.notas}</p>}
+          <p className="ayuda">
+            Recibió {r.recibio}, {conHora(r.creada)}
+          </p>
+        </>
+      ),
+    })
+  if (o.situacion === 'pedida') pasos.push({ contacto: 'abierto', titulo: 'Falta que llegue' })
+  if (o.situacion === 'parcial') pasos.push({ contacto: 'abierto', titulo: 'Falta lo demás' })
+  const completa = o.renglones.every((r) => Number(r.recibido) === Number(r.cantidad))
   return [
     ...pasos,
     {
       contacto: o.recibida ? 'cerrado' : 'apagado',
-      titulo: 'Recibida',
-      contenido: o.recibida && quien(o.recibida_por, soloDia(o.recibida)),
+      titulo: o.recibida && !completa ? 'Cerrada: no llegó todo' : 'Recibida completa',
     },
   ]
 }
@@ -110,13 +157,13 @@ export default function Compras() {
         </Link>
       </div>
       <p className="ayuda">
-        Se hace la orden, alguien con permiso la autoriza y sale su hoja para el proveedor. Cuando
-        llega lo que se pidió, se anota aquí.
+        Se hace la orden, alguien con permiso la autoriza, se le manda su hoja al proveedor y, al
+        llegar, se confirma cuánto se recibió de cada cosa.
       </p>
       <div className="herramientas">
         <input
           type="search"
-          placeholder="Folio, proveedor o producto"
+          placeholder="Folio, proveedor, producto o n.º de parte"
           aria-label="Buscar órdenes"
           value={busqueda}
           onChange={(e) => {
@@ -195,7 +242,15 @@ export default function Compras() {
   )
 }
 
-const RENGLON = { nombre: '', unidad: '', cantidad: '1', costo: '' }
+const RENGLON = {
+  nombre: '',
+  numero: '',
+  numero_proveedor: '',
+  unidad: '',
+  cantidad: '1',
+  costo: '',
+}
+type RenglonEscrito = typeof RENGLON
 
 interface FormOrdenProps {
   /** La que se cambia; sin ella, es nueva. */
@@ -211,9 +266,10 @@ function FormOrden({ orden, onGuardada, onCancelar }: FormOrdenProps) {
   )
   const [proveedor, setProveedor] = useState(orden?.proveedor.nombre ?? '')
   const [renglones, setRenglones] = useState(
-    orden?.renglones.map((r) => ({ ...RENGLON, ...r, cantidad: String(Number(r.cantidad)) })) ?? [
-      RENGLON,
-    ],
+    orden?.renglones.map((r): RenglonEscrito => ({
+      ...r,
+      cantidad: String(Number(r.cantidad)),
+    })) ?? [RENGLON],
   )
   const [iva, setIva] = useState(String(orden?.iva ?? 16))
   const [notas, setNotas] = useState(orden?.notas ?? '')
@@ -223,16 +279,42 @@ function FormOrden({ orden, onGuardada, onCancelar }: FormOrdenProps) {
     proveedor.trim() ? `/compras/proveedores/?q=${encodeURIComponent(proveedor.trim())}` : null,
     'No se pudieron buscar los proveedores.',
   )
+  const escrito = registrados.datos?.results.find(
+    (p) => sinAcentos(p.nombre) === sinAcentos(proveedor.trim()),
+  )
+  const comprados = useDatos<Comprado[]>(
+    escrito ? `/compras/proveedores/${escrito.id}/productos/` : null,
+    'No se pudo ver lo que ya se le ha comprado.',
+  )
   const seCompran = productos.datos?.filter((p) => p.se_compra)
   const subtotal = renglones.reduce((suma, r) => suma + Number(r.cantidad) * Number(r.costo), 0)
 
-  const poner = (n: number, cambio: Partial<typeof RENGLON>) =>
+  const poner = (n: number, cambio: Partial<RenglonEscrito>) =>
     setRenglones(renglones.map((r, i) => (i === n ? { ...r, ...cambio } : r)))
 
-  /** Si ya está en el catálogo, trae su unidad. */
+  const delCatalogo = (nombre: string) =>
+    seCompran?.find((p) => sinAcentos(p.nombre) === sinAcentos(nombre.trim()))
+
+  /** Lo que ya se sabe de algo: del catálogo, y de la última vez que se le compró a este proveedor. */
+  function loConocido(nombre: string) {
+    const p = delCatalogo(nombre)
+    const antes = p && comprados.datos?.find((c) => c.producto === p.id)
+    return {
+      numero: p?.numero ?? '',
+      unidad: p?.unidad ?? '',
+      numero_proveedor: antes?.numero_proveedor ?? '',
+      costo: antes?.costo ?? '',
+    }
+  }
+
+  /** Al elegir algo conocido se llena lo demás; si deja de serlo, se quita lo que se había llenado. */
   function ponerNombre(n: number, nombre: string) {
-    const conocido = seCompran?.find((p) => sinAcentos(p.nombre) === sinAcentos(nombre.trim()))
-    poner(n, { nombre, ...(conocido?.unidad && { unidad: conocido.unidad }) })
+    const nuevo = { ...renglones[n], nombre }
+    const antes = loConocido(renglones[n].nombre)
+    const ahora = loConocido(nombre)
+    for (const campo of ['numero', 'unidad', 'numero_proveedor', 'costo'] as const)
+      if (ahora[campo] || nuevo[campo] === antes[campo]) nuevo[campo] = ahora[campo]
+    poner(n, nuevo)
   }
 
   async function guardar() {
@@ -240,12 +322,7 @@ function FormOrden({ orden, onGuardada, onCancelar }: FormOrdenProps) {
     setErrores(SIN_ERRORES)
     const cuerpo = {
       proveedor,
-      renglones: renglones.map(({ nombre, unidad, cantidad, costo }) => ({
-        nombre,
-        unidad,
-        cantidad,
-        costo,
-      })),
+      renglones,
       iva: Number(iva),
       notas,
     }
@@ -290,11 +367,13 @@ function FormOrden({ orden, onGuardada, onCancelar }: FormOrdenProps) {
       </datalist>
       <datalist id="productos">
         {seCompran?.map((p) => (
-          <option key={p.id} value={p.nombre} />
+          <option key={p.id} value={p.nombre}>
+            {p.numero}
+          </option>
         ))}
       </datalist>
       {renglones.map((r, n) => (
-        <div key={n} className="renglon" role="group" aria-label={`Producto ${n + 1}`}>
+        <div key={n} className="renglon con-numeros" role="group" aria-label={`Producto ${n + 1}`}>
           <Campo etiqueta="Producto o servicio">
             <input
               value={r.nombre}
@@ -303,6 +382,26 @@ function FormOrden({ orden, onGuardada, onCancelar }: FormOrdenProps) {
               autoComplete="off"
               onChange={(e) => ponerNombre(n, e.target.value)}
               required
+            />
+          </Campo>
+          <Campo etiqueta="N.º de parte nuestro">
+            <input
+              value={r.numero}
+              maxLength={40}
+              placeholder="Opcional"
+              autoComplete="off"
+              // El del catálogo lo cambia el administrador, en Productos y servicios.
+              readOnly={Boolean(delCatalogo(r.nombre)?.numero)}
+              onChange={(e) => poner(n, { numero: e.target.value })}
+            />
+          </Campo>
+          <Campo etiqueta="N.º del proveedor">
+            <input
+              value={r.numero_proveedor}
+              maxLength={40}
+              placeholder="Opcional"
+              autoComplete="off"
+              onChange={(e) => poner(n, { numero_proveedor: e.target.value })}
             />
           </Campo>
           <Campo etiqueta="Cantidad">
@@ -397,8 +496,9 @@ function Orden({ id, autoriza, onCambio, onCerrar }: OrdenProps) {
     error,
     recargar,
   } = useDatos<OrdenDeCompra>(`/compras/ordenes/${id}/`, 'No se encontró esta orden.')
-  const [haciendo, setHaciendo] = useState<'cambiar' | 'cancelar' | 'recibir' | null>(null)
-  const [fecha, setFecha] = useState(comoCampo())
+  const [haciendo, setHaciendo] = useState<'cambiar' | 'cancelar' | 'pedir' | 'recibir' | null>(
+    null,
+  )
   const [motivo, setMotivo] = useState('')
   const [falla, setFalla] = useState('')
   const [ocupado, setOcupado] = useState(false)
@@ -433,7 +533,9 @@ function Orden({ id, autoriza, onCambio, onCerrar }: OrdenProps) {
       />
     )
   const pendiente = o?.situacion === 'por_autorizar'
-  const cancelable = pendiente || (o?.situacion === 'autorizada' && autoriza)
+  const sinLlegar = o?.situacion === 'autorizada' || o?.situacion === 'pedida'
+  const cancelable = pendiente || (sinLlegar && autoriza)
+  const porRecibir = o?.situacion === 'pedida' || o?.situacion === 'parcial'
   return (
     <Panel titulo={o ? `${o.folio} ${o.proveedor.nombre}` : 'Orden de compra'} onCerrar={onCerrar}>
       {error && <p className="error">{error}</p>}
@@ -446,12 +548,21 @@ function Orden({ id, autoriza, onCambio, onCerrar }: OrdenProps) {
             <dt>Qué se pide</dt>
             <dd>
               <ul className="renglones">
-                {o.renglones.map((r, n) => (
-                  <li key={n}>
+                {o.renglones.map((r) => (
+                  <li key={r.id}>
                     {r.nombre}
                     <span className="sub">
                       {cantidad(r.cantidad)} {r.unidad} × {pesos(r.costo)} = {pesos(r.importe)}
                     </span>
+                    {r.numero && <span className="sub">N.º nuestro: {r.numero}</span>}
+                    {r.numero_proveedor && (
+                      <span className="sub">N.º del proveedor: {r.numero_proveedor}</span>
+                    )}
+                    {o.recepciones.length > 0 && (
+                      <span className="sub">
+                        Llegó {cantidad(r.recibido)} de {cantidad(r.cantidad)}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -475,7 +586,7 @@ function Orden({ id, autoriza, onCambio, onCerrar }: OrdenProps) {
                   void mover(
                     'autorizar',
                     { cambiada: o.cambiada },
-                    `Quedó autorizada ${o.folio}. Ya puedes mandar su hoja.`,
+                    `Quedó autorizada ${o.folio}. Ya se le puede pedir al proveedor.`,
                   )
                 }
               >
@@ -483,11 +594,16 @@ function Orden({ id, autoriza, onCambio, onCerrar }: OrdenProps) {
               </button>
             )}
             {o.situacion === 'autorizada' && (
-              <button className="btn" onClick={() => setHaciendo('recibir')}>
-                Ya llegó
+              <button className="btn" onClick={() => setHaciendo('pedir')}>
+                Marcar como pedida
               </button>
             )}
-            {(o.situacion === 'autorizada' || o.situacion === 'recibida') && (
+            {porRecibir && (
+              <button className="btn" onClick={() => setHaciendo('recibir')}>
+                Confirmar recepción
+              </button>
+            )}
+            {o.autorizada && !o.cancelada && (
               <button
                 className="btn secundario"
                 onClick={() => {
@@ -500,6 +616,11 @@ function Orden({ id, autoriza, onCambio, onCerrar }: OrdenProps) {
                 Hoja para el proveedor
               </button>
             )}
+            {o.situacion === 'pedida' && (
+              <button className="btn secundario" onClick={() => setHaciendo('pedir')}>
+                Cambiar datos del pedido
+              </button>
+            )}
             {pendiente && (
               <button className="btn secundario" onClick={() => setHaciendo('cambiar')}>
                 Cambiar
@@ -510,45 +631,49 @@ function Orden({ id, autoriza, onCambio, onCerrar }: OrdenProps) {
                 Cancelar la orden
               </button>
             )}
+            {o.recepciones.length > 0 && autoriza && (
+              <button
+                className="btn secundario"
+                disabled={ocupado}
+                onClick={() => {
+                  if (window.confirm('¿Quitar la última recepción? Sirve si se anotó mal.'))
+                    void mover('deshacer', {}, `Se quitó la última recepción de ${o.folio}.`)
+                }}
+              >
+                Quitar la última recepción
+              </button>
+            )}
           </p>
           {pendiente && !autoriza && (
             <p className="ayuda">Falta que la autorice alguien con ese permiso.</p>
           )}
-          {haciendo && (cancelable || o.situacion === 'autorizada') && (
+          {haciendo === 'pedir' && sinLlegar && (
+            <MarcarPedida orden={o} onGuardada={listo} onVolver={() => setHaciendo(null)} />
+          )}
+          {haciendo === 'recibir' && porRecibir && (
+            <ConfirmarRecepcion orden={o} onConfirmada={listo} onVolver={() => setHaciendo(null)} />
+          )}
+          {haciendo === 'cancelar' && cancelable && (
             <form
               className="edicion"
-              aria-label={haciendo === 'recibir' ? 'Anotar que llegó' : 'Cancelar la orden'}
+              aria-label="Cancelar la orden"
               onSubmit={(e) => {
                 e.preventDefault()
-                void (haciendo === 'recibir'
-                  ? mover('recibir', { fecha }, `${o.folio}: anotado que ya llegó.`)
-                  : mover('cancelar', { motivo }, `Se canceló ${o.folio}.`))
+                void mover('cancelar', { motivo }, `Se canceló ${o.folio}.`)
               }}
             >
-              {haciendo === 'recibir' ? (
-                <Campo etiqueta="Qué día llegó todo">
-                  <input
-                    type="date"
-                    value={fecha}
-                    max={comoCampo()}
-                    onChange={(e) => setFecha(e.target.value)}
-                    required
-                  />
-                </Campo>
-              ) : (
-                <Campo etiqueta="¿Por qué se cancela?">
-                  <input
-                    value={motivo}
-                    maxLength={300}
-                    onChange={(e) => setMotivo(e.target.value)}
-                    autoFocus
-                    required
-                  />
-                </Campo>
-              )}
+              <Campo etiqueta="¿Por qué se cancela?">
+                <input
+                  value={motivo}
+                  maxLength={300}
+                  onChange={(e) => setMotivo(e.target.value)}
+                  autoFocus
+                  required
+                />
+              </Campo>
               <div className="acciones">
                 <button className="btn" disabled={ocupado}>
-                  {haciendo === 'recibir' ? 'Anotar' : 'Cancelar la orden'}
+                  Cancelar la orden
                 </button>
                 <button type="button" className="btn secundario" onClick={() => setHaciendo(null)}>
                   Volver

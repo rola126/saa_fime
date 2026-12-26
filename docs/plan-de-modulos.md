@@ -144,7 +144,8 @@ a quien confirma los pagos.
 existencia, entradas, salidas y un aviso cuando quedan pocos. También órdenes programadas (preventivo), sin que haya una
 falla.
 
-**Notas técnicas:** los insumos salen del mismo catálogo de Productos y compras (sección 10): recibir una orden sería la entrada.
+**Notas técnicas:** los insumos salen del mismo catálogo de Productos y compras (sección 10): cada recepción confirmada
+sería una entrada.
 
 **Por confirmar:** qué insumos se controlan, dónde se guardan y si se quiere llevar el costo.
 
@@ -231,14 +232,19 @@ de compra.
 - **Un solo catálogo**, como en Dolibarr: cada producto o servicio dice si se vende, si se compra o las dos cosas. Es la misma
   tabla que «Conceptos y precios» (`pagos.Concepto`); lo que solo se compra no lleva precio ni clave, y no sale en Pagos.
 - **Proveedores** en la misma lista que los clientes (`pagos.Tercero`), con RFC, teléfono y correo.
-- **Orden de compra:** por autorizar → autorizada → recibida, o cancelada con su motivo. Lo autorizado ya no se cambia. Si alguien la
+- **Números de parte**, el nuestro y el de cada proveedor (los pidió ese día): el nuestro es del catálogo y no se repite; el del
+  proveedor se escribe en la orden y se recuerda para la siguiente. Cada producto dice a quién se le ha comprado y a cuánto.
+- **Recepción confirmada** (también la pidió): cuánto llegó de cada cosa, cuándo, con qué remisión y quién la recibió. Puede llegar en
+  partes, y lo que ya no va a llegar se cierra con su motivo. Una recepción mal anotada la quita quien autoriza.
+- **Orden de compra**, con los pasos de Dolibarr (lo pidió así): por autorizar → autorizada → pedida al proveedor (cuándo, cómo y con qué
+  número de pedido de él) → llegó una parte → recibida, o cancelada con su motivo. Lo autorizado ya no se cambia. Si alguien la
   cambia mientras otra persona la ve, no se autoriza lo que no se vio. Lo que se escribe por primera vez (proveedor o
   producto) se registra solo.
-- **Permisos:** `usa_compras` (hacer órdenes y anotar que llegaron) y `autoriza_compras` (autorizar, y cancelar lo ya autorizado). Van
+- **Permisos:** `usa_compras` (hacer órdenes y confirmar lo que llega) y `autoriza_compras` (autorizar, y cancelar lo ya autorizado). Van
   separados para que quien pide no sea quien autoriza. Por lo mismo, con una orden autorizada los datos del proveedor solo los
   cambia quien autoriza.
 
-**Se dejó fuera, por ahora:** existencias (sección 3), recibir una orden por partes, guardar la factura del proveedor y ligar la
+**Se dejó fuera, por ahora:** existencias (sección 3), guardar la factura del proveedor y ligar la
 compra con el retiro del banco (sección 9).
 
 **Por confirmar:** quién autoriza y si depende del monto; si la Universidad pide su propio formato o folio; qué comprobante

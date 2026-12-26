@@ -4,6 +4,7 @@ from io import BytesIO, StringIO
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
@@ -109,6 +110,7 @@ class BaseDePagos(TestCase):
         return cliente
 
     def setUp(self):
+        cache.clear()  # los límites de intentos se cuentan ahí
         self.encender()
 
     def encender(self, activo=True):
