@@ -82,6 +82,13 @@ function pasosDe(f: FichaDePago): Paso[] {
           <p className="ayuda">
             Confirmó {p.confirmado_por}, {conHora(p.confirmado)}
           </p>
+          {!p.anulado && (
+            <p className="ayuda">
+              {p.deposito
+                ? `Comprobado en el banco: «${p.deposito.descripcion}», del archivo ${p.deposito.archivo} que subió ${p.deposito.subido_por}, ${conHora(p.deposito.subido)}`
+                : 'Falta comprobarlo en Conciliación, con los movimientos del banco.'}
+            </p>
+          )}
           {p.anulado && (
             <>
               <p className="texto-libre">Se anuló porque: {p.motivo_anulacion}</p>

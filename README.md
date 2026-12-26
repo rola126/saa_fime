@@ -473,6 +473,14 @@ El **historial de cada alumno** se abre desde su ficha («Ver todo lo que ha pag
 monto, folio o clave, y el total. Se arma solo con cada pago confirmado; lo anulado no cuenta. Lo que se marcó «Pagado» a mano
 en Trámites sale aparte, sin monto, y cada quien ve ahí los mismos documentos que en Trámites.
 
+La **conciliación** (`/conciliacion`) es de quien confirma pagos. Se bajan del banco los movimientos en Excel (`.csv`, `.xlsx`,
+`.xls`) o texto y se suben ahí; el PDF no sirve. Busca las columnas por su título: una que empiece con «Fecha» y una de
+depósitos, abonos o créditos. Guarda solo los depósitos, nunca los retiros ni el saldo, y el mismo periodo se puede subir
+muchas veces sin repetirlos. De cada depósito **propone** de quién es, por el folio o la clave que dio el alumno, su número de
+ficha, su matrícula, su nombre o, si no hay otro igual, el monto; si le queda a varios, no escoge. La persona confirma con un
+clic, y el pago queda con el renglón del banco, el archivo y quién lo subió como evidencia. Lo que ya se había confirmado a
+mano se liga solo cuando coinciden día, monto y folio, y lo que ningún depósito comprueba sale en una lista aparte.
+
 El **corte de caja** (`/corte`) es de quien confirma pagos: cuánto se cobró en un periodo, por concepto, y por mes con sus días.
 Va por la fecha del depósito, para compararlo con el estado de cuenta, y no cuenta lo anulado ni lo marcado a mano en Trámites.
 
@@ -543,6 +551,8 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien confirma pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
 | `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra; crear y cambiar, **solo admin** |
 | `GET /api/pagos/alumnos/{matricula}/` | Nombre del alumno, para no hacerle la ficha a otro |
+| `GET/POST /api/pagos/conciliacion/` | **Quien confirma pagos**: los depósitos del banco contra los pagos entre `desde` y `hasta`, y subir los movimientos (`archivo`, multipart, 5 MB) |
+| `POST /api/pagos/depositos/{id}/` | **Quien confirma pagos**: de qué `ficha` es ese depósito, y `motivo` si no cuadra; confirma su pago o, si ya se confirmó a mano, lo liga |
 | `GET /api/pagos/corte/` | **Quien confirma pagos**: lo cobrado entre `desde` y `hasta` (días de depósito, inclusivos; opcionales): `total`, `pagos`, `por_concepto` y `por_mes` con sus `dias` |
 | `GET /api/pagos/alumnos/{matricula}/pagos/` | Su historial: `pagos` confirmados, `total` y `a_mano` (lo marcado «Pagado» en Trámites sin ficha, que no trae monto) |
 | `GET /api/gestion/bitacora/` | **Solo admin**: la bitácora (`q`, `page`) |

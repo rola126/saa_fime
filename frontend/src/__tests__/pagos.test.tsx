@@ -5,6 +5,7 @@ import type { FichaDePago, Perfil } from '../api/types'
 import Avisos from '../components/administracion/Avisos'
 import { areasDe } from '../modulos'
 import Conceptos from '../pages/administracion/Conceptos'
+import Conciliacion from '../pages/Conciliacion'
 import Corte from '../pages/Corte'
 import HistorialPagos from '../pages/HistorialPagos'
 import Pagos from '../pages/Pagos'
@@ -65,6 +66,12 @@ const PAGADA: FichaDePago = {
       motivo_anulacion: '',
       anulado_por: null,
       anulado: null,
+      deposito: {
+        descripcion: 'SPEI R-2 ANA',
+        archivo: 'dic.csv',
+        subido: '2026-12-22T17:00:00Z',
+        subido_por: 'caja',
+      },
     },
     {
       id: 8,
@@ -77,6 +84,7 @@ const PAGADA: FichaDePago = {
       motivo_anulacion: 'Era de otra persona',
       anulado_por: 'jefe',
       anulado: '2026-12-21T19:00:00Z',
+      deposito: null,
     },
   ],
 }
@@ -89,7 +97,10 @@ function abrir(ruta: string, ficha = FICHA, responder: Responder = () => undefin
   vi.spyOn(globalThis, 'fetch').mockImplementation((entrada, init) => {
     const url = String(entrada).replace('/api', '')
     const metodo = init?.method ?? 'GET'
-    if (init?.body) enviadas.push({ ruta: url, cuerpo: JSON.parse(String(init.body)) })
+    const cuerpoEnviado = init?.body
+    if (cuerpoEnviado instanceof FormData)
+      enviadas.push({ ruta: url, cuerpo: (cuerpoEnviado.get('archivo') as File).name })
+    else if (cuerpoEnviado) enviadas.push({ ruta: url, cuerpo: JSON.parse(String(cuerpoEnviado)) })
     const [cuerpo, estado = 200] =
       responder(metodo, url) ??
       (url.startsWith('/pagos/conceptos/')
@@ -109,6 +120,7 @@ function abrir(ruta: string, ficha = FICHA, responder: Responder = () => undefin
         <Routes>
           <Route path="pagos/:id?" element={<Pagos />} />
           <Route path="pagos/alumno/:matricula" element={<HistorialPagos />} />
+          <Route path="conciliacion" element={<Conciliacion />} />
           <Route path="corte" element={<Corte />} />
           <Route path="conceptos" element={<Conceptos />} />
         </Routes>
@@ -420,15 +432,16 @@ describe('Fichas de pago', () => {
     expect(screen.queryByRole('button', { name: 'Confirmar pago' })).not.toBeInTheDocument()
   })
 
-  it('el corte es de caja y los precios, del administrador', () => {
+  it('la conciliación y el corte son de caja y los precios, del administrador', () => {
     const enlaces = (cambios: Partial<Perfil>) =>
       areasDe({ ...CAJA, es_admin: false, ...cambios } as Perfil)
         .find((a) => a.clave === 'pagos')
         ?.enlaces.map((e) => e.texto)
     expect(enlaces({ permisos: NADA })).toEqual(['Fichas de pago'])
-    expect(enlaces({})).toEqual(['Fichas de pago', 'Corte de caja'])
+    expect(enlaces({})).toEqual(['Fichas de pago', 'Conciliación', 'Corte de caja'])
     expect(enlaces({ es_admin: true })).toEqual([
       'Fichas de pago',
+      'Conciliación',
       'Corte de caja',
       'Conceptos y precios',
     ])
@@ -473,6 +486,105 @@ describe('Fichas de pago', () => {
     escribir('Hasta', '2026-12-01')
     expect(screen.getByText('La fecha final es anterior a la inicial.')).toBeInTheDocument()
     expect(screen.queryByText('$1,440.50')).toBeNull()
+  })
+})
+
+describe('Conciliación', () => {
+  const ANA = {
+    id: 1,
+    alumno: 'Ana Peña',
+    matricula: '25059812',
+    concepto: 'Constancia',
+    monto: '80.00',
+  }
+  const LUIS = { ...ANA, id: 2, alumno: 'Luis Mora', matricula: '25059813' }
+  const DEPOSITO = {
+    id: 7,
+    fecha: '2026-12-22',
+    monto: '80.00',
+    descripcion: 'SPEI MBAN01',
+    propuesta: 1,
+    porque: 'folio',
+  }
+  const SIN_DUENO = { ...DEPOSITO, id: 8, monto: '75.00', propuesta: null, porque: '' }
+  const ESTADO = {
+    ultimo: '2026-12-24',
+    banco: { pagos: 3, total: '235.00' },
+    conciliado: { pagos: 1, total: '80.00' },
+    sin_dueno: { pagos: 2, total: '155.00' },
+    libres: [DEPOSITO, SIN_DUENO],
+    por_pagar: [ANA, LUIS],
+    sin_deposito: [
+      { ...ANA, id: 3, alumno: 'Eva Ríos', fecha: '2026-12-22', clave: 'TICKET-9' },
+      { ...ANA, id: 4, alumno: 'Raúl Paz', fecha: '2026-12-21', clave: 'TICKET-8' },
+    ],
+  }
+
+  it('sube los movimientos, propone de quién es cada depósito y la persona confirma', async () => {
+    perfil = CAJA
+    let estado = { ...ESTADO, ultimo: null as string | null }
+    const pedidas: string[] = []
+    const enviadas = abrir('/conciliacion', FICHA, (metodo, ruta) => {
+      if (metodo === 'GET') pedidas.push(ruta)
+      if (ruta.startsWith('/pagos/depositos/')) return [{}]
+      if (metodo === 'GET') return [estado]
+      estado = ESTADO
+      const dias = { desde: '2026-12-20', hasta: '2026-12-24' }
+      return [{ nuevos: 3, repetidos: 1, ...dias, sin_fecha: [9] }]
+    })
+    await screen.findByText('Todavía no se sube ningún movimiento del banco.')
+    fireEvent.change(screen.getByLabelText('Movimientos del banco'), {
+      target: { files: [new File(['x'], 'dic.csv')] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Subir movimientos' }))
+    expect(await screen.findByText('Depósitos agregados: 3. Ya estaban: 1.')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('no se guardaron: 9.')
+    expect(await screen.findByText('$155.00')).toBeInTheDocument()
+    expect(pedidas.at(-1)).toBe('/pagos/conciliacion/?desde=2026-12-20&hasta=2026-12-24')
+
+    const [conDueno, sinDueno] = ['$80.00', '$75.00'].map((monto) =>
+      within(screen.getAllByText(monto, { selector: '[data-label="Monto"]' })[0].closest('tr')!),
+    )
+    expect(conDueno.getByText('Ana Peña, 25059812: Constancia, $80.00')).toBeInTheDocument()
+    expect(conDueno.getByText('El depósito trae el folio o la clave que dio.')).toBeInTheDocument()
+    expect(sinDueno.getByText('No se sabe de quién es.')).toBeInTheDocument()
+    expect(sinDueno.queryByRole('button', { name: 'Sí, es suyo' })).toBeNull()
+    fireEvent.click(conDueno.getByRole('button', { name: 'Sí, es suyo' }))
+    await screen.findByText(/^Depósito conciliado/)
+    expect(enviadas).toEqual([
+      { ruta: '/pagos/conciliacion/', cuerpo: 'dic.csv' },
+      { ruta: '/pagos/depositos/7/', cuerpo: { ficha: 1, motivo: '' } },
+    ])
+  })
+
+  it('si es de otro lo busca, y si no cuadra pide por qué se acepta', async () => {
+    perfil = CAJA
+    const enviadas = abrir('/conciliacion', FICHA, (metodo) =>
+      metodo === 'GET' ? [ESTADO] : [{ motivo: 'No cuadra: la ficha es de $80.00.' }, 400],
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Es de otro' }))
+    // Lo confirmado a mano se ofrece solo si es del mismo día y monto.
+    expect(screen.getByRole('option', { name: /Eva Ríos/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Raúl Paz/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar de quién es' }))
+    escribir('Ficha de pago', '2')
+    expect(screen.queryByLabelText(/Por qué se acepta/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Es de este alumno' }))
+    expect(await screen.findByText('No cuadra: la ficha es de $80.00.')).toBeInTheDocument()
+    escribir(/Por qué se acepta/, 'Trae los 5 en la mano')
+    fireEvent.click(screen.getByRole('button', { name: 'Es de este alumno' }))
+    await waitFor(() => expect(enviadas).toHaveLength(2))
+    expect(enviadas[1].cuerpo).toEqual({ ficha: 2, motivo: 'Trae los 5 en la mano' })
+  })
+
+  it('la ficha pagada dice con qué renglón del banco se comprobó', async () => {
+    perfil = CAJA
+    abrir('/pagos/1', PAGADA)
+    expect(await screen.findByText(/Comprobado en el banco: «SPEI R-2 ANA»/)).toHaveTextContent(
+      'dic.csv que subió caja',
+    )
   })
 })
 

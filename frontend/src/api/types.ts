@@ -568,6 +568,8 @@ export interface PagoDeFicha {
   motivo_anulacion: string
   anulado_por: string | null
   anulado: string | null
+  /** El renglón del banco que lo comprueba, si ya se subió y se concilió. */
+  deposito: { descripcion: string; archivo: string; subido: string; subido_por: string } | null
 }
 
 /** La hoja con la que el alumno paga en el banco. */
@@ -629,6 +631,49 @@ interface Cobrado {
 export interface CorteDePagos extends Cobrado {
   por_concepto: (Cobrado & { id: number; nombre: string })[]
   por_mes: (Cobrado & { mes: string; dias: (Cobrado & { fecha: string })[] })[]
+}
+
+/** Lo que se elige al decir de quién es un depósito. */
+export interface FichaCorta {
+  id: number
+  alumno: string
+  matricula: string
+  concepto: string
+  monto: string
+}
+
+/** Un depósito del banco que todavía no comprueba ningún pago. */
+export interface DepositoLibre {
+  id: number
+  fecha: string
+  monto: string
+  descripcion: string
+  /** La ficha que parece ser la suya. */
+  propuesta: number | null
+  porque: 'folio' | 'referencia' | 'matricula' | 'nombre' | 'a_mano' | 'monto' | 'varias' | ''
+}
+
+/** Los depósitos de un periodo contra los pagos. */
+export interface Conciliacion {
+  /** El día del depósito más nuevo que se ha subido. */
+  ultimo: string | null
+  banco: Cobrado
+  conciliado: Cobrado
+  sin_dueno: Cobrado
+  libres: DepositoLibre[]
+  por_pagar: FichaCorta[]
+  /** Confirmados a mano que ningún depósito subido comprueba. */
+  sin_deposito: (FichaCorta & { fecha: string; clave: string })[]
+}
+
+/** Qué pasó al subir los movimientos del banco. */
+export interface CargaDelBanco {
+  nuevos: number
+  repetidos: number
+  desde: string
+  hasta: string
+  /** Renglones con monto cuya fecha no se entendió. */
+  sin_fecha: number[]
 }
 
 /** Lo que ve el alumno de su ficha, sin cuenta. */

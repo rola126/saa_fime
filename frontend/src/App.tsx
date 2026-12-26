@@ -14,6 +14,7 @@ import Usuarios from './pages/administracion/Usuarios'
 import Vacaciones from './pages/administracion/Vacaciones'
 import Avisar from './pages/Avisar'
 import Alumnos from './pages/administracion/Alumnos'
+import Conciliacion from './pages/Conciliacion'
 import Corte from './pages/Corte'
 import Detalle from './pages/Detalle'
 import Emitir from './pages/Emitir'
@@ -42,6 +43,7 @@ export default function App() {
             <Route path="reportes" element={<Reportes />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="pagos/:id?" element={<Pagos />} />
+            <Route path="conciliacion" element={<Conciliacion />} />
             <Route path="corte" element={<Corte />} />
             <Route path="pagos/alumno/:matricula" element={<HistorialPagos />} />
             <Route path="administracion">

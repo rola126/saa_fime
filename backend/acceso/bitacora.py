@@ -28,6 +28,8 @@ ACCIONES = {
     ("ficha-confirmar", "POST"): "Confirmó un pago",
     ("ficha-rechazar", "POST"): "Rechazó el aviso de un pago",
     ("ficha-anular", "POST"): "Anuló la confirmación de un pago",
+    ("pagos-conciliacion", "POST"): "Subió movimientos del banco",
+    ("pagos-deposito", "POST"): "Concilió un depósito",
     ("concepto-list", "POST"): "Creó un concepto de pago",
     ("concepto-detail", "PATCH"): "Cambió un concepto de pago",
     ("gestion-usuario-list", "POST"): "Creó un usuario",

@@ -17,7 +17,7 @@ from rest_framework.serializers import ValidationError
 
 from constancias.models import Alumno, Documento, permisos_de
 
-from .models import Concepto, Ficha, FotoTicket, Pago
+from .models import Concepto, Deposito, Ficha, FotoTicket, Pago
 from .referencia import generar
 
 MAXIMO_PENDIENTES = 2
@@ -221,6 +221,7 @@ def anular_pago(ficha: Ficha, usuario, *, pago: int, motivo: str) -> None:
     ):
         msg = "Esta ficha cambió mientras la veías. Ciérrala y vuelve a abrirla."
         raise ValidationError({"detail": msg})
+    Deposito.objects.filter(pago=pago).update(pago=None)  # vuelve a estar sin dueño
     # El documento deja de entregarse, si lo pagó esta ficha y no otra cosa.
     Documento.objects.filter(ficha=ficha, recibo=ficha.referencia).update(
         estado_pago=Documento.Pago.PENDIENTE, recibo=""

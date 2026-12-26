@@ -854,6 +854,16 @@ h3 .etiqueta {
     font-weight: 650;
     text-align: left;
   }
+
+  /* Con textos largos y botones, cada dato va debajo de su título */
+  .tabla-responsiva.en-bloque td {
+    display: block;
+    text-align: left;
+  }
+
+  .tabla-responsiva.en-bloque td::before {
+    display: block;
+  }
 }
 
 /* --- Datos del documento --- */

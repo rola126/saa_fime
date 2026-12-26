@@ -103,7 +103,7 @@ class Pago(models.Model):
 
     ficha = models.ForeignKey(Ficha, on_delete=models.PROTECT, related_name="pagos")
     fecha = models.DateField()
-    monto = models.DecimalField(max_digits=8, decimal_places=2)
+    monto = models.DecimalField(max_digits=10, decimal_places=2)
     clave = models.CharField(max_length=40)  # folio del ticket o clave de rastreo
     motivo = models.CharField(max_length=300, blank=True)  # si algo no cuadraba
     confirmado_por = models.ForeignKey(
@@ -135,3 +135,31 @@ class Pago(models.Model):
 
     def __str__(self):
         return f"{self.ficha}: {self.clave}"
+
+
+class Deposito(models.Model):
+    """Un depósito tal como lo dio el banco: la evidencia del pago que comprueba."""
+
+    fecha = models.DateField()
+    monto = models.DecimalField(max_digits=10, decimal_places=2)
+    descripcion = models.CharField(max_length=500, blank=True)
+    # Entre los del mismo día y monto: puede haber varios idénticos.
+    orden = models.PositiveSmallIntegerField()
+    archivo = models.CharField(max_length=120)
+    subido_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    subido = models.DateTimeField(default=timezone.now)
+    pago = models.OneToOneField(
+        Pago, on_delete=models.PROTECT, null=True, related_name="deposito"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["fecha", "monto", "orden"], name="deposito_una_sola_vez"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.fecha} ${self.monto} {self.descripcion}"

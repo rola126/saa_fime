@@ -9,7 +9,7 @@ from constancias import foto as fotografia
 from constancias.models import LARGO_CODIGO, Alumno, Documento
 from constancias.pdf import caracteres_no_imprimibles
 
-from .models import Concepto, Ficha, Pago
+from .models import Concepto, Deposito, Ficha, Pago
 
 
 class ConceptoSerializer(serializers.ModelSerializer):
@@ -41,9 +41,20 @@ class AlumnoSerializer(serializers.ModelSerializer):
         fields = ["matricula", "nombre"]
 
 
+class DepositoSerializer(serializers.ModelSerializer):
+    """El renglón del banco que comprueba un pago, y de qué archivo salió."""
+
+    subido_por = serializers.StringRelatedField()
+
+    class Meta:
+        model = Deposito
+        fields = ["descripcion", "archivo", "subido", "subido_por"]
+
+
 class PagoSerializer(serializers.ModelSerializer):
     """El depósito, quién lo confirmó y, si fue el caso, quién lo anuló."""
 
+    deposito = DepositoSerializer(allow_null=True)
     confirmado_por = serializers.StringRelatedField()
     anulado_por = serializers.StringRelatedField()
 
@@ -51,7 +62,7 @@ class PagoSerializer(serializers.ModelSerializer):
         model = Pago
         fields = [
             "id", "fecha", "monto", "clave", "motivo", "confirmado_por", "confirmado",
-            "motivo_anulacion", "anulado_por", "anulado",
+            "motivo_anulacion", "anulado_por", "anulado", "deposito",
         ]  # fmt: skip
 
 
@@ -234,3 +245,10 @@ class AnularSerializer(serializers.Serializer):
 
     pago = serializers.IntegerField()
     motivo = serializers.CharField(max_length=300)
+
+
+class ConciliarSerializer(serializers.Serializer):
+    """De qué ficha es un depósito y, si no cuadra, por qué se acepta."""
+
+    ficha = serializers.PrimaryKeyRelatedField(queryset=Ficha.objects.all())
+    motivo = serializers.CharField(max_length=300, required=False, allow_blank=True)

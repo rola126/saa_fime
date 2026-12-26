@@ -36,13 +36,13 @@ confirma una persona.
 
 **Sin referencia en el banco** (la persona lo confirmó con Banorte el 26 de diciembre de 2026): no dejan ponerla. La ficha solo
 trae la CLABE y la cuenta: SPEI, o ventanilla o practicaja. Los 15 dígitos quedan como **número de ficha**, de uso interno. El
-paso 2 no puede buscar por ese número: tendrá que proponer por monto, fecha y folio del ticket o clave de rastreo.
+paso 2 propone sobre todo por el folio del ticket o la clave de rastreo, la matrícula, el nombre y el monto.
 
 | Paso | Qué | Estado |
 |---|---|---|
 | 1 | Conceptos y precios, fichas, el aviso del alumno (SPEI o foto del ticket), y confirmar o anular a mano | Hecho; falta el visto bueno |
 | 1 | Lo que pidió al probarlo: la ficha desde la constancia, el historial de cada alumno y el corte de caja | Hecho; falta el visto bueno |
-| 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona confirma | La persona todavía no sabe cómo baja el archivo |
+| 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona confirma | Hecho con archivos inventados; falta probarlo con uno de Banorte |
 | 3 | Depósitos sin identificar o por devolver, sin pagar, y documentos por elaborar | Pendiente |
 
 **Ticket:** para saber de quién es, el alumno escribe atrás su nombre y matrícula, o lo firma por enfrente. Las indicaciones
@@ -53,6 +53,14 @@ ficha abre `/avisar`, sin cuenta, y escribe la clave de rastreo de su SPEI o sub
 «pagado», hasta que una persona confirma. El código es al azar porque el número de ficha se puede adivinar. También puede
 avisar en la ventanilla de su secretaria. Si no se puede validar, se rechaza con un motivo (de una lista o escrito a mano), el
 alumno lo lee ahí y avisa otra vez.
+
+**Conciliación** (la pidió ese mismo día): se suben los movimientos que se bajan del banco. Según una guía de Banorte, salen en
+«Consulta de movimientos» → «Exportar», en Excel (csv) o texto; no se pudo confirmar qué columnas traen, así que se buscan
+por su título y, si no se encuentran, el sistema dice qué títulos vio. El lector está en `backend/pagos/banco.py`.
+
+**Auditorías** (lo dijo ese día): cada ingreso necesita su **recibo oficial** y sus evidencias; factura no. La evidencia ya queda
+junta en la ficha: el renglón del banco, la foto del ticket, quién confirmó y la constancia. El recibo oficial falta: hay que
+saber si lo da la Universidad y aquí se guarda, o si lo hace este sistema, con qué formato, folio y firma.
 
 **Entrega de la constancia** (también lo pidió ese día): la hace la secretaria, como siempre, y la deja «No pagada»; en la
 ficha elige cuál se entrega. Al confirmar el pago se libera sola y el alumno la descarga en `/avisar`. Solo se automatizó la
@@ -93,7 +101,7 @@ pagar). Van separados porque quien confirma el pago no debería ser quien entreg
 - Propuesta, sin confirmar con la persona: si en Trámites se escribe **a mano** como recibo una referencia de este módulo,
   comprobar que esté pagada y que sea de ese alumno.
 
-**Por confirmar:** si el recibo necesita formato oficial o factura; qué pasa con las becas; quién suple a quien confirma los
+**Por confirmar:** quién da el recibo oficial y cómo es; qué pasa con las becas; quién suple a quien confirma los
 pagos.
 
 ## 2. Extracurriculares

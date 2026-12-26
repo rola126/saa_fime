@@ -8,6 +8,7 @@ from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -16,13 +17,14 @@ from acceso.bitacora import anotar
 from acceso.modulos import encendidos, modulos_de
 from constancias.gestion import busca_nombre
 from constancias.models import Alumno, Documento, normalizar_codigo, permisos_de
+from constancias.padron import TAMANO_MAXIMO
 from constancias.permissions import EsAdministrador
 from constancias.serializers import PeriodoSerializer
 from constancias.services import pdf_de
 
-from . import services
+from . import banco, conciliacion, services
 from .ficha import cuenta_configurada, generar_ficha
-from .models import Concepto, Ficha, FotoTicket, Pago
+from .models import Concepto, Deposito, Ficha, FotoTicket, Pago
 from .serializers import (
     AlumnoSerializer,
     AnularSerializer,
@@ -30,6 +32,7 @@ from .serializers import (
     AvisoPublicoSerializer,
     AvisoSerializer,
     ConceptoSerializer,
+    ConciliarSerializer,
     ConfirmarSerializer,
     DocumentoSerializer,
     EnlaceSerializer,
@@ -87,6 +90,7 @@ class FichaViewSet(
         ).prefetch_related(
             "pagos__confirmado_por",
             "pagos__anulado_por",
+            "pagos__deposito__subido_por",
             # solo cuáles hay: los bytes se piden aparte
             Prefetch("fotos", FotoTicket.objects.defer("imagen")),
         )
@@ -201,9 +205,10 @@ class FichaViewSet(
         """La da por pagada; si algo no cuadra, exige el motivo."""
         entrada = ConfirmarSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
-        services.confirmar_pago(
+        pago = services.confirmar_pago(
             self.get_object(), request.user, **entrada.validated_data
         )
+        conciliacion.ligar(pago)
         return self._respuesta(pk)
 
     @action(detail=True, methods=["post"], permission_classes=[ConfirmaPagos])
@@ -274,6 +279,46 @@ class CorteView(APIView):
         entrada = PeriodoSerializer(data=request.query_params)
         entrada.is_valid(raise_exception=True)
         return Response(services.corte(**entrada.validated_data))
+
+
+class ConciliacionView(APIView):
+    """Los depósitos del banco contra los pagos confirmados."""
+
+    permission_classes = [ConfirmaPagos]
+    parser_classes = [MultiPartParser]
+
+    def get(self, request):
+        """Cómo va un periodo: qué falta por conciliar y de quién podría ser."""
+        entrada = PeriodoSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        return Response(conciliacion.estado(**entrada.validated_data))
+
+    def post(self, request):
+        """Sube los movimientos que se bajaron del banco."""
+        subido = request.FILES.get("archivo")
+        if subido is None or subido.size > TAMANO_MAXIMO:
+            msg = "Elige el archivo del banco (máximo 5 MB)."
+            raise ValidationError({"archivo": [msg]})
+        try:
+            abonos, sin_fecha = banco.leer(subido.read())
+        except banco.ArchivoInvalidoError as error:
+            raise ValidationError({"archivo": [str(error)]}) from error
+        cargado = conciliacion.cargar(abonos, subido.name, request.user)
+        return Response({**cargado, "sin_fecha": sin_fecha[:10]})
+
+
+class DepositoView(APIView):
+    """Decir de quién es un depósito."""
+
+    permission_classes = [ConfirmaPagos]
+
+    def post(self, request, pk):
+        """Confirma el pago de esa ficha con el depósito, o liga el ya confirmado."""
+        deposito = get_object_or_404(Deposito, pk=pk)
+        entrada = ConciliarSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        conciliacion.conciliar(deposito, usuario=request.user, **entrada.validated_data)
+        return Response({"ficha": entrada.validated_data["ficha"].pk})
 
 
 class AvisoView(APIView):

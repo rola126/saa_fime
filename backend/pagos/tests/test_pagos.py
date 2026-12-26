@@ -68,7 +68,9 @@ class ReferenciaTest(SimpleTestCase):
 
 
 @override_settings(CUENTA=CUENTA)
-class PagosTest(TestCase):
+class BaseDePagos(TestCase):
+    """Personas, alumnos y lo que se hace con una ficha."""
+
     @classmethod
     def setUpTestData(cls):
         cls.admin = User.objects.create_user("admin", password="x", is_staff=True)
@@ -132,6 +134,8 @@ class PagosTest(TestCase):
         r = self.cliente(self.sec).get(RUTA, filtros)
         return [f["referencia"] for f in r.data["results"]]
 
+
+class PagosTest(BaseDePagos):
     # --- quién puede --------------------------------------------------------
     def test_apagado_o_sin_permiso_no_se_entra(self):
         nadie = User.objects.create_user("nadie", password="x")
