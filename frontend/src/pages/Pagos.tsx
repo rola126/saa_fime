@@ -5,7 +5,7 @@ import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { abrirArchivo, mensajeDePdf } from '../api/pdf'
 import { SITUACION_FICHA } from '../api/types'
-import type { Concepto, FichaDePago, Pagina, SituacionFicha } from '../api/types'
+import type { Concepto, Documento, FichaDePago, Pagina, SituacionFicha } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
@@ -18,6 +18,7 @@ import { Campo, MarcoDeFormulario } from '../components/administracion/Formulari
 import Panel from '../components/administracion/Panel'
 import { haceCuanto } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
+import { sinAcentos } from '../utils/texto'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
 const FILTROS = [
@@ -226,12 +227,17 @@ export default function Pagos() {
       )}
       {id === 'nueva' && (
         <FormNueva
+          documento={params.get('documento')}
           onHecha={(f) => {
             avisar('La ficha quedó hecha. Imprímela y entrégasela al alumno.')
             recargar()
             void navegar(`/pagos/${f.id}`)
           }}
-          onCancelar={cerrar}
+          onCancelar={() => {
+            const de = params.get('documento')
+            if (de) void navegar(`/documento/${de}`)
+            else cerrar()
+          }}
         />
       )}
       {id && id !== 'nueva' && (
@@ -249,19 +255,30 @@ export default function Pagos() {
 }
 
 interface FormNuevaProps {
+  /** Folio o código, si se viene de un documento de Trámites: ya trae al alumno. */
+  documento: string | null
   onHecha: (ficha: FichaDePago) => void
   onCancelar: () => void
 }
 
-function FormNueva({ onHecha, onCancelar }: FormNuevaProps) {
+function FormNueva({ documento, onHecha, onCancelar }: FormNuevaProps) {
   const conceptos = useDatos<Concepto[]>(
     '/pagos/conceptos/',
     'No se pudieron cargar los conceptos.',
   )
   const activos = conceptos.datos?.filter((c) => c.activo)
-  const [matricula, setMatricula] = useState('')
+  const doc = useDatos<Documento>(
+    documento ? `/documentos/${encodeURIComponent(documento)}/` : null,
+    'No se pudo abrir el documento. Vuelve a Trámites e inténtalo de nuevo.',
+  )
+  const entrega = doc.datos
+  const [escrita, setMatricula] = useState('')
   const [buscada, setBuscada] = useState('')
-  const [concepto, setConcepto] = useState('')
+  const [elegido, setConcepto] = useState('')
+  const matricula = entrega?.alumno?.matricula ?? escrita
+  // Si se cobra con el mismo nombre que el documento, ya sale elegido.
+  const suyo = entrega && activos?.find((c) => sinAcentos(c.nombre) === sinAcentos(entrega.tipo))
+  const concepto = elegido || String(suyo?.id ?? '')
   const [errores, setErrores] = useState(SIN_ERRORES)
   const [guardando, setGuardando] = useState(false)
   // El nombre sale al terminar de escribir la matrícula, para no hacérsela a otro.
@@ -279,6 +296,7 @@ function FormNueva({ onHecha, onCancelar }: FormNuevaProps) {
         await api.post<FichaDePago>('/pagos/fichas/', {
           matricula: matricula.trim(),
           concepto: Number(concepto),
+          ...(entrega && { documento: entrega.codigo }),
         }),
       )
     } catch (e) {
@@ -293,11 +311,20 @@ function FormNueva({ onHecha, onCancelar }: FormNuevaProps) {
       onSubmit={() => void guardar()}
       onCancelar={onCancelar}
       guardando={guardando}
-      general={errores.general || conceptos.error}
+      general={errores.general || conceptos.error || doc.error}
     >
+      {entrega && (
+        <p>
+          Al confirmar el pago se libera {entrega.tipo}
+          {entrega.folio && `, ${entrega.folio}`}.
+        </p>
+      )}
       <Campo
         etiqueta="Matrícula"
-        ayuda={esLaBuscada && alumno.datos?.matricula === buscada ? alumno.datos.nombre : undefined}
+        ayuda={
+          entrega?.alumno?.nombre ??
+          (esLaBuscada && alumno.datos?.matricula === buscada ? alumno.datos.nombre : undefined)
+        }
         error={errores.campos.matricula || (esLaBuscada ? alumno.error : '')}
       >
         <input
@@ -305,7 +332,8 @@ function FormNueva({ onHecha, onCancelar }: FormNuevaProps) {
           inputMode="numeric"
           maxLength={20}
           onChange={(e) => setMatricula(e.target.value)}
-          onBlur={() => setBuscada(matricula.trim())}
+          onBlur={() => setBuscada(escrita.trim())}
+          readOnly={documento !== null}
           required
         />
       </Campo>

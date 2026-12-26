@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import Detalle from '../pages/Detalle'
 
 let permisos: object | undefined
+let modulos: string[] = []
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ perfil: { username: 'sec1', es_admin: false, permisos } }),
+  useAuth: () => ({ perfil: { username: 'sec1', es_admin: false, permisos, modulos } }),
 }))
 
 function documento(extra: Record<string, unknown>) {
@@ -43,6 +44,7 @@ function abrir(doc: unknown) {
 afterEach(() => {
   vi.restoreAllMocks()
   permisos = undefined
+  modulos = []
 })
 
 describe('Detalle', () => {
@@ -57,6 +59,36 @@ describe('Detalle', () => {
     abrir(documento({ tipo: 'Constancia de Estudios', lleva_pago: true, estado_pago: 'pendiente' }))
     expect(await screen.findByText('Control de pago')).toBeInTheDocument()
     expect(screen.getByLabelText('Estado de pago')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['sin ficha', [], '/pagos/nueva?documento=CE-2026-00001', true],
+    ['vencida', [{ id: 7, situacion: 'vencida' }], '/pagos/nueva?documento=CE-2026-00001', true],
+    [
+      'por rastrear',
+      [{ id: 7, situacion: 'por_rastrear', referencia: '26052' }],
+      '/pagos/7',
+      false,
+    ],
+  ])('quien usa Pagos cobra con ficha: %s', async (_, results, enlace, aMano) => {
+    modulos = ['pagos']
+    const doc = documento({ lleva_pago: true, estado_pago: 'pendiente' })
+    const pedidas = vi.spyOn(globalThis, 'fetch').mockImplementation((ruta) => {
+      const cuerpo = String(ruta).includes('/pagos/fichas/') ? { count: 1, results } : doc
+      return Promise.resolve(new Response(JSON.stringify(cuerpo)))
+    })
+    render(
+      <MemoryRouter initialEntries={['/documento/CE-2026-00001']}>
+        <Routes>
+          <Route path="/documento/:folio" element={<Detalle />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    const boton = await screen.findByRole('link', { name: /ficha/ })
+    expect(boton).toHaveAttribute('href', enlace)
+    expect(String(pedidas.mock.calls[1][0])).toContain('/pagos/fichas/?documento=ABCDEFGHJKMN')
+    // Con una ficha viva se confirma allá: marcarlo aquí la dejaría sin pagar.
+    expect(screen.queryByText('Control de pago') !== null).toBe(aMano)
   })
 
   it('el pago de lo que emitió otra persona solo lo registra caja', async () => {

@@ -98,10 +98,11 @@ class PagosTest(TestCase):
         )
         self.assertEqual(r.status_code, 200)
 
-    def pedir(self, matricula="25059812", concepto=None, usuario=None):
+    def pedir(self, matricula="25059812", concepto=None, usuario=None, **extra):
         datos = {
             "matricula": matricula,
             "concepto": (concepto or self.concepto).pk,
+            **extra,
         }
         return self.cliente(usuario or self.sec).post(RUTA, datos, format="json")
 
@@ -461,6 +462,18 @@ class PagosTest(TestCase):
         self.assertEqual(self.enlazar(otra, bueno).status_code, 200)
         self.assertEqual(Ficha.objects.get(documento=bueno).pk, otra["id"])
         self.assertIsNone(self.enlazar(otra, None).data["documento"])
+
+    def test_la_ficha_se_hace_desde_su_documento_y_ya_queda_enlazada(self):
+        hecho = self.documento()
+        ficha = self.ficha(documento=hecho.codigo)
+        self.assertEqual(ficha["documento"]["codigo"], hecho.codigo)
+        self.ficha(matricula="25059813")  # esa no sale al preguntar por el documento
+        self.assertEqual(self.buscar(documento=hecho.codigo), [ficha["referencia"]])
+        # ya la cobra una vigente, o es de otro alumno: no se hace ninguna ficha
+        for malo in (hecho, self.documento(alumno=self.otro)):
+            r = self.pedir(documento=malo.codigo)
+            self.assertEqual((r.status_code, list(r.data)), (400, ["detail"]))
+        self.assertEqual(Ficha.objects.count(), 2)
 
     def test_si_ya_estaba_pagada_se_libera_al_enlazarlo_y_uno_cancelado_se_cambia(self):
         ficha, malo, bueno = self.ficha(), self.documento(), self.documento()

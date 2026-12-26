@@ -463,9 +463,11 @@ Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siemp
    cantidad, hay que decir por qué se acepta.
    Si el aviso no se puede validar, lo **rechaza** con un motivo de la lista o escrito a mano: el alumno lo lee en la misma
    página y puede avisar otra vez. Sus fotos nuevas reemplazan a las rechazadas.
-5. **La constancia se entrega sola.** La secretaria la hace en Trámites como «No pagado» y en la ficha elige «Entregar…». Al
-   confirmar el pago, el documento queda «Pagado» con el número de ficha como recibo, y el alumno lo descarga en la misma página
-   donde avisó. Si se anula la confirmación, vuelve a «No pagado»; lo que ya se descargó se invalida cancelándolo en Trámites.
+5. **La constancia se entrega sola.** La secretaria la hace en Trámites como «No pagado» y ahí mismo usa «Hacer su ficha de
+   pago», que ya trae al alumno y el documento (o, si la ficha ya existía, elige en ella «Entregar…»). Mientras tenga ficha
+   vigente, quien usa Pagos no marca el pago en Trámites: lo confirma en la ficha. Al confirmar el pago, el documento queda
+   «Pagado» con el número de ficha como recibo, y el alumno lo descarga en la misma página donde avisó. Si se anula la
+   confirmación, vuelve a «No pagado»; lo que ya se descargó se invalida cancelándolo en Trámites.
 
 Una ficha no se paga dos veces y un depósito no paga dos fichas. Una confirmación equivocada se **anula** con su motivo: no se
 borra, y el depósito queda libre para la ficha correcta. Quien solo hace fichas no puede confirmarlas. Para que la ficha se
@@ -524,7 +526,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/auth/login/`, `/api/auth/refresh/` | JWT (acceso 15 min, renovación 8 h). El login lleva `username`, `password` y `codigo`; sin `codigo` contesta `{"falta_codigo": true, "configurar": …}` (la clave y el QR, solo si aún no tiene app) |
 | `GET/POST /api/mantenimiento/`, `GET /api/mantenimiento/{id}/` | Fallas: listar, reportar y ver con su historial |
 | `POST /api/mantenimiento/{id}/atender/` | **Quien atiende mantenimiento**: `estado`, `responsable`, `nota` (obligatoria para cerrar) |
-| `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`), hacer, ver e imprimir |
+| `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`, `documento`: su código), hacer (`matricula`, `concepto` y, si ya está hecho, `documento`), ver e imprimir |
 | `POST /api/pagos/fichas/{id}/avisar/` | `avisada`: el alumno dice que ya transfirió (o se quita el aviso), y `folio`: su clave de rastreo si la trae |
 | `GET/POST /api/pagos/avisos/{codigo}/` | **Sin sesión**, con el código de la ficha: en qué va, y avisar: `forma` (`spei` o `ticket`), `folio` (el del ticket o la clave de rastreo) y, con ticket, `fotos` (1 o 2). Una sola vez |
 | `GET /api/pagos/avisos/{codigo}/documento/` | **Sin sesión**: el PDF del documento de esa ficha, solo si ya está pagada |

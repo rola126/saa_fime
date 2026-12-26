@@ -143,6 +143,26 @@ describe('Fichas de pago', () => {
     ])
   })
 
+  it('desde un documento de Trámites ya sale todo puesto y se entrega con esa ficha', async () => {
+    perfil = CAJA
+    const doc = { codigo: 'ABCDEFGHJKMN', folio: 'CE-1', tipo: 'CONSTANCIA', alumno: FICHA.alumno }
+    const enviadas = abrir('/pagos/nueva?documento=CE-1', FICHA, (_, ruta) =>
+      ruta === '/documentos/CE-1/' ? [doc] : undefined,
+    )
+    expect(await screen.findByText(/se libera CONSTANCIA, CE-1/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Matrícula')).toHaveValue('25059812')
+    expect(screen.getByLabelText('Matrícula')).toHaveAttribute('readonly')
+    await waitFor(() => expect(screen.getByLabelText('Qué va a pagar')).toHaveValue('3'))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await screen.findByRole('dialog', { name: 'Ana Peña' })
+    expect(enviadas).toEqual([
+      {
+        ruta: '/pagos/fichas/',
+        cuerpo: { matricula: '25059812', concepto: 3, documento: 'ABCDEFGHJKMN' },
+      },
+    ])
+  })
+
   it('confirma con lo del estado de cuenta; si no cuadra, pide por qué se acepta', async () => {
     perfil = CAJA
     const enviadas = abrir('/pagos/1')

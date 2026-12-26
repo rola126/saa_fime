@@ -1,11 +1,13 @@
 """API de pagos (prefijo ``/api/pagos/``)."""
 
+from django.db import transaction
 from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -89,6 +91,8 @@ class FichaViewSet(
         if self.action != "list":
             return qs
         params = self.request.query_params
+        if codigo := params.get("documento"):
+            qs = qs.filter(documento__codigo=codigo)
         if texto := params.get("q", "").strip()[:60]:
             junto = texto.replace(" ", "")
             depositos = Pago.objects.filter(clave__iexact=junto)
@@ -112,14 +116,22 @@ class FichaViewSet(
         """La ficha como quedó."""
         return Response(FichaSerializer(self.get_queryset().get(pk=pk)).data, **extra)
 
+    @transaction.atomic
     def create(self, request):
-        """La hace al precio del catálogo."""
+        """La hace al precio del catálogo; con documento, ya enlazada o no se hace."""
         entrada = NuevaFichaSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         datos = entrada.validated_data
         ficha = services.crear_ficha(
             datos["matricula"], datos["concepto"], request.user
         )
+        if codigo := datos.get("documento"):
+            posibles = services.documentos_para(ficha, request.user)
+            elegido = posibles.filter(codigo=codigo).first()
+            if elegido is None:
+                msg = "Ese documento ya está pagado, cancelado o en otra ficha."
+                raise ValidationError({"detail": msg})
+            services.enlazar_documento(ficha, elegido)
         return self._respuesta(ficha.pk, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["get"])

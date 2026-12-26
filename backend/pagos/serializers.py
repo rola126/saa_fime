@@ -91,7 +91,10 @@ class FichaSerializer(serializers.ModelSerializer):
 
 
 class NuevaFichaSerializer(serializers.Serializer):
-    """Para quién y de qué. El precio sale del catálogo."""
+    """Para quién, de qué y, si ya está hecho, el código de lo que se entrega.
+
+    El precio sale del catálogo.
+    """
 
     matricula = serializers.SlugRelatedField(
         slug_field="matricula",
@@ -102,6 +105,7 @@ class NuevaFichaSerializer(serializers.Serializer):
         queryset=Concepto.objects.filter(activo=True),
         error_messages={"does_not_exist": "Ese concepto ya no se cobra."},
     )
+    documento = serializers.CharField(max_length=LARGO_CODIGO, required=False)
 
 
 class FolioField(serializers.RegexField):

@@ -4,12 +4,15 @@ import { Link, useParams } from 'react-router-dom'
 import { ApiError, api, urlApi } from '../api/client'
 import { codigoConGuiones } from '../api/codigo'
 import { AYUDA_PDF_NO_PAGADO, abrirPdf, mensajeDePdf } from '../api/pdf'
-import type { DatosPago, Documento } from '../api/types'
+import { SITUACION_FICHA } from '../api/types'
+import type { DatosPago, Documento, FichaDePago, Pagina } from '../api/types'
+import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import EnviarDocumento from '../components/EnviarDocumento'
 import PagoBadge from '../components/PagoBadge'
 import PagoCampos from '../components/PagoCampos'
+import { usa } from '../modulos'
 
 function aPago(d: Documento): DatosPago {
   return {
@@ -37,6 +40,22 @@ export default function Detalle() {
       })
       .catch(() => setErrores({ general: 'Documento no encontrado.' }))
   }, [folio])
+
+  // Lo que falta por pagar se cobra con una ficha, si la persona usa Pagos.
+  const conFicha =
+    usa(perfil, 'pagos') &&
+    doc?.alumno != null &&
+    doc.lleva_pago &&
+    !doc.cancelado &&
+    doc.estado_pago === 'pendiente'
+  const fichas = useDatos<Pagina<FichaDePago>>(
+    conFicha ? `/pagos/fichas/?documento=${doc.codigo}` : null,
+    'No se pudo ver si ya tiene ficha de pago.',
+  )
+  const suya = fichas.datos?.results[0]
+  const esperando = conFicha && !fichas.datos && !fichas.error
+  // Con una vencida ya no se paga: se le hace otra.
+  const ficha = conFicha && suya?.situacion !== 'vencida' ? suya : undefined
 
   async function guardar(e: FormEvent) {
     e.preventDefault()
@@ -143,7 +162,33 @@ export default function Detalle() {
         </p>
       )}
 
-      {doc.lleva_pago && registraPago && (
+      {conFicha && fichas.datos && (
+        <>
+          <h2>Ficha de pago</h2>
+          {ficha ? (
+            <p>
+              Se cobra con la ficha {ficha.referencia},{' '}
+              {SITUACION_FICHA[ficha.situacion].toLowerCase()}. El pago se confirma ahí y este
+              documento se libera solo. Si ya no se va a cobrar así, quítalo de su ficha.
+            </p>
+          ) : (
+            <p>
+              El alumno la paga y avisa desde su celular. Al confirmar el pago, este documento se
+              libera solo.
+            </p>
+          )}
+          <Link
+            className="btn"
+            to={ficha ? `/pagos/${ficha.id}` : `/pagos/nueva?documento=${doc.folio ?? doc.codigo}`}
+          >
+            {ficha ? 'Abrir su ficha' : 'Hacer su ficha de pago'}
+          </Link>
+        </>
+      )}
+      {conFicha && fichas.error && <p className="error">{fichas.error}</p>}
+
+      {/* Con ficha se confirma allá: marcarlo aquí la dejaría sin pagar. */}
+      {doc.lleva_pago && registraPago && !ficha && !esperando && (
         <>
           <h2>Control de pago</h2>
           <form onSubmit={guardar} className="formulario">
