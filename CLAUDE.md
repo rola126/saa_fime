@@ -18,7 +18,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Ahora:** el módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1), por pasos. Hecho el 1: conceptos y precios,
   fichas con su referencia, y confirmar o anular a mano; falta su visto bueno. Sigue el 2: subir el estado de cuenta para que
   el sistema proponga y una persona confirme (el banco no manda nada). En ventanilla el alumno trae su recibo; por SPEI solo
-  avisa y la persona lo rastrea. El 2 está detenido: ella todavía no sabe cómo baja el archivo del banco.
+  avisa y la persona lo rastrea. El 2 está detenido: ella todavía no sabe cómo baja el archivo del banco. Que el alumno avise
+  él mismo o suba la foto de su ticket va después, en su propia cuenta (sección 6 del plan).
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
 

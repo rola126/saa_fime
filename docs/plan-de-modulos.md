@@ -123,7 +123,18 @@ límite, y quién convoca a cada academia.
 **Primera versión:** entrar con matrícula y un código enviado a su correo, pedir un trámite, subir su comprobante y ver su
 avance de extracurriculares. Es una entrada separada de la del personal: un alumno nunca llega a las pantallas internas.
 
-**Por confirmar:** si los alumnos usan el correo del padrón y si hay matrículas de más de 8 dígitos.
+**Avisar que ya pagó** (lo pidió la persona el 26 de diciembre de 2026), desde la cuenta del alumno y sobre su ficha:
+
+- **Por SPEI:** solo dice que ya transfirió, y se le contesta cuánto se tarda en revisarlo según el horario de atención.
+- **En ventanilla:** sube la foto del ticket y escribe la referencia y el número del ticket. El personal también lo puede
+  copiar.
+- En los dos casos la ficha queda «Por rastrear»: una persona busca el depósito y lo confirma.
+- Quizá se le dé un recibo en cuanto avise. Propuesta: que diga «en revisión» y no «pagado», porque el depósito todavía no
+  se ha encontrado.
+
+**Por confirmar:** el horario de atención y cuánto tarda la revisión; si ese recibo se da al avisar o hasta confirmar; si los
+alumnos usan el correo del padrón y si hay matrículas de más de
+8 dígitos.
 
 ## 7. Cursos en línea y diplomados
 
