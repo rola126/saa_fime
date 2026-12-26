@@ -36,8 +36,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 
 ## Reglas
 
-- Se trabaja en `develop`. `main` no existe todavía y se crea cuando la persona apruebe la versión definitiva. Sin pull
-  requests, a menos que los pida.
+- Se trabaja en `develop`. `main` es una copia de `develop` que la persona pidió el 26 de diciembre de 2026: solo se
+  actualiza cuando ella lo pida. Sin pull requests, a menos que los pida.
 - **El sistema de constancias en uso no se toca** (`Generador-de_Constancias_FIME`, se publica solo desde su `main`) hasta que
   la persona lo apruebe.
 - Nunca van a git: padrones y otros datos reales, respaldos, `.env`, contraseñas ni la cuenta de banco. En pruebas y

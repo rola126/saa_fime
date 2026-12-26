@@ -66,7 +66,7 @@ ufw --force enable
 ```bash
 git clone https://github.com/rola126/saa_fime.git
 cd saa_fime
-git checkout develop     # `main` se crea cuando se apruebe la versión definitiva
+git checkout develop     # `main` es una copia que solo se actualiza a pedido
 ```
 
 ## 4. Configurar (`.env`)
