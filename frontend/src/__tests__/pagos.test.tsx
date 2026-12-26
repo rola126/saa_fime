@@ -31,13 +31,18 @@ const CONCEPTO = {
   nombre: 'Constancia',
   precio: '80.00',
   es_inscripcion: false,
+  para: ['alumno'],
   activo: true,
 }
+/** Lo que se manda al cobrar una sola cosa. */
+const UNA = [{ concepto: 3, cantidad: 1 }]
 const FICHA: FichaDePago = {
   id: 1,
   referencia: '260525059812013',
   alumno: { matricula: '25059812', nombre: 'Ana Peña' },
   tercero: null,
+  tipo: 'alumno',
+  renglones: [{ concepto: 'Constancia', cantidad: 1, precio: '80.00', importe: '80.00' }],
   concepto: 'Constancia',
   monto: '80.00',
   creada: '2026-12-20T16:00:00Z',
@@ -170,7 +175,7 @@ describe('Fichas de pago', () => {
     fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
     expect(await screen.findByRole('dialog', { name: 'Ana Peña' })).toBeInTheDocument()
     expect(enviadas).toEqual([
-      { ruta: '/pagos/fichas/', cuerpo: { matricula: '25059812', concepto: 3 } },
+      { ruta: '/pagos/fichas/', cuerpo: { tipo: 'alumno', matricula: '25059812', renglones: UNA } },
     ])
   })
 
@@ -189,7 +194,12 @@ describe('Fichas de pago', () => {
     expect(enviadas).toEqual([
       {
         ruta: '/pagos/fichas/',
-        cuerpo: { matricula: '25059812', concepto: 3, documento: 'ABCDEFGHJKMN' },
+        cuerpo: {
+          tipo: 'alumno',
+          matricula: '25059812',
+          renglones: UNA,
+          documento: 'ABCDEFGHJKMN',
+        },
       },
     ])
   })
@@ -443,36 +453,99 @@ describe('Fichas de pago', () => {
     ])
   })
 
-  it('le hace su ficha a un cliente que no es alumno, y sugiere a los ya registrados', async () => {
+  it('a un externo le cobra varios servicios con su cantidad, y nunca una constancia', async () => {
     perfil = { modulos: ['pagos'], permisos: NADA }
-    const deCliente = {
+    const curso = { ...CONCEPTO, id: 5, nombre: 'Curso', precio: '500.00', para: ['externo'] }
+    const aula = { ...curso, id: 6, nombre: 'Renta de aula', precio: '900.50' }
+    const deFuera: FichaDePago = {
       ...FICHA,
+      tipo: 'externo',
       alumno: { matricula: '', nombre: 'Aceros del Norte' },
       tercero: 4,
+      concepto: 'Curso (3), Renta de aula',
+      monto: '2400.50',
+      renglones: [
+        { concepto: 'Curso', cantidad: 3, precio: '500.00', importe: '1500.00' },
+        { concepto: 'Renta de aula', cantidad: 1, precio: '900.50', importe: '900.50' },
+      ],
     }
-    const enviadas = abrir('/pagos/nueva', deCliente, (_, ruta) =>
+    const enviadas = abrir('/pagos/nueva', deFuera, (_, ruta) =>
       ruta.startsWith('/pagos/terceros/?q=')
         ? [[{ id: 4, nombre: 'Aceros del Norte' }]]
-        : undefined,
+        : ruta === '/pagos/conceptos/'
+          ? [[CONCEPTO, curso, aula]]
+          : undefined,
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Cliente que no es alumno' }))
+    await screen.findByRole('option', { name: /Constancia/ })
+    expect(screen.queryByRole('option', { name: /Curso/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Externo' }))
+    expect(screen.queryByRole('option', { name: /Constancia/ })).toBeNull()
     expect(screen.queryByLabelText('Matrícula')).toBeNull()
     escribir('Nombre de la persona o empresa', 'aceros')
     await waitFor(() =>
       expect(document.querySelector('#clientes option')).toHaveValue('Aceros del Norte'),
     )
-    await screen.findByRole('option', { name: /Constancia/ })
-    escribir('Qué va a pagar', '3')
+    escribir('Qué va a pagar', '5')
+    escribir('Cantidad', '3')
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar otro servicio' }))
+    const segundo = within(screen.getByRole('group', { name: 'Servicio 2' }))
+    fireEvent.change(segundo.getByLabelText('Qué va a pagar'), { target: { value: '6' } })
+    expect(screen.getByText('Total: $2,400.50')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
-    expect(await screen.findByText('No es alumno')).toBeInTheDocument()
+
+    expect(await screen.findByText('3 × Curso: $1,500.00')).toBeInTheDocument()
     expect(enviadas).toEqual([
-      { ruta: '/pagos/fichas/', cuerpo: { cliente: 'aceros', concepto: 3 } },
+      {
+        ruta: '/pagos/fichas/',
+        cuerpo: {
+          tipo: 'externo',
+          cliente: 'aceros',
+          renglones: [
+            { concepto: 5, cantidad: 3 },
+            { concepto: 6, cantidad: 1 },
+          ],
+        },
+      },
     ])
     expect(screen.queryByText('Documento que se entrega')).toBeNull() // las constancias son de alumnos
     expect(screen.getByRole('link', { name: 'Ver todo lo que ha pagado' })).toHaveAttribute(
       'href',
       '/pagos/cliente/4',
     )
+  })
+
+  it('un egresado sale como exalumno, por su matrícula o por su nombre', async () => {
+    perfil = { modulos: ['pagos'], permisos: NADA }
+    const paraEx = { ...CONCEPTO, para: ['alumno', 'exalumno'] }
+    const enviadas = abrir('/pagos/nueva', FICHA, (_, ruta) =>
+      ruta === '/pagos/alumnos/25059812/'
+        ? [{ ...FICHA.alumno, egresado: true }]
+        : ruta === '/pagos/conceptos/'
+          ? [[paraEx]]
+          : ruta.startsWith('/pagos/terceros/')
+            ? [[]]
+            : ruta === '/pagos/fichas/'
+              ? [{ renglones: 'No se pudo.' }, 400]
+              : undefined,
+    )
+    await screen.findByRole('option', { name: /Constancia/ })
+    escribir('Matrícula', '25059812')
+    fireEvent.blur(screen.getByLabelText('Matrícula'))
+    expect(await screen.findByRole('button', { name: 'Exalumno' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    escribir('Qué va a pagar', '3')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText('No se pudo.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Exalumno' }))
+    escribir('Matrícula o nombre completo', 'Rosa Díaz')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(enviadas).toHaveLength(2))
+    expect(enviadas.map((e) => e.cuerpo)).toEqual([
+      { tipo: 'exalumno', matricula: '25059812', renglones: UNA },
+      { tipo: 'exalumno', cliente: 'Rosa Díaz', renglones: UNA },
+    ])
   })
 
   it('guarda el recibo oficial del pago, con su PDF si lo trae', async () => {
@@ -552,6 +625,7 @@ describe('Fichas de pago', () => {
     const corte = {
       ...montos([3, '1360.50'], [1, '70.00']),
       por_concepto: [{ id: 3, nombre: 'Constancia', ...montos([2, '160.00'], [1, '70.00']) }],
+      por_tipo: [{ id: 'externo', nombre: 'Externos', ...montos([1, '500.00'], [0, '0.00']) }],
       por_mes: [nov, oct],
     }
     const pedidas: string[] = []
@@ -566,6 +640,7 @@ describe('Fichas de pago', () => {
     expect(screen.getByRole('row', { name: /^Constancia/ })).toHaveTextContent(
       'Constancia$160.002 pagos$70.001 pago',
     )
+    expect(screen.getByRole('row', { name: /^Externos/ })).toHaveTextContent('Externos$500.00')
     expect(screen.getByText('30 nov 2026').closest('tr')).toHaveTextContent('$1,280.50')
     const mes = () => screen.getByText('Noviembre de 2026').closest('details')
     expect(mes()).not.toHaveAttribute('open') // con varios meses, cada quien abre el suyo
@@ -731,11 +806,15 @@ describe('Conceptos y precios', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Editar Constancia' }))
     expect(screen.getByLabelText('Clave (del 1 al 99)')).toBeDisabled()
     escribir('Precio', '95')
+    fireEvent.click(screen.getByLabelText('Exalumnos'))
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     await screen.findByText('Se guardó «Constancia».')
     fireEvent.click(screen.getByRole('switch', { name: 'Cobrar Constancia' }))
     await waitFor(() => expect(enviadas).toHaveLength(2))
-    expect(enviadas[0]).toMatchObject({ ruta: '/pagos/conceptos/3/', cuerpo: { precio: '95' } })
+    expect(enviadas[0]).toMatchObject({
+      ruta: '/pagos/conceptos/3/',
+      cuerpo: { precio: '95', para: ['alumno', 'exalumno'] },
+    })
     expect(enviadas[1]).toEqual({ ruta: '/pagos/conceptos/3/', cuerpo: { activo: false } })
   })
 })

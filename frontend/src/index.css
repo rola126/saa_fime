@@ -1387,12 +1387,44 @@ h3 {
   opacity: 0.55;
 }
 
+.renglon,
+.renglones-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.6rem;
+}
+
+.renglon > .campo:first-child {
+  flex: 1 1 100%;
+}
+
+.renglon > .campo:nth-child(2) {
+  width: 7rem;
+}
+
+.renglones-pie {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.renglones {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .herramientas {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem 1rem;
   margin: 0.6rem 0 0.8rem;
+}
+
+.herramientas select {
+  width: auto;
+  max-width: 100%;
 }
 
 .herramientas input[type='search'] {

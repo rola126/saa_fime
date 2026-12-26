@@ -30,7 +30,7 @@ BORRAR = (
     (ReciboOficial, "recibos oficiales"),
     (Pago, "pagos validados"),
     (Ficha, "fichas de pago"),
-    (Tercero, "clientes que no son alumnos"),
+    (Tercero, "clientes sin matrícula"),
     (FotoDocumento, "fotografías"),
     (ArchivoPdf, "archivos PDF emitidos"),
     (Documento, "documentos"),

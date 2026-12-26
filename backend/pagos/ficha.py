@@ -89,11 +89,20 @@ def generar_ficha(ficha: Ficha, pagina: str) -> bytes:
     """El PDF con los datos, cómo pagar y la ``pagina`` donde se avisa."""
     vence = timezone.localtime(ficha.vence)
     matricula = " y tu matrícula" if ficha.alumno else ""
+    quien = ficha.pagador
+    renglones = list(ficha.renglones.all())
+    # Con una sola cosa basta su nombre: el precio ya es el monto exacto.
+    una = len(renglones) == 1 and renglones[0].cantidad == 1
+    cobra = (
+        [ficha.concepto] if una else [f"{r}, ${r.precio:,.2f} c/u" for r in renglones]
+    )
     filas = [
-        ("Concepto", ficha.concepto.nombre, DATO),
-        ("Alumno", f"{ficha.alumno.nombre} ({ficha.alumno.matricula})", DATO)
-        if ficha.alumno
-        else ("A nombre de", ficha.tercero.nombre, DATO),
+        *(("" if n else "Concepto", texto, DATO) for n, texto in enumerate(cobra)),
+        (
+            ficha.get_tipo_display(),
+            f"{quien.nombre} ({quien.matricula})" if quien.matricula else quien.nombre,
+            DATO,
+        ),
         ("Monto exacto", f"${ficha.monto:,.2f} MXN", GRANDE),
         ("Paga antes del", f"{fecha_larga(vence)}, {vence:%H:%M} h", DATO),
         ("Banco", "Banorte", DATO),

@@ -213,7 +213,7 @@ def _de_ficha(ficha: Ficha, pago: Pago | None = None) -> dict:
         "id": ficha.pk,
         "alumno": ficha.pagador.nombre,
         "matricula": ficha.pagador.matricula,
-        "concepto": ficha.concepto.nombre,
+        "concepto": ficha.concepto,
         "monto": str(pago.monto if pago else ficha.monto),
         "validado": pago and pago.fecha,
         "clave": pago.clave if pago else "",
@@ -232,7 +232,8 @@ def estado(desde: date | None = None, hasta: date | None = None) -> dict:
     libres = list(depositos.filter(conciliado=None))
     sin_banco = (
         Pago.objects.filter(anulado=None, deposito=None)
-        .select_related("ficha__alumno", "ficha__tercero", "ficha__concepto")
+        .select_related("ficha__alumno", "ficha__tercero")
+        .prefetch_related("ficha__renglones__concepto")
         .order_by("-fecha", "pk")
     )
     candidatas = []
@@ -242,7 +243,8 @@ def estado(desde: date | None = None, hasta: date | None = None) -> dict:
         por_validar = (
             Ficha.objects.exclude(pagos__in=Pago.objects.filter(anulado=None))
             .filter(Q(avisada__isnull=False) | Q(vence__date__gte=antes))
-            .select_related("alumno", "tercero", "concepto")
+            .select_related("alumno", "tercero")
+            .prefetch_related("renglones__concepto")
             .order_by(Coalesce("alumno__nombre", "tercero__nombre"), "pk")
         )
         validados = sin_banco.filter(fecha__range=(antes, despues))

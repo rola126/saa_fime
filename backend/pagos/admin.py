@@ -26,16 +26,21 @@ class FichaAdmin(SoloLectura):
     """Las fichas entregadas."""
 
     list_display = (
-        "referencia", "alumno", "tercero", "concepto", "monto", "creada", "vence",
+        "referencia", "tipo", "alumno", "tercero", "concepto", "monto", "creada",
+        "vence",
     )  # fmt: skip
-    list_filter = ("concepto",)
-    list_select_related = ("alumno", "tercero", "concepto")
+    list_filter = ("tipo", "renglones__concepto")
+    list_select_related = ("alumno", "tercero")
     search_fields = (
         "referencia",
         "alumno__matricula",
         "alumno__nombre",
         "tercero__nombre",
     )
+
+    def get_queryset(self, request):
+        """Con lo que cobra cada una."""
+        return super().get_queryset(request).prefetch_related("renglones__concepto")
 
 
 @admin.register(Pago)
@@ -50,6 +55,6 @@ class PagoAdmin(SoloLectura):
 
 @admin.register(Tercero)
 class TerceroAdmin(admin.ModelAdmin):
-    """Clientes que no son alumnos: aquí se corrige un nombre mal escrito."""
+    """Clientes sin matrícula: aquí se corrige un nombre mal escrito."""
 
     search_fields = ("nombre",)

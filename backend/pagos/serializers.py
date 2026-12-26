@@ -11,7 +11,16 @@ from constancias.padron import TAMANO_MAXIMO
 from constancias.pdf import caracteres_no_imprimibles
 
 from . import services
-from .models import Concepto, Deposito, Ficha, Pago, ReciboOficial, Tercero
+from .models import (
+    Concepto,
+    Deposito,
+    Ficha,
+    Pago,
+    ReciboOficial,
+    Renglon,
+    Tercero,
+    TipoPersona,
+)
 
 
 def _imprimible(valor: str) -> str:
@@ -24,9 +33,18 @@ def _imprimible(valor: str) -> str:
 class ConceptoSerializer(serializers.ModelSerializer):
     """El catálogo de lo que se cobra."""
 
+    para = serializers.ListField(
+        child=serializers.ChoiceField(TipoPersona),
+        allow_empty=False,
+        required=False,
+        error_messages={"empty": "Elige a quién se le cobra."},
+    )
+
     class Meta:
         model = Concepto
-        fields = ["id", "clave", "nombre", "precio", "es_inscripcion", "activo"]
+        fields = [
+            "id", "clave", "nombre", "precio", "es_inscripcion", "para", "activo",
+        ]  # fmt: skip
 
     def validate_nombre(self, valor: str) -> str:
         """Solo caracteres que el PDF dibuja."""
@@ -84,6 +102,24 @@ class ConciliadoSerializer(serializers.ModelSerializer):
         ]  # fmt: skip
 
 
+class RenglonSerializer(serializers.ModelSerializer):
+    """Una cosa de las que cobra la ficha."""
+
+    concepto = serializers.StringRelatedField()
+    importe = serializers.DecimalField(max_digits=8, decimal_places=2)
+
+    class Meta:
+        model = Renglon
+        fields = ["concepto", "cantidad", "precio", "importe"]
+
+
+class RenglonNuevoSerializer(serializers.Serializer):
+    """Qué se cobra y cuántos; el precio es el del catálogo."""
+
+    concepto = serializers.PrimaryKeyRelatedField(queryset=Concepto.objects.all())
+    cantidad = serializers.IntegerField(min_value=1, max_value=999, default=1)
+
+
 class ReciboSerializer(serializers.ModelSerializer):
     """El recibo oficial de un pago; su PDF se pide aparte."""
 
@@ -115,7 +151,7 @@ class PagoHechoSerializer(serializers.ModelSerializer):
     """Un renglón del historial del alumno."""
 
     referencia = serializers.CharField(source="ficha.referencia")
-    concepto = serializers.CharField(source="ficha.concepto.nombre")
+    concepto = serializers.CharField(source="ficha.concepto")
     conciliado = serializers.BooleanField()
     recibo = serializers.CharField(source="recibo.folio", default="")
 
@@ -147,7 +183,8 @@ class FichaSerializer(serializers.ModelSerializer):
     """Una ficha con sus pagos: el vigente y los anulados."""
 
     alumno = AlumnoSerializer(source="pagador")
-    concepto = serializers.StringRelatedField()
+    renglones = RenglonSerializer(many=True)
+    concepto = serializers.CharField()
     creada_por = serializers.StringRelatedField()
     pagos = PagoSerializer(many=True)
     fotos = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
@@ -156,7 +193,8 @@ class FichaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Ficha
         fields = [
-            "id", "referencia", "alumno", "tercero", "concepto", "monto", "creada",
+            "id", "referencia", "tipo", "alumno", "tercero", "concepto", "renglones",
+            "monto", "creada",
             "vence", "avisada", "folio_ticket", "rechazo", "situacion", "creada_por",
             "pagos", "fotos", "documento",
         ]  # fmt: skip
@@ -176,10 +214,8 @@ class NuevaFichaSerializer(serializers.Serializer):
         error_messages={"does_not_exist": "No hay ningún alumno con esa matrícula."},
     )
     cliente = serializers.CharField(max_length=200, required=False)
-    concepto = serializers.PrimaryKeyRelatedField(
-        queryset=Concepto.objects.filter(activo=True),
-        error_messages={"does_not_exist": "Ese concepto ya no se cobra."},
-    )
+    tipo = serializers.ChoiceField(TipoPersona)
+    renglones = RenglonNuevoSerializer(many=True, allow_empty=False, max_length=15)
     documento = serializers.CharField(max_length=LARGO_CODIGO, required=False)
 
     def validate_cliente(self, valor: str) -> str:
@@ -187,10 +223,23 @@ class NuevaFichaSerializer(serializers.Serializer):
         return _imprimible(" ".join(valor.split()))
 
     def validate(self, attrs):
-        """Es de un alumno o de un cliente, no de los dos."""
-        if ("alumno" in attrs) == ("cliente" in attrs):
-            msg = "Escribe una matrícula o el nombre de un cliente."
+        """Con matrícula o con nombre, y solo lo que se le cobra a ese tipo."""
+        tipo, con_matricula = attrs["tipo"], "alumno" in attrs
+        ajeno = TipoPersona.EXTERNO if con_matricula else TipoPersona.ALUMNO
+        if con_matricula == ("cliente" in attrs) or tipo == ajeno:
+            msg = "Escribe su matrícula o, si no es alumno, su nombre."
             raise serializers.ValidationError({"matricula": msg})
+        vistos, msg = set(), ""
+        for concepto in (r["concepto"] for r in attrs["renglones"]):
+            if not concepto.activo:
+                msg = f"{concepto} ya no se cobra."
+            elif tipo not in concepto.para:
+                msg = f"{concepto} no se le cobra a un {tipo}."
+            elif concepto in vistos:
+                msg = f"{concepto} está dos veces: mejor sube la cantidad."
+            vistos.add(concepto)
+        if msg:
+            raise serializers.ValidationError({"renglones": msg})
         return attrs
 
 
@@ -242,7 +291,7 @@ class FotoSerializer(serializers.Serializer):
 class AvisoPublicoSerializer(serializers.ModelSerializer):
     """Lo que ve el alumno con el código de su ficha: nada de su persona."""
 
-    concepto = serializers.StringRelatedField()
+    concepto = serializers.CharField()
     documento = serializers.SerializerMethodField()
     recibo = serializers.SerializerMethodField()
 

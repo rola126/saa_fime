@@ -19,7 +19,7 @@ export default function HistorialPagos() {
     <>
       <h1>{alumno.nombre}</h1>
       <p>
-        {alumno.matricula ? `Matrícula ${alumno.matricula}. ` : 'Cliente. '}
+        {alumno.matricula ? `Matrícula ${alumno.matricula}. ` : 'Sin matrícula. '}
         {pagos.length > 0 ? (
           <>
             <strong>

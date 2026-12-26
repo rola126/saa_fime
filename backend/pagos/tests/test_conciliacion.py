@@ -173,12 +173,16 @@ class ConciliacionTest(BaseDePagos):
                 self.assertEqual(self.propuestas(), [propuesta])
 
     def test_tambien_propone_a_alguien_de_fuera_por_su_nombre(self):
-        datos = {"cliente": "Aceros del Norte", "concepto": self.concepto.pk}
+        datos = {
+            "tipo": "externo",
+            "cliente": "Aceros del Norte",
+            "renglones": [{"concepto": self.curso.pk}],
+        }
         ruta = "/api/pagos/fichas/"
         ficha = self.cliente(self.sec).post(ruta, datos, format="json").data
         self.ficha()
         # Sin matrícula no hay nada que buscar: el segundo no es suyo.
-        self.subir_banco((0, "SPEI ACEROS DEL NORTE SA", "80"), (0, " , ", "80"))
+        self.subir_banco((0, "SPEI ACEROS DEL NORTE SA", "500"), (0, " , ", "500"))
         estado = self.estado()
         propuestas = {d["descripcion"]: d["propuesta"] for d in estado["por_conciliar"]}
         self.assertEqual(propuestas["SPEI ACEROS DEL NORTE SA"], ficha["id"])

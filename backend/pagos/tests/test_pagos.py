@@ -93,6 +93,12 @@ class BaseDePagos(TestCase):
         cls.concepto = Concepto.objects.create(
             clave=5, nombre="Constancia", precio=Decimal("80.00")
         )
+        cls.curso = Concepto.objects.create(
+            clave=8,
+            nombre="Curso de soldadura",
+            precio=Decimal("500.00"),
+            para=["exalumno", "externo"],
+        )
 
     def cliente(self, usuario):
         """Con sesión de verdad: ``force_authenticate`` se salta el candado."""
@@ -112,8 +118,9 @@ class BaseDePagos(TestCase):
 
     def pedir(self, matricula="25059812", concepto=None, usuario=None, **extra):
         datos = {
+            "tipo": "alumno",
             "matricula": matricula,
-            "concepto": (concepto or self.concepto).pk,
+            "renglones": [{"concepto": (concepto or self.concepto).pk}],
             **extra,
         }
         return self.cliente(usuario or self.sec).post(RUTA, datos, format="json")
@@ -195,7 +202,7 @@ class PagosTest(BaseDePagos):
         primera, segunda = self.ficha(), self.ficha()
         r = self.pedir()
         self.assertEqual(r.status_code, 400)
-        self.assertIn("2 fichas", str(r.data["concepto"]))
+        self.assertIn("2 fichas de Constancia", str(r.data["renglones"]))
         self.ficha(matricula="25059813")  # el tope es de cada alumno
         self.confirmar(primera)  # la pagada ya no cuenta
         tercera = self.ficha()
@@ -213,12 +220,15 @@ class PagosTest(BaseDePagos):
             self.assertEqual(r.status_code, 400)
             self.assertIn(dice, str(r.data["matricula"]))
         Concepto.objects.update(activo=False)
-        self.assertIn("ya no se cobra", str(self.pedir().data["concepto"]))
+        self.assertIn("ya no se cobra", str(self.pedir().data["renglones"]))
 
     def test_dice_de_quien_es_la_matricula(self):
         cliente = self.cliente(self.sec)
         r = cliente.get("/api/pagos/alumnos/25059812/")
-        self.assertEqual(r.data, {"matricula": "25059812", "nombre": "Ana Peña Ruiz"})
+        self.assertEqual(
+            r.data,
+            {"matricula": "25059812", "nombre": "Ana Peña Ruiz", "egresado": False},
+        )
         self.assertEqual(cliente.get("/api/pagos/alumnos/1/").status_code, 404)
 
     # --- transferencias: el alumno solo avisa -------------------------------
@@ -583,9 +593,15 @@ class PagosTest(BaseDePagos):
         self.assertEqual(self.buscar(estado="vencida"), [r])
         self.assertEqual(len(self.buscar()), 2)
 
-    # --- a quien no es alumno: un curso o un servicio -----------------------
-    def de_fuera(self, cliente="Aceros del Norte", **extra):
-        datos = {"cliente": cliente, "concepto": self.concepto.pk, **extra}
+    # --- a quién se le cobra, y varias cosas en una ficha -------------------
+    def de_fuera(self, cliente="Aceros del Norte", *renglones, **extra):
+        renglones = renglones or [(self.curso, 1)]
+        datos = {
+            "tipo": "externo",
+            "cliente": cliente,
+            "renglones": [{"concepto": c.pk, "cantidad": n} for c, n in renglones],
+            **extra,
+        }
         return self.cliente(self.sec).post(RUTA, datos, format="json")
 
     def test_se_cobra_a_alguien_de_fuera_y_se_registra_una_sola_vez(self):
@@ -594,7 +610,7 @@ class PagosTest(BaseDePagos):
         self.assertEqual(
             r.data["alumno"], {"matricula": "", "nombre": "Aceros del Norte"}
         )
-        # Una empresa paga varios lugares del mismo curso.
+        # Una empresa paga varios lugares del mismo curso, uno por uno.
         otras = [self.de_fuera("  ACEROS  del norte ").data for _ in range(2)]
         tercero = Tercero.objects.get()
         self.assertEqual({f["tercero"] for f in otras}, {tercero.pk})
@@ -608,9 +624,9 @@ class PagosTest(BaseDePagos):
             sec.get("/api/pagos/terceros/", {"q": "norte"}).data,
             [{"id": tercero.pk, "nombre": "Aceros del Norte"}],
         )
-        self.confirmar(r.data)
+        self.confirmar(r.data, monto="500")
         historial = sec.get(f"/api/pagos/terceros/{tercero.pk}/pagos/").data
-        self.assertEqual((historial["total"], historial["a_mano"]), ("80.00", []))
+        self.assertEqual((historial["total"], historial["a_mano"]), ("500.00", []))
         self.assertEqual(sec.get("/api/pagos/terceros/0/pagos/").status_code, 404)
 
         ficha = Ficha.objects.get(pk=otras[0]["id"])
@@ -618,17 +634,110 @@ class PagosTest(BaseDePagos):
         self.assertTrue(hoja.startswith(b"%PDF"))
         self.como_alumno(otras[0], **SPEI)
         evento = Evento.objects.get(accion="Avisó que ya pagó")
-        self.assertEqual(evento.usuario, "cliente")
+        self.assertEqual(evento.usuario, "externo")
 
-    def test_la_ficha_es_de_un_alumno_o_de_alguien_de_fuera(self):
-        for datos in ({"matricula": "25059812"}, {"cliente": "  "}, {"cliente": "漢"}):
+    def test_se_distingue_a_alumnos_exalumnos_y_externos(self):
+        Alumno.objects.filter(pk=self.otro.pk).update(estado="egresado")
+        sec = self.cliente(self.sec)
+        for matricula, egresado in (("25059812", False), ("25059813", True)):
+            r = sec.get(f"/api/pagos/alumnos/{matricula}/")
+            self.assertEqual(r.data["egresado"], egresado)
+        alumno = self.ficha()
+        curso = [{"concepto": self.curso.pk}]
+        ex = self.ficha(matricula="25059813", tipo="exalumno", renglones=curso)
+        # Un exalumno de hace años no está en el sistema: basta su nombre.
+        viejo = self.de_fuera("Rosa Díaz", tipo="exalumno").data
+        externo = self.de_fuera().data
+        for tipo, fichas in (
+            ("alumno", [alumno]),
+            ("exalumno", [viejo, ex]),
+            ("externo", [externo]),
+        ):
+            suyas = [f["referencia"] for f in fichas]
+            self.assertEqual(self.buscar(tipo=tipo), suyas)
+
+        for n, ficha in enumerate((alumno, ex, viejo, externo)):
+            self.confirmar(ficha, clave=f"T-{n}", monto=ficha["monto"])
+        corte = self.cliente(self.caja).get("/api/pagos/corte/").data
+        self.assertEqual(
+            [(t["nombre"], t["validado"]["total"]) for t in corte["por_tipo"]],
+            [("Alumnos", "80.00"), ("Exalumnos", "1000.00"), ("Externos", "500.00")],
+        )
+
+    def test_una_constancia_no_se_le_cobra_a_quien_no_es_alumno(self):
+        constancia = [(self.concepto, 1)]
+        for tipo in ("exalumno", "externo"):
+            r = self.de_fuera("Rosa Díaz", *constancia, tipo=tipo)
+            self.assertIn(f"no se le cobra a un {tipo}", str(r.data["renglones"]))
+        r = self.pedir(concepto=self.curso)
+        self.assertIn("no se le cobra a un alumno", str(r.data["renglones"]))
+
+        ruta = "/api/pagos/conceptos/"
+        jefe = self.cliente(self.admin)
+        nuevo = {"clave": 9, "nombre": "Renta de aula", "precio": "900"}
+        r = jefe.post(ruta, nuevo, format="json")
+        self.assertEqual(r.data["para"], ["alumno"])  # lo demás se marca
+        renta = f"{ruta}{r.data['id']}/"
+        for para, codigo in (([], 400), (["maestro"], 400), (["externo"], 200)):
+            r = jefe.patch(renta, {"para": para}, format="json")
+            self.assertEqual(r.status_code, codigo, para)
+
+    def test_una_ficha_cobra_varias_cosas_con_su_cantidad(self):
+        aula = Concepto.objects.create(
+            clave=9, nombre="Renta de aula", precio="900.50", para=["externo"]
+        )
+        r = self.de_fuera("Aceros", (self.curso, 3), (aula, 1))
+        self.assertEqual(
+            (r.data["concepto"], r.data["monto"]),
+            ("Curso de soldadura (3), Renta de aula", "2400.50"),
+        )
+        self.assertEqual(
+            [(c["cantidad"], c["precio"], c["importe"]) for c in r.data["renglones"]],
+            [(3, "500.00", "1500.00"), (1, "900.50", "900.50")],
+        )
+        self.assertEqual(r.data["referencia"][2:4], "08")  # la clave de lo primero
+        Concepto.objects.update(precio=1)  # lo ya entregado no se mueve
+        ficha = Ficha.objects.get(pk=r.data["id"])
+        self.assertEqual(ficha.renglones.first().importe, 1500)
+        self.assertTrue(generar_ficha(ficha, "https://p.test/avisar"))
+
+        # Pagó 10 pesos de más: el corte por concepto suma lo que de verdad entró.
+        self.confirmar(r.data, monto="2410.50", motivo="Redondeó")
+        corte = self.cliente(self.caja).get("/api/pagos/corte/").data
+        self.assertEqual(
+            [(c["nombre"], c["validado"]["total"]) for c in corte["por_concepto"]],
+            [("Curso de soldadura", "1510.00"), ("Renta de aula", "900.50")],
+        )
+        self.assertEqual(corte["validado"]["total"], "2410.50")
+
+        Concepto.objects.update(precio="999999")
+        for renglones, dice in (
+            ([(self.curso, 1), (self.curso, 2)], "dos veces"),
+            ([(self.curso, 2)], "El total pasa"),
+        ):
+            r = self.de_fuera("Aceros", *renglones)
+            self.assertIn(dice, str(r.data["renglones"]))
+        for cantidad in (0, 1000):
+            r = self.de_fuera("Aceros", (self.curso, cantidad))
+            self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.de_fuera(renglones=[]).status_code, 400)
+
+    def test_un_alumno_va_con_matricula_y_un_externo_con_su_nombre(self):
+        curso = [{"concepto": self.curso.pk}]
+        for datos in (
+            {"matricula": "25059812"},  # las dos
+            {"cliente": "  "},
+            {"cliente": "漢"},
+            {"tipo": "alumno"},  # sin matrícula
+            {"tipo": "maestro"},
+        ):
             with self.subTest(datos):
                 self.assertEqual(self.de_fuera(**datos).status_code, 400)
-        r = self.cliente(self.sec).post(RUTA, {"concepto": self.concepto.pk})
+        r = self.pedir(tipo="externo", renglones=curso)
         self.assertEqual((r.status_code, list(r.data)), (400, ["matricula"]))
         with self.assertRaises(IntegrityError), transaction.atomic():
             Ficha.objects.create(
-                concepto=self.concepto,
+                tipo="externo",
                 referencia="1",
                 monto=80,
                 vence=timezone.now(),
@@ -754,7 +863,8 @@ class PagosTest(BaseDePagos):
             return [(fila[x]["pagos"], fila[x]["total"]) for x in SEPARADOS]
 
         cero = {"pagos": 0, "total": "0.00"}
-        nada = {"conciliado": cero, "validado": cero, "por_concepto": [], "por_mes": []}
+        listas = {"por_concepto": [], "por_tipo": [], "por_mes": []}
+        nada = {"conciliado": cero, "validado": cero, **listas}
         self.assertEqual(corte().data, nada)
         otro = Concepto.objects.create(clave=1, nombre="Inscripción", precio="1200.50")
         for n, (concepto, monto, fecha, matricula) in enumerate(
@@ -836,4 +946,4 @@ class PagosTest(BaseDePagos):
         self.de_fuera()
         call_command("vaciar_documentos", "--confirmar", stdout=StringIO())
         self.assertEqual((Ficha.objects.count(), Pago.objects.count()), (0, 0))
-        self.assertEqual(Concepto.objects.count(), 1)
+        self.assertEqual(Concepto.objects.count(), 2)

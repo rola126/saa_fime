@@ -6,6 +6,7 @@ puede hacer sale como ``ValidationError``, junto a su campo.
 """
 
 import re
+from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from itertools import groupby
@@ -19,18 +20,20 @@ from rest_framework.serializers import ValidationError
 from constancias.models import Alumno, Documento, permisos_de
 
 from .models import (
-    Concepto,
     Deposito,
     Ficha,
     FotoTicket,
     Pago,
     ReciboOficial,
+    Renglon,
     Tercero,
+    TipoPersona,
 )
 from .referencia import generar
 
 MAXIMO_PENDIENTES = 2
 MAXIMO_FOTOS = 4  # las dos caras, y volver a tomarlas
+MONTO_MAXIMO = Decimal("999999.99")  # lo que cabe en la ficha
 VIGENCIA = timedelta(hours=72)
 DIAS_HABILES_INSCRIPCION = 5
 
@@ -51,11 +54,17 @@ def vencimiento(creada: datetime, es_inscripcion: bool) -> datetime:
 
 @transaction.atomic
 def crear_ficha(
-    concepto: Concepto, usuario, *, alumno: Alumno | None = None, cliente: str = ""
+    usuario,
+    *,
+    tipo: str,
+    renglones: list[dict],
+    alumno: Alumno | None = None,
+    cliente: str = "",
 ) -> Ficha:
     """La hace con el siguiente consecutivo; una referencia nunca se reutiliza.
 
-    Es de un alumno o de un ``cliente`` que no lo es, que se registra si es nuevo.
+    Cobra uno o varios ``renglones`` (``concepto`` y ``cantidad``) al precio de hoy. Es
+    de un alumno o de un ``cliente`` sin matrícula, que se registra si es nuevo.
     """
     tercero = None
     if alumno is None:
@@ -69,18 +78,26 @@ def crear_ficha(
     quien = alumno or tercero
     type(quien).objects.select_for_update().get(pk=quien.pk)
     ahora = timezone.now()
-    pendientes = Ficha.objects.filter(
-        alumno=alumno, concepto=concepto, vence__gt=ahora
-    ).exclude(pagos__in=Pago.objects.filter(anulado=None))
-    # Una empresa sí puede tener más: una por cada persona que manda.
-    if alumno and pendientes.count() >= MAXIMO_PENDIENTES:
-        msg = (
-            f"Ya tiene {MAXIMO_PENDIENTES} fichas de este concepto por pagar. "
-            "Puede usar una de esas."
+    monto = sum(r["cantidad"] * r["concepto"].precio for r in renglones)
+    if monto > MONTO_MAXIMO:
+        msg = f"El total pasa de ${MONTO_MAXIMO:,}: haz varias fichas."
+        raise ValidationError({"renglones": msg})
+    if alumno:  # una empresa sí puede tener más: una por cada persona que manda
+        pendientes = Ficha.objects.filter(alumno=alumno, vence__gt=ahora).exclude(
+            pagos__in=Pago.objects.filter(anulado=None)
         )
-        raise ValidationError({"concepto": msg})
+        for r in renglones:
+            suyas = pendientes.filter(renglones__concepto=r["concepto"])
+            if suyas.count() >= MAXIMO_PENDIENTES:
+                msg = (
+                    f"Ya tiene {MAXIMO_PENDIENTES} fichas de {r['concepto']} por "
+                    "pagar. Puede usar una de esas."
+                )
+                raise ValidationError({"renglones": msg})
     numero = alumno.matricula if alumno else str(tercero.pk)
-    datos = (timezone.localdate(ahora).year, concepto.clave, numero)
+    # El número lleva la clave de lo primero que cobra.
+    clave = renglones[0]["concepto"].clave
+    datos = (timezone.localdate(ahora).year, clave, numero)
     ultima = (
         Ficha.objects.filter(referencia__startswith=generar(*datos, 1)[:12])
         .order_by("-referencia")
@@ -90,17 +107,21 @@ def crear_ficha(
     consecutivo = int(ultima[12:14]) + 1 if ultima else 1
     if consecutivo > 99:
         msg = "Ya se hicieron 99 fichas de este concepto en el año: es el máximo."
-        raise ValidationError({"concepto": msg})
-    return Ficha.objects.create(
+        raise ValidationError({"renglones": msg})
+    ficha = Ficha.objects.create(
         alumno=alumno,
         tercero=tercero,
-        concepto=concepto,
+        tipo=tipo,
         referencia=generar(*datos, consecutivo),
-        monto=concepto.precio,
+        monto=monto,
         creada=ahora,
-        vence=vencimiento(ahora, concepto.es_inscripcion),
+        vence=vencimiento(ahora, any(r["concepto"].es_inscripcion for r in renglones)),
         creada_por=usuario,
     )
+    Renglon.objects.bulk_create(
+        Renglon(ficha=ficha, precio=r["concepto"].precio, **r) for r in renglones
+    )
+    return ficha
 
 
 def anotar_aviso(ficha: Ficha, avisada: bool, folio: str = "") -> None:
@@ -287,11 +308,27 @@ def guardar_recibo(
     ReciboOficial.objects.update_or_create(pago=ficha.pago, defaults=datos)
 
 
+def _por_concepto(pagos) -> list:
+    """Cuánto le toca a cada concepto; lo pagado de más o de menos va en el primero."""
+    # shortcut: trae los pagos del periodo; sumar en la base si son decenas de miles.
+    filas = defaultdict(Counter)
+    for pago in pagos.select_related("ficha").prefetch_related(
+        "ficha__renglones__concepto"
+    ):
+        lado = "conciliado" if pago.en_banco else "validado"
+        diferencia = pago.monto - pago.ficha.monto
+        for r in pago.ficha.renglones.all():
+            filas[r.concepto][f"{lado}s"] += 1
+            filas[r.concepto][lado] += r.importe + diferencia
+            diferencia = 0
+    return sorted(filas.items(), key=lambda f: f[0].nombre)
+
+
 def corte(desde: date | None = None, hasta: date | None = None) -> dict:
     """Lo cobrado entre esos días de depósito (inclusive), sin lo anulado.
 
     Lo conciliado (su depósito está en el banco) y lo que solo se validó nunca se suman
-    juntos. Va por concepto, y por mes con sus días, de lo más nuevo a lo más viejo.
+    juntos. Va por concepto, por quién pagó, y por mes con sus días.
     """
     # El día de lo conciliado es el del banco, para compararlo con el estado de cuenta.
     pagos = Pago.objects.filter(anulado=None).order_by()
@@ -319,8 +356,7 @@ def corte(desde: date | None = None, hasta: date | None = None) -> dict:
         }
 
     dias = list(pagos.values("dia").annotate(**cuenta).order_by("-dia"))
-    nombre = "ficha__concepto__nombre"
-    conceptos = pagos.values("ficha__concepto", nombre).annotate(**cuenta)
+    tipos = pagos.values("ficha__tipo").annotate(**cuenta).order_by("ficha__tipo")
     meses = [
         (mes, list(filas))
         for mes, filas in groupby(dias, key=lambda d: d["dia"].replace(day=1))
@@ -328,8 +364,16 @@ def corte(desde: date | None = None, hasta: date | None = None) -> dict:
     return {
         **suma(dias),
         "por_concepto": [
-            {"id": c["ficha__concepto"], "nombre": c[nombre], **suma([c])}
-            for c in conceptos.order_by(nombre)
+            {"id": c.pk, "nombre": c.nombre, **suma([fila])}
+            for c, fila in _por_concepto(pagos.annotate(en_banco=en_banco))
+        ],
+        "por_tipo": [
+            {
+                "id": t["ficha__tipo"],
+                "nombre": f"{TipoPersona(t['ficha__tipo']).label}s",
+                **suma([t]),
+            }
+            for t in tipos
         ],
         "por_mes": [
             {

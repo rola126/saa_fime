@@ -544,7 +544,18 @@ export interface Concepto {
   nombre: string
   precio: string
   es_inscripcion: boolean
+  /** A quién se le cobra. */
+  para: TipoPersona[]
   activo: boolean
+}
+
+/** Quién paga: hay cosas que solo se le cobran a unos. */
+export type TipoPersona = 'alumno' | 'exalumno' | 'externo'
+
+export const TIPO_PERSONA: Record<TipoPersona, string> = {
+  alumno: 'Alumno',
+  exalumno: 'Exalumno',
+  externo: 'Externo',
 }
 
 export type SituacionFicha = 'por_pagar' | 'por_rastrear' | 'vencida' | 'pagada'
@@ -594,11 +605,14 @@ export interface ReciboDePago {
 export interface FichaDePago {
   id: number
   referencia: string
-  /** Sin matrícula, es un cliente que no es alumno. */
+  tipo: TipoPersona
+  /** Quién paga; sin matrícula si es un cliente registrado por su nombre. */
   alumno: { matricula: string; nombre: string }
   /** El número de ese cliente. */
   tercero: number | null
+  /** Todo lo que cobra, en una línea. */
   concepto: string
+  renglones: { concepto: string; cantidad: number; precio: string; importe: string }[]
   monto: string
   creada: string
   vence: string
@@ -662,6 +676,8 @@ export interface Separado {
 /** Lo cobrado en un periodo, por la fecha del depósito y sin lo anulado. */
 export interface CorteDePagos extends Separado {
   por_concepto: (Separado & { id: number; nombre: string })[]
+  /** Alumnos, exalumnos y externos. */
+  por_tipo: (Separado & { id: TipoPersona; nombre: string })[]
   por_mes: (Separado & { mes: string; dias: (Separado & { fecha: string })[] })[]
 }
 

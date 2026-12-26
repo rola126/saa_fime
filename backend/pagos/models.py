@@ -9,8 +9,21 @@ from django.utils import timezone
 from constancias.models import LARGO_CODIGO, Alumno, Documento, nuevo_codigo
 
 
+class TipoPersona(models.TextChoices):
+    """Quién paga: hay cosas que solo se le cobran a unos."""
+
+    ALUMNO = "alumno", "Alumno"
+    EXALUMNO = "exalumno", "Exalumno"
+    EXTERNO = "externo", "Externo"
+
+
+def solo_alumnos() -> list[str]:
+    """Una constancia nunca se le cobra a alguien de fuera: lo demás se marca."""
+    return [TipoPersona.ALUMNO]
+
+
 class Concepto(models.Model):
-    """Algo que se cobra, con su precio."""
+    """Algo que se cobra: un servicio, un curso o un trámite, con su precio."""
 
     clave = models.PositiveSmallIntegerField(
         unique=True, validators=[MinValueValidator(1), MaxValueValidator(99)]
@@ -21,6 +34,8 @@ class Concepto(models.Model):
     )
     # Vence a los 5 días hábiles, no a las 72 horas.
     es_inscripcion = models.BooleanField("es inscripción", default=False)
+    # A quién se le cobra: lista de ``TipoPersona``.
+    para = models.JSONField(default=solo_alumnos)
     activo = models.BooleanField(default=True)
 
     class Meta:
@@ -31,7 +46,7 @@ class Concepto(models.Model):
 
 
 class Tercero(models.Model):
-    """Un cliente que no es alumno: una persona o empresa que paga un curso o servicio.
+    """Un cliente sin matrícula: un exalumno, otra persona o una empresa.
 
     Como en Dolibarr, se registra una vez y se reutiliza; aquí entrarán también los
     proveedores. Su número hace las veces de matrícula en el número de ficha.
@@ -55,15 +70,15 @@ class Ficha(models.Model):
     # Uno de los dos: con matrícula, el alumno; si no, el tercero.
     alumno = models.ForeignKey(Alumno, on_delete=models.PROTECT, null=True)
     tercero = models.ForeignKey(Tercero, on_delete=models.PROTECT, null=True)
-    concepto = models.ForeignKey(Concepto, on_delete=models.PROTECT)
+    # Se guarda: quien hoy es alumno, después será exalumno.
+    tipo = models.CharField(max_length=8, choices=TipoPersona)
     # El número de ficha. Banorte no lo captura: el estado de cuenta no lo trae.
     referencia = models.CharField(max_length=15, unique=True)
     # Va en el QR: con él, el alumno avisa que pagó. La referencia se puede adivinar.
     codigo = models.CharField(
         max_length=LARGO_CODIGO, unique=True, editable=False, default=nuevo_codigo
     )
-    # Copia del precio: si el catálogo cambia, lo ya entregado vale igual.
-    monto = models.DecimalField(max_digits=8, decimal_places=2)
+    monto = models.DecimalField(max_digits=8, decimal_places=2)  # de sus renglones
     creada = models.DateTimeField(default=timezone.now)
     vence = models.DateTimeField()
     # El alumno dijo que ya transfirió o trajo su ticket: falta encontrar el depósito.
@@ -99,6 +114,14 @@ class Ficha(models.Model):
         return self.alumno or Alumno(nombre=self.tercero.nombre)
 
     @property
+    def concepto(self) -> str:
+        """Todo lo que cobra, en una línea: «Curso de soldadura (3), Credencial»."""
+        return ", ".join(
+            f"{r.concepto} ({r.cantidad})" if r.cantidad > 1 else str(r.concepto)
+            for r in self.renglones.all()
+        )
+
+    @property
     def pago(self):
         """Lo que se validó, o ``None``; si está en el banco, tiene su depósito."""
         return next((p for p in self.pagos.all() if p.anulado is None), None)
@@ -117,6 +140,27 @@ class Ficha(models.Model):
         if self.avisada:  # aunque venza mientras se rastrea
             return "por_rastrear"
         return "por_pagar" if self.vence > timezone.now() else "vencida"
+
+
+class Renglon(models.Model):
+    """Una cosa de las que cobra la ficha, como en un pedido."""
+
+    ficha = models.ForeignKey(Ficha, on_delete=models.CASCADE, related_name="renglones")
+    concepto = models.ForeignKey(Concepto, on_delete=models.PROTECT)
+    cantidad = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+    # Copia del precio: si el catálogo cambia, lo ya entregado vale igual.
+    precio = models.DecimalField(max_digits=8, decimal_places=2)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"{self.cantidad} × {self.concepto}"  # noqa: RUF001
+
+    @property
+    def importe(self):
+        """Lo que suma a la ficha."""
+        return self.cantidad * self.precio
 
 
 class FotoTicket(models.Model):

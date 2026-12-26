@@ -47,7 +47,7 @@ paso 2 propone sobre todo por el folio del ticket o la clave de rastreo, la matr
 |---|---|---|
 | 1 | Conceptos y precios, fichas, el aviso del alumno (SPEI o foto del ticket), y validar o anular a mano | Hecho; falta el visto bueno |
 | 1 | Lo que pidió al probarlo: la ficha desde la constancia, el historial de cada alumno y el corte de caja | Hecho; falta el visto bueno |
-| 1 | El recibo oficial de cada pago y las fichas de clientes que no son alumnos | Hecho; falta el visto bueno |
+| 1 | El recibo oficial de cada pago; fichas de alumnos, exalumnos y externos, con varios servicios y cantidades | Hecho; falta el visto bueno |
 | 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona concilia; lo solo validado, aparte | Hecho con archivos inventados; falta probarlo con uno de Banorte |
 | 3 | Depósitos sin identificar o por devolver, sin pagar, y documentos por elaborar | Pendiente |
 
@@ -70,9 +70,13 @@ junta en la ficha: el renglón del banco, la foto del ticket, quién validó, qu
 El recibo **se hace en un sistema de la Universidad**; aquí solo se guardan su número y su PDF, y la lista «Sin recibo» dice
 cuáles faltan.
 
-**Clientes que no son alumnos** (lo dijo ese día): también se venden cursos y servicios a gente de fuera, sin matrícula. Pidió
-que trabaje como Dolibarr, con clientes y proveedores. Por eso hay una sola lista de **terceros** (`pagos.Tercero`): cada
-persona o empresa se registra una vez. Hoy son clientes y solo llevan su nombre; los proveedores entran en esa misma lista
+**Alumnos, exalumnos y externos** (lo dijo ese día): también se venden cursos y servicios a gente de fuera, sin matrícula, y
+hay que distinguir quién paga. Una **constancia nunca se le vende a alguien que no sea alumno**: cada servicio dice a quién se
+le cobra, y nace solo para alumnos. La ficha guarda el tipo, porque quien hoy es alumno después será exalumno.
+
+**Tipo Dolibarr** (lo pidió ese día, para ir agregando módulos): los servicios se cargan antes y el cobro se arma como un
+pedido, con varios renglones y cantidades. Los clientes sin matrícula están en una sola lista de **terceros**
+(`pagos.Tercero`), donde cada quien se registra una vez y solo lleva su nombre; los proveedores entran en esa misma lista
 cuando haya egresos (sección 9).
 
 **Entrega de la constancia** (también lo pidió ese día): la hace la secretaria, como siempre, y la deja «No pagada»; en la
@@ -100,7 +104,7 @@ pagar). Van separados porque quien confirma el pago no debería ser quien entreg
 - Referencia de 15 dígitos: año (2), concepto (2), matrícula (8), consecutivo (2) y verificador de Luhn. Nunca se reutiliza.
 - Vence a las 72 horas; las inscripciones, a los 5 días hábiles. Máximo 2 órdenes pendientes por alumno y concepto.
 - Nada se acredita solo. Una orden no se paga dos veces y un depósito no paga dos órdenes.
-- El precio se copia a la orden: cambiar el catálogo no altera lo ya entregado.
+- El precio se copia a cada renglón de la orden: cambiar el catálogo no altera lo ya entregado.
 
 **Notas técnicas:**
 
@@ -114,8 +118,9 @@ pagar). Van separados porque quien confirma el pago no debería ser quien entreg
 - Propuesta, sin confirmar con la persona: si en Trámites se escribe **a mano** como recibo una referencia de este módulo,
   comprobar que esté pagada y que sea de ese alumno.
 
-**Por confirmar:** qué más se guarda de un cliente (RFC, teléfono, correo); qué pasa con las becas; quién suple a quien confirma los
-pagos.
+**Por confirmar:** qué más se guarda de un cliente (RFC, teléfono, correo); si hacen falta descuentos o un precio distinto
+al del catálogo; si bastan 99 servicios (la clave va en dos dígitos del número de ficha); qué pasa con las becas; quién suple
+a quien confirma los pagos.
 
 ## 2. Extracurriculares
 

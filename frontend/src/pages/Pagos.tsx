@@ -4,7 +4,7 @@ import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { abrirArchivo, mensajeDePdf } from '../api/pdf'
-import { SITUACION_FICHA } from '../api/types'
+import { SITUACION_FICHA, TIPO_PERSONA } from '../api/types'
 import type {
   Concepto,
   Documento,
@@ -12,6 +12,7 @@ import type {
   PagoDeFicha,
   Pagina,
   SituacionFicha,
+  TipoPersona,
 } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
@@ -21,6 +22,8 @@ import DocumentoDePago from '../components/DocumentoDePago'
 import FotosTicket from '../components/FotosTicket'
 import Paginacion from '../components/Paginacion'
 import ReciboOficial from '../components/ReciboOficial'
+import RenglonesDeFicha from '../components/RenglonesDeFicha'
+import type { RenglonEscrito } from '../components/RenglonesDeFicha'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
@@ -53,6 +56,8 @@ const COLOR: Record<SituacionFicha, string> = {
   vencida: 'cancelado',
   pagada: 'pendiente',
 }
+
+const TIPOS = Object.keys(TIPO_PERSONA) as TipoPersona[]
 
 /** Validada y, además, con su depósito en el banco. */
 const depositoDe = (f: FichaDePago) => f.pagos.find((p) => !p.anulado)?.deposito ?? null
@@ -174,11 +179,12 @@ export default function Pagos() {
   const avisar = useAvisar()
   const [params] = useSearchParams()
   const [estado, setEstado] = useState(params.get('estado') ?? 'por_pagar')
+  const [tipo, setTipo] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [pagina, setPagina] = useState(1)
   const buscando = busqueda.trim()
   const { datos, error, recargar } = useDatos<Pagina<FichaDePago>>(
-    `/pagos/fichas/?estado=${estado}&q=${encodeURIComponent(buscando)}&page=${pagina}`,
+    `/pagos/fichas/?estado=${estado}&tipo=${tipo}&q=${encodeURIComponent(buscando)}&page=${pagina}`,
     'No se pudieron cargar las fichas de pago.',
     60_000,
   )
@@ -214,6 +220,21 @@ export default function Pagos() {
             setPagina(1)
           }}
         />
+        <select
+          aria-label="Quién paga"
+          value={tipo}
+          onChange={(e) => {
+            setTipo(e.target.value)
+            setPagina(1)
+          }}
+        >
+          <option value="">Alumnos, exalumnos y externos</option>
+          {TIPOS.map((t) => (
+            <option key={t} value={t}>
+              Solo {t}s
+            </option>
+          ))}
+        </select>
         <div className="chips" role="group" aria-label="Filtrar por situación">
           {FILTROS.map(([clave, texto]) => (
             <button
@@ -239,6 +260,7 @@ export default function Pagos() {
                 <Link to={`/pagos/${f.id}`}>{f.alumno.nombre}</Link>
                 <span>{haceCuanto(f.creada)}</span>
                 <span className="entero">
+                  {f.tipo !== 'alumno' && `${TIPO_PERSONA[f.tipo]}. `}
                   {f.concepto}, {pesos(f.monto)}
                 </span>
                 <CircuitoCorto contactos={depositoDe(f) ? CONCILIADA : CONTACTOS[f.situacion]} />
@@ -300,39 +322,58 @@ interface FormNuevaProps {
   onCancelar: () => void
 }
 
+/** Cómo se dice quién paga: con su matrícula o, si no está en el sistema, con su nombre. */
+const QUIEN: Record<TipoPersona, [etiqueta: string, ayuda?: string]> = {
+  alumno: ['Matrícula'],
+  exalumno: ['Matrícula o nombre completo', 'Si no está en el sistema, escribe su nombre.'],
+  externo: [
+    'Nombre de la persona o empresa',
+    'Se registra la primera vez; después, elígelo de la lista.',
+  ],
+}
+
 function FormNueva({ documento, onHecha, onCancelar }: FormNuevaProps) {
   const conceptos = useDatos<Concepto[]>(
     '/pagos/conceptos/',
     'No se pudieron cargar los conceptos.',
   )
-  const activos = conceptos.datos?.filter((c) => c.activo)
   const doc = useDatos<Documento>(
     documento ? `/documentos/${encodeURIComponent(documento)}/` : null,
     'No se pudo abrir el documento. Vuelve a Trámites e inténtalo de nuevo.',
   )
   const entrega = doc.datos
-  const [escrita, setMatricula] = useState('')
+  const [escrito, setQuien] = useState('')
   const [buscada, setBuscada] = useState('')
-  const [elegido, setConcepto] = useState('')
-  const matricula = entrega?.alumno?.matricula ?? escrita
-  // Si se cobra con el mismo nombre que el documento, ya sale elegido.
-  const suyo = entrega && activos?.find((c) => sinAcentos(c.nombre) === sinAcentos(entrega.tipo))
-  const concepto = elegido || String(suyo?.id ?? '')
+  const [elegido, setTipo] = useState<TipoPersona>()
+  const [escritos, setRenglones] = useState<RenglonEscrito[]>([{ concepto: '', cantidad: '1' }])
   const [errores, setErrores] = useState(SIN_ERRORES)
   const [guardando, setGuardando] = useState(false)
+
+  const quien = (entrega?.alumno?.matricula ?? escrito).trim()
+  const matricula = entrega ? quien : buscada
   // El nombre sale al terminar de escribir la matrícula, para no hacérsela a otro.
-  const alumno = useDatos<FichaDePago['alumno']>(
-    buscada ? `/pagos/alumnos/${encodeURIComponent(buscada)}/` : null,
+  const alumno = useDatos<FichaDePago['alumno'] & { egresado: boolean }>(
+    matricula ? `/pagos/alumnos/${encodeURIComponent(matricula)}/` : null,
     'No hay ningún alumno con esa matrícula.',
   )
-  // Un curso o un servicio también se le cobra a quien no es alumno.
-  const [esCliente, setEsCliente] = useState(false)
-  const [cliente, setCliente] = useState('')
+  const esLaBuscada = matricula !== '' && quien === matricula
+  const suyo = esLaBuscada && alumno.datos?.matricula === matricula ? alumno.datos : null
+  // Si ya egresó según el padrón, sale como exalumno; la persona lo puede cambiar.
+  const tipo = elegido ?? (suyo?.egresado ? 'exalumno' : 'alumno')
+  const conMatricula = tipo === 'alumno' || (tipo === 'exalumno' && /^\d+$/.test(quien))
   const registrados = useDatos<{ id: number; nombre: string }[]>(
-    esCliente && cliente.trim() ? `/pagos/terceros/?q=${encodeURIComponent(cliente.trim())}` : null,
+    !conMatricula && quien ? `/pagos/terceros/?q=${encodeURIComponent(quien)}` : null,
     'No se pudieron buscar los clientes.',
   )
-  const esLaBuscada = buscada !== '' && matricula.trim() === buscada
+
+  const opciones = conceptos.datos?.filter((c) => c.activo && c.para.includes(tipo))
+  // Si se cobra con el mismo nombre que el documento, ya sale elegido.
+  const igual = entrega && opciones?.find((c) => sinAcentos(c.nombre) === sinAcentos(entrega.tipo))
+  const renglones = escritos.map((r, n) => {
+    const concepto = r.concepto || (n === 0 && igual ? String(igual.id) : '')
+    // Al cambiar quién paga, lo que no se le cobra se vuelve a elegir.
+    return { ...r, concepto: opciones?.some((c) => String(c.id) === concepto) ? concepto : '' }
+  })
 
   async function guardar() {
     setGuardando(true)
@@ -340,8 +381,12 @@ function FormNueva({ documento, onHecha, onCancelar }: FormNuevaProps) {
     try {
       onHecha(
         await api.post<FichaDePago>('/pagos/fichas/', {
-          ...(esCliente ? { cliente } : { matricula: matricula.trim() }),
-          concepto: Number(concepto),
+          tipo,
+          ...(conMatricula ? { matricula: quien } : { cliente: quien }),
+          renglones: renglones.map((r) => ({
+            concepto: Number(r.concepto),
+            cantidad: Number(r.cantidad),
+          })),
           ...(entrega && { documento: entrega.codigo }),
         }),
       )
@@ -351,6 +396,7 @@ function FormNueva({ documento, onHecha, onCancelar }: FormNuevaProps) {
     }
   }
 
+  const [etiqueta, ayuda] = QUIEN[tipo]
   return (
     <MarcoDeFormulario
       titulo="Nueva ficha de pago"
@@ -365,82 +411,55 @@ function FormNueva({ documento, onHecha, onCancelar }: FormNuevaProps) {
           {entrega.folio && `, ${entrega.folio}`}.
         </p>
       )}
-      {documento === null && (
-        <div className="chips" role="group" aria-label="Quién va a pagar">
-          {[false, true].map((otro) => (
-            <button
-              key={String(otro)}
-              type="button"
-              className={esCliente === otro ? 'chip activo' : 'chip'}
-              aria-pressed={esCliente === otro}
-              onClick={() => {
-                setEsCliente(otro)
-                setErrores(SIN_ERRORES)
-              }}
-            >
-              {otro ? 'Cliente que no es alumno' : 'Alumno'}
-            </button>
-          ))}
-        </div>
-      )}
-      {esCliente ? (
-        <Campo
-          etiqueta="Nombre de la persona o empresa"
-          ayuda="Si ya se registró, elígelo de la lista; si no, se registra con este nombre."
-          error={errores.campos.cliente || errores.campos.matricula}
-        >
-          <input
-            value={cliente}
-            maxLength={200}
-            list="clientes"
-            autoComplete="off"
-            onChange={(e) => setCliente(e.target.value)}
-            required
-          />
-        </Campo>
-      ) : (
-        <Campo
-          etiqueta="Matrícula"
-          ayuda={
-            entrega?.alumno?.nombre ??
-            (esLaBuscada && alumno.datos?.matricula === buscada ? alumno.datos.nombre : undefined)
-          }
-          error={errores.campos.matricula || (esLaBuscada ? alumno.error : '')}
-        >
-          <input
-            value={matricula}
-            inputMode="numeric"
-            maxLength={20}
-            onChange={(e) => setMatricula(e.target.value)}
-            onBlur={() => setBuscada(escrita.trim())}
-            readOnly={documento !== null}
-            required
-          />
-        </Campo>
-      )}
+      <div className="chips" role="group" aria-label="Quién va a pagar">
+        {/* Un documento de Trámites siempre es de alguien con matrícula. */}
+        {TIPOS.filter((t) => documento === null || t !== 'externo').map((t) => (
+          <button
+            key={t}
+            type="button"
+            className={tipo === t ? 'chip activo' : 'chip'}
+            aria-pressed={tipo === t}
+            onClick={() => {
+              setTipo(t)
+              setErrores(SIN_ERRORES)
+            }}
+          >
+            {TIPO_PERSONA[t]}
+          </button>
+        ))}
+      </div>
+      <Campo
+        etiqueta={etiqueta}
+        ayuda={conMatricula && suyo ? suyo.nombre : ayuda}
+        error={
+          errores.campos.matricula ||
+          errores.campos.cliente ||
+          (conMatricula && esLaBuscada ? alumno.error : '')
+        }
+      >
+        <input
+          value={entrega ? quien : escrito}
+          inputMode={tipo === 'alumno' ? 'numeric' : 'text'}
+          maxLength={200}
+          list={conMatricula ? undefined : 'clientes'}
+          autoComplete="off"
+          onChange={(e) => setQuien(e.target.value)}
+          onBlur={() => setBuscada(conMatricula ? quien : '')}
+          readOnly={documento !== null}
+          required
+        />
+      </Campo>
       <datalist id="clientes">
         {registrados.datos?.map((t) => (
           <option key={t.id} value={t.nombre} />
         ))}
       </datalist>
-      <Campo
-        etiqueta="Qué va a pagar"
-        error={errores.campos.concepto}
-        ayuda={
-          activos?.length === 0
-            ? 'Todavía no hay nada que cobrar: el administrador lo agrega en Conceptos y precios.'
-            : undefined
-        }
-      >
-        <select value={concepto} onChange={(e) => setConcepto(e.target.value)} required>
-          <option value="">Elige una opción</option>
-          {activos?.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.nombre}, {pesos(c.precio)}
-            </option>
-          ))}
-        </select>
-      </Campo>
+      <RenglonesDeFicha
+        renglones={renglones}
+        opciones={opciones}
+        error={errores.campos.renglones}
+        onCambio={setRenglones}
+      />
     </MarcoDeFormulario>
   )
 }
@@ -490,11 +509,26 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
             <Situacion de={f} />
           </p>
           <dl className="datos">
-            <dt>{f.tercero ? 'Cliente' : 'Matrícula'}</dt>
-            <dd>{f.tercero ? 'No es alumno' : f.alumno.matricula}</dd>
+            <dt>Quién paga</dt>
+            <dd>
+              {TIPO_PERSONA[f.tipo]}
+              {f.alumno.matricula && `, ${f.alumno.matricula}`}
+            </dd>
             <dt>Concepto</dt>
-            <dd>{f.concepto}</dd>
-            <dt>Monto</dt>
+            <dd>
+              {f.renglones.length === 1 && f.renglones[0].cantidad === 1 ? (
+                f.concepto
+              ) : (
+                <ul className="renglones">
+                  {f.renglones.map((r) => (
+                    <li key={r.concepto}>
+                      {r.cantidad} × {r.concepto}: {pesos(r.importe)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </dd>
+            <dt>{f.renglones.length > 1 ? 'Total' : 'Monto'}</dt>
             <dd>{pesos(f.monto)}</dd>
             <dt>Número de ficha</dt>
             <dd>{f.referencia}</dd>

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { api } from '../../api/client'
 import { erroresDeFormulario, primerMensaje } from '../../api/errores'
 import type { ErroresDeFormulario } from '../../api/errores'
-import type { Concepto } from '../../api/types'
+import { TIPO_PERSONA } from '../../api/types'
+import type { Concepto, TipoPersona } from '../../api/types'
 import { useDatos } from '../../api/useDatos'
 import { useAvisar } from '../../components/administracion/contextoAvisos'
 import { Campo, Casilla, MarcoDeFormulario } from '../../components/administracion/Formulario'
@@ -37,8 +38,8 @@ export default function Conceptos() {
         </button>
       </div>
       <p className="ayuda">
-        Lo que se puede cobrar con una ficha. Un precio nuevo vale para las fichas que se hagan
-        desde ahora; las ya entregadas conservan el suyo.
+        Lo que se puede cobrar con una ficha: trámites, cursos y servicios, y a quién. Un precio
+        nuevo vale para las fichas que se hagan desde ahora; las ya entregadas conservan el suyo.
       </p>
       {error && <p className="error">{error}</p>}
       <ul className="filas">
@@ -49,6 +50,7 @@ export default function Conceptos() {
               <div className="ayuda">
                 {pesos(c.precio)}. Clave {c.clave}
                 {c.es_inscripcion && '. Vence a los 5 días hábiles'}
+                {`. Para ${c.para.map((t) => `${t}s`).join(', ')}`}
               </div>
             </div>
             <button
@@ -99,6 +101,7 @@ function FormConcepto({ concepto, onGuardado, onCancelar }: FormConceptoProps) {
     nombre: concepto?.nombre ?? '',
     precio: concepto?.precio ?? '',
     es_inscripcion: concepto?.es_inscripcion ?? false,
+    para: concepto?.para ?? (['alumno'] as TipoPersona[]),
   })
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
   const [guardando, setGuardando] = useState(false)
@@ -159,6 +162,27 @@ function FormConcepto({ concepto, onGuardado, onCancelar }: FormConceptoProps) {
           required
         />
       </Campo>
+      <fieldset className="campo">
+        <legend>A quién se le cobra</legend>
+        {(Object.keys(TIPO_PERSONA) as TipoPersona[]).map((tipo) => (
+          <Casilla
+            key={tipo}
+            etiqueta={`${TIPO_PERSONA[tipo]}s`}
+            marcada={datos.para.includes(tipo)}
+            onCambio={(si) =>
+              poner({ para: si ? [...datos.para, tipo] : datos.para.filter((t) => t !== tipo) })
+            }
+          />
+        ))}
+        <span className="ayuda">
+          Si el precio cambia según quién paga, agrega uno para cada quien.
+        </span>
+        {errores.campos.para && (
+          <span className="error" role="alert">
+            {errores.campos.para}
+          </span>
+        )}
+      </fieldset>
       <Casilla
         etiqueta="Es inscripción"
         ayuda="Su ficha vence a los 5 días hábiles. Las demás, a las 72 horas."

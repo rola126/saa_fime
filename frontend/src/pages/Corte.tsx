@@ -9,7 +9,7 @@ import { pesos } from '../utils/pesos'
 const CADA_MINUTO = 60_000
 const cuantos = (n: number) => `${n} ${n === 1 ? 'pago' : 'pagos'}`
 
-/** Lo cobrado en un periodo, por concepto y por mes: lo conciliado, aparte de lo validado. */
+/** Lo cobrado en un periodo, por concepto, por quién pagó y por mes: lo conciliado, aparte de lo validado. */
 export default function Corte() {
   const [periodo, setPeriodo] = useState(() => periodoDe('mes'))
   const { datos, error, enCurso } = useDatos<CorteDePagos>(
@@ -42,6 +42,11 @@ export default function Corte() {
               <Tabla
                 titulo="Concepto"
                 filas={datos.por_concepto.map((c) => ({ ...c, clave: c.id, texto: c.nombre }))}
+              />
+              <h2>Por quién pagó</h2>
+              <Tabla
+                titulo="Quién pagó"
+                filas={datos.por_tipo.map((t) => ({ ...t, clave: t.id, texto: t.nombre }))}
               />
               <h2>Por mes y por día</h2>
               {datos.por_mes.map((m) => (

@@ -70,7 +70,7 @@ class ConfirmaPagos(IsAuthenticated):
 
 def _quien(ficha: Ficha) -> str:
     """Quién usó el código de esa ficha, para la bitácora."""
-    return f"alumno {ficha.alumno.matricula}" if ficha.alumno else "cliente"
+    return f"{ficha.tipo} {ficha.pagador.matricula}".strip()
 
 
 def _pdf_del_recibo(ficha: Ficha, forma: str) -> HttpResponse:
@@ -112,8 +112,9 @@ class FichaViewSet(
     def get_queryset(self):
         """Todas; en la lista, las que se buscan."""
         qs = Ficha.objects.select_related(
-            "alumno", "tercero", "concepto", "creada_por", "documento__tipo"
+            "alumno", "tercero", "creada_por", "documento__tipo"
         ).prefetch_related(
+            "renglones__concepto",
             "pagos__confirmado_por",
             "pagos__anulado_por",
             "pagos__deposito__subido_por",
@@ -132,6 +133,8 @@ class FichaViewSet(
         params = self.request.query_params
         if codigo := params.get("documento"):
             qs = qs.filter(documento__codigo=codigo)
+        if tipo := params.get("tipo"):
+            qs = qs.filter(tipo=tipo)
         if texto := params.get("q", "").strip()[:60]:
             junto = texto.replace(" ", "")
             depositos = Pago.objects.filter(clave__iexact=junto)
@@ -295,9 +298,10 @@ class AlumnoView(APIView):
     """El alumno de una matrícula, para no hacerle la ficha a otro."""
 
     def get(self, request, matricula):
-        """Solo su matrícula y su nombre."""
+        """Su matrícula, su nombre y si ya egresó según el padrón."""
         alumno = get_object_or_404(Alumno, matricula=matricula)
-        return Response(AlumnoSerializer(alumno).data)
+        egresado = alumno.estado == Alumno.Estado.EGRESADO
+        return Response({**AlumnoSerializer(alumno).data, "egresado": egresado})
 
 
 class TercerosView(APIView):
@@ -341,7 +345,8 @@ class HistorialView(APIView):
                 "total": f"{total['validado']:.2f}",
                 "conciliado": f"{total['conciliado']:.2f}",
                 "pagos": PagoHechoSerializer(
-                    pagos.select_related("ficha__concepto", "recibo")
+                    pagos.select_related("ficha", "recibo")
+                    .prefetch_related("ficha__renglones__concepto")
                     .defer("recibo__pdf")
                     .annotate(conciliado=Q(deposito__isnull=False))
                     .order_by("-fecha", "-id"),
