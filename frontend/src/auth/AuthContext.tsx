@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { SESION_CADUCADA, api, borrarSesion, guardarSesion, haySesionGuardada } from '../api/client'
+import { SESION_CADUCADA, api, borrarSesion, guardarSesion } from '../api/client'
 import type { AppDeCodigos, Perfil } from '../api/types'
 
 interface FaltaCodigo {
@@ -33,13 +33,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    // Sin sesión válida el backend responde 401 y se muestra el login.
+    // Si la sesión ya no vale (401), el cliente ya la borró y se muestra el login. Con otro
+    // error sigue guardada y `Layout` ofrece reintentar.
     api
       .get<Perfil>('/auth/yo/')
       .then(setPerfil)
-      .catch(() => {
-        if (haySesionGuardada()) borrarSesion()
-      })
+      .catch(() => {})
       .finally(() => setCargando(false))
   }, [])
 

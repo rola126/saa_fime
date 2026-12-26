@@ -14,6 +14,8 @@ function servidor() {
   const estado = {
     vencida: false,
     login: 200,
+    /** Lo que contesta la renovación de la sesión; 0 = sin red. */
+    renovacion: 200,
     usuario: 'sec1',
     es_admin: false,
     modulos: ['tramites', 'mantenimiento'],
@@ -31,7 +33,12 @@ function servidor() {
       estado.vencida = false
       return Promise.resolve(json({ access: 'a', refresh: 'r' }))
     }
+    if (url.includes('/auth/refresh/') && estado.renovacion === 0)
+      return Promise.reject(new TypeError('Failed to fetch'))
+    if (url.includes('/auth/refresh/') && estado.renovacion !== 200)
+      return Promise.resolve(json({}, estado.renovacion))
     if (estado.vencida) return Promise.resolve(json({ code: 'token_not_valid' }, 401))
+    if (url.includes('/auth/refresh/')) return Promise.resolve(json({ access: 'a' }))
     if (url.includes('/auth/yo/'))
       return Promise.resolve(
         json({ username: estado.usuario, es_admin: estado.es_admin, modulos: estado.modulos }),
@@ -120,6 +127,52 @@ describe('sesión caducada', () => {
     entrar()
     expect(await screen.findByText('Constancia', {}, { timeout: 5000 })).toBeInTheDocument()
     expect(screen.queryByText('No se pudieron cargar los catálogos.')).not.toBeInTheDocument()
+  })
+})
+
+describe('al recargar la página', () => {
+  /** Como tras recargar: solo queda el token guardado, y sin renovarlo `/auth/yo/` da 401. */
+  function recargarCon(renovacion: number) {
+    sessionStorage.setItem('refresh_token', 'r')
+    const estado = servidor()
+    estado.vencida = true
+    estado.renovacion = renovacion
+    abrir('/')
+    return estado
+  }
+
+  it.each([429, 500, 502, 0])(
+    'si el servidor falla (%i) conserva la sesión y deja reintentar',
+    async (status) => {
+      const estado = recargarCon(status)
+      const boton = await screen.findByRole('button', { name: 'Reintentar' })
+      expect(screen.queryByText('Entra al sistema')).not.toBeInTheDocument()
+
+      fireEvent.click(boton)
+      expect(boton).toBeDisabled()
+      await waitFor(() => expect(boton).toBeEnabled())
+      expect(sessionStorage.getItem('refresh_token')).toBe('r')
+
+      estado.vencida = false
+      estado.renovacion = 200
+      fireEvent.click(boton)
+      expect(await screen.findByText('Pantalla de inicio')).toBeInTheDocument()
+    },
+  )
+
+  it('con un 401 pide entrar de nuevo, también al reintentar', async () => {
+    const estado = recargarCon(500)
+    const boton = await screen.findByRole('button', { name: 'Reintentar' })
+    estado.renovacion = 401
+    fireEvent.click(boton)
+    expect(await screen.findByText('Entra al sistema')).toBeInTheDocument()
+    expect(sessionStorage.getItem('refresh_token')).toBeNull()
+  })
+
+  it('con un 401 desde el principio va directo a la entrada', async () => {
+    recargarCon(401)
+    expect(await screen.findByText('Entra al sistema')).toBeInTheDocument()
+    expect(sessionStorage.getItem('refresh_token')).toBeNull()
   })
 })
 
