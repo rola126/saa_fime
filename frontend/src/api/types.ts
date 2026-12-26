@@ -601,6 +601,23 @@ export interface DocumentoDeFicha {
   nombre: string
   fecha: string
   cancelado: boolean
+  recibo: string
+}
+
+/** Lo que ha pagado un alumno, sin lo anulado. */
+export interface HistorialDePagos {
+  alumno: FichaDePago['alumno']
+  total: string
+  pagos: {
+    ficha: number
+    referencia: string
+    concepto: string
+    fecha: string
+    monto: string
+    clave: string
+  }[]
+  /** Marcado «Pagado» en Trámites, sin ficha: no se sabe el monto. */
+  a_mano: DocumentoDeFicha[]
 }
 
 /** Lo que ve el alumno de su ficha, sin cuenta. */

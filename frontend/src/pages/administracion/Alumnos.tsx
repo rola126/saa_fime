@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import { primerMensaje } from '../../api/errores'
 import { ETIQUETA_ESTADO } from '../../api/types'
@@ -10,7 +11,9 @@ import type {
   ResumenAlumnos,
 } from '../../api/types'
 import { useDatos } from '../../api/useDatos'
+import { useAuth } from '../../auth/AuthContext'
 import { useAvisar } from '../../components/administracion/contextoAvisos'
+import { usa } from '../../modulos'
 import PadronPanel from './PadronPanel'
 
 type Filtro = 'activos' | 'por_clasificar' | 'egresados' | 'bajas' | 'todos'
@@ -43,6 +46,7 @@ function Ultima({ carga }: { carga: CargaPadron }) {
 
 export default function Alumnos() {
   const avisar = useAvisar()
+  const { perfil } = useAuth()
   const [filtro, setFiltro] = useState<Filtro>('activos')
   const [busqueda, setBusqueda] = useState('')
   const [q, setQ] = useState('')
@@ -238,6 +242,11 @@ export default function Alumnos() {
                         ` · ${a.documentos} ${a.documentos === 1 ? 'documento' : 'documentos'}`}
                     </div>
                   </div>
+                  {usa(perfil, 'pagos') && (
+                    <Link to={`/pagos/alumno/${a.matricula}`} aria-label={`Pagos de ${a.nombre}`}>
+                      Pagos
+                    </Link>
+                  )}
                   <select
                     className="estado-alumno"
                     aria-label={`Estado de ${a.nombre}`}

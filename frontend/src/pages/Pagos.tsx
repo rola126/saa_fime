@@ -16,7 +16,7 @@ import Paginacion from '../components/Paginacion'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
-import { haceCuanto } from '../utils/fecha'
+import { haceCuanto, soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 import { sinAcentos } from '../utils/texto'
 
@@ -45,9 +45,6 @@ const COLOR: Record<SituacionFicha, string> = {
 
 const conHora = (iso: string) =>
   new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
-/** Un día sin hora, sin que la zona horaria lo recorra. */
-const soloDia = (fecha: string) =>
-  new Date(`${fecha}T00:00`).toLocaleDateString('es-MX', { dateStyle: 'medium' })
 /** El mismo día en la forma del campo de fecha: 2026-12-26. */
 const comoCampo = (iso: string) => {
   const d = new Date(iso)
@@ -413,6 +410,9 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
             <dt>Número de ficha</dt>
             <dd>{f.referencia}</dd>
           </dl>
+          <p>
+            <Link to={`/pagos/alumno/${f.alumno.matricula}`}>Ver todo lo que ha pagado</Link>
+          </p>
           <p className="acciones">
             {f.situacion === 'por_pagar' && (
               <button

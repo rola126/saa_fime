@@ -55,6 +55,17 @@ class PagoSerializer(serializers.ModelSerializer):
         ]  # fmt: skip
 
 
+class PagoHechoSerializer(serializers.ModelSerializer):
+    """Un renglón del historial del alumno."""
+
+    referencia = serializers.CharField(source="ficha.referencia")
+    concepto = serializers.CharField(source="ficha.concepto.nombre")
+
+    class Meta:
+        model = Pago
+        fields = ["ficha", "referencia", "concepto", "fecha", "monto", "clave"]
+
+
 class DocumentoSerializer(serializers.ModelSerializer):
     """El documento que se entrega con la ficha."""
 
@@ -62,7 +73,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Documento
-        fields = ["codigo", "folio", "nombre", "fecha", "cancelado"]
+        fields = ["codigo", "folio", "nombre", "fecha", "cancelado", "recibo"]
 
 
 class EnlaceSerializer(serializers.Serializer):

@@ -1,7 +1,7 @@
 """API de pagos (prefijo ``/api/pagos/``)."""
 
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -13,9 +13,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from acceso.bitacora import anotar
-from acceso.modulos import encendidos
+from acceso.modulos import encendidos, modulos_de
 from constancias.gestion import busca_nombre
-from constancias.models import Alumno, normalizar_codigo, permisos_de
+from constancias.models import Alumno, Documento, normalizar_codigo, permisos_de
 from constancias.permissions import EsAdministrador
 from constancias.services import pdf_de
 
@@ -35,6 +35,7 @@ from .serializers import (
     FichaSerializer,
     FotoSerializer,
     NuevaFichaSerializer,
+    PagoHechoSerializer,
     RechazarSerializer,
 )
 
@@ -228,6 +229,38 @@ class AlumnoView(APIView):
         """Solo su matrícula y su nombre."""
         alumno = get_object_or_404(Alumno, matricula=matricula)
         return Response(AlumnoSerializer(alumno).data)
+
+
+class HistorialView(APIView):
+    """Todo lo que ha pagado un alumno, sin lo anulado."""
+
+    def get(self, request, matricula):
+        """Lo confirmado con ficha y, aparte, lo marcado a mano en Trámites."""
+        alumno = get_object_or_404(Alumno, matricula=matricula)
+        pagos = Pago.objects.filter(ficha__alumno=alumno, anulado=None)
+        total = pagos.aggregate(total=Sum("monto", default=0))["total"]
+        permisos = permisos_de(request.user)
+        a_mano = Documento.objects.none()
+        if "tramites" in modulos_de(permisos):  # con las mismas reglas que allá
+            a_mano = permisos.filtrar(
+                Documento.objects.filter(
+                    alumno=alumno, cancelado=False, estado_pago=Documento.Pago.PAGADO
+                ),
+                request.user,
+            ).exclude(ficha__in=pagos.values("ficha"))
+        return Response(
+            {
+                "alumno": AlumnoSerializer(alumno).data,
+                "total": f"{total:.2f}",
+                "pagos": PagoHechoSerializer(
+                    pagos.select_related("ficha__concepto").order_by("-fecha", "-id"),
+                    many=True,
+                ).data,
+                "a_mano": DocumentoSerializer(
+                    a_mano.select_related("tipo").order_by("-fecha"), many=True
+                ).data,
+            }
+        )
 
 
 class AvisoView(APIView):

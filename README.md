@@ -469,6 +469,10 @@ Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siemp
    «Pagado» con el número de ficha como recibo, y el alumno lo descarga en la misma página donde avisó. Si se anula la
    confirmación, vuelve a «No pagado»; lo que ya se descargó se invalida cancelándolo en Trámites.
 
+El **historial de cada alumno** se abre desde su ficha («Ver todo lo que ha pagado») o en Alumnos («Pagos»): fecha, qué pagó,
+monto, folio o clave, y el total. Se arma solo con cada pago confirmado; lo anulado no cuenta. Lo que se marcó «Pagado» a mano
+en Trámites sale aparte, sin monto, y cada quien ve ahí los mismos documentos que en Trámites.
+
 Una ficha no se paga dos veces y un depósito no paga dos fichas. Una confirmación equivocada se **anula** con su motivo: no se
 borra, y el depósito queda libre para la ficha correcta. Quien solo hace fichas no puede confirmarlas. Para que la ficha se
 imprima deben estar los datos de la cuenta en `.env` (`CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE`).
@@ -536,6 +540,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien confirma pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
 | `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra; crear y cambiar, **solo admin** |
 | `GET /api/pagos/alumnos/{matricula}/` | Nombre del alumno, para no hacerle la ficha a otro |
+| `GET /api/pagos/alumnos/{matricula}/pagos/` | Su historial: `pagos` confirmados, `total` y `a_mano` (lo marcado «Pagado» en Trámites sin ficha, que no trae monto) |
 | `GET /api/gestion/bitacora/` | **Solo admin**: la bitácora (`q`, `page`) |
 | `POST /api/gestion/usuarios/{id}/quitar-codigo/` | **Solo admin**: le quita la app de códigos |
 | `GET /api/auth/yo/` | Usuario actual, rol, módulos a los que entra y permisos |

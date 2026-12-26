@@ -569,6 +569,49 @@ class PagosTest(TestCase):
         self.assertEqual(self.buscar(estado="vencida"), [r])
         self.assertEqual(len(self.buscar()), 2)
 
+    def test_el_historial_del_alumno_trae_lo_que_pago_y_su_total(self):
+        def historial(usuario=self.sec, matricula="25059812"):
+            ruta = f"/api/pagos/alumnos/{matricula}/pagos/"
+            return self.cliente(usuario).get(ruta)
+
+        mios = Permisos.objects.filter(usuario=self.sec)
+        mios.update(usa_tramites=True)
+        r = historial()
+        self.assertEqual((r.data["total"], r.data["pagos"]), ("0.00", []))
+        primera, segunda = self.ficha(), self.ficha()
+        entregado = self.documento()
+        self.enlazar(primera, entregado)
+        ayer = timezone.localdate() - timedelta(days=1)
+        self.confirmar(segunda, clave="R-2")
+        self.confirmar(primera, fecha=ayer.isoformat())
+        ajena = self.ficha(matricula="25059813")
+        self.confirmar(ajena, clave="R-3")
+        a_mano = self.documento(estado_pago="pagado", recibo="CAJA-7")
+        de_caja = self.documento(usuario=self.caja, estado_pago="pagado")
+        self.documento(estado_pago="pagado", cancelado=True)
+        self.documento()
+
+        r = historial()
+        self.assertEqual(r.data["total"], "160.00")
+        self.assertEqual(
+            [(p["ficha"], p["clave"]) for p in r.data["pagos"]],
+            [(segunda["id"], "R-2"), (primera["id"], "R-1")],
+        )
+        # el que se liberó con su ficha ya está arriba: no sale dos veces
+        codigos = [(d["codigo"], d["recibo"]) for d in r.data["a_mano"]]
+        self.assertEqual(codigos, [(a_mano.codigo, "CAJA-7")])
+        codigos = {d["codigo"] for d in historial(self.admin).data["a_mano"]}
+        self.assertEqual(codigos, {a_mano.codigo, de_caja.codigo})
+
+        self.anular(segunda, Ficha.objects.get(pk=segunda["id"]).pago.pk)
+        self.assertEqual(historial().data["total"], "80.00")
+        self.assertEqual(historial(matricula="1").status_code, 404)
+        # sin Trámites no se ve nada de allá; sin sesión, nada
+        mios.update(usa_tramites=False)
+        self.assertEqual(historial().data["a_mano"], [])
+        r = APIClient().get("/api/pagos/alumnos/25059812/pagos/")
+        self.assertEqual(r.status_code, 401)
+
     # --- la hoja ------------------------------------------------------------
     def test_la_hoja_sale_solo_si_se_puede_pagar(self):
         ficha = self.ficha()

@@ -21,7 +21,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   su nombre o su firma, y ve «en revisión» hasta que una persona confirma o lo rechaza con su motivo; también puede avisar
   en la ventanilla de su secretaria. La constancia la hace antes la secretaria, «No pagada», y desde ahí le hace su ficha
   con todo puesto; al confirmar se libera sola y el alumno la descarga ahí mismo. Banorte no deja poner referencia: los 15
-  dígitos son solo el número de ficha.
+  dígitos son solo el número de ficha. Cada alumno tiene su historial de lo que ha pagado, con su total (desde su ficha o en
+  Alumnos).
   Sigue el 2: subir el estado de cuenta para que el sistema proponga y una persona confirme (el banco no manda nada). Está
   detenido: ella todavía no sabe cómo baja el archivo. Falta también que diga el horario de atención y cuánto tarda la revisión.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los

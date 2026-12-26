@@ -16,6 +16,7 @@ import Avisar from './pages/Avisar'
 import Alumnos from './pages/administracion/Alumnos'
 import Detalle from './pages/Detalle'
 import Emitir from './pages/Emitir'
+import HistorialPagos from './pages/HistorialPagos'
 import Inicio from './pages/Inicio'
 import Lista from './pages/Lista'
 import Login from './pages/Login'
@@ -40,6 +41,7 @@ export default function App() {
             <Route path="reportes" element={<Reportes />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="pagos/:id?" element={<Pagos />} />
+            <Route path="pagos/alumno/:matricula" element={<HistorialPagos />} />
             <Route path="administracion">
               <Route index element={<Navigate to="modulos" replace />} />
               <Route path="modulos" element={<Modulos />} />

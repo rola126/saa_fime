@@ -10,3 +10,9 @@ export function haceCuanto(iso: string, hoy: Date = new Date()): string {
   const dias = Math.round((medianoche(hoy) - medianoche(new Date(iso))) / 86_400_000)
   return RELATIVO.format(-dias, 'day')
 }
+
+/** «22 dic 2026». A un día sin hora se le pone una, para que la zona horaria no lo recorra. */
+export const soloDia = (fecha: string) =>
+  new Date(fecha.length === 10 ? `${fecha}T00:00` : fecha).toLocaleDateString('es-MX', {
+    dateStyle: 'medium',
+  })

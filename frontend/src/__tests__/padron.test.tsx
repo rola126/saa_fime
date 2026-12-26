@@ -16,7 +16,7 @@ import Alumnos from '../pages/administracion/Alumnos'
 import { avisoDelPadron, desdePadron } from '../utils/padron'
 
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ perfil: { username: 'admin', es_admin: true } }),
+  useAuth: () => ({ perfil: { username: 'admin', es_admin: true, modulos: ['pagos'] } }),
 }))
 
 const json = (cuerpo: unknown, status = 200): Response =>
@@ -192,7 +192,12 @@ describe('desdePadron', () => {
   })
 })
 
-const pintar = (pagina: ReactNode) => render(<Avisos>{pagina}</Avisos>)
+const pintar = (pagina: ReactNode) =>
+  render(
+    <MemoryRouter>
+      <Avisos>{pagina}</Avisos>
+    </MemoryRouter>,
+  )
 
 describe('Alumnos', () => {
   const ALUMNOS = [
@@ -218,6 +223,10 @@ describe('Alumnos', () => {
     simular(servidor())
     pintar(<Alumnos />)
     expect(await screen.findByText('PRUEBA UNO ALUMNO')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Pagos de PRUEBA UNO ALUMNO' })).toHaveAttribute(
+      'href',
+      '/pagos/alumno/90000001',
+    )
     const grupo = within(screen.getByRole('group', { name: 'Filtrar por estado' }))
     expect(grupo.getByRole('button', { name: /Activos 3/ })).toBeInTheDocument()
     expect(grupo.getByRole('button', { name: /Por clasificar 1/ })).toBeInTheDocument()

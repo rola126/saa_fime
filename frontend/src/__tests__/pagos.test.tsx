@@ -5,6 +5,7 @@ import type { FichaDePago, Perfil } from '../api/types'
 import Avisos from '../components/administracion/Avisos'
 import { areasDe } from '../modulos'
 import Conceptos from '../pages/administracion/Conceptos'
+import HistorialPagos from '../pages/HistorialPagos'
 import Pagos from '../pages/Pagos'
 
 let perfil: Partial<Perfil>
@@ -106,6 +107,7 @@ function abrir(ruta: string, ficha = FICHA, responder: Responder = () => undefin
       <MemoryRouter initialEntries={[ruta]}>
         <Routes>
           <Route path="pagos/:id?" element={<Pagos />} />
+          <Route path="pagos/alumno/:matricula" element={<HistorialPagos />} />
           <Route path="conceptos" element={<Conceptos />} />
         </Routes>
       </MemoryRouter>
@@ -250,6 +252,55 @@ describe('Fichas de pago', () => {
     },
   )
 
+  it('desde la ficha se ve todo lo que ha pagado el alumno, y aparte lo marcado a mano', async () => {
+    perfil = CAJA
+    const historial = {
+      alumno: FICHA.alumno,
+      total: '1280.00',
+      pagos: [
+        {
+          ficha: 1,
+          referencia: 'R1',
+          concepto: 'Inscripción',
+          fecha: '2026-12-22',
+          monto: '1200.00',
+          clave: 'MBAN01',
+        },
+        {
+          ficha: 2,
+          referencia: 'R2',
+          concepto: 'Constancia',
+          fecha: '2026-12-01',
+          monto: '80.00',
+          clave: '77',
+        },
+      ],
+      a_mano: [
+        {
+          codigo: 'ABCDEFGHJKMN',
+          folio: null,
+          nombre: 'Kárdex',
+          fecha: '2026-11-20T16:00:00Z',
+          cancelado: false,
+          recibo: 'CAJA-7',
+        },
+      ],
+    }
+    abrir('/pagos/1', FICHA, (_, ruta) =>
+      ruta === '/pagos/alumnos/25059812/pagos/' ? [historial] : undefined,
+    )
+    fireEvent.click(await screen.findByRole('link', { name: 'Ver todo lo que ha pagado' }))
+    expect(await screen.findByText('Ha pagado $1,280.00 en 2 pagos.')).toBeInTheDocument()
+    const fila = screen.getByRole('row', { name: /Inscripción/ })
+    expect(fila).toHaveTextContent('22 dic 2026Inscripción$1,200.00MBAN01R1')
+    expect(within(fila).getByRole('link')).toHaveAttribute('href', '/pagos/1')
+    expect(screen.getByRole('row', { name: /Kárdex/ })).toHaveTextContent('CAJA-7')
+    cleanup()
+    abrir('/pagos/alumno/25059812', FICHA, () => [{ ...historial, pagos: [], a_mano: [] }])
+    expect(await screen.findByText(/Todavía no tiene pagos/)).toBeInTheDocument()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
   it('elige el documento que se libera con el pago', async () => {
     perfil = CAJA
     const documento = {
@@ -258,6 +309,7 @@ describe('Fichas de pago', () => {
       nombre: 'Constancia de estudios',
       fecha: '2026-12-20T16:00:00Z',
       cancelado: false,
+      recibo: '',
     }
     const enviadas = abrir('/pagos/1', FICHA, (metodo, ruta) =>
       ruta.endsWith('/documento/') ? (metodo === 'GET' ? [[documento]] : [FICHA]) : undefined,
