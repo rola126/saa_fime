@@ -449,8 +449,9 @@ sale primero lo urgente y lo más antiguo.
 Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siempre confirma una persona**:
 
 1. El administrador captura en **Conceptos y precios** lo que se cobra.
-2. Con la matrícula y el concepto se hace la **ficha de pago** y se imprime. Lleva una referencia de 15 números que nunca se
-   repite. Vence a las 72 horas (las inscripciones, a los 5 días hábiles; no se descuentan los festivos).
+2. Con la matrícula y el concepto se hace la **ficha de pago** y se imprime. Lleva un número de 15 dígitos que
+   nunca se repite; es solo de la facultad, porque Banorte no lo captura. Vence a las 72 horas (las inscripciones, a los 5 días
+   hábiles; no se descuentan los festivos).
 3. El alumno paga y avisa desde su celular, **sin cuenta**: escanea el código QR de su ficha o entra a `/avisar` y escribe el
    código de 12 letras y números que viene junto. Dice que fue por SPEI, o sube la foto de su ticket con el folio; el ticket
    lleva atrás su nombre y matrícula, o su firma por enfrente. Ahí mismo ve si su pago ya quedó. Con ese código no se ve su
@@ -459,6 +460,9 @@ Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siemp
 4. Quien tenga el permiso «Confirmar pagos» busca el depósito en el estado de cuenta y escribe el folio del ticket o la clave
    de rastreo, fecha y monto. Si el alumno subió su ticket, el folio ya viene puesto para compararlo. Si pagó tarde u otra
    cantidad, hay que decir por qué se acepta.
+5. **La constancia se entrega sola.** La secretaria la hace en Trámites como «No pagado» y en la ficha elige «Entregar…». Al
+   confirmar el pago, el documento queda «Pagado» con el número de ficha como recibo, y el alumno lo descarga en la misma página
+   donde avisó. Si se anula la confirmación, vuelve a «No pagado»; lo que ya se descargó se invalida cancelándolo en Trámites.
 
 Una ficha no se paga dos veces y un depósito no paga dos fichas. Una confirmación equivocada se **anula** con su motivo: no se
 borra, y el depósito queda libre para la ficha correcta. Quien solo hace fichas no puede confirmarlas. Para que la ficha se
@@ -520,6 +524,8 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`), hacer, ver e imprimir |
 | `POST /api/pagos/fichas/{id}/avisar/` | `avisada`: el alumno dice que ya transfirió (o se quita el aviso) |
 | `GET/POST /api/pagos/avisos/{codigo}/` | **Sin sesión**, con el código de la ficha: en qué va, y avisar: `forma` (`spei` o `ticket`), y con ticket, `folio` y `fotos` (1 o 2). Una sola vez |
+| `GET /api/pagos/avisos/{codigo}/documento/` | **Sin sesión**: el PDF del documento de esa ficha, solo si ya está pagada |
+| `GET/POST /api/pagos/fichas/{id}/documento/` | Qué documentos «No pagados» de ese alumno se pueden entregar, y elegir uno (`documento`: su código, o nulo para quitarlo) |
 | `POST /api/pagos/fichas/{id}/fotos/`, `GET/DELETE …/fotos/{foto}/` | Foto del ticket del banco (`foto` en base64); no se quita si el pago ya está confirmado |
 | `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien confirma pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
 | `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra; crear y cambiar, **solo admin** |

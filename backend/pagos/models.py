@@ -5,7 +5,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
-from constancias.models import LARGO_CODIGO, Alumno, nuevo_codigo
+from constancias.models import LARGO_CODIGO, Alumno, Documento, nuevo_codigo
 
 
 class Concepto(models.Model):
@@ -30,10 +30,11 @@ class Concepto(models.Model):
 
 
 class Ficha(models.Model):
-    """La hoja con la que el alumno paga en el banco, con su referencia única."""
+    """La hoja con la que el alumno paga en el banco."""
 
     alumno = models.ForeignKey(Alumno, on_delete=models.PROTECT)
     concepto = models.ForeignKey(Concepto, on_delete=models.PROTECT)
+    # El número de ficha. Banorte no lo captura: el estado de cuenta no lo trae.
     referencia = models.CharField(max_length=15, unique=True)
     # Va en el QR: con él, el alumno avisa que pagó. La referencia se puede adivinar.
     codigo = models.CharField(
@@ -46,6 +47,10 @@ class Ficha(models.Model):
     # El alumno dijo que ya transfirió o trajo su ticket: falta encontrar el depósito.
     avisada = models.DateTimeField(null=True)
     folio_ticket = models.CharField(max_length=40, blank=True)  # como lo escribió él
+    # El que hizo la secretaria: se libera con el pago y el alumno lo descarga.
+    documento = models.OneToOneField(
+        Documento, null=True, on_delete=models.PROTECT, related_name="ficha"
+    )
     creada_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -60,6 +65,12 @@ class Ficha(models.Model):
     def pago(self):
         """La confirmación vigente, o ``None``."""
         return next((p for p in self.pagos.all() if p.anulado is None), None)
+
+    @property
+    def descargable(self) -> Documento | None:
+        """Su documento, solo si esta ficha está pagada y Trámites deja entregarlo."""
+        listo = self.pago and self.documento and self.documento.pdf_disponible
+        return self.documento if listo else None
 
     @property
     def situacion(self) -> str:

@@ -25,12 +25,12 @@ from pagos.models import Ficha, FotoTicket, Pago
 
 # De los que dependen a los que protegen: así ningún borrado choca con PROTECT.
 BORRAR = (
-    (FotoDocumento, "fotografías"),
-    (ArchivoPdf, "archivos PDF emitidos"),
-    (Documento, "documentos"),
     (FotoTicket, "fotos de tickets"),
     (Pago, "pagos confirmados"),
     (Ficha, "fichas de pago"),
+    (FotoDocumento, "fotografías"),
+    (ArchivoPdf, "archivos PDF emitidos"),
+    (Documento, "documentos"),
     (Alumno, "alumnos"),
 )
 

@@ -15,6 +15,7 @@ from acceso.modulos import encendidos
 from constancias.gestion import busca_nombre
 from constancias.models import Alumno, normalizar_codigo, permisos_de
 from constancias.permissions import EsAdministrador
+from constancias.services import pdf_de
 
 from . import services
 from .ficha import cuenta_configurada, generar_ficha
@@ -27,6 +28,8 @@ from .serializers import (
     AvisoSerializer,
     ConceptoSerializer,
     ConfirmarSerializer,
+    DocumentoSerializer,
+    EnlaceSerializer,
     FichaSerializer,
     FotoSerializer,
     NuevaFichaSerializer,
@@ -75,7 +78,7 @@ class FichaViewSet(
     def get_queryset(self):
         """Todas; en la lista, las que se buscan."""
         qs = Ficha.objects.select_related(
-            "alumno", "concepto", "creada_por"
+            "alumno", "concepto", "creada_por", "documento__tipo"
         ).prefetch_related(
             "pagos__confirmado_por",
             "pagos__anulado_por",
@@ -164,6 +167,20 @@ class FichaViewSet(
         respuesta["Cache-Control"] = "private, no-store"
         return respuesta
 
+    @action(detail=True, methods=["get", "post"])
+    def documento(self, request, pk=None):
+        """Cuáles se pueden entregar con esta ficha, o elegir uno."""
+        ficha = self.get_object()
+        posibles = services.documentos_para(ficha, request.user)
+        if request.method == "GET":
+            return Response(DocumentoSerializer(posibles, many=True).data)
+        entrada = EnlaceSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        codigo = entrada.validated_data["documento"]
+        elegido = get_object_or_404(posibles, codigo=codigo) if codigo else None
+        services.enlazar_documento(ficha, elegido)
+        return self._respuesta(pk)
+
     @action(detail=True, methods=["post"], permission_classes=[ConfirmaPagos])
     def confirmar(self, request, pk=None):
         """La da por pagada; si algo no cuadra, exige el motivo."""
@@ -228,3 +245,28 @@ class AvisoView(APIView):
             request,
         )
         return self.get(request, codigo)
+
+
+class AvisoDocumentoView(AvisoView):
+    """Con el mismo código, el alumno descarga su documento ya pagado."""
+
+    http_method_names = ["get"]
+
+    def get(self, request, codigo):
+        """El PDF que se emitió, siempre el mismo."""
+        ficha = self._ficha(codigo)
+        documento = ficha.descargable
+        if documento is None:
+            msg = "Tu documento todavía no está listo."
+            return Response({"detail": msg}, status=status.HTTP_409_CONFLICT)
+        anotar(
+            f"alumno {ficha.alumno.matricula}",
+            "Descargó su documento",
+            documento,
+            request=request,
+        )
+        respuesta = HttpResponse(pdf_de(documento), content_type="application/pdf")
+        nombre = documento.archivo_pdf
+        respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+        respuesta["Cache-Control"] = "private, no-store"
+        return respuesta

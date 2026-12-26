@@ -12,7 +12,14 @@ from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from acceso.models import Evento
-from constancias.models import Alumno, Permisos
+from constancias.models import (
+    Alumno,
+    ArchivoPdf,
+    Documento,
+    Permisos,
+    TipoDocumento,
+    nuevo_codigo,
+)
 from constancias.tests.test_foto import data_url, imagen
 from pagos.ficha import clabe_valida, generar_ficha
 from pagos.models import Concepto, Ficha, FotoTicket, Pago
@@ -338,6 +345,93 @@ class PagosTest(TestCase):
         self.assertEqual(self.como_alumno(ficha).status_code, 404)
         self.assertEqual(self.como_alumno(ficha, forma="spei").status_code, 404)
 
+    # --- el documento que se libera con el pago -----------------------------
+    def documento(self, alumno=None, usuario=None, **extra):
+        tipo, _ = TipoDocumento.objects.get_or_create(
+            nombre="Constancia", defaults={"cuerpo": "{nombre}"}
+        )
+        hecho = Documento.objects.create(
+            tipo=tipo,
+            alumno=alumno or self.alumno,
+            emitido_por=usuario or self.sec,
+            codigo=nuevo_codigo(),
+            **extra,
+        )
+        ArchivoPdf.objects.create(documento=hecho, contenido=b"%PDF-1.4 el emitido")
+        return hecho
+
+    def enlazar(self, ficha, documento, usuario=None):
+        datos = {"documento": documento and documento.codigo}
+        ruta = f"{RUTA}{ficha['id']}/documento/"
+        return self.cliente(usuario or self.sec).post(ruta, datos, format="json")
+
+    def descargar(self, ficha):
+        codigo = Ficha.objects.get(pk=ficha["id"]).codigo
+        return APIClient().get(f"/api/pagos/avisos/{codigo}/documento/")
+
+    def test_al_confirmar_el_pago_se_libera_y_el_alumno_lo_descarga(self):
+        ficha, hecho = self.ficha(), self.documento()
+        self.assertIsNone(self.como_alumno(ficha).data["documento"])
+        self.assertEqual(self.descargar(ficha).status_code, 409)
+        r = self.enlazar(ficha, hecho)
+        self.assertEqual(
+            (r.status_code, r.data["documento"]["nombre"]), (200, "Constancia")
+        )
+        espera = {"nombre": "Constancia", "listo": False}
+        self.assertEqual(self.como_alumno(ficha).data["documento"], espera)
+        self.como_alumno(ficha, forma="spei")  # avisar no basta
+        self.assertEqual(self.descargar(ficha).status_code, 409)
+
+        pago = self.confirmar(ficha).data["pagos"][0]["id"]
+        hecho.refresh_from_db()
+        self.assertEqual(
+            (hecho.estado_pago, hecho.recibo), ("pagado", ficha["referencia"])
+        )
+        self.assertTrue(self.como_alumno(ficha).data["documento"]["listo"])
+        r = self.descargar(ficha)
+        self.assertEqual((r.status_code, r.content), (200, b"%PDF-1.4 el emitido"))
+        self.assertIn("attachment", r["Content-Disposition"])
+        self.assertIn("no-store", r["Cache-Control"])
+        evento = Evento.objects.get(accion="Descargó su documento")
+        self.assertEqual(evento.usuario, "alumno 25059812")
+        self.assertEqual(self.enlazar(ficha, None).status_code, 400)
+
+        self.anular(ficha, pago)
+        hecho.refresh_from_db()
+        self.assertEqual((hecho.estado_pago, hecho.recibo), ("pendiente", ""))
+        self.assertEqual(self.descargar(ficha).status_code, 409)
+
+    def test_solo_se_enlaza_uno_sin_pagar_de_ese_alumno_que_uno_puede_ver(self):
+        ficha, bueno = self.ficha(), self.documento()
+        for malo in (
+            self.documento(alumno=self.otro),
+            self.documento(usuario=self.caja),  # la secretaria solo ve los suyos
+            self.documento(cancelado=True),
+            self.documento(estado_pago="pagado", recibo="R-9"),
+        ):
+            self.assertEqual(self.enlazar(ficha, malo).status_code, 404)
+        ruta = f"{RUTA}{ficha['id']}/documento/"
+        r = self.cliente(self.sec).get(ruta)
+        self.assertEqual([d["codigo"] for d in r.data], [bueno.codigo])
+        self.enlazar(ficha, bueno)
+        otra = self.ficha()  # ya lo cobra una ficha vigente
+        self.assertEqual(self.enlazar(otra, bueno).status_code, 404)
+        Ficha.objects.filter(pk=ficha["id"]).update(vence=timezone.now())
+        self.assertEqual(self.enlazar(otra, bueno).status_code, 200)
+        self.assertEqual(Ficha.objects.get(documento=bueno).pk, otra["id"])
+        self.assertIsNone(self.enlazar(otra, None).data["documento"])
+
+    def test_si_ya_estaba_pagada_se_libera_al_enlazarlo_y_uno_cancelado_se_cambia(self):
+        ficha, malo, bueno = self.ficha(), self.documento(), self.documento()
+        self.confirmar(ficha)
+        self.enlazar(ficha, malo)
+        self.assertEqual(self.descargar(ficha).status_code, 200)
+        Documento.objects.filter(pk=malo.pk).update(cancelado=True)
+        self.assertEqual(self.descargar(ficha).status_code, 409)
+        self.assertIsNone(self.como_alumno(ficha).data["documento"])
+        self.assertEqual(self.enlazar(ficha, bueno).status_code, 200)
+        self.assertEqual(self.descargar(ficha).status_code, 200)
+
     # --- confirmar ----------------------------------------------------------
     def test_si_cuadra_queda_pagada_una_sola_vez_y_dice_quien(self):
         ficha = self.ficha()
@@ -445,6 +539,7 @@ class PagosTest(TestCase):
     def test_vaciar_las_pruebas_tambien_borra_las_fichas(self):
         ficha = self.ficha()
         self.subir(ficha)
+        self.enlazar(ficha, self.documento())
         self.confirmar(ficha)
         call_command("vaciar_documentos", "--confirmar", stdout=StringIO())
         self.assertEqual((Ficha.objects.count(), Pago.objects.count()), (0, 0))

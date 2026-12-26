@@ -15,12 +15,13 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   «Configurar» sin ser administrador, quitar a una persona lo que da su grupo, la búsqueda y los filtros de Documentos, ver
   la hoja antes de generar, de un documento cancelado hacer otro sin volver a capturar, avisar (sin impedirlo) si el alumno
   ya tiene uno igual de los últimos 30 días, y el permiso de caja para registrar pagos de otros.
-- **Ahora:** el módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1), por pasos. Hecho el 1: conceptos y precios,
-  fichas con su referencia, y confirmar o anular a mano; falta su visto bueno. Sigue el 2: subir el estado de cuenta para que
-  el sistema proponga y una persona confirme (el banco no manda nada). El alumno avisa desde su
-  celular, sin cuenta, con el QR o el código de su ficha (`/avisar`): dice que fue por SPEI o sube la foto de su ticket, marcado
-  con su nombre o su firma, y ve «en revisión» hasta que una persona confirma. Falta que ella diga el horario de atención y
-  cuánto tarda la revisión. El 2 está detenido: todavía no sabe cómo baja el archivo del banco.
+- **Ahora:** el módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1), por pasos. Hecho el 1, falta su visto bueno:
+  conceptos y precios, fichas, y confirmar o anular a mano. El alumno avisa desde su celular, sin cuenta, con el QR o el código
+  de su ficha (`/avisar`): dice que fue por SPEI o sube la foto de su ticket, marcado con su nombre o su firma, y ve «en
+  revisión» hasta que una persona confirma. La constancia la hace antes la secretaria, «No pagada»; al confirmar se libera sola
+  y el alumno la descarga ahí mismo. Banorte no deja poner referencia: los 15 dígitos son solo el número de ficha.
+  Sigue el 2: subir el estado de cuenta para que el sistema proponga y una persona confirme (el banco no manda nada). Está
+  detenido: ella todavía no sabe cómo baja el archivo. Falta también que diga el horario de atención y cuánto tarda la revisión.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
 
@@ -40,8 +41,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 
 ## Reglas
 
-- Se trabaja en `develop`. `main` es una copia de `develop` que la persona pidió el 26 de diciembre de 2026: solo se
-  actualiza cuando ella lo pida. Sin pull requests, a menos que los pida.
+- Se trabaja en `develop`: lo terminado se sube ahí siempre, sin volver a preguntar. `main` es una copia de `develop` que la
+  persona pidió el 26 de diciembre de 2026: solo se actualiza cuando ella lo pida. Sin pull requests, a menos que los pida.
 - **El sistema de constancias en uso no se toca** (`Generador-de_Constancias_FIME`, se publica solo desde su `main`) hasta que
   la persona lo apruebe.
 - Nunca van a git: padrones y otros datos reales, respaldos, `.env`, contraseñas ni la cuenta de banco. En pruebas y

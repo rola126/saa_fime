@@ -10,6 +10,7 @@ import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
 import type { Contacto, Paso } from '../components/Circuito'
+import DocumentoDePago from '../components/DocumentoDePago'
 import FotosTicket from '../components/FotosTicket'
 import Paginacion from '../components/Paginacion'
 import { useAvisar } from '../components/administracion/contextoAvisos'
@@ -159,7 +160,7 @@ export default function Pagos() {
       <div className="herramientas">
         <input
           type="search"
-          placeholder="Nombre, matrícula, referencia o folio del ticket"
+          placeholder="Nombre, matrícula, número de ficha o folio del ticket"
           aria-label="Buscar fichas"
           value={busqueda}
           onChange={(e) => {
@@ -351,6 +352,11 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
     }
   }
 
+  function cambio() {
+    recargar()
+    onCambio()
+  }
+
   const vigente = f?.pagos.find((p) => !p.anulado)
   return (
     <Panel titulo={f ? f.alumno.nombre : 'Ficha de pago'} onCerrar={onCerrar}>
@@ -367,7 +373,7 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
             <dd>{f.concepto}</dd>
             <dt>Monto</dt>
             <dd>{pesos(f.monto)}</dd>
-            <dt>Referencia</dt>
+            <dt>Número de ficha</dt>
             <dd>{f.referencia}</dd>
           </dl>
           <p className="acciones">
@@ -395,13 +401,8 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
               {errorAccion}
             </p>
           )}
-          <FotosTicket
-            ficha={f}
-            onCambio={() => {
-              recargar()
-              onCambio()
-            }}
-          />
+          <DocumentoDePago ficha={f} onCambio={cambio} />
+          <FotosTicket ficha={f} onCambio={cambio} />
           <Circuito pasos={pasosDe(f)} />
           {confirma && !vigente && <FormConfirmar ficha={f} onGuardada={onGuardada} />}
           {confirma && vigente && (
@@ -557,7 +558,10 @@ function FormAnular({ ficha, pago, onGuardada }: FormFichaProps & { pago: number
     >
       <Campo
         etiqueta="¿Por qué se anula?"
-        ayuda="La ficha vuelve a quedar sin pagar. Lo que pasó queda en su recorrido."
+        ayuda={
+          'La ficha vuelve a quedar sin pagar. Lo que pasó queda en su recorrido.' +
+          (ficha.documento ? ' Si el alumno ya descargó su documento, cancélalo en Trámites.' : '')
+        }
         error={errores.campos.motivo}
       >
         <input

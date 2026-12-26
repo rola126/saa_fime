@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from constancias import foto as fotografia
-from constancias.models import Alumno
+from constancias.models import LARGO_CODIGO, Alumno, Documento
 from constancias.pdf import caracteres_no_imprimibles
 
 from .models import Concepto, Ficha, Pago
@@ -55,6 +55,22 @@ class PagoSerializer(serializers.ModelSerializer):
         ]  # fmt: skip
 
 
+class DocumentoSerializer(serializers.ModelSerializer):
+    """El documento que se entrega con la ficha."""
+
+    nombre = serializers.CharField(source="nombre_de_tipo")
+
+    class Meta:
+        model = Documento
+        fields = ["codigo", "folio", "nombre", "fecha", "cancelado"]
+
+
+class EnlaceSerializer(serializers.Serializer):
+    """Cuál se entrega, por su código; nulo lo suelta."""
+
+    documento = serializers.CharField(max_length=LARGO_CODIGO, allow_null=True)
+
+
 class FichaSerializer(serializers.ModelSerializer):
     """Una ficha con sus pagos: el vigente y los anulados."""
 
@@ -63,12 +79,14 @@ class FichaSerializer(serializers.ModelSerializer):
     creada_por = serializers.StringRelatedField()
     pagos = PagoSerializer(many=True)
     fotos = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
+    documento = DocumentoSerializer()
 
     class Meta:
         model = Ficha
         fields = [
             "id", "referencia", "alumno", "concepto", "monto", "creada", "vence",
             "avisada", "folio_ticket", "situacion", "creada_por", "pagos", "fotos",
+            "documento",
         ]  # fmt: skip
 
 
@@ -131,10 +149,22 @@ class AvisoPublicoSerializer(serializers.ModelSerializer):
     """Lo que ve el alumno con el código de su ficha: nada de su persona."""
 
     concepto = serializers.StringRelatedField()
+    documento = serializers.SerializerMethodField()
 
     class Meta:
         model = Ficha
-        fields = ["referencia", "concepto", "monto", "vence", "avisada", "situacion"]
+        fields = [
+            "referencia", "concepto", "monto", "vence", "avisada", "situacion",
+            "documento",
+        ]  # fmt: skip
+
+    def get_documento(self, ficha) -> dict | None:
+        """Qué va a recibir y si ya lo puede descargar."""
+        documento = ficha.documento
+        if documento is None or documento.cancelado:
+            return None
+        listo = ficha.descargable is not None
+        return {"nombre": documento.nombre_de_tipo, "listo": listo}
 
 
 class AvisoAlumnoSerializer(serializers.Serializer):

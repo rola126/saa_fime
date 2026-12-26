@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ApiError, api } from '../api/client'
+import { ApiError, api, urlApi } from '../api/client'
 import { normalizarCodigo } from '../api/codigo'
 import { erroresDeFormulario } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
@@ -58,7 +58,9 @@ export default function Avisar() {
     <>
       <Encabezado titulo="FIME Unidad Norte" />
       <main className="contenido medio">
-        <h1>Avisa que ya pagaste</h1>
+        <h1>
+          {ficha?.avisada || ficha?.situacion === 'pagada' ? 'Tu pago' : 'Avisa que ya pagaste'}
+        </h1>
         {error && (
           <p className="error" role="alert">
             {error}
@@ -67,10 +69,9 @@ export default function Avisar() {
         {ficha ? (
           <>
             <p>
-              <strong>{ficha.concepto}</strong>, {pesos(ficha.monto)}. Referencia {ficha.referencia}
-              .
+              <strong>{ficha.concepto}</strong>, {pesos(ficha.monto)}. Ficha {ficha.referencia}.
             </p>
-            <Avance ficha={ficha} />
+            <Avance ficha={ficha} codigo={normalizarCodigo(codigo)} />
             {!ficha.avisada && ficha.situacion !== 'pagada' && (
               <FormAviso codigo={normalizarCodigo(codigo)} onAvisado={setFicha} />
             )}
@@ -97,7 +98,7 @@ export default function Avisar() {
 }
 
 /** En qué va: lo que hizo el alumno, lo que revisa la Facultad y la lámpara. */
-function Avance({ ficha }: { ficha: AvisoDePago }) {
+function Avance({ ficha, codigo }: { ficha: AvisoDePago; codigo: string }) {
   const pagada = ficha.situacion === 'pagada'
   const avisada = pagada || ficha.avisada !== null
   return (
@@ -127,7 +128,21 @@ function Avance({ ficha }: { ficha: AvisoDePago }) {
               </p>
             ),
           },
-          { contacto: pagada ? 'cerrado' : 'apagado', titulo: 'Pago confirmado' },
+          {
+            contacto: pagada ? 'cerrado' : 'apagado',
+            titulo: 'Pago confirmado',
+            contenido:
+              ficha.documento &&
+              (ficha.documento.listo ? (
+                <p>
+                  <a className="btn" href={urlApi(`/pagos/avisos/${codigo}/documento/`)} download>
+                    Descargar {ficha.documento.nombre}
+                  </a>
+                </p>
+              ) : (
+                <p className="ayuda">Aquí vas a descargar: {ficha.documento.nombre}.</p>
+              )),
+          },
         ]}
       />
     </div>
@@ -181,7 +196,7 @@ function FormAviso({ codigo, onAvisado }: FormAvisoProps) {
           disabled={enviando}
           onClick={() => setConTicket(!conTicket)}
         >
-          En ventanilla, subo mi ticket
+          En ventanilla o practicaja, subo mi ticket
         </button>
       </div>
       {conTicket && (

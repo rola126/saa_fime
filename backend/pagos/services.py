@@ -10,10 +10,11 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework.serializers import ValidationError
 
-from constancias.models import Alumno
+from constancias.models import Alumno, Documento, permisos_de
 
 from .models import Concepto, Ficha, FotoTicket, Pago
 from .referencia import generar
@@ -42,7 +43,7 @@ def vencimiento(creada: datetime, es_inscripcion: bool) -> datetime:
 def crear_ficha(alumno: Alumno, concepto: Concepto, usuario) -> Ficha:
     """La hace con el siguiente consecutivo; una referencia nunca se reutiliza."""
     if not re.fullmatch(r"[0-9]{1,8}", alumno.matricula):
-        msg = "La referencia solo admite matrículas de hasta 8 números."
+        msg = "El número de ficha solo admite matrículas de hasta 8 números."
         raise ValidationError({"matricula": msg})
     # Dos peticiones del mismo alumno esperan su turno para contar y numerar.
     Alumno.objects.select_for_update().get(pk=alumno.pk)
@@ -131,6 +132,40 @@ def _diferencias(ficha: Ficha, fecha: date, monto: Decimal) -> list[str]:
     return diferencias
 
 
+def documentos_para(ficha: Ficha, usuario):
+    """Los «No pagados» de ese alumno que esa persona ve y ninguna otra ficha cobra."""
+    libres = Q(ficha=None) | Q(ficha__vence__lte=timezone.now(), ficha__avisada=None)
+    documentos = Documento.objects.filter(
+        libres,
+        alumno=ficha.alumno_id,
+        cancelado=False,
+        estado_pago=Documento.Pago.PENDIENTE,
+    )
+    return permisos_de(usuario).filtrar(documentos, usuario).select_related("tipo")
+
+
+def _liberar(ficha: Ficha) -> None:
+    """Con la ficha pagada, su documento también: su recibo es la referencia."""
+    Documento.objects.filter(
+        ficha=ficha, cancelado=False, estado_pago=Documento.Pago.PENDIENTE
+    ).update(estado_pago=Documento.Pago.PAGADO, recibo=ficha.referencia)
+
+
+@transaction.atomic
+def enlazar_documento(ficha: Ficha, documento: Documento | None) -> None:
+    """Dice qué documento se entrega con esta ficha; ``None`` lo suelta."""
+    ficha = Ficha.objects.select_for_update().get(pk=ficha.pk)
+    if ficha.pago and ficha.documento and not ficha.documento.cancelado:
+        msg = "Ya se liberó con este pago. Si está mal, cancélalo en Trámites."
+        raise ValidationError({"detail": msg})
+    if documento:  # el de una ficha vencida pasa a la nueva
+        Ficha.objects.filter(documento=documento).update(documento=None)
+    ficha.documento = documento
+    ficha.save(update_fields=["documento"])
+    if ficha.pago:
+        _liberar(ficha)
+
+
 @transaction.atomic
 def confirmar_pago(
     ficha: Ficha, usuario, *, fecha: date, monto: Decimal, clave: str, motivo: str
@@ -146,7 +181,7 @@ def confirmar_pago(
         raise ValidationError({"motivo": msg})
     try:
         with transaction.atomic():
-            return Pago.objects.create(
+            pago = Pago.objects.create(
                 ficha=ficha,
                 fecha=fecha,
                 monto=monto,
@@ -161,13 +196,21 @@ def confirmar_pago(
             raise
         msg = f"Ese depósito ya se usó para la ficha {usado.ficha}."
         raise ValidationError({"clave": msg}) from error
+    _liberar(ficha)
+    return pago
 
 
+@transaction.atomic
 def anular_pago(ficha: Ficha, usuario, *, pago: int, motivo: str) -> None:
     """Anula una confirmación equivocada y conserva su registro."""
+    ficha = Ficha.objects.select_for_update().get(pk=ficha.pk)
     # Se anula la que se vio en pantalla, no otra que llegó después.
     if not ficha.pagos.filter(pk=pago, anulado=None).update(
         motivo_anulacion=motivo, anulado_por=usuario, anulado=timezone.now()
     ):
         msg = "Esta ficha cambió mientras la veías. Ciérrala y vuelve a abrirla."
         raise ValidationError({"detail": msg})
+    # El documento deja de entregarse, si lo pagó esta ficha y no otra cosa.
+    Documento.objects.filter(ficha=ficha, recibo=ficha.referencia).update(
+        estado_pago=Documento.Pago.PENDIENTE, recibo=""
+    )

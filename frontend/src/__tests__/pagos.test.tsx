@@ -40,6 +40,7 @@ const FICHA: FichaDePago = {
   vence: '2026-12-23T16:00:00Z',
   avisada: null,
   folio_ticket: '',
+  documento: null,
   situacion: 'por_pagar',
   creada_por: 'sec1',
   pagos: [],
@@ -93,7 +94,7 @@ function abrir(ruta: string, ficha = FICHA, responder: Responder = () => undefin
         : url === '/pagos/alumnos/25059812/'
           ? [FICHA.alumno]
           : /fichas\/(\d|$)/.test(url)
-            ? [ficha]
+            ? [url.endsWith('/documento/') ? [] : ficha]
             : url.startsWith('/pagos/fichas/?')
               ? [{ count: 1, results: [ficha] }]
               : [{}, 404])
@@ -219,6 +220,34 @@ describe('Fichas de pago', () => {
       expect(screen.queryAllByRole('button', { name: 'Quitar la foto 1' })).toHaveLength(quitar)
     },
   )
+
+  it('elige el documento que se libera con el pago', async () => {
+    perfil = CAJA
+    const documento = {
+      codigo: 'ABCDEFGHJKMN',
+      folio: 'CE-1',
+      nombre: 'Constancia de estudios',
+      fecha: '2026-12-20T16:00:00Z',
+      cancelado: false,
+    }
+    const enviadas = abrir('/pagos/1', FICHA, (metodo, ruta) =>
+      ruta.endsWith('/documento/') ? (metodo === 'GET' ? [[documento]] : [FICHA]) : undefined,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /^Entregar Constancia de estudios/ }))
+    await waitFor(() =>
+      expect(enviadas).toEqual([
+        { ruta: '/pagos/fichas/1/documento/', cuerpo: { documento: 'ABCDEFGHJKMN' } },
+      ]),
+    )
+    cleanup()
+    abrir('/pagos/1', { ...FICHA, documento })
+    expect(await screen.findByText(/Se libera solo al confirmar/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Quitar el documento' })).toBeInTheDocument()
+    cleanup()
+    abrir('/pagos/1', { ...PAGADA, documento })
+    expect(await screen.findByText(/Ya se liberó/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Quitar el documento' })).toBeNull()
+  })
 
   it('trae puesto el folio que escribió el alumno, para compararlo', async () => {
     perfil = CAJA

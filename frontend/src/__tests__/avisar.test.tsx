@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AvisoDePago } from '../api/types'
@@ -20,6 +20,7 @@ const FICHA: AvisoDePago = {
   vence: '2026-12-23T16:00:00Z',
   avisada: null,
   situacion: 'por_pagar',
+  documento: null,
 }
 const AVISADA: AvisoDePago = {
   ...FICHA,
@@ -74,7 +75,9 @@ describe('El alumno avisa que ya pagó', () => {
       respuesta(FICHA),
       respuesta({ folio: ['Escribe solo letras, números y guiones.'] }, 400),
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'En ventanilla, subo mi ticket' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'En ventanilla o practicaja, subo mi ticket' }),
+    )
     const elegir = (campo: HTMLElement, nombre: string, type: string) =>
       fireEvent.change(campo, { target: { files: [new File(['x'], nombre, { type })] } })
     const enfrente = screen.getByLabelText('Foto de enfrente')
@@ -100,8 +103,21 @@ describe('El alumno avisa que ya pagó', () => {
   it('una pagada ya no pide avisar', async () => {
     abrir('/avisar/ABCDEFGHJKMN', respuesta({ ...FICHA, situacion: 'pagada' }))
     expect(await screen.findByText('Encontramos tu pago')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tu pago')
     expect(screen.queryByText('Avisaste que ya pagaste')).toBeNull() // la confirmaron sin aviso
     expect(screen.queryByRole('heading', { name: '¿Cómo pagaste?' })).toBeNull()
+  })
+
+  it('descarga su documento solo cuando ya está listo', async () => {
+    const documento = { nombre: 'Constancia de estudios', listo: false }
+    abrir('/avisar/ABCDEFGHJKMN', respuesta({ ...AVISADA, documento }))
+    expect(await screen.findByText(/Aquí vas a descargar: Constancia/)).toBeInTheDocument()
+    expect(screen.queryByRole('link')).toBeNull()
+    cleanup()
+    const listo = { ...AVISADA, situacion: 'pagada', documento: { ...documento, listo: true } }
+    abrir('/avisar/ABCDEFGHJKMN', respuesta(listo))
+    const enlace = await screen.findByRole('link', { name: 'Descargar Constancia de estudios' })
+    expect(enlace.getAttribute('href')).toMatch(/\/pagos\/avisos\/ABCDEFGHJKMN\/documento\/$/)
   })
 
   it('un código que no existe se dice, y se puede corregir', async () => {

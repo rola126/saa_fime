@@ -583,6 +583,7 @@ export interface FichaDePago {
   avisada: string | null
   /** El que escribió el alumno al subir su ticket. */
   folio_ticket: string
+  documento: DocumentoDeFicha | null
   situacion: SituacionFicha
   creada_por: string
   /** Del más reciente al más antiguo. */
@@ -591,8 +592,19 @@ export interface FichaDePago {
   fotos: number[]
 }
 
+/** El que hizo la secretaria y se libera con el pago. */
+export interface DocumentoDeFicha {
+  codigo: string
+  folio: string | null
+  nombre: string
+  fecha: string
+  cancelado: boolean
+}
+
 /** Lo que ve el alumno de su ficha, sin cuenta. */
-export type AvisoDePago = Pick<
+export interface AvisoDePago extends Pick<
   FichaDePago,
   'referencia' | 'concepto' | 'monto' | 'vence' | 'avisada' | 'situacion'
->
+> {
+  documento: { nombre: string; listo: boolean } | null
+}

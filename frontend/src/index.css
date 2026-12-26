@@ -932,6 +932,15 @@ h3 .etiqueta {
   color: var(--suave);
 }
 
+/* --- Lo que se entrega con la ficha --- */
+.documento-pago {
+  margin: 1rem 0 1.5rem;
+}
+
+.documento-pago p {
+  margin: 0.2rem 0 0.5rem;
+}
+
 /* --- Fotos del ticket del banco: completas, sin recortar --- */
 .fotos-ticket {
   display: grid;

@@ -137,7 +137,8 @@ describe('Emitir: revisión antes de generar', () => {
       target: { value: 'Ingeniería Mecánica Eléctrica' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Revisar la hoja' }))
-    expect(await screen.findByRole('heading', { name: 'Revisa la hoja' })).toHaveFocus()
+    const titulo = await screen.findByRole('heading', { name: 'Revisa la hoja' })
+    await waitFor(() => expect(titulo).toHaveFocus())
     expect(screen.getByRole('link', { name: 'Abrir la hoja' })).toHaveAttribute('href', 'blob:hoja')
     expect(enviados().map(([ruta]) => ruta)).toEqual(['/api/documentos/vista-previa/'])
 

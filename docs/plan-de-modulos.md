@@ -33,6 +33,10 @@ cuando haya tres o cuatro con datos reales.
 cuenta y coteja contra él y contra los tickets en físico que traen los alumnos. Por SPEI no hay ticket: el alumno solo avisa
 que ya lo hizo y la persona lo rastrea. Siempre confirma una persona.
 
+**Sin referencia en el banco** (la persona lo confirmó con Banorte el 26 de diciembre de 2026): no dejan ponerla. La ficha solo
+trae la CLABE y la cuenta: SPEI, o ventanilla o practicaja. Los 15 dígitos quedan como **número de ficha**, de uso interno. El
+paso 2 no puede buscar por ese número: tendrá que proponer por monto, fecha y folio del ticket o clave de rastreo.
+
 | Paso | Qué | Estado |
 |---|---|---|
 | 1 | Conceptos y precios, fichas, el aviso del alumno (SPEI o foto del ticket), y confirmar o anular a mano | Hecho; falta el visto bueno |
@@ -45,6 +49,11 @@ salen junto a donde se sube la foto y en la ficha impresa.
 **Aviso del alumno** (lo pidió la persona el 26 de diciembre de 2026, para validar más rápido): con el QR o el código de su
 ficha abre `/avisar`, sin cuenta, y dice que fue por SPEI o sube su ticket con el folio. Se le contesta «en revisión», nunca
 «pagado», hasta que una persona confirma. El código es al azar porque la referencia se puede adivinar.
+
+**Entrega de la constancia** (también lo pidió ese día): la hace la secretaria, como siempre, y la deja «No pagada»; en la
+ficha elige cuál se entrega. Al confirmar el pago se libera sola y el alumno la descarga en `/avisar`. Solo se automatizó la
+entrega: que el sistema la redacte sin que nadie la revise se propuso no hacerlo, porque un dato mal saldría ya en un
+documento oficial.
 
 En pantalla, **ficha de pago** es la hoja que da la facultad y **ticket**, el papel que da el banco. Lo de abajo es lo que se
 planeó al principio; donde dice «recibo» u «orden» es la ficha.
@@ -77,10 +86,11 @@ pagar). Van separados porque quien confirma el pago no debería ser quien entreg
   si no cabe, avisar en lugar de fallar.
 - Las fotos del ticket están en `FotoTicket`. La entrada propia del alumno es del portal (sección 6).
 - La cuenta de banco va en variables de entorno (`CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE`), nunca en el código.
-- Propuesta, sin confirmar con la persona: si en Trámites se escribe como recibo una referencia de este módulo, comprobar
-  que esté pagada y que sea de ese alumno.
+- Propuesta, sin confirmar con la persona: si en Trámites se escribe **a mano** como recibo una referencia de este módulo,
+  comprobar que esté pagada y que sea de ese alumno.
 
-**Por confirmar:** si el concepto de una transferencia llega completo al estado de cuenta; si el recibo necesita formato
+**Por confirmar:** si al alumno que pagó por SPEI se le pide su clave de rastreo, porque dos transferencias iguales el mismo
+día no se distinguen; si el recibo necesita formato
 oficial o factura; qué pasa con las becas; quién suple a quien confirma los pagos.
 
 ## 2. Extracurriculares

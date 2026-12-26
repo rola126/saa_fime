@@ -74,7 +74,7 @@ def _aviso(ficha: Ficha, pagina: str) -> Table:
             "Escanea este código y dinos si fue por SPEI o sube la foto de tu ticket. "
             f"También puedes entrar a <b>{escape(pagina.split('://')[-1])}</b> y "
             f"escribir <b>{formatear_codigo(ficha.codigo)}</b>. Ahí mismo ves si tu "
-            "pago ya quedó.",
+            "pago ya quedó y descargas tu documento cuando esté listo.",
             TEXTO,
         ),
     ]
@@ -90,12 +90,12 @@ def generar_ficha(ficha: Ficha, pagina: str) -> bytes:
         ("Concepto", ficha.concepto.nombre, DATO),
         ("Alumno", f"{ficha.alumno.nombre} ({ficha.alumno.matricula})", DATO),
         ("Monto exacto", f"${ficha.monto:,.2f} MXN", GRANDE),
-        ("Referencia", ficha.referencia, GRANDE),
         ("Paga antes del", f"{fecha_larga(vence)}, {vence:%H:%M} h", DATO),
         ("Banco", "Banorte", DATO),
         ("Beneficiario", settings.CUENTA["beneficiario"], DATO),
-        ("CLABE", settings.CUENTA["clabe"], DATO),
-        ("Cuenta", settings.CUENTA["numero"], DATO),
+        ("CLABE", settings.CUENTA["clabe"], GRANDE),
+        ("Cuenta", settings.CUENTA["numero"], GRANDE),
+        ("Número de ficha", ficha.referencia, DATO),
     ]
     tabla = Table(
         [
@@ -117,17 +117,12 @@ def generar_ficha(ficha: Ficha, pagina: str) -> bytes:
         Paragraph("Ficha de pago", TITULO),
         Spacer(1, 6),
         tabla,
-        Paragraph("Si pagas en ventanilla de Banorte", SUBTITULO),
+        Paragraph("Cómo pagar", SUBTITULO),
         Paragraph(
-            "Deposita el monto exacto a la cuenta y pide que capturen la referencia. "
-            "Atrás del ticket que te da el banco escribe tu nombre y tu matrícula, o "
-            "fírmalo por enfrente. Guárdalo: te lo podemos pedir.",
-            TEXTO,
-        ),
-        Paragraph("Si pagas por transferencia (SPEI)", SUBTITULO),
-        Paragraph(
-            "Transfiere el monto exacto a la CLABE y escribe los 15 dígitos de la "
-            "referencia en <b>Concepto de pago</b>.",
+            "Transfiere el monto exacto por <b>SPEI</b> a la CLABE. Si prefieres, "
+            "deposítalo a la cuenta en <b>ventanilla o practicaja</b> de Banorte: "
+            "atrás del ticket escribe tu nombre y tu matrícula, o fírmalo por "
+            "enfrente, y guárdalo.",
             TEXTO,
         ),
         Spacer(1, 10),

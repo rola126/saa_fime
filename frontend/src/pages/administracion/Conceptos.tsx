@@ -146,7 +146,7 @@ function FormConcepto({ concepto, onGuardado, onCancelar }: FormConceptoProps) {
       </Campo>
       <Campo
         etiqueta="Clave (del 1 al 99)"
-        ayuda="Va dentro de la referencia de pago y ya no se cambia."
+        ayuda="Va dentro del número de ficha y ya no se cambia."
         error={errores.campos.clave}
       >
         <input
