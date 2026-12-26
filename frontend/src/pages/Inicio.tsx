@@ -118,6 +118,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const porPagar = useDatos<Pagina<OrdenDeCompra>>(
+    compras && compra ? '/compras/ordenes/?estado=por_pagar' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const reporte = useDatos<ResumenReporte>(
     veReportes ? `/reportes/resumen/${consultaReporte(mes.desde, mes.hasta, '')}` : null,
     ERROR,
@@ -128,9 +133,17 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
-  const error = [cobrar, fallas, fichas, solicitudes, pedidos, ordenes, reporte, alumnos].find(
-    (d) => d.error,
-  )?.error
+  const error = [
+    cobrar,
+    fallas,
+    fichas,
+    solicitudes,
+    pedidos,
+    ordenes,
+    porPagar,
+    reporte,
+    alumnos,
+  ].find((d) => d.error)?.error
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
 
   return (
@@ -231,6 +244,17 @@ export default function Inicio() {
             nota={ordenes.datos.count ? 'Falta autorizarlas' : 'Ninguna pendiente'}
             atencion={
               (perfil?.es_admin || perfil?.permisos?.autoriza_compras) && ordenes.datos.count > 0
+            }
+          />
+        )}
+        {porPagar.datos && (
+          <Ramal
+            a="/compras?estado=por_pagar"
+            valor={porPagar.datos.count}
+            texto="Compras por pagar"
+            nota={porPagar.datos.count ? 'Falta pagar su factura' : 'Ninguna pendiente'}
+            atencion={
+              (perfil?.es_admin || perfil?.permisos?.maneja_compras) && porPagar.datos.count > 0
             }
           />
         )}

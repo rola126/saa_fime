@@ -254,17 +254,20 @@ de compra.
 |---|---|
 | Jefes de área | Pedir y confirmar que llegó |
 | Contadora | Hacer las órdenes, guardar la factura, pagar y conciliar con el banco |
-| Secretario administrativo | Autorizar todas las compras, sin importar el monto |
+| Secretario administrativo | Autorizar todas las compras, sin importar el monto: una sola vez, para pedirlas y para pagarlas |
 | Secretaria de caja | Validar lo que pagan los alumnos y los externos |
 
-**Lo que sigue, en este orden:** 1) la factura del proveedor y su pago; 2) conciliar los retiros del banco (sección 9); 3) la pantalla del
+**Factura y pago del proveedor**, hecho. La persona lo decidió el 26 de diciembre de 2026: **la compra la aprueba una sola persona, y con eso
+se pide y se paga**; al pagar no hay otra autorización. Por lo mismo, lo facturado no pasa de lo autorizado sin quien autoriza, y pagar
+antes de que llegue lleva su motivo. La factura y el pago no se borran: se anulan.
+
+**Lo que sigue, en este orden:** 1) conciliar los retiros del banco con estos pagos (`compras.Egreso`, sección 9); 2) la pantalla del
 secretario: qué falta autorizar, qué entró, qué salió y qué no cuadra.
 
-**Se dejó fuera, por ahora:** existencias (sección 3), comprar una misma cosa pedida en dos órdenes, cambiar una solicitud ya enviada (se
+**Se dejó fuera, por ahora:** leer el XML de la factura, los días de crédito, un pago que cubra varias facturas, existencias (sección 3), comprar una misma cosa pedida en dos órdenes, cambiar una solicitud ya enviada (se
 cierra y se hace otra) y avisarle por correo a quien pidió.
 
-**Por confirmar:** quién autoriza cuando no está el secretario administrativo; si la Universidad pide su propio formato o folio; qué comprobante
-se guarda de cada compra; si hay cosas con IVA y sin IVA en una misma orden.
+**Por confirmar:** si también se guarda el XML de la factura; si la Universidad pide su propio formato o folio; si hay cosas con IVA y sin IVA en una misma orden.
 
 ## Cuándo está terminado un módulo
 

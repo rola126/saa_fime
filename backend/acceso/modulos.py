@@ -111,18 +111,19 @@ MODULOS = (
     Modulo(
         clave="compras",
         nombre="Productos y compras",
-        descripcion="Pedir lo que hace falta, órdenes de compra y proveedores.",
+        descripcion="Pedir lo que hace falta, órdenes de compra y pagos a proveedores.",
         rutas=("/api/compras",),
         permisos=(
             ("usa_compras", "Entrar: pedir lo que necesita y confirmar que le llegó"),
             (
                 "maneja_compras",
-                "Comprar: hacer las órdenes, mandarlas al proveedor y recibir",
+                "Comprar y pagar: hacer las órdenes, mandarlas al proveedor, guardar "
+                "su factura y registrar el pago",
             ),
             (
                 "autoriza_compras",
-                "Autorizar órdenes de otros, cancelar las ya autorizadas y corregir "
-                "recepciones",
+                "Autorizar órdenes de otros, para pedirlas y pagarlas; cancelar las ya "
+                "autorizadas y corregir recepciones",
             ),
         ),
     ),

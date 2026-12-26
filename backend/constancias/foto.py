@@ -87,8 +87,13 @@ def procesar(contenido: bytes) -> bytes:
 
 
 def ticket(texto: str) -> bytes:
-    """La foto de un ticket, completa: solo se reduce si es muy grande."""
-    imagen = _abrir(decodificar(texto))
+    """La foto de un ticket, completa."""
+    return completa(decodificar(texto))
+
+
+def completa(contenido: bytes) -> bytes:
+    """La foto de un papel, sin recortar: solo se reduce si es muy grande."""
+    imagen = _abrir(contenido)
     imagen.thumbnail((TICKET_LADO, TICKET_LADO), Image.LANCZOS)
     return _jpeg(imagen)
 

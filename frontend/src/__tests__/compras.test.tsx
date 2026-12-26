@@ -1,7 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { OrdenDeCompra, Producto, Requisicion } from '../api/types'
+import type {
+  FacturaDeCompra,
+  OrdenDeCompra,
+  PagoAProveedor,
+  Producto,
+  Requisicion,
+} from '../api/types'
 import Avisos from '../components/administracion/Avisos'
 import Conceptos from '../pages/administracion/Conceptos'
 import Compras from '../pages/Compras'
@@ -62,6 +68,11 @@ const ORDEN: OrdenDeCompra = {
   cancelada: null,
   cancelada_por: null,
   motivo: '',
+  facturas: [],
+  cuenta: 'sin_factura',
+  valor_recibido: '0.00',
+  facturado: '0.00',
+  pagado: '0.00',
 }
 const AUTORIZADA: OrdenDeCompra = {
   ...ORDEN,
@@ -76,6 +87,41 @@ const PEDIDA: OrdenDeCompra = {
   pedida_por: 'sec',
   medio: 'whatsapp',
   pedido_proveedor: 'P-4471',
+}
+const FACTURA: FacturaDeCompra = {
+  id: 5,
+  folio: 'F-88',
+  fecha: '2026-12-26',
+  total: '730.80',
+  saldo: '730.80',
+  guardada_por: 'sec',
+  guardada: ORDEN.creada,
+  motivo_anulacion: '',
+  anulado_por: null,
+  anulado: null,
+  pagos: [],
+}
+const PAGO: PagoAProveedor = {
+  id: 8,
+  fecha: '2026-12-26',
+  monto: '730.80',
+  medio: 'transferencia',
+  clave: 'RASTREO-1',
+  motivo: '',
+  pagado_por: 'sec',
+  registrado: ORDEN.creada,
+  motivo_anulacion: '',
+  anulado_por: null,
+  anulado: null,
+}
+const POR_PAGAR: OrdenDeCompra = {
+  ...PEDIDA,
+  situacion: 'recibida',
+  recibida: '2026-12-26',
+  valor_recibido: '730.80',
+  cuenta: 'por_pagar',
+  facturado: '730.80',
+  facturas: [FACTURA],
 }
 const PEDIDO = { id: 3, folio: 'SC-0003', motivo: 'Arreglar la banqueta', pidio: 'ana' }
 /** El cemento ya tiene orden; los guantes, no. */
@@ -149,7 +195,11 @@ function abrir(ruta: string, orden = ORDEN, rechazo?: object) {
   vi.spyOn(globalThis, 'fetch').mockImplementation((entrada, init) => {
     const url = String(entrada).replace('/api/compras', '')
     if (init?.method) {
-      enviadas.push({ ruta: url, cuerpo: JSON.parse(init.body as string) })
+      const cuerpo =
+        init.body instanceof FormData
+          ? Object.fromEntries(init.body)
+          : JSON.parse(init.body as string)
+      enviadas.push({ ruta: url, cuerpo })
       if (rechazo) return Promise.resolve(new Response(JSON.stringify(rechazo), { status: 400 }))
     }
     let cuerpo: object = orden
@@ -522,5 +572,107 @@ describe('Proveedores', () => {
       ruta: '/proveedores/4/',
       cuerpo: { rfc: 'ANO010101AB1' },
     })
+  })
+})
+
+describe('Factura y pago', () => {
+  const papel = new File(['%PDF-1.4'], 'papel.pdf', { type: 'application/pdf' })
+  const elegir = (campo: string) =>
+    fireEvent.change(screen.getByLabelText(campo), { target: { files: [papel] } })
+
+  it('quien autoriza sabe que con eso se pide y se paga', async () => {
+    autoriza = true
+    yo = 'jefa'
+    abrir('/compras/7')
+    expect(await screen.findByText(/pedir y pagar, hasta \$730\.80/)).toBeInTheDocument()
+    expect(screen.queryByText('Factura y pago')).not.toBeInTheDocument()
+  })
+
+  it('se guarda la factura con lo que falta por facturar ya puesto', async () => {
+    autoriza = false
+    const enviadas = abrir('/compras/7', {
+      ...POR_PAGAR,
+      facturas: [],
+      facturado: '0.00',
+      cuenta: 'sin_factura',
+    })
+    expect(await screen.findByText('Falta su factura')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar la factura' }))
+    expect(screen.getByLabelText('Total con IVA')).toHaveValue(730.8)
+    escribir('Folio de la factura', 'F-88')
+    escribir('Fecha de la factura', '2026-12-26')
+    elegir('La factura')
+    fireEvent.submit(screen.getByRole('form', { name: 'Guardar la factura del proveedor' }))
+    await screen.findByText('Quedó guardada la factura de OC-0007. Falta registrar su pago.')
+    expect(enviadas).toEqual([
+      {
+        ruta: '/ordenes/7/facturar/',
+        cuerpo: { folio: 'F-88', fecha: '2026-12-26', total: '730.80', archivo: papel },
+      },
+    ])
+  })
+
+  it('se registra su pago, y si no ha llegado pide el motivo', async () => {
+    autoriza = false
+    const enviadas = abrir('/compras/7', {
+      ...POR_PAGAR,
+      situacion: 'pedida',
+      recibida: null,
+      valor_recibido: '0.00',
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Registrar pago' }))
+    escribir('Cuánto se pagó', '300')
+    escribir('Clave de rastreo', 'R-1')
+    escribir('Cómo se pagó', 'efectivo')
+    expect(screen.queryByLabelText('Clave de rastreo')).not.toBeInTheDocument()
+    escribir('¿Por qué se paga antes de que llegue?', 'Pide anticipo')
+    elegir('El comprobante')
+    const forma = screen.getByRole('form', { name: 'Registrar el pago de la factura F-88' })
+    fireEvent.submit(forma)
+    await screen.findByText('Quedó registrado el pago de la factura F-88.')
+    expect(enviadas).toMatchObject([
+      {
+        ruta: '/ordenes/7/pagar/',
+        cuerpo: {
+          factura: '5',
+          monto: '300',
+          medio: 'efectivo',
+          clave: '',
+          motivo: 'Pide anticipo',
+        },
+      },
+    ])
+  })
+
+  it('pagada prende la lámpara; un pago se anula con su motivo', async () => {
+    autoriza = false
+    const pagada: OrdenDeCompra = {
+      ...POR_PAGAR,
+      cuenta: 'pagada',
+      pagado: '730.80',
+      facturas: [{ ...FACTURA, saldo: '0.00', pagos: [PAGO] }],
+    }
+    const enviadas = abrir('/compras/7', pagada)
+    const lampara = (await screen.findByText('Recibida y pagada')).closest('li')
+    expect(lampara).toHaveClass('cerrado')
+    for (const name of ['Registrar pago', 'Anular la factura'])
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Anular el pago' }))
+    escribir('¿Por qué se anula?', 'Lo regresó el banco')
+    fireEvent.click(screen.getByRole('button', { name: 'Anular' }))
+    await screen.findByText('Se anuló el pago.')
+    expect(enviadas).toEqual([
+      { ruta: '/ordenes/7/anular_pago/', cuerpo: { id: 8, motivo: 'Lo regresó el banco' } },
+    ])
+  })
+
+  it('quien autoriza ve los papeles, pero no paga ni anula', async () => {
+    autoriza = true
+    maneja = false
+    yo = 'jefa'
+    abrir('/compras/7', POR_PAGAR)
+    expect(await screen.findByRole('button', { name: 'Ver la factura' })).toBeInTheDocument()
+    for (const name of ['Registrar pago', 'Anular la factura'])
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
   })
 })

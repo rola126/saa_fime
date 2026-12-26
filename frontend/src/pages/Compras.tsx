@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { abrirArchivo, mensajeDePdf } from '../api/pdf'
-import { MEDIO_PEDIDO, SITUACION_ORDEN } from '../api/types'
+import { CUENTA_ORDEN, MEDIO_PEDIDO, SITUACION_ORDEN } from '../api/types'
 import type {
   Comprado,
   OrdenDeCompra,
@@ -19,6 +19,7 @@ import { useAuth } from '../auth/AuthContext'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
 import type { Contacto, Paso } from '../components/Circuito'
 import ConfirmarRecepcion from '../components/ConfirmarRecepcion'
+import FacturaYPago from '../components/FacturaYPago'
 import MarcarPedida from '../components/MarcarPedida'
 import Paginacion from '../components/Paginacion'
 import { useAvisar } from '../components/administracion/contextoAvisos'
@@ -33,17 +34,19 @@ const FILTROS = [
   ['por_autorizar', 'Por autorizar'],
   ['por_pedir', 'Por pedir'],
   ['por_recibir', 'Por recibir'],
-  ['recibida', 'Recibidas'],
+  ['sin_factura', 'Sin factura'],
+  ['por_pagar', 'Por pagar'],
+  ['pagada', 'Pagadas'],
   ['cancelada', 'Canceladas'],
   ['', 'Todas'],
 ] as const
 
-/** Hecha, autorizada, pedida y la lámpara, que prende cuando llega lo que se pidió. */
+/** Hecha, autorizada, pedida y recibida; la lámpara prende cuando además está pagada. */
 const CONTACTOS: Record<SituacionOrden, Contacto[]> = {
   por_autorizar: ['cerrado', 'abierto', 'apagado', 'apagado'],
   autorizada: ['cerrado', 'cerrado', 'abierto', 'apagado'],
-  pedida: ['cerrado', 'cerrado', 'cerrado', 'apagado'],
-  parcial: ['cerrado', 'cerrado', 'cerrado', 'apagado'],
+  pedida: ['cerrado', 'cerrado', 'cerrado', 'abierto'],
+  parcial: ['cerrado', 'cerrado', 'cerrado', 'abierto'],
   recibida: ['cerrado', 'cerrado', 'cerrado', 'cerrado'],
   cancelada: ['cerrado', 'fundido', 'apagado', 'apagado'],
 }
@@ -56,9 +59,18 @@ const COLOR: Record<SituacionOrden, string> = {
   cancelada: 'cancelado',
 }
 
-const Situacion = ({ de }: { de: SituacionOrden }) => (
-  <span className={`etiqueta ${COLOR[de]}`}>{SITUACION_ORDEN[de]}</span>
+/** Cómo va la compra y, cuando ya toca, cómo va su pago. */
+const Situacion = ({ de: o }: { de: OrdenDeCompra }) => (
+  <>
+    <span className={`etiqueta ${COLOR[o.situacion]}`}>{SITUACION_ORDEN[o.situacion]}</span>{' '}
+    {(o.recibida || o.cuenta !== 'sin_factura') && (
+      <span className={`etiqueta ${o.cuenta === 'pagada' ? 'pagado' : 'pendiente'}`}>
+        {CUENTA_ORDEN[o.cuenta]}
+      </span>
+    )}
+  </>
 )
+const terminada = (o: OrdenDeCompra) => o.recibida !== null && o.cuenta === 'pagada'
 
 function pasosDe(o: OrdenDeCompra): Paso[] {
   const quien = (usuario: string | null, fecha: string) => (
@@ -133,13 +145,19 @@ function pasosDe(o: OrdenDeCompra): Paso[] {
   if (o.situacion === 'pedida') pasos.push({ contacto: 'abierto', titulo: 'Falta que llegue' })
   if (o.situacion === 'parcial') pasos.push({ contacto: 'abierto', titulo: 'Falta lo demás' })
   const completa = o.renglones.every((r) => Number(r.recibido) === Number(r.cantidad))
-  return [
-    ...pasos,
-    {
-      contacto: o.recibida ? 'cerrado' : 'apagado',
-      titulo: o.recibida && !completa ? 'Cerrada: no llegó todo' : 'Recibida completa',
-    },
-  ]
+  if (o.recibida)
+    pasos.push({
+      contacto: 'cerrado',
+      titulo: completa ? 'Recibida completa' : 'Cerrada: no llegó todo',
+    })
+  if (o.cuenta !== 'sin_factura') pasos.push({ contacto: 'cerrado', titulo: 'Facturada' })
+  else if (o.recibida) pasos.push({ contacto: 'abierto', titulo: 'Falta su factura' })
+  if (o.cuenta === 'por_pagar')
+    pasos.push({
+      contacto: 'abierto',
+      titulo: `Falta pagar ${pesos(Number(o.facturado) - Number(o.pagado))}`,
+    })
+  return [...pasos, { contacto: terminada(o) ? 'cerrado' : 'apagado', titulo: 'Recibida y pagada' }]
 }
 
 /** Órdenes de compra; `/compras/nueva` y `/compras/:id` abren su panel. */
@@ -147,7 +165,8 @@ export default function Compras() {
   const { id } = useParams()
   const navegar = useNavigate()
   const avisar = useAvisar()
-  const [estado, setEstado] = useState<string>('por_autorizar')
+  const [params] = useSearchParams()
+  const [estado, setEstado] = useState(params.get('estado') ?? 'por_autorizar')
   const [busqueda, setBusqueda] = useState('')
   const [pagina, setPagina] = useState(1)
   const { datos, error, recargar } = useDatos<Pagina<OrdenDeCompra>>(
@@ -167,13 +186,13 @@ export default function Compras() {
       </div>
       <p className="ayuda">
         La orden sale de una <Link to="/requisiciones">solicitud de compra</Link> o se hace aquí. La
-        autoriza otra persona, se le manda su hoja al proveedor y, al llegar, se confirma cuánto se
-        recibió.
+        autoriza una sola persona, y eso vale para pedirla y para pagarla. Al llegar se confirma
+        cuánto se recibió, y se guardan su factura y su pago.
       </p>
       <div className="herramientas">
         <input
           type="search"
-          placeholder="Folio, proveedor, producto o n.º de parte"
+          placeholder="Folio, factura, proveedor o producto"
           aria-label="Buscar órdenes"
           value={busqueda}
           onChange={(e) => {
@@ -209,9 +228,11 @@ export default function Compras() {
                   {o.renglones[0].nombre}
                   {o.renglones.length > 1 && ` y ${o.renglones.length - 1} más`}, {pesos(o.total)}
                 </span>
-                <CircuitoCorto contactos={CONTACTOS[o.situacion]} />
+                <CircuitoCorto
+                  contactos={[...CONTACTOS[o.situacion], terminada(o) ? 'cerrado' : 'apagado']}
+                />
                 <span>
-                  <Situacion de={o.situacion} />
+                  <Situacion de={o} />
                 </span>
                 <span className="ayuda">{o.folio}</span>
               </li>
@@ -558,7 +579,7 @@ function Orden({ id, onCambio, onCerrar }: OrdenProps) {
     )
   const pendiente = o?.situacion === 'por_autorizar'
   const sinLlegar = o?.situacion === 'autorizada' || o?.situacion === 'pedida'
-  const cancelable = pendiente || (sinLlegar && autoriza)
+  const cancelable = pendiente || (sinLlegar && autoriza && o.cuenta === 'sin_factura')
   const suya =
     !perfil?.es_admin &&
     (o?.creada_por === perfil?.username ||
@@ -578,7 +599,7 @@ function Orden({ id, onCambio, onCerrar }: OrdenProps) {
       {o && (
         <>
           <p>
-            <Situacion de={o.situacion} />
+            <Situacion de={o} />
           </p>
           <dl className="datos">
             <dt>Qué se pide</dt>
@@ -628,7 +649,7 @@ function Orden({ id, onCambio, onCerrar }: OrdenProps) {
                   void mover(
                     'autorizar',
                     { cambiada: o.cambiada },
-                    `Quedó autorizada ${o.folio}. Ya se le puede pedir al proveedor.`,
+                    `Quedó autorizada ${o.folio}. Ya se puede pedir y pagar.`,
                   )
                 }
               >
@@ -689,6 +710,11 @@ function Orden({ id, onCambio, onCerrar }: OrdenProps) {
           {pendiente && !autoriza && (
             <p className="ayuda">Falta que la autorice alguien con ese permiso.</p>
           )}
+          {pendiente && autoriza && !suya && (
+            <p className="ayuda">
+              Con esto se puede pedir y pagar, hasta {pesos(o.total)}. No se vuelve a autorizar.
+            </p>
+          )}
           {pendiente && autoriza && suya && (
             <p className="ayuda">
               Tú la hiciste, la cambiaste o la pediste: la autoriza otra persona con ese permiso, o
@@ -746,6 +772,13 @@ function Orden({ id, onCambio, onCerrar }: OrdenProps) {
             <p className="error" role="alert">
               {falla}
             </p>
+          )}
+          {o.autorizada && !o.cancelada && (
+            <FacturaYPago
+              orden={o}
+              paga={perfil?.es_admin || perfil?.permisos?.maneja_compras === true}
+              onCambio={listo}
+            />
           )}
           <Circuito pasos={pasosDe(o)} />
         </>

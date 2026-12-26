@@ -570,22 +570,29 @@ Llega apagado: se enciende en Módulos. Sirve para lo que se compra y para tener
 | Quién | Permiso | Qué hace |
 |---|---|---|
 | Las áreas | `usa_compras` | Piden lo que necesitan, ven en qué va lo suyo y confirman que llegó. No ven costos ni lo de otros |
-| Quien compra | `maneja_compras` | Hace las órdenes y las manda al proveedor; recibe lo que nadie pidió con solicitud |
-| Quien autoriza | `autoriza_compras` | Autoriza lo que hicieron otros. Lo que uno mismo pidió, hizo o cambió lo autoriza otra persona, o el administrador |
+| Quien compra | `maneja_compras` | Hace las órdenes, las manda al proveedor, guarda su factura y registra el pago; recibe lo que nadie pidió con solicitud |
+| Quien autoriza | `autoriza_compras` | Autoriza lo que hicieron otros; ve las facturas y los pagos, pero no paga. Lo que uno mismo pidió, hizo o cambió lo autoriza otra persona, o el administrador |
 
 1. **El área lo pide** (`/requisiciones`): para qué lo necesita, qué y cuánto. Queda con su folio (`SC-0001`) y ahí mismo se ve en qué va
    cada cosa. Si no se va a comprar, o ya no hace falta, se cierra con su motivo.
 2. **Se hace la orden**, desde la solicitud y sin volver a capturar, o directo: el proveedor, qué se pide, cuánto y su costo sin IVA. El
    proveedor o el producto que se escribe por primera vez se registra solo; después se elige de la lista. Cada renglón lleva dos **números de parte**, opcionales: el nuestro, que
    queda en el catálogo y no se repite, y el del proveedor. Al volver a comprarle lo mismo salen los dos, con el último costo.
-3. **Otra persona, con permiso, la autoriza.** Mientras tanto se puede cambiar; autorizada, ya no.
+3. **Otra persona, con permiso, la autoriza.** Mientras tanto se puede cambiar; autorizada, ya no. Esa única autorización vale para
+   pedirla y para pagarla, hasta el total de la orden.
 4. **Se le pide al proveedor:** sale su hoja en PDF, con su folio (`OC-0001`), y se marca como pedida: qué día, cómo (correo, WhatsApp,
    teléfono, en persona o en su página) y el número de pedido que le puso él, aunque lo dé después.
 5. **Se confirma la recepción**, producto por producto: lo que salió de una solicitud lo confirma quien lo pidió (o quien autoriza, si
    no está), y lo demás, quien compra. Se anota cuánto llegó, qué día, con qué remisión o factura, y si algo venía mal. Si llega
    en partes, la orden sigue abierta hasta que llegue lo demás, o hasta que se marque que ya no va a llegar y por qué. Queda
    quién recibió cada entrega. Si se anotó mal, quien autoriza quita la última.
-6. **Si ya no se va a comprar**, la orden se cancela con su motivo, siempre que no haya llegado nada; lo ya autorizado solo lo cancela
+6. **Se guarda la factura del proveedor**: folio, fecha, total y su PDF o su foto (hasta 7 MB). La misma factura no entra dos veces, ni
+   en otra orden. Si pasa de lo autorizado por más de un peso, la guarda quien autoriza. La orden enseña juntos lo autorizado, lo que vale
+   lo que llegó, lo facturado y lo pagado.
+7. **Se registra el pago**, completo o en partes: día, cuánto, cómo (transferencia, cheque, tarjeta o efectivo), su clave de rastreo o
+   número y su comprobante. Nunca más de lo que falta de esa factura, ni el mismo pago dos veces. Si se paga más de lo que ha llegado, como un anticipo, hay que
+   decir por qué. Una factura o un pago equivocado se **anula** con su motivo: no se borra.
+8. **Si ya no se va a comprar**, la orden se cancela con su motivo, siempre que no haya llegado nada ni tenga factura; lo ya autorizado solo lo cancela
    quien autoriza. Lo que venía de una solicitud vuelve a quedar por atender.
 
 En **Productos y servicios** (solo el administrador) está todo el catálogo: cada cosa dice si se vende, si se compra o las dos, y a
@@ -680,6 +687,9 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/compras/ordenes/{id}/autorizar/` | **Quien autoriza compras**: `cambiada`, la de la orden que vio |
 | `POST /api/compras/ordenes/{id}/pedir/` | Ya se le pidió al proveedor: `fecha`, `medio` y `pedido_proveedor`, su número. Otra vez, lo corrige |
 | `POST /api/compras/ordenes/{id}/recibir/`, `…/cancelar/`, `GET …/pdf/` | Confirmar una entrega: `renglones` (`id`, `cantidad`), `fecha`, `remision`, `notas` y `cerrar` si lo que falta ya no va a llegar; cancelar con `motivo` (lo autorizado, solo quien autoriza); y la hoja, solo de lo autorizado |
+| `POST /api/compras/ordenes/{id}/facturar/`, `GET …/facturas/{factura}/` | Guardar la factura del proveedor (multipart: `folio`, `fecha`, `total`, `archivo`) y abrir su archivo |
+| `POST /api/compras/ordenes/{id}/pagar/`, `GET …/pagos/{pago}/` | **Quien compra**: registrar un pago (multipart: `factura`, `fecha`, `monto`, `medio`, `clave`, `motivo`, `archivo`); y abrir su comprobante |
+| `POST /api/compras/ordenes/{id}/anular_factura/`, `…/anular_pago/` | **Quien compra**: anular con `id` y `motivo` |
 | `POST /api/compras/ordenes/{id}/deshacer/` | **Quien autoriza compras**: quita la última recepción, si se anotó mal |
 | `GET/POST /api/compras/proveedores/`, `PATCH …/{id}/` | A quién se le compra (`q`, `page`). Si ya tiene órdenes autorizadas, lo cambia quien autoriza |
 | `GET /api/compras/proveedores/{id}/productos/`, `GET /api/compras/productos/{id}/proveedores/` | Lo que ya se le ha comprado a ese proveedor, y a quién se le ha comprado ese producto (**solo admin**): su número de parte y su último costo |

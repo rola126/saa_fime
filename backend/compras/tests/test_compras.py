@@ -1,16 +1,18 @@
 from datetime import timedelta
-from io import StringIO
+from io import BytesIO, StringIO
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
+from PIL import Image
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from acceso.models import Evento
 from compras.hoja import generar_orden
-from compras.models import Orden, Requisicion
+from compras.models import Egreso, Factura, Orden, Requisicion
 from constancias.models import Permisos
 from pagos.models import Concepto, Tercero
 
@@ -18,6 +20,7 @@ RUTA = "/api/compras/ordenes/"
 REQUISICIONES = "/api/compras/requisiciones/"
 PROVEEDORES = "/api/compras/proveedores/"
 PRODUCTOS = "/api/compras/productos/"
+PDF = b"%PDF-1.4 de mentira"
 CEMENTO = {"nombre": "Cemento gris", "unidad": "bulto", "cantidad": "3", "costo": "210"}
 
 
@@ -83,6 +86,37 @@ class ComprasTest(TestCase):
         """Se le pidió hoy al proveedor."""
         hoy = timezone.localdate().isoformat()
         return self.mover(orden, "pedir", **{"fecha": hoy, "medio": "correo", **extra})
+
+    def subir(self, orden, accion, usuario=None, archivo=PDF, **datos):
+        """Con su archivo, y de hoy si no se dice otra cosa."""
+        datos = {"fecha": timezone.localdate().isoformat(), **datos}
+        if archivo is not None:
+            datos["archivo"] = SimpleUploadedFile("papel", archivo)
+        ruta = f"{RUTA}{orden['id']}/{accion}/"
+        return self.cliente(usuario or self.pide).post(ruta, datos, format="multipart")
+
+    def facturar(self, orden, usuario=None, **datos):
+        datos = {"folio": "A-1", "total": orden["total"], **datos}
+        return self.subir(orden, "facturar", usuario, **datos)
+
+    def pagar(self, orden, factura, usuario=None, **datos):
+        datos = {
+            "factura": factura["id"],
+            "monto": factura["saldo"],
+            "medio": "transferencia",
+            "clave": "RASTREO-1",
+            **datos,
+        }
+        return self.subir(orden, "pagar", usuario, **datos)
+
+    def autorizada(self, **extra):
+        return self.autorizar(self.orden(**extra).data).data
+
+    def recibida(self):
+        """Ya llegó completa: son $730.80 con IVA."""
+        orden = self.autorizada()
+        self.pedir(orden)
+        return self.llego(orden, 3).data
 
     def buscar(self, **params):
         r = self.cliente(self.pide).get(RUTA, params)
@@ -590,7 +624,154 @@ class ComprasTest(TestCase):
         orden = self.comprar(self.requerir().data["renglones"][0]).data
         self.autorizar(orden)
         self.pedir(orden)
+        factura = self.facturar(orden).data["facturas"][0]
+        self.pagar(orden, factura, motivo="Pide anticipo")
         call_command("vaciar_documentos", "--confirmar", stdout=StringIO())
         self.assertEqual((Orden.objects.count(), Tercero.objects.count()), (0, 0))
-        self.assertFalse(Requisicion.objects.exists())
+        self.assertFalse(Requisicion.objects.exists() or Egreso.objects.exists())
         self.assertEqual(Concepto.objects.count(), 1)
+
+    def test_una_sola_autorizacion_vale_para_pedirla_y_pagarla(self):
+        orden = self.recibida()
+        folio = orden["folio"]
+        self.assertEqual(orden["cuenta"], "sin_factura")
+        self.assertEqual(self.buscar(estado="sin_factura"), [folio])
+        self.assertEqual(self.facturar(orden, self.area).status_code, 403)
+        r = self.facturar(orden, folio=" f-88 ")
+        self.assertEqual((r.status_code, r.data["cuenta"]), (200, "por_pagar"), r.data)
+        self.assertNotIn("archivo", r.data["facturas"][0])
+        self.assertEqual(self.buscar(estado="por_pagar", q="F-88"), [folio])
+        self.assertEqual(self.buscar(estado="sin_factura"), [])
+        factura = r.data["facturas"][0]
+        # Quien autoriza no paga, y nadie tiene que autorizar otra vez.
+        self.assertEqual(self.pagar(orden, factura, self.jefa).status_code, 403)
+        r = self.pagar(orden, factura, monto="700")
+        self.assertEqual(
+            (r.status_code, r.data["cuenta"], r.data["facturas"][0]["saldo"]),
+            (200, "por_pagar", "30.80"),
+            r.data,
+        )
+        otra_vez = self.pagar(orden, factura, monto="30", clave="rastreo-1")
+        self.assertEqual((otra_vez.status_code, list(otra_vez.data)), (400, ["clave"]))
+        de_mas = self.pagar(orden, factura, monto="30.81")
+        self.assertEqual((de_mas.status_code, list(de_mas.data)), (400, ["monto"]))
+        foto = BytesIO()
+        Image.new("RGB", (300, 300), "white").save(foto, "PNG")
+        r = self.pagar(
+            orden,
+            factura,
+            monto="30.80",
+            medio="efectivo",
+            clave="",
+            archivo=foto.getvalue(),
+        )
+        self.assertEqual((r.data["cuenta"], r.data["pagado"]), ("pagada", "730.80"))
+        self.assertEqual(self.buscar(estado="pagada"), [folio])
+        self.assertEqual(self.buscar(estado="por_pagar"), [])
+        # Sus papeles quedan como evidencia; los ve quien compra o autoriza.
+        primero, segundo = r.data["facturas"][0]["pagos"]
+        base = f"{RUTA}{orden['id']}/"
+        for ruta, tipo in (
+            (f"{base}facturas/{factura['id']}/", "application/pdf"),
+            (f"{base}pagos/{primero['id']}/", "application/pdf"),
+            (f"{base}pagos/{segundo['id']}/", "image/jpeg"),
+        ):
+            r = self.cliente(self.jefa).get(ruta)
+            self.assertEqual((r.status_code, r["Content-Type"]), (200, tipo))
+            self.assertEqual(self.cliente(self.area).get(ruta).status_code, 403)
+        otra = self.autorizada()
+        ajena = f"{RUTA}{otra['id']}/facturas/{factura['id']}/"
+        self.assertEqual(self.cliente(self.jefa).get(ajena).status_code, 404)
+
+    def test_la_factura_es_de_lo_autorizado_y_no_se_repite(self):
+        self.assertEqual(self.facturar(self.orden().data).status_code, 400)
+        orden, hoy = self.autorizada(), timezone.localdate()
+        for campo, mal in (
+            ("folio", {"folio": " "}),
+            ("total", {"total": "0"}),
+            ("fecha", {"fecha": (hoy + timedelta(days=1)).isoformat()}),
+            ("fecha", {"fecha": (hoy - timedelta(days=1)).isoformat()}),
+            ("archivo", {"archivo": None}),
+            ("archivo", {"archivo": b"<script>no es un PDF</script>"}),
+        ):
+            with self.subTest(mal=mal):
+                r = self.facturar(orden, **mal)
+                self.assertEqual((r.status_code, list(r.data)), (400, [campo]))
+        self.assertEqual(self.facturar(orden, total="300").status_code, 200)
+        for repetida in (orden, self.autorizada()):
+            r = self.facturar(repetida, folio="a-1", total="300")
+            self.assertEqual((r.status_code, list(r.data)), (400, ["folio"]))
+            self.assertIn(orden["folio"], r.data["folio"])
+        # La de otro proveedor puede llamarse igual.
+        otra = self.autorizada(proveedor="Ferretera")
+        self.assertEqual(self.facturar(otra).status_code, 200)
+
+    def test_lo_que_pasa_de_lo_autorizado_lo_acepta_quien_autoriza(self):
+        orden = self.autorizada()
+        self.facturar(orden, folio="A", total="700")
+        # Unos centavos son del redondeo.
+        r = self.facturar(orden, folio="B", total="32")
+        self.assertEqual((r.status_code, "730.80" in r.data["detail"]), (403, True))
+        self.assertEqual(self.facturar(orden, folio="B", total="31").status_code, 200)
+        r = self.facturar(orden, self.jefa, folio="C", total="50")
+        self.assertEqual((r.status_code, r.data["facturado"]), (200, "781.00"))
+        # Pero no si la compra es suya: sería autorizarse más.
+        suya = self.mandar(
+            RUTA, {"proveedor": "A", "renglones": [CEMENTO], "iva": 16}, self.jefa
+        ).data
+        self.autorizar(suya, self.admin)
+        self.assertEqual(self.facturar(suya, self.jefa, total="999").status_code, 403)
+        self.assertEqual(self.facturar(suya, self.jefa).status_code, 200)
+
+    def test_pagar_antes_de_que_llegue_lleva_su_motivo(self):
+        orden = self.autorizada()
+        factura = self.facturar(orden).data["facturas"][0]
+        r = self.pagar(orden, factura, monto="300")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["motivo"]))
+        r = self.pagar(orden, factura, monto="300", motivo="Pide anticipo")
+        self.assertEqual(r.data["facturas"][0]["pagos"][0]["motivo"], "Pide anticipo")
+        self.pedir(orden)
+        r = self.llego(orden, 2)
+        self.assertEqual((r.status_code, r.data["valor_recibido"]), (200, "487.20"))
+        r = self.pagar(orden, factura, monto="187.20", clave="RASTREO-2")
+        self.assertEqual(r.status_code, 200)
+        r = self.pagar(orden, factura, monto="243.60", clave="RASTREO-3")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["motivo"]))
+        self.llego(orden, 1)
+        r = self.pagar(orden, factura, monto="243.60", clave="")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["clave"]))
+        r = self.pagar(orden, factura, monto="243.60", clave="RASTREO-3")
+        self.assertEqual((r.status_code, r.data["cuenta"]), (200, "pagada"), r.data)
+
+    def test_se_anula_con_su_motivo_y_nada_se_borra(self):
+        orden = self.recibida()
+        factura = self.facturar(orden).data["facturas"][0]
+        pago = self.pagar(orden, factura).data["facturas"][0]["pagos"][0]
+        una = {"id": factura["id"], "motivo": "Venía mal"}
+        r = self.mover(orden, "anular_factura", **una)
+        self.assertEqual((r.status_code, "pagos" in r.data["detail"]), (400, True))
+        otro = {"id": pago["id"], "motivo": "La regresó el banco"}
+        self.assertEqual(
+            self.mover(orden, "anular_pago", self.jefa, **otro).status_code, 403
+        )
+        ajena = self.autorizada()
+        self.assertEqual(self.mover(ajena, "anular_pago", **otro).status_code, 400)
+        r = self.mover(orden, "anular_pago", **otro)
+        self.assertEqual((r.status_code, r.data["cuenta"]), (200, "por_pagar"))
+        self.assertEqual(self.mover(orden, "anular_pago", **otro).status_code, 400)
+        r = self.mover(orden, "anular_factura", **una)
+        self.assertEqual((r.status_code, r.data["cuenta"]), (200, "sin_factura"))
+        self.assertEqual(self.pagar(orden, factura).status_code, 400)
+        self.assertEqual((Factura.objects.count(), Egreso.objects.count()), (1, 1))
+        # Anulada, su folio se puede volver a usar.
+        self.assertEqual(self.facturar(orden).status_code, 200)
+        self.assertEqual(self.buscar(estado="por_pagar"), [orden["folio"]])
+
+    def test_con_factura_ya_no_se_cancela(self):
+        orden = self.autorizada()
+        factura = self.facturar(orden).data["facturas"][0]
+        r = self.mover(orden, "cancelar", self.jefa, motivo="Ya no")
+        self.assertEqual((r.status_code, "factura" in r.data["detail"]), (400, True))
+        self.mover(orden, "anular_factura", id=factura["id"], motivo="Ya no")
+        r = self.mover(orden, "cancelar", self.jefa, motivo="Ya no")
+        self.assertEqual((r.status_code, r.data["situacion"]), (200, "cancelada"))

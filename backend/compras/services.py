@@ -1,9 +1,10 @@
-"""Pedir una compra, hacer su orden y moverla hasta que llega.
+"""Pedir una compra, hacer su orden y moverla hasta que llega y se paga.
 
 Lo que no se puede hacer sale como ``ValidationError``, junto a su campo.
 """
 
 from datetime import date, datetime
+from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -13,7 +14,19 @@ from rest_framework.serializers import ValidationError
 from constancias.models import permisos_de
 from pagos.models import Concepto, Tercero
 
-from .models import Orden, Recepcion, Recibido, Renglon, Requerido, Requisicion
+from .models import (
+    HOLGURA,
+    Egreso,
+    Factura,
+    Orden,
+    Recepcion,
+    Recibido,
+    Renglon,
+    Requerido,
+    Requisicion,
+)
+
+YA_AUTORIZADA = ("autorizada", "pedida", "parcial", "recibida")
 
 
 def _proveedor(nombre: str) -> Tercero:
@@ -130,13 +143,8 @@ def guardar(
     return orden
 
 
-@transaction.atomic
-def autorizar(orden: Orden, usuario, vista: datetime) -> None:
-    """Se autoriza la que se vio: si alguien la cambió después, se avisa."""
-    orden = _apartar(orden, "por_autorizar")
-    if orden.cambiada != vista:
-        msg = "Alguien la cambió mientras la veías. Ábrela otra vez y revísala."
-        raise ValidationError({"detail": msg})
+def _comprobar_que_no_es_suya(orden: Orden, usuario) -> None:
+    """Nadie autoriza su propia compra, salvo el administrador."""
     pidieron = orden.renglones.values_list(
         "requerido__requisicion__creada_por", flat=True
     )
@@ -147,6 +155,19 @@ def autorizar(orden: Orden, usuario, vista: datetime) -> None:
             "ese permiso, o el administrador."
         )
         raise PermissionDenied(msg)
+
+
+@transaction.atomic
+def autorizar(orden: Orden, usuario, vista: datetime) -> None:
+    """Una sola autorización vale para pedirla y para pagarla, hasta su total.
+
+    Se autoriza la que se vio: si alguien la cambió después, se avisa.
+    """
+    orden = _apartar(orden, "por_autorizar")
+    if orden.cambiada != vista:
+        msg = "Alguien la cambió mientras la veías. Ábrela otra vez y revísala."
+        raise ValidationError({"detail": msg})
+    _comprobar_que_no_es_suya(orden, usuario)
     orden.autorizada, orden.autorizada_por = timezone.now(), usuario
     orden.save()
 
@@ -232,6 +253,99 @@ def deshacer(orden: Orden) -> None:
 def cancelar(orden: Orden, usuario, motivo: str) -> None:
     """Ya no se compra, y por qué. Si ya llegó algo, no se cancela: se cierra."""
     orden = _apartar(orden, "por_autorizar", "autorizada", "pedida")
+    if orden.vigentes:
+        msg = "Ya tiene una factura guardada. Primero anúlala."
+        raise ValidationError({"detail": msg})
     orden.cancelada, orden.cancelada_por = timezone.now(), usuario
     orden.motivo = motivo
     orden.save()
+
+
+@transaction.atomic
+def facturar(
+    orden: Orden, usuario, *, folio: str, fecha: date, total: Decimal, archivo: bytes
+) -> None:
+    """Guarda la factura del proveedor. Lo que pase de lo autorizado, lo autoriza."""
+    orden = _apartar(orden, *YA_AUTORIZADA)
+    _comprobar_dia(fecha, timezone.localdate(orden.autorizada), "autorizó")
+    # Apartado: la misma factura no se paga dos veces, ni con otra orden.
+    proveedor = Tercero.objects.select_for_update().get(pk=orden.proveedor_id)
+    repetida = (
+        Factura.objects.filter(
+            orden__proveedor=proveedor, folio__iexact=folio, anulado=None
+        )
+        .select_related("orden")
+        .first()
+    )
+    if repetida:
+        msg = f"Esa factura ya está en {repetida.orden.folio}."
+        raise ValidationError({"folio": msg})
+    if orden.facturado + total > orden.total + HOLGURA:
+        if not permisos_de(usuario).autoriza_compras:
+            msg = (
+                f"Pasa de los ${orden.total:,.2f} que se autorizaron. Si está bien, la "
+                "guarda quien autoriza las compras."
+            )
+            raise PermissionDenied(msg)
+        _comprobar_que_no_es_suya(orden, usuario)
+    Factura.objects.create(
+        orden=orden,
+        folio=folio,
+        fecha=fecha,
+        total=total,
+        archivo=archivo,
+        guardada_por=usuario,
+    )
+
+
+@transaction.atomic
+def pagar(orden: Orden, usuario, *, factura: int, **datos) -> None:
+    """Anota lo que se le pagó al proveedor; no necesita otra autorización."""
+    orden = _apartar(orden, *YA_AUTORIZADA)
+    _comprobar_dia(datos["fecha"], timezone.localdate(orden.autorizada), "autorizó")
+    pagada = next((f for f in orden.vigentes if f.pk == factura), None)
+    if pagada is None:
+        msg = "Esa factura ya no está. Cierra la orden y vuelve a abrirla."
+        raise ValidationError({"detail": msg})
+    if datos["monto"] > pagada.saldo:
+        msg = f"De esa factura faltan por pagar ${pagada.saldo:,.2f}."
+        raise ValidationError({"monto": msg})
+    if datos["medio"] != Egreso.Medio.EFECTIVO and not datos["clave"]:
+        msg = "Escríbela: con ella se encuentra el pago en el banco."
+        raise ValidationError({"clave": msg})
+    iguales = pagada.pagos.filter(clave__iexact=datos["clave"], anulado=None)
+    if datos["clave"] and iguales.exists():
+        msg = "Ese pago ya está registrado en esta factura."
+        raise ValidationError({"clave": msg})
+    llego = orden.valor_recibido
+    van = orden.pagado + datos["monto"]
+    if llego < orden.total and van > llego + HOLGURA and not datos["motivo"]:
+        msg = f"Lo que ha llegado vale ${llego:,.2f}. Escribe por qué se paga antes."
+        raise ValidationError({"motivo": msg})
+    Egreso.objects.create(factura=pagada, pagado_por=usuario, **datos)
+
+
+def _anular(vigentes, usuario, motivo: str) -> None:
+    """Se anula lo que se vio en pantalla; si ya no está, se avisa."""
+    if not vigentes.filter(anulado=None).update(
+        motivo_anulacion=motivo, anulado_por=usuario, anulado=timezone.now()
+    ):
+        msg = "Ya estaba anulado. Cierra la orden y vuelve a abrirla."
+        raise ValidationError({"detail": msg})
+
+
+@transaction.atomic
+def anular_factura(orden: Orden, usuario, *, id: int, motivo: str) -> None:  # noqa: A002
+    """Se guardó mal, o el proveedor la cambió por otra."""
+    orden = _apartar(orden, *YA_AUTORIZADA)
+    if any(f.pk == id and f.pagado for f in orden.vigentes):
+        msg = "Ya tiene pagos. Primero anúlalos."
+        raise ValidationError({"detail": msg})
+    _anular(orden.facturas.filter(pk=id), usuario, motivo)
+
+
+@transaction.atomic
+def anular_pago(orden: Orden, usuario, *, id: int, motivo: str) -> None:  # noqa: A002
+    """Se anotó mal o el banco lo regresó; la factura vuelve a deberse."""
+    orden = _apartar(orden, *YA_AUTORIZADA)
+    _anular(Egreso.objects.filter(factura__orden=orden, pk=id), usuario, motivo)

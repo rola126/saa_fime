@@ -675,6 +675,49 @@ export interface Recepcion {
   recibidos: { nombre: string; unidad: string; cantidad: string }[]
 }
 
+export const MEDIO_PAGO = {
+  transferencia: 'Transferencia',
+  cheque: 'Cheque',
+  tarjeta: 'Tarjeta',
+  efectivo: 'Efectivo',
+} as const
+export type MedioPago = keyof typeof MEDIO_PAGO
+
+/** No se borra: se anula y dice por qué. */
+interface Evidencia {
+  id: number
+  fecha: string
+  motivo_anulacion: string
+  anulado_por: string | null
+  anulado: string | null
+}
+
+export interface PagoAProveedor extends Evidencia {
+  monto: string
+  medio: MedioPago
+  /** Clave de rastreo o número de cheque. */
+  clave: string
+  /** Por qué se pagó antes de que llegara. */
+  motivo: string
+  pagado_por: string
+  registrado: string
+}
+
+export interface FacturaDeCompra extends Evidencia {
+  folio: string
+  total: string
+  saldo: string
+  guardada_por: string
+  guardada: string
+  pagos: PagoAProveedor[]
+}
+
+export const CUENTA_ORDEN = {
+  sin_factura: 'Sin factura',
+  por_pagar: 'Por pagar',
+  pagada: 'Pagada',
+} as const
+
 export interface OrdenDeCompra {
   id: number
   /** «OC-0001». */
@@ -706,6 +749,13 @@ export interface OrdenDeCompra {
   cancelada: string | null
   cancelada_por: string | null
   motivo: string
+  facturas: FacturaDeCompra[]
+  /** En qué va su pago, que no siempre espera a que llegue todo. */
+  cuenta: keyof typeof CUENTA_ORDEN
+  /** Con IVA, sin contar lo anulado. */
+  valor_recibido: string
+  facturado: string
+  pagado: string
 }
 
 /** Lo que se anuncia de un concepto. */

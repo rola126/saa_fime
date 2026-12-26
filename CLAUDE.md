@@ -45,12 +45,13 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Hecho, falta su visto bueno:** «Productos y compras» (sección 10 del plan), que la persona pidió el 26 de diciembre de 2026. El flujo que
   aprobó: el área pide lo que necesita y para qué (`/requisiciones`) → la contadora hace la orden desde ahí → el secretario
   administrativo la autoriza → la contadora la manda al proveedor → quien lo pidió confirma que llegó. **Nadie autoriza lo que él mismo
-  pidió, hizo o cambió**, salvo el administrador. En Pagos, caja valida y contabilidad concilia: son permisos aparte. **Sigue, en este orden:**
-  la factura del proveedor y su pago; conciliar los retiros; la pantalla del secretario.
+  pidió, hizo o cambió**, salvo el administrador. En Pagos, caja valida y contabilidad concilia: son permisos aparte. **La aprueba una sola
+  persona, y con eso se pide y se paga**: al pagar no hay otra autorización. La contadora guarda la factura del proveedor y registra su
+  pago, con sus papeles. **Sigue, en este orden:** conciliar los retiros del banco con esos pagos; la pantalla del secretario.
   Un solo catálogo de lo que se vende y lo que se compra (el mismo de Pagos), proveedores y órdenes de compra con los pasos de
   Dolibarr (por autorizar → autorizada → pedida → recibida), con su hoja en PDF, los números de parte (el nuestro y el del proveedor) y la recepción confirmada
-  producto por producto, aunque llegue en partes. Falta que diga quién autoriza si no está el
-  secretario, si la Universidad pide su propio formato y qué comprobante se guarda de cada compra. Sin existencias ni facturas del proveedor todavía.
+  producto por producto, aunque llegue en partes. Falta que diga si la Universidad pide su propio formato y si también se guarda el
+  XML de la factura. Sin existencias todavía.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
 

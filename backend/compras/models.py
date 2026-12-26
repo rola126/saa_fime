@@ -22,9 +22,38 @@ USUARIO = {
 }
 
 
+# El IVA de cada factura se redondea aparte: por centavos no se detiene nada.
+HOLGURA = Decimal(1)
+
+
 def al_centavo(monto: Decimal) -> Decimal:
     """Como se redondea en una factura."""
     return monto.quantize(CENTAVO, ROUND_HALF_UP)
+
+
+class OrdenQuerySet(models.QuerySet):
+    """Las busca según en qué van; lo último que les pasó es lo que cuenta."""
+
+    def en(self, situacion: str):
+        """Con otra cosa, todas."""
+        facturas = Factura.objects.filter(orden=OuterRef("pk"), anulado=None)
+        pagado = Coalesce(
+            Sum("pagos__monto", filter=Q(pagos__anulado=None)), Decimal(0)
+        )
+        con_factura = Exists(facturas)
+        debe = Exists(facturas.annotate(van=pagado).filter(van__lt=F("total")))
+        viva, llego = Q(cancelada=None), Q(recibida__isnull=False)
+        # shortcut: con una factura basta; avisar si falta otra, si facturan en partes.
+        filtros = {
+            "por_autorizar": [viva, Q(autorizada=None)],
+            "por_pedir": [viva, Q(autorizada__isnull=False, pedida=None)],
+            "por_recibir": [viva, Q(pedida__isnull=False, recibida=None)],
+            "sin_factura": [llego, ~con_factura],
+            "por_pagar": [debe],
+            "pagada": [llego, con_factura, ~debe],
+            "cancelada": [~viva],
+        }
+        return self.filter(*filtros.get(situacion, []))
 
 
 class Orden(models.Model):
@@ -45,17 +74,6 @@ class Orden(models.Model):
         TELEFONO = "telefono", "Por teléfono"
         EN_PERSONA = "en_persona", "En persona"
         EN_LINEA = "en_linea", "En su página"
-
-    # Situación → cómo se buscan. Lo último que le pasó es lo que cuenta.
-    SITUACIONES = {
-        "por_autorizar": Q(autorizada=None, cancelada=None),
-        "por_pedir": Q(
-            autorizada__isnull=False, pedida=None, recibida=None, cancelada=None
-        ),
-        "por_recibir": Q(pedida__isnull=False, recibida=None, cancelada=None),
-        "recibida": Q(recibida__isnull=False),
-        "cancelada": Q(cancelada__isnull=False),
-    }
 
     proveedor = models.ForeignKey(
         Tercero, on_delete=models.PROTECT, related_name="ordenes"
@@ -78,6 +96,8 @@ class Orden(models.Model):
     cancelada = models.DateTimeField(null=True)
     cancelada_por = models.ForeignKey(**USUARIO, null=True)
     motivo = models.CharField("por qué se canceló", max_length=300, blank=True)
+
+    objects = OrdenQuerySet.as_manager()
 
     class Meta:
         ordering = ["-id"]
@@ -109,15 +129,47 @@ class Orden(models.Model):
         """Lo que suman sus renglones, sin IVA."""
         return sum((r.importe for r in self.renglones.all()), Decimal("0.00"))
 
+    def _iva_de(self, monto: Decimal) -> Decimal:
+        return al_centavo(monto * self.iva / 100)
+
     @property
     def monto_iva(self) -> Decimal:
         """El IVA de toda la orden."""
-        return al_centavo(self.subtotal * self.iva / 100)
+        return self._iva_de(self.subtotal)
 
     @property
     def total(self) -> Decimal:
-        """Lo que se le va a pagar al proveedor."""
+        """Hasta aquí vale la autorización, para pedirla y para pagarla."""
         return self.subtotal + self.monto_iva
+
+    @property
+    def valor_recibido(self) -> Decimal:
+        """Cuánto vale lo que ya llegó, con su IVA."""
+        llego = (al_centavo(r.recibido * r.costo) for r in self.renglones.all())
+        subtotal = sum(llego, Decimal("0.00"))
+        return subtotal + self._iva_de(subtotal)
+
+    @property
+    def vigentes(self) -> list["Factura"]:
+        """Sus facturas, sin las anuladas."""
+        return [f for f in self.facturas.all() if not f.anulado]
+
+    @property
+    def facturado(self) -> Decimal:
+        """Lo que suman sus facturas."""
+        return sum((f.total for f in self.vigentes), Decimal("0.00"))
+
+    @property
+    def pagado(self) -> Decimal:
+        """Lo que ya se le pagó al proveedor."""
+        return sum((f.pagado for f in self.vigentes), Decimal("0.00"))
+
+    @property
+    def cuenta(self) -> str:
+        """En qué va su pago, que no siempre espera a que llegue todo."""
+        if not self.vigentes:
+            return "sin_factura"
+        return "por_pagar" if self.pagado < self.facturado else "pagada"
 
 
 class RequisicionQuerySet(models.QuerySet):
@@ -291,3 +343,80 @@ class Recibido(models.Model):
 
     def __str__(self):
         return f"{self.cantidad} × {self.renglon.nombre}"  # noqa: RUF001
+
+
+class SinArchivo(models.Manager):
+    """El archivo pesa: solo se trae cuando alguien lo abre."""
+
+    def get_queryset(self):
+        """Todo lo demás."""
+        return super().get_queryset().defer("archivo")
+
+
+class Evidencia(models.Model):
+    """Un papel del pago. No se borra: se anula y se dice por qué."""
+
+    archivo = models.BinaryField(editable=False)  # PDF, o la foto en JPEG
+    motivo_anulacion = models.CharField(max_length=300, blank=True)
+    anulado_por = models.ForeignKey(**USUARIO, null=True)
+    anulado = models.DateTimeField(null=True)
+
+    objects = SinArchivo()
+
+    class Meta:
+        abstract = True
+
+
+class Factura(Evidencia):
+    """La que manda el proveedor, con su archivo."""
+
+    orden = models.ForeignKey(Orden, on_delete=models.PROTECT, related_name="facturas")
+    folio = models.CharField(max_length=40)
+    fecha = models.DateField()
+    total = models.DecimalField("total con IVA", max_digits=10, decimal_places=2)
+    guardada_por = models.ForeignKey(**USUARIO)
+    guardada = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"{self.folio} de {self.orden}"
+
+    @property
+    def pagado(self) -> Decimal:
+        """Lo que suman sus pagos, sin los anulados."""
+        vigentes = (p.monto for p in self.pagos.all() if not p.anulado)
+        return sum(vigentes, Decimal("0.00"))
+
+    @property
+    def saldo(self) -> Decimal:
+        """Lo que falta por pagar."""
+        return self.total - self.pagado
+
+
+class Egreso(Evidencia):
+    """Lo que se le pagó a un proveedor de una factura, con su comprobante."""
+
+    class Medio(models.TextChoices):
+        """Cómo se pagó."""
+
+        TRANSFERENCIA = "transferencia", "Transferencia"
+        CHEQUE = "cheque", "Cheque"
+        TARJETA = "tarjeta", "Tarjeta"
+        EFECTIVO = "efectivo", "Efectivo"
+
+    factura = models.ForeignKey(Factura, on_delete=models.PROTECT, related_name="pagos")
+    fecha = models.DateField()
+    monto = models.DecimalField(max_digits=10, decimal_places=2)
+    medio = models.CharField(max_length=13, choices=Medio.choices)
+    clave = models.CharField("rastreo o número de cheque", max_length=40, blank=True)
+    motivo = models.CharField("por qué se pagó antes", max_length=300, blank=True)
+    pagado_por = models.ForeignKey(**USUARIO)
+    registrado = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"${self.monto:,.2f} de {self.factura}"

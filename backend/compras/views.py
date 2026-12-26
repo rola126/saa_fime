@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -16,13 +17,16 @@ from pagos.views import ConceptoViewSet
 
 from . import services
 from .hoja import generar_orden
-from .models import Orden, Renglon, Requerido, Requisicion
+from .models import Egreso, Factura, Orden, Renglon, Requerido, Requisicion
 from .serializers import (
+    AnularSerializer,
     AutorizarSerializer,
     CancelarSerializer,
     CompradoSerializer,
+    FacturarSerializer,
     NuevaOrdenSerializer,
     OrdenSerializer,
+    PagarSerializer,
     PedirSerializer,
     ProveedorSerializer,
     RecibirLoPedidoSerializer,
@@ -58,6 +62,29 @@ class ManejaCompras(IsAuthenticated):
     def has_permission(self, request, view) -> bool:
         """Lo deciden los permisos del usuario."""
         return super().has_permission(request, view) and _maneja(request.user)
+
+
+class PagaCompras(IsAuthenticated):
+    """Quien autoriza no paga, si no tiene también el permiso de comprar."""
+
+    message = "No tienes permiso para registrar pagos a proveedores."
+
+    def has_permission(self, request, view) -> bool:
+        """Lo deciden los permisos del usuario."""
+        return (
+            super().has_permission(request, view)
+            and permisos_de(request.user).maneja_compras
+        )
+
+
+def _archivo(contenido: bytes, nombre: str) -> HttpResponse:
+    """Se abre en el navegador y no queda guardado en el camino."""
+    es_pdf = contenido.startswith(b"%PDF-")
+    tipo, extension = ("application/pdf", "pdf") if es_pdf else ("image/jpeg", "jpg")
+    respuesta = HttpResponse(contenido, content_type=tipo)
+    respuesta["Content-Disposition"] = f'inline; filename="{nombre}.{extension}"'
+    respuesta["Cache-Control"] = "private, no-store"
+    return respuesta
 
 
 class _AccionesDeCompra(viewsets.GenericViewSet):
@@ -206,12 +233,15 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
             "renglones__requerido__requisicion__creada_por",
             "recepciones__recibio",
             "recepciones__recibidos__renglon",
+            "facturas__guardada_por",
+            "facturas__anulado_por",
+            "facturas__pagos__pagado_por",
+            "facturas__pagos__anulado_por",
         )
         if self.action != "list":
             return qs
         params = self.request.query_params
-        if situacion := Orden.SITUACIONES.get(params.get("estado")):
-            qs = qs.filter(situacion)
+        qs = qs.en(params.get("estado", ""))
         if texto := params.get("q", "").strip()[:60]:
             renglones = Renglon.objects.filter(
                 busca_nombre("nombre", texto)
@@ -222,6 +252,8 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
                 pk__in=renglones.values("orden")
             )
             busca |= Q(pedido_proveedor__icontains=texto)
+            facturas = Factura.objects.filter(folio__icontains=texto)
+            busca |= Q(pk__in=facturas.values("orden"))
             numero = texto.upper().removeprefix("OC-")
             if numero.isascii() and numero.isdigit():
                 busca |= Q(pk=numero)
@@ -282,7 +314,49 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
         if not orden.autorizada or orden.cancelada:
             msg = "Solo se imprime una orden autorizada."
             return Response({"detail": msg}, status=status.HTTP_409_CONFLICT)
-        respuesta = HttpResponse(generar_orden(orden), content_type="application/pdf")
-        respuesta["Content-Disposition"] = f'inline; filename="{orden.folio}.pdf"'
-        respuesta["Cache-Control"] = "private, no-store"
-        return respuesta
+        return _archivo(generar_orden(orden), orden.folio)
+
+    @action(detail=True, methods=["post"], parser_classes=[MultiPartParser])
+    def facturar(self, request, pk=None):
+        """Guarda la factura que mandó el proveedor."""
+        datos = self._entrada(FacturarSerializer)
+        services.facturar(self.get_object(), request.user, **datos)
+        return self._respuesta(pk)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[PagaCompras],
+        parser_classes=[MultiPartParser],
+    )
+    def pagar(self, request, pk=None):
+        """Anota un pago de una de sus facturas, con su comprobante."""
+        datos = self._entrada(PagarSerializer)
+        services.pagar(self.get_object(), request.user, **datos)
+        return self._respuesta(pk)
+
+    @action(detail=True, methods=["post"], permission_classes=[PagaCompras])
+    def anular_factura(self, request, pk=None):
+        """La factura no iba ahí; queda anulada con su motivo."""
+        datos = self._entrada(AnularSerializer)
+        services.anular_factura(self.get_object(), request.user, **datos)
+        return self._respuesta(pk)
+
+    @action(detail=True, methods=["post"], permission_classes=[PagaCompras])
+    def anular_pago(self, request, pk=None):
+        """El pago se anotó mal; queda anulado con su motivo."""
+        datos = self._entrada(AnularSerializer)
+        services.anular_pago(self.get_object(), request.user, **datos)
+        return self._respuesta(pk)
+
+    @action(detail=True, methods=["get"], url_path=r"facturas/(?P<factura>\d+)")
+    def factura(self, request, pk=None, factura=None):
+        """El archivo de una factura."""
+        encontrada = get_object_or_404(Factura, pk=factura, orden=pk)
+        return _archivo(bytes(encontrada.archivo), f"factura-{factura}")
+
+    @action(detail=True, methods=["get"], url_path=r"pagos/(?P<pago>\d+)")
+    def comprobante(self, request, pk=None, pago=None):
+        """El comprobante de un pago."""
+        encontrado = get_object_or_404(Egreso, pk=pago, factura__orden=pk)
+        return _archivo(bytes(encontrado.archivo), f"pago-{pago}")

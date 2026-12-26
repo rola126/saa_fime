@@ -1,0 +1,436 @@
+import { useState } from 'react'
+import type { ReactNode } from 'react'
+import { api } from '../api/client'
+import { erroresDeFormulario } from '../api/errores'
+import type { ErroresDeFormulario } from '../api/errores'
+import { abrirArchivo, mensajeDePdf } from '../api/pdf'
+import { MEDIO_PAGO } from '../api/types'
+import type { FacturaDeCompra, MedioPago, OrdenDeCompra, PagoAProveedor } from '../api/types'
+import { comoCampo, conHora, soloDia } from '../utils/fecha'
+import { pesos } from '../utils/pesos'
+import { Campo } from './administracion/Formulario'
+
+/** Lo que identifica el pago según cómo se hizo; en efectivo, nada. */
+const CLAVE: Record<MedioPago, string> = {
+  transferencia: 'Clave de rastreo',
+  cheque: 'Número de cheque',
+  tarjeta: 'Número de autorización',
+  efectivo: '',
+}
+const ARCHIVOS = 'application/pdf,image/jpeg,image/png'
+
+interface Props {
+  orden: OrdenDeCompra
+  /** Quien compra registra los pagos y anula; quien autoriza lo ve. */
+  paga: boolean
+  onCambio: (aviso: string) => void
+}
+
+type Haciendo =
+  | { que: 'facturar' }
+  | { que: 'pagar'; factura: FacturaDeCompra }
+  | { que: 'anular'; tipo: 'factura' | 'pago'; id: number }
+
+/** Lo que cobró el proveedor y lo que se le ha pagado, con sus papeles. */
+export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
+  const ruta = `/compras/ordenes/${o.id}/`
+  const [haciendo, setHaciendo] = useState<Haciendo | null>(null)
+  const [error, setError] = useState('')
+  const volver = () => setHaciendo(null)
+  const listo = (aviso: string) => {
+    volver()
+    onCambio(aviso)
+  }
+  const ver = (archivo: string) => {
+    setError('')
+    abrirArchivo(`${ruta}${archivo}/`).catch((e) => setError(mensajeDePdf(e)))
+  }
+  const anular = (tipo: 'factura' | 'pago', id: number) =>
+    haciendo?.que === 'anular' &&
+    haciendo.tipo === tipo &&
+    haciendo.id === id && (
+      <FormAnular
+        tipo={tipo}
+        guardar={async (motivo) => {
+          await api.post(`${ruta}anular_${tipo}/`, { id, motivo })
+          listo(tipo === 'factura' ? 'Se anuló la factura.' : 'Se anuló el pago.')
+        }}
+        onVolver={volver}
+      />
+    )
+
+  return (
+    <section className="documento-pago" aria-labelledby="titulo-cuenta">
+      <h3 id="titulo-cuenta">Factura y pago</h3>
+      <dl className="datos">
+        <dt>Autorizado</dt>
+        <dd>{pesos(o.total)}</dd>
+        <dt>Lo que ha llegado vale</dt>
+        <dd>{pesos(o.valor_recibido)}</dd>
+        <dt>Facturado</dt>
+        <dd>{pesos(o.facturado)}</dd>
+        <dt>Pagado</dt>
+        <dd>
+          <strong>{pesos(o.pagado)}</strong>
+        </dd>
+      </dl>
+      <ul className="caminos" aria-label="Facturas">
+        {o.facturas.map((f) => (
+          <li key={f.id}>
+            <strong>
+              Factura {f.folio}, {pesos(f.total)}
+            </strong>
+            <Anulado de={f} />
+            <span className="sub">
+              Del {soloDia(f.fecha)}. La guardó {f.guardada_por}, {conHora(f.guardada)}
+            </span>
+            {!f.anulado && Number(f.saldo) > 0 && <span>Faltan por pagar {pesos(f.saldo)}</span>}
+            <div className="acciones">
+              {paga && !f.anulado && Number(f.saldo) > 0 && (
+                <button className="btn" onClick={() => setHaciendo({ que: 'pagar', factura: f })}>
+                  Registrar pago
+                </button>
+              )}
+              <button className="btn secundario" onClick={() => ver(`facturas/${f.id}`)}>
+                Ver la factura
+              </button>
+              {paga && !f.anulado && f.pagos.every((p) => p.anulado) && (
+                <button
+                  className="btn secundario"
+                  onClick={() => setHaciendo({ que: 'anular', tipo: 'factura', id: f.id })}
+                >
+                  Anular la factura
+                </button>
+              )}
+            </div>
+            {anular('factura', f.id)}
+            {haciendo?.que === 'pagar' && haciendo.factura.id === f.id && (
+              <FormPago
+                orden={o}
+                factura={f}
+                guardar={async (datos) => {
+                  await api.postForm(`${ruta}pagar/`, datos)
+                  listo(`Quedó registrado el pago de la factura ${f.folio}.`)
+                }}
+                onVolver={volver}
+              />
+            )}
+            {f.pagos.map((p) => (
+              <div key={p.id} role="group" aria-label={`Pago de ${pesos(p.monto)}`}>
+                <p>
+                  Pago de {pesos(p.monto)}, {MEDIO_PAGO[p.medio].toLowerCase()} {p.clave}
+                </p>
+                <Anulado de={p} />
+                <p className="ayuda">
+                  Del {soloDia(p.fecha)}. Lo registró {p.pagado_por}, {conHora(p.registrado)}
+                </p>
+                {p.motivo && <p className="ayuda">Se pagó antes de que llegara: {p.motivo}</p>}
+                <div className="acciones">
+                  <button className="btn pequeno secundario" onClick={() => ver(`pagos/${p.id}`)}>
+                    Ver el comprobante
+                  </button>
+                  {paga && !p.anulado && (
+                    <button
+                      className="btn pequeno secundario"
+                      onClick={() => setHaciendo({ que: 'anular', tipo: 'pago', id: p.id })}
+                    >
+                      Anular el pago
+                    </button>
+                  )}
+                </div>
+                {anular('pago', p.id)}
+              </div>
+            ))}
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {haciendo?.que === 'facturar' ? (
+        <FormFactura
+          orden={o}
+          guardar={async (datos) => {
+            await api.postForm(`${ruta}facturar/`, datos)
+            listo(`Quedó guardada la factura de ${o.folio}. Falta registrar su pago.`)
+          }}
+          onVolver={volver}
+        />
+      ) : (
+        <button
+          className={o.cuenta === 'sin_factura' ? 'btn' : 'btn secundario'}
+          onClick={() => setHaciendo({ que: 'facturar' })}
+        >
+          {o.cuenta === 'sin_factura' ? 'Guardar la factura' : 'Guardar otra factura'}
+        </button>
+      )}
+    </section>
+  )
+}
+
+const Anulado = ({ de }: { de: FacturaDeCompra | PagoAProveedor }) =>
+  de.anulado && (
+    <p>
+      <span className="etiqueta cancelado">Anulado</span> {de.motivo_anulacion}. {de.anulado_por},{' '}
+      {conHora(de.anulado)}
+    </p>
+  )
+
+interface MarcoProps {
+  titulo: string
+  boton: string
+  guardar: () => Promise<void>
+  onVolver: () => void
+  children: (campos: ErroresDeFormulario['campos']) => ReactNode
+}
+
+function Marco({ titulo, boton, guardar, onVolver, children }: MarcoProps) {
+  const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
+  const [guardando, setGuardando] = useState(false)
+  return (
+    <form
+      className="edicion"
+      aria-label={titulo}
+      onSubmit={(e) => {
+        e.preventDefault()
+        setGuardando(true)
+        guardar().catch((falla) => {
+          setErrores(erroresDeFormulario(falla))
+          setGuardando(false)
+        })
+      }}
+    >
+      <h4>{titulo}</h4>
+      <div className="edicion-campos">{children(errores.campos)}</div>
+      {errores.general && (
+        <p className="error" role="alert">
+          {errores.general}
+        </p>
+      )}
+      <div className="acciones">
+        <button className="btn" disabled={guardando}>
+          {guardando ? 'Guardando…' : boton}
+        </button>
+        <button type="button" className="btn secundario" onClick={onVolver}>
+          Volver
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function comoFormulario(datos: Record<string, string>, archivo?: File): FormData {
+  const formulario = new FormData()
+  for (const [campo, valor] of Object.entries(datos)) formulario.append(campo, valor)
+  if (archivo) formulario.append('archivo', archivo)
+  return formulario
+}
+
+interface FormProps {
+  orden: OrdenDeCompra
+  guardar: (datos: FormData) => Promise<void>
+  onVolver: () => void
+}
+
+function FormFactura({ orden: o, guardar, onVolver }: FormProps) {
+  const falta = Number(o.total) - Number(o.facturado)
+  const [datos, setDatos] = useState({
+    folio: '',
+    fecha: '',
+    total: falta > 0 ? falta.toFixed(2) : '',
+  })
+  const [archivo, setArchivo] = useState<File>()
+  const poner = (cambio: Partial<typeof datos>) => setDatos({ ...datos, ...cambio })
+  return (
+    <Marco
+      titulo="Guardar la factura del proveedor"
+      boton="Guardar"
+      guardar={() => guardar(comoFormulario(datos, archivo))}
+      onVolver={onVolver}
+    >
+      {(errores) => (
+        <>
+          <Campo etiqueta="Folio de la factura" error={errores.folio}>
+            <input
+              value={datos.folio}
+              maxLength={40}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => poner({ folio: e.target.value })}
+              autoFocus
+              required
+            />
+          </Campo>
+          <Campo etiqueta="Fecha de la factura" error={errores.fecha}>
+            <CampoDeDia orden={o} valor={datos.fecha} onCambio={(fecha) => poner({ fecha })} />
+          </Campo>
+          <Campo
+            etiqueta="Total con IVA"
+            ayuda="Cópialo de la factura: así se ve si cuadra con lo autorizado."
+            error={errores.total}
+          >
+            <CampoDeMonto valor={datos.total} onCambio={(total) => poner({ total })} />
+          </Campo>
+          <Campo etiqueta="La factura" ayuda="En PDF, o una foto." error={errores.archivo}>
+            <input
+              type="file"
+              accept={ARCHIVOS}
+              onChange={(e) => setArchivo(e.target.files?.[0])}
+              required
+            />
+          </Campo>
+        </>
+      )}
+    </Marco>
+  )
+}
+
+function FormPago({
+  orden: o,
+  factura,
+  guardar,
+  onVolver,
+}: FormProps & { factura: FacturaDeCompra }) {
+  const [datos, setDatos] = useState({
+    fecha: comoCampo(),
+    monto: factura.saldo,
+    medio: 'transferencia' as MedioPago,
+    clave: '',
+    motivo: '',
+  })
+  const [archivo, setArchivo] = useState<File>()
+  const poner = (cambio: Partial<typeof datos>) => setDatos({ ...datos, ...cambio })
+  const llego = Number(o.valor_recibido)
+  // Un peso de holgura, por el redondeo del IVA; el servidor usa la misma.
+  const seAdelanta = llego < Number(o.total) && Number(o.pagado) + Number(datos.monto) > llego + 1
+  return (
+    <Marco
+      titulo={`Registrar el pago de la factura ${factura.folio}`}
+      boton="Registrar pago"
+      guardar={() => guardar(comoFormulario({ ...datos, factura: String(factura.id) }, archivo))}
+      onVolver={onVolver}
+    >
+      {(errores) => (
+        <>
+          <Campo etiqueta="Cuánto se pagó" error={errores.monto}>
+            <CampoDeMonto valor={datos.monto} onCambio={(monto) => poner({ monto })} />
+          </Campo>
+          <Campo etiqueta="Qué día se pagó" error={errores.fecha}>
+            <CampoDeDia orden={o} valor={datos.fecha} onCambio={(fecha) => poner({ fecha })} />
+          </Campo>
+          <Campo etiqueta="Cómo se pagó" error={errores.medio}>
+            <select
+              value={datos.medio}
+              onChange={(e) => poner({ medio: e.target.value as MedioPago, clave: '' })}
+            >
+              {Object.entries(MEDIO_PAGO).map(([clave, texto]) => (
+                <option key={clave} value={clave}>
+                  {texto}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          {CLAVE[datos.medio] && (
+            <Campo etiqueta={CLAVE[datos.medio]} error={errores.clave}>
+              <input
+                value={datos.clave}
+                maxLength={40}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => poner({ clave: e.target.value })}
+                required
+              />
+            </Campo>
+          )}
+          {seAdelanta && (
+            <Campo
+              etiqueta="¿Por qué se paga antes de que llegue?"
+              ayuda={`Lo que ha llegado vale ${pesos(llego)}. Ej. el proveedor pide anticipo.`}
+              error={errores.motivo}
+            >
+              <input
+                value={datos.motivo}
+                maxLength={300}
+                onChange={(e) => poner({ motivo: e.target.value })}
+                required
+              />
+            </Campo>
+          )}
+          <Campo etiqueta="El comprobante" ayuda="En PDF, o una foto." error={errores.archivo}>
+            <input
+              type="file"
+              accept={ARCHIVOS}
+              onChange={(e) => setArchivo(e.target.files?.[0])}
+              required
+            />
+          </Campo>
+        </>
+      )}
+    </Marco>
+  )
+}
+
+interface FormAnularProps {
+  tipo: 'factura' | 'pago'
+  guardar: (motivo: string) => Promise<void>
+  onVolver: () => void
+}
+
+function FormAnular({ tipo, guardar, onVolver }: FormAnularProps) {
+  const [motivo, setMotivo] = useState('')
+  return (
+    <Marco
+      titulo={tipo === 'factura' ? 'Anular la factura' : 'Anular el pago'}
+      boton="Anular"
+      guardar={() => guardar(motivo)}
+      onVolver={onVolver}
+    >
+      {(errores) => (
+        <Campo
+          etiqueta="¿Por qué se anula?"
+          ayuda="No se borra: queda anulado con tu motivo."
+          error={errores.motivo}
+        >
+          <input
+            value={motivo}
+            maxLength={300}
+            onChange={(e) => setMotivo(e.target.value)}
+            autoFocus
+            required
+          />
+        </Campo>
+      )}
+    </Marco>
+  )
+}
+
+interface CampoProps {
+  valor: string
+  onCambio: (valor: string) => void
+}
+
+const CampoDeMonto = ({ valor, onCambio }: CampoProps) => (
+  <input
+    type="number"
+    min="0.01"
+    max="99999999.99"
+    step="0.01"
+    value={valor}
+    onChange={(e) => onCambio(e.target.value)}
+    required
+  />
+)
+
+/** Entre que se autorizó y hoy. */
+const CampoDeDia = ({ orden, valor, onCambio }: CampoProps & { orden: OrdenDeCompra }) => (
+  <input
+    type="date"
+    value={valor}
+    min={comoCampo(orden.autorizada ?? undefined)}
+    max={comoCampo()}
+    onChange={(e) => onCambio(e.target.value)}
+    required
+  />
+)

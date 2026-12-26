@@ -2,11 +2,14 @@
 
 from rest_framework import serializers
 
+from constancias import foto
 from constancias.serializers import _imprimible
 from pagos.models import Tercero
 
 from .models import (
     CENTAVO,
+    Egreso,
+    Factura,
     Orden,
     Recepcion,
     Recibido,
@@ -140,6 +143,30 @@ class RecepcionSerializer(serializers.ModelSerializer):
         ]  # fmt: skip
 
 
+class EgresoSerializer(serializers.ModelSerializer):
+    """Un pago al proveedor; su comprobante se pide aparte."""
+
+    pagado_por = serializers.StringRelatedField()
+    anulado_por = serializers.StringRelatedField()
+
+    class Meta:
+        model = Egreso
+        exclude = ["factura", "archivo"]
+
+
+class FacturaSerializer(serializers.ModelSerializer):
+    """Una factura del proveedor y lo que se le ha pagado; su archivo se pide aparte."""
+
+    saldo = serializers.DecimalField(max_digits=12, decimal_places=2)
+    guardada_por = serializers.StringRelatedField()
+    anulado_por = serializers.StringRelatedField()
+    pagos = EgresoSerializer(many=True)
+
+    class Meta:
+        model = Factura
+        exclude = ["orden", "archivo"]
+
+
 class NuevaOrdenSerializer(serializers.ModelSerializer):
     """Lo que se captura; el proveedor y los productos nuevos se registran solos."""
 
@@ -168,6 +195,11 @@ class OrdenSerializer(serializers.ModelSerializer):
     autorizada_por = serializers.StringRelatedField()
     pedida_por = serializers.StringRelatedField()
     recepciones = RecepcionSerializer(many=True)
+    facturas = FacturaSerializer(many=True)
+    cuenta = serializers.CharField()
+    valor_recibido = serializers.DecimalField(max_digits=18, decimal_places=2)
+    facturado = serializers.DecimalField(max_digits=18, decimal_places=2)
+    pagado = serializers.DecimalField(max_digits=18, decimal_places=2)
     cancelada_por = serializers.StringRelatedField()
 
     class Meta:
@@ -177,7 +209,8 @@ class OrdenSerializer(serializers.ModelSerializer):
             "total", "notas", "situacion", "cambiada", "cambiada_por", "creada",
             "creada_por", "autorizada", "autorizada_por", "pedida", "pedida_por",
             "medio", "pedido_proveedor", "recibida", "recepciones", "cancelada",
-            "cancelada_por", "motivo",
+            "cancelada_por", "motivo", "facturas", "cuenta", "valor_recibido",
+            "facturado", "pagado",
         ]  # fmt: skip
 
 
@@ -280,3 +313,50 @@ class CancelarSerializer(serializers.Serializer):
     """Por qué ya no se compra."""
 
     motivo = serializers.CharField(max_length=300)
+
+
+class EvidenciaField(serializers.FileField):
+    """Un PDF, o la foto del papel; sale en bytes, listo para guardar."""
+
+    MAXIMO = 7 * 1024 * 1024  # el servidor web recibe hasta 8 en total
+
+    def to_internal_value(self, data) -> bytes:
+        """De verdad es lo que dice ser, y cabe."""
+        archivo = super().to_internal_value(data)
+        if archivo.size > self.MAXIMO:
+            raise serializers.ValidationError("Pesa más de 7 MB.")
+        contenido = archivo.read()
+        if contenido.startswith(b"%PDF-"):
+            return contenido
+        try:
+            return foto.completa(contenido)
+        except foto.FotoInvalidaError as error:
+            msg = "Tiene que ser un PDF, o una foto JPG o PNG que se lea bien."
+            raise serializers.ValidationError(msg) from error
+
+
+class FacturarSerializer(serializers.Serializer):
+    """La factura del proveedor, como viene en el papel."""
+
+    folio = _Texto(max_length=40)
+    fecha = serializers.DateField()
+    total = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=CENTAVO)
+    archivo = EvidenciaField()
+
+
+class PagarSerializer(serializers.Serializer):
+    """Cuánto se pagó de una factura, cómo y su comprobante."""
+
+    factura = serializers.IntegerField()
+    fecha = serializers.DateField()
+    monto = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=CENTAVO)
+    medio = serializers.ChoiceField(Egreso.Medio)
+    clave = _Texto(max_length=40, allow_blank=True, default="")
+    motivo = _Texto(max_length=300, allow_blank=True, default="")
+    archivo = EvidenciaField()
+
+
+class AnularSerializer(CancelarSerializer):
+    """Cuál se anula, y por qué."""
+
+    id = serializers.IntegerField()
