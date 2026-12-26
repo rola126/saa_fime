@@ -34,6 +34,8 @@ CUENTA = {
     "clabe": "072000000000000009",
 }
 
+SPEI = {"forma": "spei", "folio": "MBAN 01"}  # como lo manda el alumno
+
 
 class ReferenciaTest(SimpleTestCase):
     def test_ejemplo_acordado(self):
@@ -205,9 +207,9 @@ class PagosTest(TestCase):
         self.assertEqual(cliente.get("/api/pagos/alumnos/1/").status_code, 404)
 
     # --- transferencias: el alumno solo avisa -------------------------------
-    def avisar(self, ficha, avisada=True, usuario=None):
+    def avisar(self, ficha, avisada=True, usuario=None, **extra):
         ruta = f"{RUTA}{ficha['id']}/avisar/"
-        datos = {"avisada": avisada}
+        datos = {"avisada": avisada, **extra}
         return self.cliente(usuario or self.sec).post(ruta, datos, format="json")
 
     def test_el_aviso_la_deja_por_rastrear_aunque_venza_y_no_la_paga(self):
@@ -229,8 +231,14 @@ class PagosTest(TestCase):
 
     def test_el_aviso_se_puede_quitar_y_queda_en_la_bitacora(self):
         ficha = self.ficha()
-        self.avisar(ficha)
-        self.assertEqual(self.avisar(ficha, False).data["situacion"], "por_pagar")
+        # en ventanilla la clave es opcional: hay una persona que lo atiende
+        self.assertEqual(self.avisar(ficha, folio="<b>").status_code, 400)
+        r = self.avisar(ficha, folio="mban 02")
+        self.assertEqual(r.data["folio_ticket"], "MBAN02")
+        r = self.avisar(ficha, False)
+        self.assertEqual(
+            (r.data["situacion"], r.data["folio_ticket"]), ("por_pagar", "")
+        )
         eventos = Evento.objects.filter(accion="Anotó el aviso de una transferencia")
         self.assertEqual(
             {(e.usuario, e.objeto) for e in eventos}, {("sec", ficha["referencia"])}
@@ -302,22 +310,25 @@ class PagosTest(TestCase):
         )
         self.assertNotIn("alumno", r.data)  # nada de su persona
         r = self.como_alumno(ficha, forma="spei")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["folio"]))
+        r = self.como_alumno(ficha, **SPEI)
         self.assertEqual((r.status_code, r.data["situacion"]), (200, "por_rastrear"))
+        self.assertEqual(self.buscar(q="mban01"), [ficha["referencia"]])
         self.assertEqual(Pago.objects.count(), 0)
-        self.assertEqual(self.como_alumno(ficha, forma="spei").status_code, 400)
+        self.assertEqual(self.como_alumno(ficha, **SPEI).status_code, 400)
         evento = Evento.objects.get(accion="Avisó que ya pagó")
         self.assertEqual(
             (evento.usuario, evento.objeto, evento.detalle),
-            ("alumno 25059812", ficha["referencia"], "por SPEI"),
+            ("alumno 25059812", ficha["referencia"], "por SPEI MBAN01"),
         )
         self.confirmar(ficha)
         self.assertEqual(self.como_alumno(ficha).data["situacion"], "pagada")
-        self.assertEqual(self.como_alumno(ficha, forma="spei").status_code, 400)
+        self.assertEqual(self.como_alumno(ficha, **SPEI).status_code, 400)
 
     def test_el_alumno_sube_su_ticket_con_su_folio(self):
         ficha, cara = self.ficha(), data_url(imagen())
         for datos, falta in (
-            ({}, ["folio", "fotos"]),
+            ({}, ["folio"]),
             ({"folio": "T 1"}, ["fotos"]),
             ({"fotos": [cara]}, ["folio"]),
             ({"folio": "<b>", "fotos": [cara]}, ["folio"]),
@@ -334,7 +345,7 @@ class PagosTest(TestCase):
         self.assertEqual((r.data["folio_ticket"], len(r.data["fotos"])), ("T45", 2))
         self.assertEqual(self.buscar(q="T45"), [ficha["referencia"]])
         self.avisar(ficha, False)  # si se equivocó, puede avisar de nuevo
-        self.assertEqual(self.como_alumno(ficha, forma="spei").status_code, 200)
+        self.assertEqual(self.como_alumno(ficha, **SPEI).status_code, 200)
 
     def rechazar(self, ficha, motivo="La foto no se lee.", usuario=None):
         ruta = f"{RUTA}{ficha['id']}/rechazar/"
@@ -361,7 +372,7 @@ class PagosTest(TestCase):
             self.assertEqual((r.status_code, r.data["rechazo"]), (200, ""))
             self.assertEqual(FotoTicket.objects.count(), 2)
             self.rechazar(ficha)
-        self.como_alumno(ficha, forma="spei")
+        self.como_alumno(ficha, **SPEI)
         self.assertEqual(FotoTicket.objects.count(), 0)
         self.confirmar(ficha)
         self.assertEqual(self.rechazar(ficha).status_code, 400)
@@ -373,7 +384,7 @@ class PagosTest(TestCase):
             self.assertEqual(r.status_code, 404)
         self.encender(False)
         self.assertEqual(self.como_alumno(ficha).status_code, 404)
-        self.assertEqual(self.como_alumno(ficha, forma="spei").status_code, 404)
+        self.assertEqual(self.como_alumno(ficha, **SPEI).status_code, 404)
 
     # --- el documento que se libera con el pago -----------------------------
     def documento(self, alumno=None, usuario=None, **extra):
@@ -409,7 +420,7 @@ class PagosTest(TestCase):
         )
         espera = {"nombre": "Constancia", "listo": False}
         self.assertEqual(self.como_alumno(ficha).data["documento"], espera)
-        self.como_alumno(ficha, forma="spei")  # avisar no basta
+        self.como_alumno(ficha, **SPEI)  # avisar no basta
         self.assertEqual(self.descargar(ficha).status_code, 409)
 
         pago = self.confirmar(ficha).data["pagos"][0]["id"]

@@ -46,7 +46,8 @@ class Ficha(models.Model):
     vence = models.DateTimeField()
     # El alumno dijo que ya transfirió o trajo su ticket: falta encontrar el depósito.
     avisada = models.DateTimeField(null=True)
-    folio_ticket = models.CharField(max_length=40, blank=True)  # como lo escribió él
+    # El del ticket o, por SPEI, la clave de rastreo: como lo escribió él.
+    folio_ticket = models.CharField(max_length=40, blank=True)
     # Por qué no se aceptó su último aviso; lo lee el alumno y puede avisar otra vez.
     rechazo = models.CharField(max_length=300, blank=True)
     # El que hizo la secretaria: se libera con el pago y el alumno lo descarga.

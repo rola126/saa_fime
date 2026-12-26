@@ -250,7 +250,7 @@ class AvisoView(APIView):
             f"alumno {ficha.alumno.matricula}",
             "Avisó que ya pagó",
             ficha.referencia,
-            f"con ticket {datos['folio']}" if datos else "por SPEI",
+            f"{'con ticket' if 'fotos' in datos else 'por SPEI'} {datos['folio']}",
             request,
         )
         return self.get(request, codigo)

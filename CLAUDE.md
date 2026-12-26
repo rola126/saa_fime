@@ -17,7 +17,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   ya tiene uno igual de los últimos 30 días, y el permiso de caja para registrar pagos de otros.
 - **Ahora:** el módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1), por pasos. Hecho el 1, falta su visto bueno:
   conceptos y precios, fichas, y confirmar o anular a mano. El alumno avisa desde su celular, sin cuenta, con el QR o el código
-  de su ficha (`/avisar`): dice que fue por SPEI o sube la foto de su ticket, marcado con su nombre o su firma, y ve «en
+  de su ficha (`/avisar`): escribe la clave de rastreo de su SPEI o sube la foto de su ticket, marcado con su nombre o su firma, y ve «en
   revisión» hasta que una persona confirma o lo rechaza con su motivo; también puede avisar en la ventanilla de su
   secretaria. La constancia la hace antes la secretaria, «No pagada»; al confirmar se libera sola y el alumno la descarga ahí
   mismo. Banorte no deja poner referencia: los 15 dígitos son solo el número de ficha.
@@ -44,6 +44,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 
 - Se trabaja en `develop`: lo terminado se sube ahí siempre, sin volver a preguntar. `main` es una copia de `develop` que la
   persona pidió el 26 de diciembre de 2026: solo se actualiza cuando ella lo pida. Sin pull requests, a menos que los pida.
+- Nada está en producción, ni pasa ahí, hasta que la persona diga que está segura de que le gusta.
 - **El sistema de constancias en uso no se toca** (`Generador-de_Constancias_FIME`, se publica solo desde su `main`) hasta que
   la persona lo apruebe.
 - Nunca van a git: padrones y otros datos reales, respaldos, `.env`, contraseñas ni la cuenta de banco. En pruebas y

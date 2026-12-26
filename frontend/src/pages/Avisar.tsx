@@ -166,7 +166,7 @@ interface FormAvisoProps {
 }
 
 function FormAviso({ codigo, onAvisado }: FormAvisoProps) {
-  const [conTicket, setConTicket] = useState(false)
+  const [forma, setForma] = useState<'' | 'spei' | 'ticket'>('')
   const [folio, setFolio] = useState('')
   const [enfrente, setEnfrente] = useState('')
   const [atras, setAtras] = useState('')
@@ -188,55 +188,71 @@ function FormAviso({ codigo, onAvisado }: FormAvisoProps) {
     }
   }
 
+  function elegir(nueva: 'spei' | 'ticket') {
+    setForma(nueva)
+    setFolio('')
+    setErrores(SIN_ERRORES)
+  }
+
+  const conTicket = forma === 'ticket'
   return (
     <section>
       <h2>¿Cómo pagaste?</h2>
       <p className="ayuda">Si prefieres, avisa en la ventanilla de tu secretaria.</p>
       <div className="acciones">
         <button
-          className="btn"
+          className={forma === 'spei' ? 'btn' : 'btn secundario'}
+          aria-pressed={forma === 'spei'}
           disabled={enviando}
-          onClick={() => {
-            if (window.confirm('¿Ya hiciste la transferencia?')) void enviar({ forma: 'spei' })
-          }}
+          onClick={() => elegir('spei')}
         >
           Por SPEI, ya transferí
         </button>
         <button
           className={conTicket ? 'btn' : 'btn secundario'}
-          aria-expanded={conTicket}
+          aria-pressed={conTicket}
           disabled={enviando}
-          onClick={() => setConTicket(!conTicket)}
+          onClick={() => elegir('ticket')}
         >
           En ventanilla o practicaja, subo mi ticket
         </button>
       </div>
-      {conTicket && (
+      {forma && (
         <form
           className="edicion"
-          aria-label="Subir mi ticket"
+          aria-label="Avisar que ya pagué"
           onSubmit={(e) => {
             e.preventDefault()
-            void enviar({ forma: 'ticket', folio, fotos: [enfrente, atras].filter(Boolean) })
+            const fotos = [enfrente, atras].filter(Boolean)
+            void enviar(conTicket ? { forma, folio, fotos } : { forma, folio })
           }}
         >
-          <MarcarTicket id="marcar" />
+          {conTicket && <MarcarTicket id="marcar" />}
           <div className="edicion-campos">
-            <Cara etiqueta="Foto de enfrente" foto={enfrente} onFoto={setEnfrente} requerida />
-            <Cara
-              etiqueta="Foto de atrás, si ahí escribiste tu nombre"
-              foto={atras}
-              onFoto={setAtras}
-            />
+            {conTicket && (
+              <>
+                <Cara etiqueta="Foto de enfrente" foto={enfrente} onFoto={setEnfrente} requerida />
+                <Cara
+                  etiqueta="Foto de atrás, si ahí escribiste tu nombre"
+                  foto={atras}
+                  onFoto={setAtras}
+                />
+              </>
+            )}
             <Campo
-              etiqueta="Folio del ticket"
-              ayuda="Es el número que el banco imprime en tu ticket."
+              etiqueta={conTicket ? 'Folio del ticket' : 'Clave de rastreo'}
+              ayuda={
+                conTicket
+                  ? 'Es el número que el banco imprime en tu ticket.'
+                  : 'Viene en el comprobante de tu transferencia. Si tu banco también es Banorte, escribe el folio.'
+              }
               error={errores.campos.folio}
             >
               <input
                 value={folio}
                 maxLength={40}
                 autoComplete="off"
+                spellCheck={false}
                 onChange={(e) => setFolio(e.target.value)}
                 required
               />
@@ -249,7 +265,7 @@ function FormAviso({ codigo, onAvisado }: FormAvisoProps) {
           )}
           <div className="acciones">
             <button className="btn" disabled={enviando}>
-              {enviando ? 'Enviando…' : 'Enviar mi ticket'}
+              {enviando ? 'Enviando…' : conTicket ? 'Enviar mi ticket' : 'Avisar que ya pagué'}
             </button>
           </div>
         </form>

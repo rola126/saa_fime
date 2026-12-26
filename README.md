@@ -453,13 +453,13 @@ Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siemp
    nunca se repite; es solo de la facultad, porque Banorte no lo captura. Vence a las 72 horas (las inscripciones, a los 5 días
    hábiles; no se descuentan los festivos).
 3. El alumno paga y avisa desde su celular, **sin cuenta**: escanea el código QR de su ficha o entra a `/avisar` y escribe el
-   código de 12 letras y números que viene junto. Dice que fue por SPEI, o sube la foto de su ticket con el folio; el ticket
-   lleva atrás su nombre y matrícula, o su firma por enfrente. Ahí mismo ve si su pago ya quedó. Con ese código no se ve su
-   nombre ni sus fotos, y nada se da por pagado. También puede ir a la ventanilla de su secretaria, que anota el aviso o sube
-   las fotos (hasta 4 por ficha; solo las ve quien entra a Pagos). La ficha queda **por rastrear**, aunque venza mientras
-   tanto.
+   código de 12 letras y números que viene junto. Si fue por SPEI, escribe su clave de rastreo; si no, sube la foto de su
+   ticket con el folio. El ticket lleva atrás su nombre y matrícula, o su firma por enfrente. Ahí mismo ve si su pago ya
+   quedó. Con ese código no se ve su nombre ni sus fotos, y nada se da por pagado. También puede ir a la ventanilla de su
+   secretaria, que anota el aviso (con la clave, si la trae) o sube las fotos (hasta 4 por ficha; solo las ve quien entra a
+   Pagos). La ficha queda **por rastrear**, aunque venza mientras tanto.
 4. Quien tenga el permiso «Confirmar pagos» busca el depósito en el estado de cuenta y escribe el folio del ticket o la clave
-   de rastreo, fecha y monto. Si el alumno subió su ticket, el folio ya viene puesto para compararlo. Si pagó tarde u otra
+   de rastreo, fecha y monto. El que dio el alumno ya viene puesto, para compararlo. Si pagó tarde u otra
    cantidad, hay que decir por qué se acepta.
    Si el aviso no se puede validar, lo **rechaza** con un motivo de la lista o escrito a mano: el alumno lo lee en la misma
    página y puede avisar otra vez. Sus fotos nuevas reemplazan a las rechazadas.
@@ -525,8 +525,8 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/mantenimiento/`, `GET /api/mantenimiento/{id}/` | Fallas: listar, reportar y ver con su historial |
 | `POST /api/mantenimiento/{id}/atender/` | **Quien atiende mantenimiento**: `estado`, `responsable`, `nota` (obligatoria para cerrar) |
 | `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`), hacer, ver e imprimir |
-| `POST /api/pagos/fichas/{id}/avisar/` | `avisada`: el alumno dice que ya transfirió (o se quita el aviso) |
-| `GET/POST /api/pagos/avisos/{codigo}/` | **Sin sesión**, con el código de la ficha: en qué va, y avisar: `forma` (`spei` o `ticket`), y con ticket, `folio` y `fotos` (1 o 2). Una sola vez |
+| `POST /api/pagos/fichas/{id}/avisar/` | `avisada`: el alumno dice que ya transfirió (o se quita el aviso), y `folio`: su clave de rastreo si la trae |
+| `GET/POST /api/pagos/avisos/{codigo}/` | **Sin sesión**, con el código de la ficha: en qué va, y avisar: `forma` (`spei` o `ticket`), `folio` (el del ticket o la clave de rastreo) y, con ticket, `fotos` (1 o 2). Una sola vez |
 | `GET /api/pagos/avisos/{codigo}/documento/` | **Sin sesión**: el PDF del documento de esa ficha, solo si ya está pagada |
 | `GET/POST /api/pagos/fichas/{id}/documento/` | Qué documentos «No pagados» de ese alumno se pueden entregar, y elegir uno (`documento`: su código, o nulo para quitarlo) |
 | `POST /api/pagos/fichas/{id}/fotos/`, `GET/DELETE …/fotos/{foto}/` | Foto del ticket del banco (`foto` en base64); no se quita si el pago ya está confirmado |

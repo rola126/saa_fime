@@ -581,7 +581,7 @@ export interface FichaDePago {
   vence: string
   /** Cuándo avisó el alumno que ya pagó, o se subió la foto de su ticket. */
   avisada: string | null
-  /** El que escribió el alumno al subir su ticket. */
+  /** El del ticket o la clave de rastreo que dio el alumno. */
   folio_ticket: string
   /** Por qué no se aceptó su último aviso. */
   rechazo: string

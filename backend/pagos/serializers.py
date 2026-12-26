@@ -104,12 +104,6 @@ class NuevaFichaSerializer(serializers.Serializer):
     )
 
 
-class AvisoSerializer(serializers.Serializer):
-    """Si el alumno avisó que ya transfirió; ``false`` lo quita."""
-
-    avisada = serializers.BooleanField()
-
-
 class FolioField(serializers.RegexField):
     """Folio o clave de rastreo, escrito siempre igual: sin espacios y en mayúsculas.
 
@@ -123,6 +117,16 @@ class FolioField(serializers.RegexField):
     def to_internal_value(self, data):
         """Lo deja en su forma única."""
         return super().to_internal_value(data).replace(" ", "").upper()
+
+
+class AvisoSerializer(serializers.Serializer):
+    """Si el alumno avisó que ya transfirió, y su clave de rastreo si la trae.
+
+    ``false`` quita el aviso.
+    """
+
+    avisada = serializers.BooleanField()
+    folio = FolioField(required=False)
 
 
 class FotoField(serializers.CharField):
@@ -168,23 +172,22 @@ class AvisoPublicoSerializer(serializers.ModelSerializer):
 
 
 class AvisoAlumnoSerializer(serializers.Serializer):
-    """«Fue por SPEI» no lleva nada más; «subo mi ticket», su folio y sus caras."""
+    """Por SPEI, su clave de rastreo; con ticket, su folio y sus caras.
+
+    Banorte no captura la referencia: sin ese dato, dos pagos iguales no se distinguen.
+    """
 
     forma = serializers.ChoiceField(["spei", "ticket"])
-    folio = FolioField(required=False)
+    folio = FolioField()
     fotos = serializers.ListField(child=FotoField(), required=False, max_length=2)
 
     def validate(self, datos):
-        """Sin foto o sin folio no se puede validar un ticket."""
+        """Sin foto no se puede validar un ticket."""
         if datos.pop("forma") == "spei":
-            return {}
-        faltan = {
-            campo: "Hace falta para revisar tu ticket."
-            for campo in ("folio", "fotos")
-            if not datos.get(campo)
-        }
-        if faltan:
-            raise serializers.ValidationError(faltan)
+            return {"folio": datos["folio"]}
+        if not datos.get("fotos"):
+            msg = "Hace falta para revisar tu ticket."
+            raise serializers.ValidationError({"fotos": msg})
         return datos
 
 

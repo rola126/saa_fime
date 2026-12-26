@@ -79,12 +79,13 @@ def crear_ficha(alumno: Alumno, concepto: Concepto, usuario) -> Ficha:
     )
 
 
-def anotar_aviso(ficha: Ficha, avisada: bool) -> None:
+def anotar_aviso(ficha: Ficha, avisada: bool, folio: str = "") -> None:
     """El alumno dijo que ya transfirió (o fue un error). No da nada por pagado."""
     if ficha.pago:
         raise ValidationError({"detail": "Esta ficha ya estaba pagada."})
     ficha.avisada = timezone.now() if avisada else None
-    ficha.folio_ticket = ficha.rechazo = ""
+    ficha.folio_ticket = folio if avisada else ""
+    ficha.rechazo = ""
     ficha.save(update_fields=["avisada", "folio_ticket", "rechazo"])
 
 
@@ -100,16 +101,13 @@ def rechazar_aviso(ficha: Ficha, motivo: str) -> None:
 
 
 @transaction.atomic
-def avisar_alumno(ficha: Ficha, *, folio: str = "", fotos: list[bytes] = ()) -> None:
+def avisar_alumno(ficha: Ficha, *, folio: str, fotos: list[bytes] = ()) -> None:
     """El alumno avisa desde su celular: por SPEI, o con su ticket. Una sola vez."""
     ficha = Ficha.objects.select_for_update().get(pk=ficha.pk)
     if ficha.avisada:
         raise ValidationError({"detail": "Ya habías avisado: lo estamos revisando."})
-    anotar_aviso(ficha, True)
+    anotar_aviso(ficha, True, folio)
     ficha.fotos.all().delete()  # las de un aviso rechazado: estas las reemplazan
-    if folio:
-        ficha.folio_ticket = folio
-        ficha.save(update_fields=["folio_ticket"])
     for foto in fotos:
         agregar_foto(ficha, foto)
 

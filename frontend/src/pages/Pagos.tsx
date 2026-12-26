@@ -348,10 +348,13 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
     recargar,
   } = useDatos<FichaDePago>(`/pagos/fichas/${id}/`, 'No se encontró esta ficha.')
   const [errorAccion, setErrorAccion] = useState('')
+  const [anotando, setAnotando] = useState(false)
+  const [clave, setClave] = useState('')
 
   async function anotarAviso(avisada: boolean) {
+    setErrorAccion('')
     try {
-      await api.post(`/pagos/fichas/${id}/avisar/`, { avisada })
+      await api.post(`/pagos/fichas/${id}/avisar/`, { avisada, ...(clave && { folio: clave }) })
       onGuardada(avisada ? 'Anotado: ya está en «Por rastrear».' : 'Se quitó el aviso.')
     } catch (e) {
       setErrorAccion(primerMensaje(e))
@@ -397,11 +400,42 @@ function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
               </button>
             )}
             {f.situacion !== 'pagada' && (
-              <button className="btn secundario" onClick={() => void anotarAviso(!f.avisada)}>
+              <button
+                className="btn secundario"
+                aria-expanded={f.avisada ? undefined : anotando}
+                onClick={() => (f.avisada ? void anotarAviso(false) : setAnotando(!anotando))}
+              >
                 {f.avisada ? 'Quitar el aviso' : 'Avisó que ya transfirió'}
               </button>
             )}
           </p>
+          {anotando && !f.avisada && (
+            <form
+              className="edicion"
+              aria-label="Anotar la transferencia"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void anotarAviso(true)
+              }}
+            >
+              <Campo
+                etiqueta="Clave de rastreo, si la trae"
+                ayuda="Viene en el comprobante de la transferencia. Sirve para no confundir dos pagos iguales."
+              >
+                <input
+                  value={clave}
+                  maxLength={40}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(e) => setClave(e.target.value)}
+                  autoFocus
+                />
+              </Campo>
+              <div className="acciones">
+                <button className="btn">Anotar el aviso</button>
+              </div>
+            </form>
+          )}
           {errorAccion && (
             <p className="error" role="alert">
               {errorAccion}
@@ -474,7 +508,7 @@ function FormConfirmar({ ficha, onGuardada }: FormFichaProps) {
       <div className="edicion-campos">
         <Campo
           etiqueta="Folio del ticket o clave de rastreo"
-          ayuda={ficha.folio_ticket && 'Lo escribió el alumno: compáralo con el estado de cuenta.'}
+          ayuda={ficha.folio_ticket && 'Lo dio el alumno: compáralo con el estado de cuenta.'}
           error={errores.campos.clave}
         >
           <input

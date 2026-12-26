@@ -172,21 +172,29 @@ describe('Fichas de pago', () => {
     ])
   })
 
-  it('por transferencia el alumno solo avisa: queda por rastrear, y se puede quitar', async () => {
-    perfil = { modulos: ['pagos'], permisos: NADA } // cualquiera lo anota
-    const enviadas = abrir('/pagos/1')
-    fireEvent.click(await screen.findByRole('button', { name: 'Avisó que ya transfirió' }))
-    await screen.findByText('Anotado: ya está en «Por rastrear».')
-    cleanup()
-    abrir('/pagos/1', { ...FICHA, situacion: 'por_rastrear', avisada: '2026-12-21T16:00:00Z' })
-    const panel = within(await screen.findByRole('dialog', { name: 'Ana Peña' }))
-    const pasos = panel.getAllByRole('listitem').filter((li) => li.closest('.circuito'))
-    expect(pasos.map((li) => li.className)).toEqual(['cerrado', 'cerrado', 'abierto', 'apagado'])
-    expect(pasos[2]).toHaveTextContent('Falta encontrar el depósito')
-    expect(panel.queryByRole('button', { name: 'Imprimir la ficha' })).not.toBeInTheDocument()
-    expect(panel.getByRole('button', { name: 'Quitar el aviso' })).toBeInTheDocument()
-    expect(enviadas).toEqual([{ ruta: '/pagos/fichas/1/avisar/', cuerpo: { avisada: true } }])
-  })
+  it.each([
+    ['', { avisada: true }],
+    ['MBAN01', { avisada: true, folio: 'MBAN01' }],
+  ])(
+    'en ventanilla se anota la transferencia, con su clave si la trae: %s',
+    async (clave, cuerpo) => {
+      perfil = { modulos: ['pagos'], permisos: NADA } // cualquiera lo anota
+      const enviadas = abrir('/pagos/1')
+      fireEvent.click(await screen.findByRole('button', { name: 'Avisó que ya transfirió' }))
+      escribir('Clave de rastreo, si la trae', clave)
+      fireEvent.click(screen.getByRole('button', { name: 'Anotar el aviso' }))
+      await screen.findByText('Anotado: ya está en «Por rastrear».')
+      cleanup()
+      abrir('/pagos/1', { ...FICHA, situacion: 'por_rastrear', avisada: '2026-12-21T16:00:00Z' })
+      const panel = within(await screen.findByRole('dialog', { name: 'Ana Peña' }))
+      const pasos = panel.getAllByRole('listitem').filter((li) => li.closest('.circuito'))
+      expect(pasos.map((li) => li.className)).toEqual(['cerrado', 'cerrado', 'abierto', 'apagado'])
+      expect(pasos[2]).toHaveTextContent('Falta encontrar el depósito')
+      expect(panel.queryByRole('button', { name: 'Imprimir la ficha' })).not.toBeInTheDocument()
+      expect(panel.getByRole('button', { name: 'Quitar el aviso' })).toBeInTheDocument()
+      expect(enviadas).toEqual([{ ruta: '/pagos/fichas/1/avisar/', cuerpo }])
+    },
+  )
 
   it('sube la foto del ticket con sus indicaciones y sigue en la ficha', async () => {
     perfil = { modulos: ['pagos'], permisos: NADA }
@@ -285,7 +293,7 @@ describe('Fichas de pago', () => {
     abrir('/pagos/1', { ...FICHA, situacion: 'por_rastrear', folio_ticket: 'T45' })
     const folio = await screen.findByLabelText('Folio del ticket o clave de rastreo')
     expect(folio).toHaveValue('T45')
-    expect(screen.getByText(/Lo escribió el alumno/)).toBeInTheDocument()
+    expect(screen.getByText(/Lo dio el alumno/)).toBeInTheDocument()
   })
 
   it('desde Inicio se llega directo a lo que falta rastrear', async () => {

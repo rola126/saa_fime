@@ -30,8 +30,9 @@ cuando haya tres o cuatro con datos reales.
 **Primera versión:** lo que hace el personal, y que el alumno avise que ya pagó. Lo demás del alumno espera al portal.
 
 **Cómo se confirma** (lo decidió la persona el 26 de diciembre de 2026): el banco no manda nada. La facultad sube el estado de
-cuenta y coteja contra él y contra los tickets en físico que traen los alumnos. Por SPEI no hay ticket: el alumno solo avisa
-que ya lo hizo y la persona lo rastrea. Siempre confirma una persona.
+cuenta y coteja contra él y contra los tickets en físico que traen los alumnos. Por SPEI no hay ticket: el alumno avisa con
+su clave de rastreo y la persona lo rastrea; sin ella, dos transferencias iguales el mismo día no se distinguen. Siempre
+confirma una persona.
 
 **Sin referencia en el banco** (la persona lo confirmó con Banorte el 26 de diciembre de 2026): no dejan ponerla. La ficha solo
 trae la CLABE y la cuenta: SPEI, o ventanilla o practicaja. Los 15 dígitos quedan como **número de ficha**, de uso interno. El
@@ -47,7 +48,7 @@ paso 2 no puede buscar por ese número: tendrá que proponer por monto, fecha y 
 salen junto a donde se sube la foto y en la ficha impresa.
 
 **Aviso del alumno** (lo pidió la persona el 26 de diciembre de 2026, para validar más rápido): con el QR o el código de su
-ficha abre `/avisar`, sin cuenta, y dice que fue por SPEI o sube su ticket con el folio. Se le contesta «en revisión», nunca
+ficha abre `/avisar`, sin cuenta, y escribe la clave de rastreo de su SPEI o sube su ticket con el folio. Se le contesta «en revisión», nunca
 «pagado», hasta que una persona confirma. El código es al azar porque el número de ficha se puede adivinar. También puede
 avisar en la ventanilla de su secretaria. Si no se puede validar, se rechaza con un motivo (de una lista o escrito a mano), el
 alumno lo lee ahí y avisa otra vez.
@@ -91,9 +92,8 @@ pagar). Van separados porque quien confirma el pago no debería ser quien entreg
 - Propuesta, sin confirmar con la persona: si en Trámites se escribe **a mano** como recibo una referencia de este módulo,
   comprobar que esté pagada y que sea de ese alumno.
 
-**Por confirmar:** si al alumno que pagó por SPEI se le pide su clave de rastreo, porque dos transferencias iguales el mismo
-día no se distinguen; si el recibo necesita formato
-oficial o factura; qué pasa con las becas; quién suple a quien confirma los pagos.
+**Por confirmar:** si el recibo necesita formato oficial o factura; qué pasa con las becas; quién suple a quien confirma los
+pagos.
 
 ## 2. Extracurriculares
 
