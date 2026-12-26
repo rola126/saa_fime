@@ -129,8 +129,16 @@ export const api = {
       throw new ApiError(r.status, (await r.json().catch(() => ({}))) as Record<string, unknown>)
     return r.blob()
   },
-  /** Petición pública sin credenciales (verificación). */
-  async publico<T>(ruta: string): Promise<T> {
-    return leer<T>(await fetch(`${BASE}${ruta}`))
+  /** Petición pública sin credenciales; con `cuerpo`, por POST. */
+  async publico<T>(ruta: string, cuerpo?: unknown): Promise<T> {
+    const init =
+      cuerpo === undefined
+        ? undefined
+        : {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cuerpo),
+          }
+    return leer<T>(await fetch(`${BASE}${ruta}`, init))
   },
 }

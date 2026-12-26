@@ -579,10 +579,20 @@ export interface FichaDePago {
   monto: string
   creada: string
   vence: string
-  /** Cuándo avisó el alumno que ya transfirió; no trae recibo. */
+  /** Cuándo avisó el alumno que ya pagó, o se subió la foto de su ticket. */
   avisada: string | null
+  /** El que escribió el alumno al subir su ticket. */
+  folio_ticket: string
   situacion: SituacionFicha
   creada_por: string
   /** Del más reciente al más antiguo. */
   pagos: PagoDeFicha[]
+  /** Las fotos de su ticket; cada una se pide aparte. */
+  fotos: number[]
 }
+
+/** Lo que ve el alumno de su ficha, sin cuenta. */
+export type AvisoDePago = Pick<
+  FichaDePago,
+  'referencia' | 'concepto' | 'monto' | 'vence' | 'avisada' | 'situacion'
+>

@@ -1,29 +1,34 @@
 """API de pagos (prefijo ``/api/pagos/``)."""
 
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from acceso.bitacora import anotar
+from acceso.modulos import encendidos
 from constancias.gestion import busca_nombre
-from constancias.models import Alumno, permisos_de
+from constancias.models import Alumno, normalizar_codigo, permisos_de
 from constancias.permissions import EsAdministrador
 
 from . import services
 from .ficha import cuenta_configurada, generar_ficha
-from .models import Concepto, Ficha, Pago
+from .models import Concepto, Ficha, FotoTicket, Pago
 from .serializers import (
     AlumnoSerializer,
     AnularSerializer,
+    AvisoAlumnoSerializer,
+    AvisoPublicoSerializer,
     AvisoSerializer,
     ConceptoSerializer,
     ConfirmarSerializer,
     FichaSerializer,
+    FotoSerializer,
     NuevaFichaSerializer,
 )
 
@@ -71,7 +76,12 @@ class FichaViewSet(
         """Todas; en la lista, las que se buscan."""
         qs = Ficha.objects.select_related(
             "alumno", "concepto", "creada_por"
-        ).prefetch_related("pagos__confirmado_por", "pagos__anulado_por")
+        ).prefetch_related(
+            "pagos__confirmado_por",
+            "pagos__anulado_por",
+            # solo cuáles hay: los bytes se piden aparte
+            Prefetch("fotos", FotoTicket.objects.defer("imagen")),
+        )
         if self.action != "list":
             return qs
         params = self.request.query_params
@@ -83,6 +93,7 @@ class FichaViewSet(
                 | Q(alumno__matricula__icontains=texto)
                 | busca_nombre("alumno__nombre", texto)
                 | Q(pk__in=depositos.values("ficha"))
+                | Q(folio_ticket__iexact=junto)
             )
         pagada = Exists(Pago.objects.filter(ficha=OuterRef("pk"), anulado=None))
         ahora = timezone.now()
@@ -118,7 +129,10 @@ class FichaViewSet(
             motivo = "Faltan los datos de la cuenta de banco. Avísale al administrador."
         if motivo:
             return Response({"detail": motivo}, status=status.HTTP_409_CONFLICT)
-        respuesta = HttpResponse(generar_ficha(ficha), content_type="application/pdf")
+        respuesta = HttpResponse(
+            generar_ficha(ficha, request.build_absolute_uri("/avisar")),
+            content_type="application/pdf",
+        )
         nombre = f"ficha-{ficha.referencia}.pdf"
         respuesta["Content-Disposition"] = f'inline; filename="{nombre}"'
         return respuesta
@@ -130,6 +144,25 @@ class FichaViewSet(
         entrada.is_valid(raise_exception=True)
         services.anotar_aviso(self.get_object(), **entrada.validated_data)
         return self._respuesta(pk)
+
+    @action(detail=True, methods=["post"])
+    def fotos(self, request, pk=None):
+        """Sube una cara del ticket."""
+        entrada = FotoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        services.agregar_foto(self.get_object(), entrada.validated_data["foto"])
+        return self._respuesta(pk, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["get", "delete"], url_path=r"fotos/(?P<foto>\d+)")
+    def foto(self, request, pk=None, foto=None):
+        """La imagen de un ticket, o quitarla si se subió por error."""
+        encontrada = get_object_or_404(FotoTicket, pk=foto, ficha=pk)
+        if request.method == "DELETE":
+            services.quitar_foto(encontrada)
+            return self._respuesta(pk)
+        respuesta = HttpResponse(bytes(encontrada.imagen), content_type="image/jpeg")
+        respuesta["Cache-Control"] = "private, no-store"
+        return respuesta
 
     @action(detail=True, methods=["post"], permission_classes=[ConfirmaPagos])
     def confirmar(self, request, pk=None):
@@ -157,3 +190,41 @@ class AlumnoView(APIView):
         """Solo su matrícula y su nombre."""
         alumno = get_object_or_404(Alumno, matricula=matricula)
         return Response(AlumnoSerializer(alumno).data)
+
+
+class AvisoView(APIView):
+    """Sin cuenta: con el código de su ficha, el alumno avisa que pagó y ve cómo va.
+
+    El código no se puede adivinar y aquí nada se da por pagado.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes: list = []
+
+    def _ficha(self, codigo) -> Ficha:
+        """La de ese código, si el módulo está encendido."""
+        fichas = (
+            Ficha.objects.all() if "pagos" in encendidos() else Ficha.objects.none()
+        )
+        return get_object_or_404(fichas, codigo=normalizar_codigo(codigo))
+
+    def get(self, request, codigo):
+        """Qué paga y en qué va."""
+        return Response(AvisoPublicoSerializer(self._ficha(codigo)).data)
+
+    def post(self, request, codigo):
+        """Avisa que fue por SPEI, o manda su ticket."""
+        ficha = self._ficha(codigo)
+        entrada = AvisoAlumnoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        services.avisar_alumno(ficha, **datos)
+        # Sin sesión, la bitácora no lo anota sola.
+        anotar(
+            f"alumno {ficha.alumno.matricula}",
+            "Avisó que ya pagó",
+            ficha.referencia,
+            f"con ticket {datos['folio']}" if datos else "por SPEI",
+            request,
+        )
+        return self.get(request, codigo)

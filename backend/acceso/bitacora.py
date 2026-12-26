@@ -22,6 +22,8 @@ ACCIONES = {
     ("solicitud-atender", "POST"): "Registró avance de una falla",
     ("ficha-list", "POST"): "Hizo una ficha de pago",
     ("ficha-avisar", "POST"): "Anotó el aviso de una transferencia",
+    ("ficha-fotos", "POST"): "Subió la foto de un ticket",
+    ("ficha-foto", "DELETE"): "Quitó la foto de un ticket",
     ("ficha-confirmar", "POST"): "Confirmó un pago",
     ("ficha-anular", "POST"): "Anuló la confirmación de un pago",
     ("concepto-list", "POST"): "Creó un concepto de pago",
@@ -66,7 +68,7 @@ SIN_ANOTAR = {
     "admin:logout",
 }
 LECTURAS = {"reporte-excel"}  # sacan muchos datos de una vez
-OCULTOS = {"password", "csrfmiddlewaretoken"}
+OCULTOS = {"password", "csrfmiddlewaretoken", "foto"}  # una foto son miles de letras
 NOMBRES = ("folio", "referencia", "codigo", "username", "nombre", "etiqueta", "cargo")
 
 

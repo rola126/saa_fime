@@ -10,6 +10,7 @@ import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
 import type { Contacto, Paso } from '../components/Circuito'
+import FotosTicket from '../components/FotosTicket'
 import Paginacion from '../components/Paginacion'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
@@ -94,18 +95,21 @@ function pasosDe(f: FichaDePago): Paso[] {
       ),
     })),
   ]
-  if (f.avisada)
-    pasos.splice(1, 0, {
+  if (f.avisada) {
+    const aviso = new Date(f.avisada)
+    const antes = f.pagos.filter((p) => new Date(p.confirmado) < aviso).length
+    pasos.splice(1 + antes, 0, {
       contacto: 'cerrado',
-      titulo: 'Avisó que ya transfirió',
+      titulo: f.fotos.length ? 'Avisó que pagó, con su ticket' : 'Avisó que ya transfirió',
       contenido: <p className="ayuda">{conHora(f.avisada)}</p>,
     })
+  }
   if (f.situacion !== 'pagada')
     pasos.push({
       contacto: CONTACTOS[f.situacion][1],
       titulo: {
         por_pagar: 'Falta confirmar el pago',
-        por_rastrear: 'Falta encontrar la transferencia',
+        por_rastrear: 'Falta encontrar el depósito',
         vencida: 'Venció sin pago',
       }[f.situacion],
       contenido: <p className="ayuda">{plazo(f)}</p>,
@@ -149,13 +153,13 @@ export default function Pagos() {
         </Link>
       </div>
       <p className="ayuda">
-        El alumno paga con su ficha y trae el recibo del banco; si fue por transferencia, solo
-        avisa. La ficha queda pagada cuando alguien encuentra el depósito y lo confirma aquí.
+        El alumno paga y avisa desde su celular con el código de su ficha: fue por SPEI, o sube su
+        ticket. La ficha queda pagada cuando alguien encuentra el depósito y lo confirma aquí.
       </p>
       <div className="herramientas">
         <input
           type="search"
-          placeholder="Nombre, matrícula, referencia o folio del recibo"
+          placeholder="Nombre, matrícula, referencia o folio del ticket"
           aria-label="Buscar fichas"
           value={busqueda}
           onChange={(e) => {
@@ -194,7 +198,7 @@ export default function Pagos() {
                 <span>
                   <Situacion de={f.situacion} />
                   {f.situacion === 'por_rastrear' && f.avisada
-                    ? `Avisó ${haceCuanto(f.avisada)}`
+                    ? `Avisó ${haceCuanto(f.avisada)}, ${f.fotos.length ? 'con ticket' : 'por SPEI'}`
                     : f.situacion !== 'pagada' && plazo(f)}
                 </span>
                 <span className="ayuda">{f.referencia}</span>
@@ -227,6 +231,7 @@ export default function Pagos() {
         <Ficha
           key={id}
           id={id}
+          onCambio={recargar}
           confirma={perfil?.es_admin || perfil?.permisos?.confirma_pagos === true}
           onGuardada={guardada}
           onCerrar={cerrar}
@@ -322,16 +327,19 @@ function FormNueva({ onHecha, onCancelar }: FormNuevaProps) {
 interface FichaProps {
   id: string
   confirma: boolean
+  /** Cambió, pero el panel sigue abierto. */
+  onCambio: () => void
   onGuardada: (aviso: string) => void
   onCerrar: () => void
 }
 
 /** La ficha con su recorrido y, para quien confirma, el cotejo del depósito. */
-function Ficha({ id, confirma, onGuardada, onCerrar }: FichaProps) {
-  const { datos: f, error } = useDatos<FichaDePago>(
-    `/pagos/fichas/${id}/`,
-    'No se encontró esta ficha.',
-  )
+function Ficha({ id, confirma, onCambio, onGuardada, onCerrar }: FichaProps) {
+  const {
+    datos: f,
+    error,
+    recargar,
+  } = useDatos<FichaDePago>(`/pagos/fichas/${id}/`, 'No se encontró esta ficha.')
   const [errorAccion, setErrorAccion] = useState('')
 
   async function anotarAviso(avisada: boolean) {
@@ -387,6 +395,13 @@ function Ficha({ id, confirma, onGuardada, onCerrar }: FichaProps) {
               {errorAccion}
             </p>
           )}
+          <FotosTicket
+            ficha={f}
+            onCambio={() => {
+              recargar()
+              onCambio()
+            }}
+          />
           <Circuito pasos={pasosDe(f)} />
           {confirma && !vigente && <FormConfirmar ficha={f} onGuardada={onGuardada} />}
           {confirma && vigente && (
@@ -404,7 +419,12 @@ interface FormFichaProps {
 }
 
 function FormConfirmar({ ficha, onGuardada }: FormFichaProps) {
-  const [datos, setDatos] = useState({ clave: '', fecha: '', monto: '', motivo: '' })
+  const [datos, setDatos] = useState({
+    clave: ficha.folio_ticket,
+    fecha: '',
+    monto: '',
+    motivo: '',
+  })
   const [errores, setErrores] = useState(SIN_ERRORES)
   const [guardando, setGuardando] = useState(false)
   const poner = (cambio: Partial<typeof datos>) => setDatos({ ...datos, ...cambio })
@@ -439,10 +459,14 @@ function FormConfirmar({ ficha, onGuardada }: FormFichaProps) {
       <h4>Confirmar el pago</h4>
       <p className="ayuda">
         Busca el depósito en el estado de cuenta y copia de ahí estos tres datos. Si fue por
-        transferencia no hace falta recibo: escribe su clave de rastreo.
+        transferencia no hace falta ticket: escribe su clave de rastreo.
       </p>
       <div className="edicion-campos">
-        <Campo etiqueta="Folio del recibo o clave de rastreo" error={errores.campos.clave}>
+        <Campo
+          etiqueta="Folio del ticket o clave de rastreo"
+          ayuda={ficha.folio_ticket && 'Lo escribió el alumno: compáralo con el estado de cuenta.'}
+          error={errores.campos.clave}
+        >
           <input
             value={datos.clave}
             maxLength={40}

@@ -1,0 +1,112 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AvisoDePago } from '../api/types'
+import Avisar from '../pages/Avisar'
+
+vi.mock('../api/foto', () => ({
+  TICKET_LADO_MAX: 1600,
+  MENSAJE_FOTO_ILEGIBLE: 'No es una imagen.',
+  reducirFoto: (archivo: File, lado: number) =>
+    archivo.type === 'image/jpeg'
+      ? Promise.resolve(`data:image/jpeg;base64,${archivo.name}${lado}`)
+      : Promise.reject(new Error()),
+}))
+
+const FICHA: AvisoDePago = {
+  referencia: '260525059812013',
+  concepto: 'Constancia',
+  monto: '80.00',
+  vence: '2026-12-23T16:00:00Z',
+  avisada: null,
+  situacion: 'por_pagar',
+}
+const AVISADA: AvisoDePago = {
+  ...FICHA,
+  avisada: '2026-12-21T16:00:00Z',
+  situacion: 'por_rastrear',
+}
+
+const respuesta = (cuerpo: object, status = 200) => new Response(JSON.stringify(cuerpo), { status })
+
+/** Abre la página; el servidor contesta la ficha y, al avisar, `alAvisar`. */
+function abrir(ruta: string, ficha: Response, alAvisar = respuesta(AVISADA)) {
+  const enviados: unknown[] = []
+  const pedidas: string[] = []
+  vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+    pedidas.push(String(url))
+    if (init?.method !== 'POST') return Promise.resolve(ficha)
+    enviados.push(JSON.parse(init.body as string))
+    return Promise.resolve(alAvisar)
+  })
+  render(
+    <MemoryRouter initialEntries={[ruta]}>
+      <Routes>
+        <Route path="/avisar/:codigo?" element={<Avisar />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  return { enviados, pedidas }
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('El alumno avisa que ya pagó', () => {
+  it('con el código escrito llega a su ficha y dice que fue por SPEI', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const { enviados, pedidas } = abrir('/avisar', respuesta(FICHA))
+    fireEvent.change(screen.getByLabelText('Código de tu ficha de pago'), {
+      target: { value: 'abcd-efgh-jkmn' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar mi ficha' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Por SPEI, ya transferí' }))
+    // En revisión no es pagada, y ya no se puede avisar otra vez.
+    expect(await screen.findByText(/En revisión.*Todavía no es un comprobante/)).toBeInTheDocument()
+    expect(screen.queryByText('Encontramos tu pago')).toBeNull()
+    expect(screen.queryByRole('heading', { name: '¿Cómo pagaste?' })).toBeNull()
+    expect(enviados).toEqual([{ forma: 'spei' }])
+    expect(pedidas.every((p) => p.endsWith('/pagos/avisos/ABCDEFGHJKMN/'))).toBe(true)
+  })
+
+  it('sube su ticket con el folio; si algo está mal, se dice y no se pierde', async () => {
+    const { enviados } = abrir(
+      '/avisar/ABCDEFGHJKMN',
+      respuesta(FICHA),
+      respuesta({ folio: ['Escribe solo letras, números y guiones.'] }, 400),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'En ventanilla, subo mi ticket' }))
+    const elegir = (campo: HTMLElement, nombre: string, type: string) =>
+      fireEvent.change(campo, { target: { files: [new File(['x'], nombre, { type })] } })
+    const enfrente = screen.getByLabelText('Foto de enfrente')
+    expect(enfrente).toHaveAccessibleDescription(/por atrás.*matrícula.*por enfrente/)
+    elegir(enfrente, 'a', 'application/pdf')
+    expect(await screen.findByText('No es una imagen.')).toBeInTheDocument()
+    elegir(enfrente, 'a', 'image/jpeg')
+    elegir(screen.getByLabelText(/^Foto de atrás/), 'b', 'image/jpeg')
+    expect(await screen.findAllByRole('img', { name: /^Vista previa/ })).toHaveLength(2)
+    fireEvent.change(screen.getByLabelText('Folio del ticket'), { target: { value: 'T/45' } })
+    fireEvent.submit(screen.getByRole('form', { name: 'Subir mi ticket' }))
+    expect(await screen.findByText(/solo letras, números y guiones/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Folio del ticket')).toHaveValue('T/45')
+    expect(enviados).toEqual([
+      {
+        forma: 'ticket',
+        folio: 'T/45',
+        fotos: ['data:image/jpeg;base64,a1600', 'data:image/jpeg;base64,b1600'],
+      },
+    ])
+  })
+
+  it('una pagada ya no pide avisar', async () => {
+    abrir('/avisar/ABCDEFGHJKMN', respuesta({ ...FICHA, situacion: 'pagada' }))
+    expect(await screen.findByText('Encontramos tu pago')).toBeInTheDocument()
+    expect(screen.queryByText('Avisaste que ya pagaste')).toBeNull() // la confirmaron sin aviso
+    expect(screen.queryByRole('heading', { name: '¿Cómo pagaste?' })).toBeNull()
+  })
+
+  it('un código que no existe se dice, y se puede corregir', async () => {
+    abrir('/avisar/ABCD', respuesta({ detail: 'No encontrado.' }, 404))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/No encontramos/))
+    expect(screen.getByLabelText('Código de tu ficha de pago')).toHaveValue('ABCD')
+  })
+})

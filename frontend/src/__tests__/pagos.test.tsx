@@ -10,6 +10,16 @@ import Pagos from '../pages/Pagos'
 let perfil: Partial<Perfil>
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ perfil }) }))
 
+// Quien reduce la foto se prueba en foto.test.tsx: aquí solo importa a qué tamaño se pide.
+vi.mock('../api/foto', () => ({
+  TICKET_LADO_MAX: 1600,
+  MENSAJE_FOTO_ILEGIBLE: 'No es una imagen.',
+  reducirFoto: (archivo: File, lado: number) =>
+    archivo.type === 'image/jpeg'
+      ? Promise.resolve(`data:image/jpeg;base64,${lado}`)
+      : Promise.reject(new Error()),
+}))
+
 const NADA = { emite: false, cancela: false, ve_reportes: false, mantenimiento: false }
 const CAJA = { modulos: ['pagos'], permisos: { ...NADA, confirma_pagos: true } }
 const CONCEPTO = {
@@ -29,13 +39,16 @@ const FICHA: FichaDePago = {
   creada: '2026-12-20T16:00:00Z',
   vence: '2026-12-23T16:00:00Z',
   avisada: null,
+  folio_ticket: '',
   situacion: 'por_pagar',
   creada_por: 'sec1',
   pagos: [],
+  fotos: [],
 }
 const PAGADA: FichaDePago = {
   ...FICHA,
   situacion: 'pagada',
+  avisada: '2026-12-22T10:00:00Z',
   pagos: [
     {
       id: 9,
@@ -132,7 +145,7 @@ describe('Fichas de pago', () => {
     perfil = CAJA
     const enviadas = abrir('/pagos/1')
     await screen.findByLabelText('Monto depositado')
-    escribir('Folio del recibo o clave de rastreo', 'R-7')
+    escribir('Folio del ticket o clave de rastreo', 'R-7')
     escribir('Fecha del depósito', '2026-12-22')
     escribir('Monto depositado', '80')
     expect(screen.queryByLabelText(/No cuadra/)).not.toBeInTheDocument()
@@ -165,12 +178,54 @@ describe('Fichas de pago', () => {
     cleanup()
     abrir('/pagos/1', { ...FICHA, situacion: 'por_rastrear', avisada: '2026-12-21T16:00:00Z' })
     const panel = within(await screen.findByRole('dialog', { name: 'Ana Peña' }))
-    const pasos = panel.getAllByRole('listitem')
+    const pasos = panel.getAllByRole('listitem').filter((li) => li.closest('.circuito'))
     expect(pasos.map((li) => li.className)).toEqual(['cerrado', 'cerrado', 'abierto', 'apagado'])
-    expect(pasos[2]).toHaveTextContent('Falta encontrar la transferencia')
+    expect(pasos[2]).toHaveTextContent('Falta encontrar el depósito')
     expect(panel.queryByRole('button', { name: 'Imprimir la ficha' })).not.toBeInTheDocument()
     expect(panel.getByRole('button', { name: 'Quitar el aviso' })).toBeInTheDocument()
     expect(enviadas).toEqual([{ ruta: '/pagos/fichas/1/avisar/', cuerpo: { avisada: true } }])
+  })
+
+  it('sube la foto del ticket con sus indicaciones y sigue en la ficha', async () => {
+    perfil = { modulos: ['pagos'], permisos: NADA }
+    const enviadas = abrir('/pagos/1')
+    const campo = await screen.findByLabelText('Subir foto del ticket')
+    expect(campo).toHaveAccessibleDescription(/por atrás.*matrícula.*por enfrente, con la firma/)
+    const elegir = (tipo: string) =>
+      fireEvent.change(campo, { target: { files: [new File(['x'], 'ticket', { type: tipo })] } })
+    elegir('application/pdf')
+    expect(await screen.findByText('No es una imagen.')).toBeInTheDocument()
+    elegir('image/jpeg')
+    await waitFor(() =>
+      expect(enviadas).toEqual([
+        { ruta: '/pagos/fichas/1/fotos/', cuerpo: { foto: 'data:image/jpeg;base64,1600' } },
+      ]),
+    )
+    expect(screen.getByRole('dialog', { name: 'Ana Peña' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['por_rastrear', FICHA, 1],
+    ['pagada', PAGADA, 0],
+  ] as const)(
+    '%s: se ve su foto; solo se quita si falta confirmar',
+    async (situacion, f, quitar) => {
+      perfil = CAJA
+      URL.createObjectURL = vi.fn(() => 'blob:ticket')
+      URL.revokeObjectURL = vi.fn()
+      abrir('/pagos/1', { ...f, situacion, fotos: [7] })
+      const imagen = await screen.findByRole('img', { name: /Foto 1 del ticket/ })
+      expect(imagen.closest('a')).toHaveAttribute('href', 'blob:ticket')
+      expect(screen.queryAllByRole('button', { name: 'Quitar la foto 1' })).toHaveLength(quitar)
+    },
+  )
+
+  it('trae puesto el folio que escribió el alumno, para compararlo', async () => {
+    perfil = CAJA
+    abrir('/pagos/1', { ...FICHA, situacion: 'por_rastrear', folio_ticket: 'T45' })
+    const folio = await screen.findByLabelText('Folio del ticket o clave de rastreo')
+    expect(folio).toHaveValue('T45')
+    expect(screen.getByText(/Lo escribió el alumno/)).toBeInTheDocument()
   })
 
   it('desde Inicio se llega directo a lo que falta rastrear', async () => {
@@ -194,10 +249,12 @@ describe('Fichas de pago', () => {
     perfil = CAJA
     const enviadas = abrir('/pagos/1', PAGADA)
     const panel = within(await screen.findByRole('dialog', { name: 'Ana Peña' }))
-    const pasos = panel.getAllByRole('listitem')
-    expect(pasos.map((li) => li.className)).toEqual(['cerrado', 'fundido', 'cerrado', 'cerrado'])
+    const pasos = panel.getAllByRole('listitem').filter((li) => li.closest('.circuito'))
+    const clases = ['cerrado', 'fundido', 'cerrado', 'cerrado', 'cerrado']
+    expect(pasos.map((li) => li.className)).toEqual(clases)
     expect(pasos[1]).toHaveTextContent('Era de otra persona')
-    expect(pasos[2]).toHaveTextContent('$80.00 del 22 dic 2026')
+    expect(pasos[2]).toHaveTextContent('Avisó que ya transfirió') // por orden de hora
+    expect(pasos[3]).toHaveTextContent('$80.00 del 22 dic 2026')
     expect(panel.queryByRole('button', { name: 'Imprimir la ficha' })).not.toBeInTheDocument()
     expect(panel.queryByRole('button', { name: 'Confirmar pago' })).not.toBeInTheDocument()
 

@@ -893,9 +893,14 @@ def _componer(doc, qr, factor: float, *, muestra: bool = False) -> bytes | None:
     return buf.getvalue()
 
 
+def imagen_qr(texto: str):
+    """Imagen del código QR con ese texto."""
+    return qrcode.make(texto).convert("RGB")
+
+
 def _qr_de(doc):
-    """Imagen del código QR con la dirección de verificación del documento."""
-    return qrcode.make(url_verificacion(doc)).convert("RGB")
+    """El código QR con la dirección de verificación del documento."""
+    return imagen_qr(url_verificacion(doc))
 
 
 def generar_pdf(doc, *, muestra: bool = False) -> bytes:

@@ -27,19 +27,26 @@ cuando haya tres o cuatro con datos reales.
 
 ## 1. Pagos de alumnos
 
-**Primera versión:** lo que hace el personal. El alumno sube su comprobante y paga desde su cuenta cuando exista el portal.
+**Primera versión:** lo que hace el personal, y que el alumno avise que ya pagó. Lo demás del alumno espera al portal.
 
 **Cómo se confirma** (lo decidió la persona el 26 de diciembre de 2026): el banco no manda nada. La facultad sube el estado de
-cuenta y coteja contra él y contra los recibos en físico que traen los alumnos. Por SPEI no hay recibo: el alumno solo avisa
+cuenta y coteja contra él y contra los tickets en físico que traen los alumnos. Por SPEI no hay ticket: el alumno solo avisa
 que ya lo hizo y la persona lo rastrea. Siempre confirma una persona.
 
 | Paso | Qué | Estado |
 |---|---|---|
-| 1 | Conceptos y precios, fichas, el aviso de transferencia, y confirmar o anular a mano | Hecho; falta el visto bueno |
+| 1 | Conceptos y precios, fichas, el aviso del alumno (SPEI o foto del ticket), y confirmar o anular a mano | Hecho; falta el visto bueno |
 | 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona confirma | La persona todavía no sabe cómo baja el archivo |
 | 3 | Depósitos sin identificar o por devolver, sin pagar, y documentos por elaborar | Pendiente |
 
-En pantalla, **ficha de pago** es la hoja que da la facultad y **recibo**, el papel que da el banco. Lo de abajo es lo que se
+**Ticket:** para saber de quién es, el alumno escribe atrás su nombre y matrícula, o lo firma por enfrente. Las indicaciones
+salen junto a donde se sube la foto y en la ficha impresa.
+
+**Aviso del alumno** (lo pidió la persona el 26 de diciembre de 2026, para validar más rápido): con el QR o el código de su
+ficha abre `/avisar`, sin cuenta, y dice que fue por SPEI o sube su ticket con el folio. Se le contesta «en revisión», nunca
+«pagado», hasta que una persona confirma. El código es al azar porque la referencia se puede adivinar.
+
+En pantalla, **ficha de pago** es la hoja que da la facultad y **ticket**, el papel que da el banco. Lo de abajo es lo que se
 planeó al principio; donde dice «recibo» u «orden» es la ficha.
 
 - **Recibos:** por matrícula, elegir el concepto y sacar la ficha en PDF con su referencia.
@@ -68,7 +75,7 @@ pagar). Van separados porque quien confirma el pago no debería ser quien entreg
 - No hay campo de estado: «por pagar», «vencida» y «pagada» salen del pago y del plazo. Los días festivos no se descuentan.
 - Usar el `Alumno` de este sistema (`constancias.Alumno`). Su matrícula admite 20 caracteres y la referencia solo 8 dígitos:
   si no cabe, avisar en lugar de fallar.
-- Sin `Comprobante` (el aviso de transferencia lo anota el personal hasta que haya portal) y sin la entrada propia: eso es del portal de los alumnos.
+- Las fotos del ticket están en `FotoTicket`. La entrada propia del alumno es del portal (sección 6).
 - La cuenta de banco va en variables de entorno (`CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE`), nunca en el código.
 - Propuesta, sin confirmar con la persona: si en Trámites se escribe como recibo una referencia de este módulo, comprobar
   que esté pagada y que sea de ese alumno.
@@ -123,18 +130,10 @@ límite, y quién convoca a cada academia.
 **Primera versión:** entrar con matrícula y un código enviado a su correo, pedir un trámite, subir su comprobante y ver su
 avance de extracurriculares. Es una entrada separada de la del personal: un alumno nunca llega a las pantallas internas.
 
-**Avisar que ya pagó** (lo pidió la persona el 26 de diciembre de 2026), desde la cuenta del alumno y sobre su ficha:
+**Avisar que ya pagó** ya existe sin cuenta (sección 1): aquí solo se le ponen a la mano sus fichas.
 
-- **Por SPEI:** solo dice que ya transfirió, y se le contesta cuánto se tarda en revisarlo según el horario de atención.
-- **En ventanilla:** sube la foto del ticket y escribe la referencia y el número del ticket. El personal también lo puede
-  copiar.
-- En los dos casos la ficha queda «Por rastrear»: una persona busca el depósito y lo confirma.
-- Quizá se le dé un recibo en cuanto avise. Propuesta: que diga «en revisión» y no «pagado», porque el depósito todavía no
-  se ha encontrado.
-
-**Por confirmar:** el horario de atención y cuánto tarda la revisión; si ese recibo se da al avisar o hasta confirmar; si los
-alumnos usan el correo del padrón y si hay matrículas de más de
-8 dígitos.
+**Por confirmar:** el horario de atención y cuánto tarda la revisión, para decírselo al alumno cuando avisa; si los alumnos
+usan el correo del padrón y si hay matrículas de más de 8 dígitos.
 
 ## 7. Cursos en línea y diplomados
 

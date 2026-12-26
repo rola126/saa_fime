@@ -1,19 +1,21 @@
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from io import StringIO
+from io import BytesIO, StringIO
 
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
+from PIL import Image
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from acceso.models import Evento
 from constancias.models import Alumno, Permisos
+from constancias.tests.test_foto import data_url, imagen
 from pagos.ficha import clabe_valida, generar_ficha
-from pagos.models import Concepto, Ficha, Pago
+from pagos.models import Concepto, Ficha, FotoTicket, Pago
 from pagos.referencia import generar
 from pagos.services import vencimiento
 
@@ -212,7 +214,7 @@ class PagosTest(TestCase):
         Ficha.objects.update(vence=timezone.now())
         self.assertEqual(self.buscar(estado="por_rastrear"), [ficha["referencia"]])
         self.assertEqual(self.buscar(estado="vencida"), [otra["referencia"]])
-        # sin recibo: basta la clave de rastreo
+        # sin ticket: basta la clave de rastreo
         r = self.confirmar(ficha, clave="MBAN01002612260001")
         self.assertEqual(r.data["situacion"], "pagada")
         self.assertEqual(self.buscar(estado="por_rastrear"), [])
@@ -227,6 +229,114 @@ class PagosTest(TestCase):
             {(e.usuario, e.objeto) for e in eventos}, {("sec", ficha["referencia"])}
         )
         self.assertEqual(eventos.count(), 2)
+
+    # --- la foto del ticket -------------------------------------------------
+    def subir(self, ficha, contenido=None, usuario=None):
+        datos = {"foto": data_url(contenido or imagen(tam=(900, 2400)))}
+        ruta = f"{RUTA}{ficha['id']}/fotos/"
+        return self.cliente(usuario or self.sec).post(ruta, datos, format="json")
+
+    def test_la_foto_se_guarda_completa_y_queda_por_rastrear(self):
+        ficha = self.ficha()
+        r = self.subir(ficha)
+        self.assertEqual((r.status_code, r.data["situacion"]), (201, "por_rastrear"))
+        ruta = f"{RUTA}{ficha['id']}/fotos/{r.data['fotos'][0]}/"
+        r = self.cliente(self.caja).get(ruta)
+        self.assertEqual(r["Content-Type"], "image/jpeg")
+        self.assertIn("no-store", r["Cache-Control"])
+        # sin recortar: el folio puede estar en la orilla
+        self.assertEqual(Image.open(BytesIO(r.content)).size, (600, 1600))
+        self.assertEqual(APIClient().get(ruta).status_code, 401)
+        ajena = f"{RUTA}{self.ficha(matricula='25059813')['id']}/fotos/"
+        ajena += f"{FotoTicket.objects.get().pk}/"
+        self.assertEqual(self.cliente(self.caja).get(ajena).status_code, 404)
+
+    def test_solo_acepta_imagenes_y_hasta_cuatro(self):
+        ficha = self.ficha()
+        r = self.subir(ficha, b"%PDF-1.4 no es una foto")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["foto"]))
+        for _ in range(4):
+            self.assertEqual(self.subir(ficha).status_code, 201)
+        self.assertIn("4 fotos", str(self.subir(ficha).data["foto"]))
+
+    def test_la_foto_se_quita_solo_antes_de_confirmar_el_pago(self):
+        ficha = self.ficha()
+        for _ in range(2):
+            fotos = self.subir(ficha).data["fotos"]
+        rutas = [f"{RUTA}{ficha['id']}/fotos/{foto}/" for foto in fotos]
+        cliente = self.cliente(self.sec)
+        self.assertEqual(cliente.delete(rutas[0]).data["fotos"], fotos[1:])
+        self.confirmar(ficha)
+        self.assertEqual(cliente.delete(rutas[1]).status_code, 400)
+        self.assertEqual(self.subir(ficha).data["situacion"], "pagada")
+
+    def test_la_bitacora_dice_quien_la_subio_sin_guardar_la_imagen(self):
+        ficha = self.ficha()
+        self.subir(ficha)
+        evento = Evento.objects.get(accion="Subió la foto de un ticket")
+        self.assertEqual(
+            (evento.usuario, evento.objeto, evento.detalle),
+            ("sec", ficha["referencia"], "foto: (cambiada)"),
+        )
+
+    # --- el alumno avisa, sin cuenta ----------------------------------------
+    def como_alumno(self, ficha, **datos):
+        ruta = f"/api/pagos/avisos/{Ficha.objects.get(pk=ficha['id']).codigo}/"
+        if not datos:
+            return APIClient().get(ruta)
+        return APIClient().post(ruta, datos, format="json")
+
+    def test_el_alumno_avisa_que_fue_por_spei_y_ve_en_que_va(self):
+        ficha = self.ficha()
+        r = self.como_alumno(ficha)
+        self.assertEqual(
+            (r.data["concepto"], r.data["monto"], r.data["situacion"]),
+            ("Constancia", "80.00", "por_pagar"),
+        )
+        self.assertNotIn("alumno", r.data)  # nada de su persona
+        r = self.como_alumno(ficha, forma="spei")
+        self.assertEqual((r.status_code, r.data["situacion"]), (200, "por_rastrear"))
+        self.assertEqual(Pago.objects.count(), 0)
+        self.assertEqual(self.como_alumno(ficha, forma="spei").status_code, 400)
+        evento = Evento.objects.get(accion="Avisó que ya pagó")
+        self.assertEqual(
+            (evento.usuario, evento.objeto, evento.detalle),
+            ("alumno 25059812", ficha["referencia"], "por SPEI"),
+        )
+        self.confirmar(ficha)
+        self.assertEqual(self.como_alumno(ficha).data["situacion"], "pagada")
+        self.assertEqual(self.como_alumno(ficha, forma="spei").status_code, 400)
+
+    def test_el_alumno_sube_su_ticket_con_su_folio(self):
+        ficha, cara = self.ficha(), data_url(imagen())
+        for datos, falta in (
+            ({}, ["folio", "fotos"]),
+            ({"folio": "T 1"}, ["fotos"]),
+            ({"fotos": [cara]}, ["folio"]),
+            ({"folio": "<b>", "fotos": [cara]}, ["folio"]),
+            ({"folio": "T 1", "fotos": [cara] * 3}, ["fotos"]),
+            ({"folio": "T 1", "fotos": [data_url(b"no es foto")]}, ["fotos"]),
+        ):
+            r = self.como_alumno(ficha, forma="ticket", **datos)
+            self.assertEqual((r.status_code, sorted(r.data)), (400, falta), datos)
+        self.assertEqual(FotoTicket.objects.count(), 0)
+        r = self.como_alumno(ficha, forma="ticket", folio="t 45", fotos=[cara, cara])
+        self.assertEqual((r.status_code, r.data["situacion"]), (200, "por_rastrear"))
+        ruta = f"{RUTA}{ficha['id']}/"
+        r = self.cliente(self.caja).get(ruta)
+        self.assertEqual((r.data["folio_ticket"], len(r.data["fotos"])), ("T45", 2))
+        self.assertEqual(self.buscar(q="T45"), [ficha["referencia"]])
+        self.avisar(ficha, False)  # si se equivocó, puede avisar de nuevo
+        self.assertEqual(self.como_alumno(ficha, forma="spei").status_code, 200)
+
+    def test_sin_el_codigo_o_con_el_modulo_apagado_no_hay_nada(self):
+        ficha = self.ficha()
+        for codigo in (ficha["referencia"], "ABCDEFGHJKMN"):
+            r = APIClient().get(f"/api/pagos/avisos/{codigo}/")
+            self.assertEqual(r.status_code, 404)
+        self.encender(False)
+        self.assertEqual(self.como_alumno(ficha).status_code, 404)
+        self.assertEqual(self.como_alumno(ficha, forma="spei").status_code, 404)
 
     # --- confirmar ----------------------------------------------------------
     def test_si_cuadra_queda_pagada_una_sola_vez_y_dice_quien(self):
@@ -329,11 +439,13 @@ class PagosTest(TestCase):
         Alumno.objects.update(nombre="MARÍA & <JOSÉ> " * 13)
         Concepto.objects.update(nombre="Inscripción " * 10)
         self.ficha()
-        hoja = generar_ficha(Ficha.objects.get())
+        hoja = generar_ficha(Ficha.objects.get(), "https://prueba.test/avisar")
         self.assertEqual(hoja.count(b"/Type /Page\n"), 1)
 
     def test_vaciar_las_pruebas_tambien_borra_las_fichas(self):
-        self.confirmar(self.ficha())
+        ficha = self.ficha()
+        self.subir(ficha)
+        self.confirmar(ficha)
         call_command("vaciar_documentos", "--confirmar", stdout=StringIO())
         self.assertEqual((Ficha.objects.count(), Pago.objects.count()), (0, 0))
         self.assertEqual(Concepto.objects.count(), 1)

@@ -1,0 +1,276 @@
+import { useEffect, useState } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { ApiError, api } from '../api/client'
+import { normalizarCodigo } from '../api/codigo'
+import { erroresDeFormulario } from '../api/errores'
+import type { ErroresDeFormulario } from '../api/errores'
+import { MENSAJE_FOTO_ILEGIBLE, TICKET_LADO_MAX, reducirFoto } from '../api/foto'
+import type { AvisoDePago } from '../api/types'
+import { Campo } from '../components/administracion/Formulario'
+import { Circuito } from '../components/Circuito'
+import Encabezado from '../components/Encabezado'
+import { MarcarTicket } from '../components/FotosTicket'
+import { pesos } from '../utils/pesos'
+
+const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
+const conHora = (iso: string) =>
+  new Date(iso).toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short' })
+
+/** Pública: con el código de su ficha, el alumno avisa que ya pagó y ve si ya quedó. */
+export default function Avisar() {
+  const { codigo = '' } = useParams()
+  const navegar = useNavigate()
+  const [ficha, setFicha] = useState<AvisoDePago | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!codigo) return
+    let vigente = true
+    api
+      .publico<AvisoDePago>(`/pagos/avisos/${encodeURIComponent(normalizarCodigo(codigo))}/`)
+      .then((f) => {
+        if (!vigente) return
+        setFicha(f)
+        setError('')
+      })
+      .catch((e: unknown) => {
+        if (!vigente) return
+        setFicha(null)
+        setError(
+          e instanceof ApiError && e.status === 404
+            ? 'No encontramos una ficha con ese código. Revisa que esté completo.'
+            : 'No se pudo consultar. Inténtalo más tarde.',
+        )
+      })
+    return () => {
+      vigente = false
+    }
+  }, [codigo])
+
+  function buscar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const limpio = normalizarCodigo(String(new FormData(e.currentTarget).get('codigo') ?? ''))
+    if (limpio) void navegar(`/avisar/${limpio}`)
+  }
+
+  return (
+    <>
+      <Encabezado titulo="FIME Unidad Norte" />
+      <main className="contenido medio">
+        <h1>Avisa que ya pagaste</h1>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {ficha ? (
+          <>
+            <p>
+              <strong>{ficha.concepto}</strong>, {pesos(ficha.monto)}. Referencia {ficha.referencia}
+              .
+            </p>
+            <Avance ficha={ficha} />
+            {!ficha.avisada && ficha.situacion !== 'pagada' && (
+              <FormAviso codigo={normalizarCodigo(codigo)} onAvisado={setFicha} />
+            )}
+          </>
+        ) : (
+          <form key={codigo} onSubmit={buscar} className="buscar">
+            <label>
+              Código de tu ficha de pago
+              <input
+                name="codigo"
+                defaultValue={codigo}
+                placeholder="ABCD-EFGH-JKMN"
+                autoComplete="off"
+                spellCheck={false}
+                required
+              />
+            </label>
+            <button className="btn">Buscar mi ficha</button>
+          </form>
+        )}
+      </main>
+    </>
+  )
+}
+
+/** En qué va: lo que hizo el alumno, lo que revisa la Facultad y la lámpara. */
+function Avance({ ficha }: { ficha: AvisoDePago }) {
+  const pagada = ficha.situacion === 'pagada'
+  const avisada = pagada || ficha.avisada !== null
+  return (
+    <div aria-live="polite">
+      <Circuito
+        pasos={[
+          {
+            contacto: avisada ? 'cerrado' : 'abierto',
+            titulo: ficha.avisada
+              ? 'Avisaste que ya pagaste'
+              : pagada
+                ? 'Ya pagaste'
+                : 'Falta que nos avises',
+            contenido: ficha.avisada ? (
+              <p className="ayuda">{conHora(ficha.avisada)}</p>
+            ) : (
+              !pagada && <p className="ayuda">Tu ficha vence el {conHora(ficha.vence)}</p>
+            ),
+          },
+          {
+            contacto: pagada ? 'cerrado' : avisada ? 'abierto' : 'apagado',
+            titulo: pagada ? 'Encontramos tu pago' : 'La Facultad revisa tu pago',
+            contenido: avisada && !pagada && (
+              <p>
+                En revisión. Lo buscamos en el horario de atención de la Facultad: vuelve a abrir
+                esta página para saber si ya quedó. Todavía no es un comprobante de pago.
+              </p>
+            ),
+          },
+          { contacto: pagada ? 'cerrado' : 'apagado', titulo: 'Pago confirmado' },
+        ]}
+      />
+    </div>
+  )
+}
+
+interface FormAvisoProps {
+  codigo: string
+  onAvisado: (ficha: AvisoDePago) => void
+}
+
+function FormAviso({ codigo, onAvisado }: FormAvisoProps) {
+  const [conTicket, setConTicket] = useState(false)
+  const [folio, setFolio] = useState('')
+  const [enfrente, setEnfrente] = useState('')
+  const [atras, setAtras] = useState('')
+  const [errores, setErrores] = useState(SIN_ERRORES)
+  const [enviando, setEnviando] = useState(false)
+
+  async function enviar(cuerpo: object) {
+    setEnviando(true)
+    setErrores(SIN_ERRORES)
+    try {
+      onAvisado(await api.publico<AvisoDePago>(`/pagos/avisos/${codigo}/`, cuerpo))
+    } catch (e) {
+      setErrores(
+        e instanceof ApiError
+          ? erroresDeFormulario(e)
+          : { general: 'No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.', campos: {} },
+      )
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <section>
+      <h2>¿Cómo pagaste?</h2>
+      <div className="acciones">
+        <button
+          className="btn"
+          disabled={enviando}
+          onClick={() => {
+            if (window.confirm('¿Ya hiciste la transferencia?')) void enviar({ forma: 'spei' })
+          }}
+        >
+          Por SPEI, ya transferí
+        </button>
+        <button
+          className={conTicket ? 'btn' : 'btn secundario'}
+          aria-expanded={conTicket}
+          disabled={enviando}
+          onClick={() => setConTicket(!conTicket)}
+        >
+          En ventanilla, subo mi ticket
+        </button>
+      </div>
+      {conTicket && (
+        <form
+          className="edicion"
+          aria-label="Subir mi ticket"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void enviar({ forma: 'ticket', folio, fotos: [enfrente, atras].filter(Boolean) })
+          }}
+        >
+          <MarcarTicket id="marcar" />
+          <div className="edicion-campos">
+            <Cara etiqueta="Foto de enfrente" foto={enfrente} onFoto={setEnfrente} requerida />
+            <Cara
+              etiqueta="Foto de atrás, si ahí escribiste tu nombre"
+              foto={atras}
+              onFoto={setAtras}
+            />
+            <Campo
+              etiqueta="Folio del ticket"
+              ayuda="Es el número que el banco imprime en tu ticket."
+              error={errores.campos.folio}
+            >
+              <input
+                value={folio}
+                maxLength={40}
+                autoComplete="off"
+                onChange={(e) => setFolio(e.target.value)}
+                required
+              />
+            </Campo>
+          </div>
+          {errores.campos.fotos && (
+            <p className="error" role="alert">
+              No se pudo usar la foto. Tómala de nuevo, completa y con buena luz.
+            </p>
+          )}
+          <div className="acciones">
+            <button className="btn" disabled={enviando}>
+              {enviando ? 'Enviando…' : 'Enviar mi ticket'}
+            </button>
+          </div>
+        </form>
+      )}
+      {errores.general && (
+        <p className="error" role="alert">
+          {errores.general}
+        </p>
+      )}
+    </section>
+  )
+}
+
+interface CaraProps {
+  etiqueta: string
+  foto: string
+  onFoto: (foto: string) => void
+  requerida?: boolean
+}
+
+/** Una cara del ticket: en el celular, el mismo botón abre la cámara o la galería. */
+function Cara({ etiqueta, foto, onFoto, requerida }: CaraProps) {
+  const [error, setError] = useState('')
+
+  async function elegir(e: ChangeEvent<HTMLInputElement>) {
+    const archivo = e.target.files?.[0]
+    onFoto('')
+    setError('')
+    if (!archivo) return
+    try {
+      onFoto(await reducirFoto(archivo, TICKET_LADO_MAX))
+    } catch {
+      setError(MENSAJE_FOTO_ILEGIBLE)
+    }
+  }
+
+  return (
+    <div>
+      <Campo etiqueta={etiqueta} error={error}>
+        <input
+          type="file"
+          accept="image/*"
+          aria-describedby="marcar"
+          onChange={(e) => void elegir(e)}
+          required={requerida}
+        />
+      </Campo>
+      {foto && <img className="vista-ticket" src={foto} alt={`Vista previa: ${etiqueta}`} />}
+    </div>
+  )
+}

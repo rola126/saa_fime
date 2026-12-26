@@ -12,6 +12,7 @@ import Reportes from './pages/administracion/Reportes'
 import TiposDocumento from './pages/administracion/TiposDocumento'
 import Usuarios from './pages/administracion/Usuarios'
 import Vacaciones from './pages/administracion/Vacaciones'
+import Avisar from './pages/Avisar'
 import Alumnos from './pages/administracion/Alumnos'
 import Detalle from './pages/Detalle'
 import Emitir from './pages/Emitir'
@@ -30,6 +31,7 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/verificar" element={<Verificar />} />
           <Route path="/verificar/:codigo" element={<Verificar />} />
+          <Route path="/avisar/:codigo?" element={<Avisar />} />
           <Route element={<Layout />}>
             <Route index element={<Inicio />} />
             <Route path="documentos" element={<Lista />} />

@@ -17,9 +17,10 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   ya tiene uno igual de los últimos 30 días, y el permiso de caja para registrar pagos de otros.
 - **Ahora:** el módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1), por pasos. Hecho el 1: conceptos y precios,
   fichas con su referencia, y confirmar o anular a mano; falta su visto bueno. Sigue el 2: subir el estado de cuenta para que
-  el sistema proponga y una persona confirme (el banco no manda nada). En ventanilla el alumno trae su recibo; por SPEI solo
-  avisa y la persona lo rastrea. El 2 está detenido: ella todavía no sabe cómo baja el archivo del banco. Que el alumno avise
-  él mismo o suba la foto de su ticket va después, en su propia cuenta (sección 6 del plan).
+  el sistema proponga y una persona confirme (el banco no manda nada). El alumno avisa desde su
+  celular, sin cuenta, con el QR o el código de su ficha (`/avisar`): dice que fue por SPEI o sube la foto de su ticket, marcado
+  con su nombre o su firma, y ve «en revisión» hasta que una persona confirma. Falta que ella diga el horario de atención y
+  cuánto tarda la revisión. El 2 está detenido: todavía no sabe cómo baja el archivo del banco.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
 

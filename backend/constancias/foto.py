@@ -21,6 +21,7 @@ FOTO_MAX_PIXELES = 25_000_000  # evita archivos chicos que al abrirse son enorme
 FOTO_MIN_LADO = 240  # px: menos se vería borrosa en la hoja
 FORMATOS = ("JPEG", "PNG")
 CALIDAD_JPEG = 88
+TICKET_LADO = 1600  # px del lado mayor: se leen el folio y lo escrito a mano
 
 
 class FotoInvalidaError(ValueError):
@@ -43,8 +44,8 @@ def decodificar(texto: str) -> bytes:
     return contenido
 
 
-def procesar(contenido: bytes) -> bytes:
-    """JPEG de ``FOTO_PX`` recortado a 5:6; lanza ``FotoInvalidaError`` si no sirve."""
+def _abrir(contenido: bytes) -> Image.Image:
+    """La imagen derecha y sin transparencia, o ``FotoInvalidaError`` si no sirve."""
     no_es_imagen = "La fotografía no es una imagen válida (use JPG o PNG)."
     try:
         with Image.open(io.BytesIO(contenido), formats=FORMATOS) as original:
@@ -69,10 +70,27 @@ def procesar(contenido: bytes) -> bytes:
 
     fondo = Image.new("RGB", imagen.size, "white")  # lo transparente queda en blanco
     fondo.paste(imagen, mask=imagen.getchannel("A"))
-    recorte = ImageOps.fit(fondo, FOTO_PX, Image.LANCZOS, centering=FOTO_CENTRADO)
+    return fondo
+
+
+def _jpeg(imagen: Image.Image) -> bytes:
+    """La imagen en JPEG, ya sin metadatos."""
     salida = io.BytesIO()
-    recorte.save(salida, "JPEG", quality=CALIDAD_JPEG, optimize=True)
+    imagen.save(salida, "JPEG", quality=CALIDAD_JPEG, optimize=True)
     return salida.getvalue()
+
+
+def procesar(contenido: bytes) -> bytes:
+    """JPEG de ``FOTO_PX`` recortado a 5:6; lanza ``FotoInvalidaError`` si no sirve."""
+    fondo = _abrir(contenido)
+    return _jpeg(ImageOps.fit(fondo, FOTO_PX, Image.LANCZOS, centering=FOTO_CENTRADO))
+
+
+def ticket(texto: str) -> bytes:
+    """La foto de un ticket, completa: solo se reduce si es muy grande."""
+    imagen = _abrir(decodificar(texto))
+    imagen.thumbnail((TICKET_LADO, TICKET_LADO), Image.LANCZOS)
+    return _jpeg(imagen)
 
 
 def desde_texto(texto: str) -> bytes:

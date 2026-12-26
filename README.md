@@ -199,7 +199,7 @@ base, y a la aplicación solo se entra con usuario y contraseña.
 | Se borra | Se conserva |
 |---|---|
 | Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio |
-| Fichas de pago y sus confirmaciones | Conceptos y precios |
+| Fichas de pago, sus confirmaciones y las fotos de los tickets | Conceptos y precios |
 | Alumnos capturados (se crean solos al emitir) | Tipos de documento (texto, campos, prefijo de folio) y puestos y firmas |
 | Los folios vuelven a empezar en `00001` (se cuentan con los documentos que existen) | Usuarios y contraseñas (también el administrador) |
 
@@ -451,10 +451,14 @@ Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siemp
 1. El administrador captura en **Conceptos y precios** lo que se cobra.
 2. Con la matrícula y el concepto se hace la **ficha de pago** y se imprime. Lleva una referencia de 15 números que nunca se
    repite. Vence a las 72 horas (las inscripciones, a los 5 días hábiles; no se descuentan los festivos).
-3. El alumno paga. En ventanilla, trae el recibo del banco; por transferencia (SPEI) no hace falta recibo: solo avisa, se
-   anota en su ficha y queda **por rastrear**, aunque venza mientras tanto.
-4. Quien tenga el permiso «Confirmar pagos» busca el depósito en el estado de cuenta y escribe su folio o clave de rastreo,
-   fecha y monto. Si pagó tarde u otra cantidad, hay que decir por qué se acepta.
+3. El alumno paga y avisa desde su celular, **sin cuenta**: escanea el código QR de su ficha o entra a `/avisar` y escribe el
+   código de 12 letras y números que viene junto. Dice que fue por SPEI, o sube la foto de su ticket con el folio; el ticket
+   lleva atrás su nombre y matrícula, o su firma por enfrente. Ahí mismo ve si su pago ya quedó. Con ese código no se ve su
+   nombre ni sus fotos, y nada se da por pagado. El personal también puede anotar el aviso o subir las fotos (hasta 4 por
+   ficha; solo las ve quien entra a Pagos). La ficha queda **por rastrear**, aunque venza mientras tanto.
+4. Quien tenga el permiso «Confirmar pagos» busca el depósito en el estado de cuenta y escribe el folio del ticket o la clave
+   de rastreo, fecha y monto. Si el alumno subió su ticket, el folio ya viene puesto para compararlo. Si pagó tarde u otra
+   cantidad, hay que decir por qué se acepta.
 
 Una ficha no se paga dos veces y un depósito no paga dos fichas. Una confirmación equivocada se **anula** con su motivo: no se
 borra, y el depósito queda libre para la ficha correcta. Quien solo hace fichas no puede confirmarlas. Para que la ficha se
@@ -515,6 +519,8 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/mantenimiento/{id}/atender/` | **Quien atiende mantenimiento**: `estado`, `responsable`, `nota` (obligatoria para cerrar) |
 | `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`), hacer, ver e imprimir |
 | `POST /api/pagos/fichas/{id}/avisar/` | `avisada`: el alumno dice que ya transfirió (o se quita el aviso) |
+| `GET/POST /api/pagos/avisos/{codigo}/` | **Sin sesión**, con el código de la ficha: en qué va, y avisar: `forma` (`spei` o `ticket`), y con ticket, `folio` y `fotos` (1 o 2). Una sola vez |
+| `POST /api/pagos/fichas/{id}/fotos/`, `GET/DELETE …/fotos/{foto}/` | Foto del ticket del banco (`foto` en base64); no se quita si el pago ya está confirmado |
 | `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien confirma pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
 | `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra; crear y cambiar, **solo admin** |
 | `GET /api/pagos/alumnos/{matricula}/` | Nombre del alumno, para no hacerle la ficha a otro |

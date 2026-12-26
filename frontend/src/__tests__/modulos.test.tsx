@@ -88,10 +88,10 @@ describe('Inicio', () => {
     expect(screen.queryByRole('link', { name: 'Nuevo documento' })).not.toBeInTheDocument()
   })
 
-  it('a quien confirma pagos le dice cuántas transferencias faltan de rastrear', async () => {
+  it('a quien confirma pagos le dice cuántos faltan de rastrear', async () => {
     perfil = { modulos: ['pagos'], permisos: { ...PERMISOS, confirma_pagos: true } }
     const pedidas = abrir('/')
-    const cifra = await screen.findByRole('link', { name: /0 ?Transferencias por rastrear/ })
+    const cifra = await screen.findByRole('link', { name: /0 ?Pagos por rastrear/ })
     expect(cifra).toHaveAttribute('href', '/pagos?estado=por_rastrear')
     expect(pedidas.map((p) => p.ruta)).toEqual(['/api/pagos/fichas/?estado=por_rastrear'])
   })

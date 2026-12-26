@@ -1,7 +1,7 @@
 """Hacer fichas, confirmar sus pagos a mano y anular una confirmación.
 
 El banco no avisa nada: una persona busca el depósito en el estado de cuenta, con el
-recibo que trae el alumno o, si fue por SPEI, rastreándolo. Lo que no se puede hacer
+ticket que trae el alumno o, si fue por SPEI, rastreándolo. Lo que no se puede hacer
 sale como ``ValidationError``, junto a su campo.
 """
 
@@ -15,10 +15,11 @@ from rest_framework.serializers import ValidationError
 
 from constancias.models import Alumno
 
-from .models import Concepto, Ficha, Pago
+from .models import Concepto, Ficha, FotoTicket, Pago
 from .referencia import generar
 
 MAXIMO_PENDIENTES = 2
+MAXIMO_FOTOS = 4  # las dos caras, y volver a tomarlas
 VIGENCIA = timedelta(hours=72)
 DIAS_HABILES_INSCRIPCION = 5
 
@@ -82,7 +83,42 @@ def anotar_aviso(ficha: Ficha, avisada: bool) -> None:
     if ficha.pago:
         raise ValidationError({"detail": "Esta ficha ya estaba pagada."})
     ficha.avisada = timezone.now() if avisada else None
-    ficha.save(update_fields=["avisada"])
+    ficha.folio_ticket = ""
+    ficha.save(update_fields=["avisada", "folio_ticket"])
+
+
+@transaction.atomic
+def avisar_alumno(ficha: Ficha, *, folio: str = "", fotos: list[bytes] = ()) -> None:
+    """El alumno avisa desde su celular: por SPEI, o con su ticket. Una sola vez."""
+    ficha = Ficha.objects.select_for_update().get(pk=ficha.pk)
+    if ficha.avisada:
+        raise ValidationError({"detail": "Ya habías avisado: lo estamos revisando."})
+    anotar_aviso(ficha, True)
+    if folio:
+        ficha.folio_ticket = folio
+        ficha.save(update_fields=["folio_ticket"])
+    for foto in fotos:
+        agregar_foto(ficha, foto)
+
+
+@transaction.atomic
+def agregar_foto(ficha: Ficha, foto: bytes) -> None:
+    """Guarda una cara del ticket; si falta el pago, queda por rastrear."""
+    ficha = Ficha.objects.select_for_update().get(pk=ficha.pk)
+    if ficha.fotos.count() >= MAXIMO_FOTOS:
+        msg = f"Ya tiene {MAXIMO_FOTOS} fotos: quita una para subir otra."
+        raise ValidationError({"foto": msg})
+    FotoTicket.objects.create(ficha=ficha, imagen=foto)
+    if not ficha.pago and not ficha.avisada:
+        anotar_aviso(ficha, True)
+
+
+def quitar_foto(foto: FotoTicket) -> None:
+    """Quita una foto equivocada; las de un pago confirmado son su comprobante."""
+    if foto.ficha.pago:
+        msg = "Es el comprobante de un pago confirmado: ya no se quita."
+        raise ValidationError({"detail": msg})
+    foto.delete()
 
 
 def _diferencias(ficha: Ficha, fecha: date, monto: Decimal) -> list[str]:

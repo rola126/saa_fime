@@ -5,6 +5,7 @@
  * recorta a tamaño infantil.
  */
 export const FOTO_LADO_MAX = 1000 // px del lado mayor
+export const TICKET_LADO_MAX = 1600 // un ticket tiene letra chica
 export const FOTO_CALIDAD = 0.9
 export const MENSAJE_FOTO_ILEGIBLE = 'No se pudo leer la imagen. Usa una fotografía JPG o PNG.'
 
@@ -27,14 +28,14 @@ async function abrir(archivo: File): Promise<ImageBitmap | HTMLImageElement> {
   }
 }
 
-/** Devuelve la foto como «data:image/jpeg;base64,…» con el lado mayor ≤ FOTO_LADO_MAX. */
-export async function reducirFoto(archivo: File): Promise<string> {
+/** Devuelve la foto como «data:image/jpeg;base64,…» con el lado mayor ≤ `lado`. */
+export async function reducirFoto(archivo: File, lado = FOTO_LADO_MAX): Promise<string> {
   if (!archivo.type.startsWith('image/')) throw new Error(MENSAJE_FOTO_ILEGIBLE)
   const imagen = await abrir(archivo)
   const ancho = 'naturalWidth' in imagen ? imagen.naturalWidth : imagen.width
   const alto = 'naturalHeight' in imagen ? imagen.naturalHeight : imagen.height
   if (!ancho || !alto) throw new Error(MENSAJE_FOTO_ILEGIBLE)
-  const escala = Math.min(1, FOTO_LADO_MAX / Math.max(ancho, alto))
+  const escala = Math.min(1, lado / Math.max(ancho, alto))
   const lienzo = document.createElement('canvas')
   lienzo.width = Math.round(ancho * escala)
   lienzo.height = Math.round(alto * escala)

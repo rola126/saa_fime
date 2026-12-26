@@ -5,7 +5,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
-from constancias.models import Alumno
+from constancias.models import LARGO_CODIGO, Alumno, nuevo_codigo
 
 
 class Concepto(models.Model):
@@ -35,12 +35,17 @@ class Ficha(models.Model):
     alumno = models.ForeignKey(Alumno, on_delete=models.PROTECT)
     concepto = models.ForeignKey(Concepto, on_delete=models.PROTECT)
     referencia = models.CharField(max_length=15, unique=True)
+    # Va en el QR: con él, el alumno avisa que pagó. La referencia se puede adivinar.
+    codigo = models.CharField(
+        max_length=LARGO_CODIGO, unique=True, editable=False, default=nuevo_codigo
+    )
     # Copia del precio: si el catálogo cambia, lo ya entregado vale igual.
     monto = models.DecimalField(max_digits=8, decimal_places=2)
     creada = models.DateTimeField(default=timezone.now)
     vence = models.DateTimeField()
-    # El alumno dijo que ya transfirió: no trae recibo y alguien tiene que rastrearlo.
+    # El alumno dijo que ya transfirió o trajo su ticket: falta encontrar el depósito.
     avisada = models.DateTimeField(null=True)
+    folio_ticket = models.CharField(max_length=40, blank=True)  # como lo escribió él
     creada_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -66,13 +71,26 @@ class Ficha(models.Model):
         return "por_pagar" if self.vence > timezone.now() else "vencida"
 
 
+class FotoTicket(models.Model):
+    """Una cara del ticket del banco. Quién la subió queda en la bitácora."""
+
+    ficha = models.ForeignKey(Ficha, on_delete=models.PROTECT, related_name="fotos")
+    imagen = models.BinaryField(editable=False)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"Foto del ticket de {self.ficha}"
+
+
 class Pago(models.Model):
     """Un depósito del estado de cuenta que alguien confirmó para una ficha."""
 
     ficha = models.ForeignKey(Ficha, on_delete=models.PROTECT, related_name="pagos")
     fecha = models.DateField()
     monto = models.DecimalField(max_digits=8, decimal_places=2)
-    clave = models.CharField(max_length=40)  # folio del recibo o clave de rastreo
+    clave = models.CharField(max_length=40)  # folio del ticket o clave de rastreo
     motivo = models.CharField(max_length=300, blank=True)  # si algo no cuadraba
     confirmado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"

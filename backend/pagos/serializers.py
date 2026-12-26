@@ -5,6 +5,7 @@ from decimal import Decimal
 from django.utils import timezone
 from rest_framework import serializers
 
+from constancias import foto as fotografia
 from constancias.models import Alumno
 from constancias.pdf import caracteres_no_imprimibles
 
@@ -61,12 +62,13 @@ class FichaSerializer(serializers.ModelSerializer):
     concepto = serializers.StringRelatedField()
     creada_por = serializers.StringRelatedField()
     pagos = PagoSerializer(many=True)
+    fotos = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
 
     class Meta:
         model = Ficha
         fields = [
             "id", "referencia", "alumno", "concepto", "monto", "creada", "vence",
-            "avisada", "situacion", "creada_por", "pagos",
+            "avisada", "folio_ticket", "situacion", "creada_por", "pagos", "fotos",
         ]  # fmt: skip
 
 
@@ -90,23 +92,81 @@ class AvisoSerializer(serializers.Serializer):
     avisada = serializers.BooleanField()
 
 
+class FolioField(serializers.RegexField):
+    """Folio o clave de rastreo, escrito siempre igual: sin espacios y en mayúsculas.
+
+    Así se nota si el mismo depósito ya se usó.
+    """
+
+    def __init__(self, **opciones):
+        mensajes = {"invalid": "Escribe solo letras, números y guiones."}
+        super().__init__(r"^[0-9A-Za-z -]{1,40}\Z", error_messages=mensajes, **opciones)
+
+    def to_internal_value(self, data):
+        """Lo deja en su forma única."""
+        return super().to_internal_value(data).replace(" ", "").upper()
+
+
+class FotoField(serializers.CharField):
+    """Una cara del ticket: llega como ``data:image/…;base64,…`` y sale en bytes."""
+
+    def __init__(self, **opciones):
+        super().__init__(max_length=fotografia.FOTO_MAX_TEXTO, **opciones)
+
+    def run_validation(self, data=serializers.empty):
+        """De verdad es una imagen; se guarda completa y sin metadatos."""
+        try:
+            return fotografia.ticket(super().run_validation(data))
+        except fotografia.FotoInvalidaError as error:
+            raise serializers.ValidationError(str(error)) from error
+
+
+class FotoSerializer(serializers.Serializer):
+    """La foto que sube el personal."""
+
+    foto = FotoField()
+
+
+class AvisoPublicoSerializer(serializers.ModelSerializer):
+    """Lo que ve el alumno con el código de su ficha: nada de su persona."""
+
+    concepto = serializers.StringRelatedField()
+
+    class Meta:
+        model = Ficha
+        fields = ["referencia", "concepto", "monto", "vence", "avisada", "situacion"]
+
+
+class AvisoAlumnoSerializer(serializers.Serializer):
+    """«Fue por SPEI» no lleva nada más; «subo mi ticket», su folio y sus caras."""
+
+    forma = serializers.ChoiceField(["spei", "ticket"])
+    folio = FolioField(required=False)
+    fotos = serializers.ListField(child=FotoField(), required=False, max_length=2)
+
+    def validate(self, datos):
+        """Sin foto o sin folio no se puede validar un ticket."""
+        if datos.pop("forma") == "spei":
+            return {}
+        faltan = {
+            campo: "Hace falta para revisar tu ticket."
+            for campo in ("folio", "fotos")
+            if not datos.get(campo)
+        }
+        if faltan:
+            raise serializers.ValidationError(faltan)
+        return datos
+
+
 class ConfirmarSerializer(serializers.Serializer):
     """Lo que dice el estado de cuenta."""
 
-    # Una sola forma de escribirla: así se nota si el mismo depósito ya se usó.
-    clave = serializers.RegexField(
-        r"^[0-9A-Za-z -]{1,40}\Z",
-        error_messages={"invalid": "Escribe solo letras, números y guiones."},
-    )
+    clave = FolioField()
     fecha = serializers.DateField()
     monto = serializers.DecimalField(
         max_digits=8, decimal_places=2, min_value=Decimal("0.01")
     )
     motivo = serializers.CharField(max_length=300, allow_blank=True, default="")
-
-    def validate_clave(self, valor: str) -> str:
-        """Sin espacios y en mayúsculas."""
-        return valor.replace(" ", "").upper()
 
     def validate_fecha(self, valor):
         """Nadie paga mañana."""

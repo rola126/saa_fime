@@ -8,8 +8,16 @@ from django.utils import timezone
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import (
+    Image,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
+from constancias.models import formatear_codigo
 from constancias.pdf import (
     AZUL,
     GRIS,
@@ -19,6 +27,7 @@ from constancias.pdf import (
     TINTA,
     escape,
     fecha_larga,
+    imagen_qr,
     membrete,
     pie,
 )
@@ -55,8 +64,27 @@ def cuenta_configurada() -> bool:
     return all(settings.CUENTA.values()) and clabe_valida(settings.CUENTA["clabe"])
 
 
-def generar_ficha(ficha: Ficha) -> bytes:
-    """El PDF con los datos y las instrucciones para pagar."""
+def _aviso(ficha: Ficha, pagina: str) -> Table:
+    """El QR para avisar que ya se pagó, y cómo hacerlo sin él."""
+    qr = io.BytesIO()
+    imagen_qr(f"{pagina}/{ficha.codigo}").save(qr, "PNG")
+    texto = [
+        Paragraph("Cuando ya hayas pagado, avísanos", SUBTITULO),
+        Paragraph(
+            "Escanea este código y dinos si fue por SPEI o sube la foto de tu ticket. "
+            f"También puedes entrar a <b>{escape(pagina.split('://')[-1])}</b> y "
+            f"escribir <b>{formatear_codigo(ficha.codigo)}</b>. Ahí mismo ves si tu "
+            "pago ya quedó.",
+            TEXTO,
+        ),
+    ]
+    tabla = Table([[Image(qr, 3 * cm, 3 * cm), texto]], colWidths=[3.6 * cm, None])
+    tabla.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+    return tabla
+
+
+def generar_ficha(ficha: Ficha, pagina: str) -> bytes:
+    """El PDF con los datos, cómo pagar y la ``pagina`` donde se avisa."""
     vence = timezone.localtime(ficha.vence)
     filas = [
         ("Concepto", ficha.concepto.nombre, DATO),
@@ -92,17 +120,19 @@ def generar_ficha(ficha: Ficha) -> bytes:
         Paragraph("Si pagas en ventanilla de Banorte", SUBTITULO),
         Paragraph(
             "Deposita el monto exacto a la cuenta y pide que capturen la referencia. "
-            "Guarda el recibo que te da el banco y tráelo a la Facultad.",
+            "Atrás del ticket que te da el banco escribe tu nombre y tu matrícula, o "
+            "fírmalo por enfrente. Guárdalo: te lo podemos pedir.",
             TEXTO,
         ),
         Paragraph("Si pagas por transferencia (SPEI)", SUBTITULO),
         Paragraph(
             "Transfiere el monto exacto a la CLABE y escribe los 15 dígitos de la "
-            "referencia en <b>Concepto de pago</b>. Luego avisa en la Facultad que ya "
-            "lo hiciste: no hace falta traer recibo.",
+            "referencia en <b>Concepto de pago</b>.",
             TEXTO,
         ),
-        Spacer(1, 14),
+        Spacer(1, 10),
+        _aviso(ficha, pagina),
+        Spacer(1, 6),
         Paragraph(
             "Esta ficha no comprueba el pago: la Facultad lo confirma con su estado de "
             "cuenta.",

@@ -173,7 +173,7 @@ export default function Inicio() {
           <Ramal
             a={rastrea ? '/pagos?estado=por_rastrear' : '/pagos'}
             valor={fichas.datos.count}
-            texto={rastrea ? 'Transferencias por rastrear' : 'Fichas por pagar'}
+            texto={rastrea ? 'Pagos por rastrear' : 'Fichas por pagar'}
             nota={fichas.datos.count ? 'Falta confirmar su pago' : 'Ninguna pendiente'}
             atencion={rastrea && fichas.datos.count > 0}
           />
