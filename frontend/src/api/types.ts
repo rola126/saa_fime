@@ -148,6 +148,7 @@ export interface Perfil {
     concilia_pagos?: boolean
     carga_adeudos?: boolean
     pone_plazo?: boolean
+    pone_precios?: boolean
     maneja_compras?: boolean
     autoriza_compras?: boolean
     arma_horarios?: boolean
@@ -185,6 +186,8 @@ export interface Permisos {
   carga_adeudos: boolean
   /** Poner cuántos días hay para pagar la cuota del ciclo. */
   pone_plazo: boolean
+  /** Agregar conceptos y cambiar sus precios. */
+  pone_precios: boolean
   /** Hacer las órdenes de compra; pedir lo que hace falta va con entrar. */
   maneja_compras: boolean
   /** Autorizar órdenes de compra, y cancelar las ya autorizadas. */

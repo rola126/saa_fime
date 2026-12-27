@@ -639,7 +639,7 @@ describe('Fichas de pago', () => {
     expect(screen.queryByRole('button', { name: 'Validar pago' })).not.toBeInTheDocument()
   })
 
-  it('caja valida, contabilidad concilia y los precios son del administrador', () => {
+  it('caja valida, contabilidad concilia y los precios llevan su permiso', () => {
     const enlaces = (cambios: Partial<Perfil>) =>
       areasDe({ ...CAJA, es_admin: false, ...cambios } as Perfil)
         .find((a) => a.clave === 'pagos')
@@ -653,6 +653,8 @@ describe('Fichas de pago', () => {
       'Conciliación',
       'Corte de caja',
     ])
+    const precios = { permisos: { ...NADA, pone_precios: true } } as unknown as Partial<Perfil>
+    expect(enlaces(precios)).toEqual(['Fichas de pago', 'Adeudos', 'Conceptos y precios'])
     expect(enlaces({ es_admin: true })).toEqual([
       'Fichas de pago',
       'Adeudos',

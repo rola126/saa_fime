@@ -105,6 +105,10 @@ MODULOS = (
                 "pone_plazo",
                 "Secretario administrativo: poner los días para pagar la cuota",
             ),
+            (
+                "pone_precios",
+                "Secretario administrativo: agregar conceptos y cambiar sus precios",
+            ),
         ),
     ),
     Modulo(

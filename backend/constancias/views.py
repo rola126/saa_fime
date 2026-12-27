@@ -76,6 +76,7 @@ class PerfilView(APIView):
                     "concilia_pagos": perfil.concilia_pagos,
                     "carga_adeudos": perfil.carga_adeudos,
                     "pone_plazo": perfil.pone_plazo,
+                    "pone_precios": perfil.pone_precios,
                     "maneja_compras": perfil.maneja_compras,
                     "autoriza_compras": perfil.autoriza_compras,
                     "arma_horarios": perfil.arma_horarios,

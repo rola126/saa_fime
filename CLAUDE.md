@@ -21,7 +21,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   Excel. La cuota la pagan todos: se carga sola al empezar enero y agosto, se le quita a quien ya no es alumno o pide su baja, **solo el
   administrador la condona**, y si no la pagan en los días que pone el **secretario administrativo** no se les da otro servicio. Un Excel dice qué ciclos ha pagado cada quien. La secretaria le hace su ficha, o el alumno
   en su página; al validarla queda pagado solo. Quien no debe va «al corriente», pero solo si ya se revisó lo de antes. Los
-  precios los pone el administrador en «Conceptos y precios», que le propone los que faltan. **Lo demás espera a que esto quede.**
+  precios los ponen el administrador y, con su permiso aparte, el secretario administrativo en «Conceptos y precios», que propone los que faltan. **Lo demás espera a que esto quede.**
 - El módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1), por pasos. Hecho el 1; lo probó y pidió seguir
   mejorándolo: conceptos y precios, fichas, y validar o anular a mano. El alumno avisa desde su celular, sin cuenta, con
   el QR o el código de su ficha (`/avisar`): escribe la clave de rastreo de su SPEI o sube la foto de su ticket, marcado con

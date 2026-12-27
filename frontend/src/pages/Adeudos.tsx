@@ -13,6 +13,7 @@ import Paginacion from '../components/Paginacion'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, Casilla, MarcoDeFormulario } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
+import { ponePrecios } from '../modulos'
 import { soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 
@@ -104,12 +105,12 @@ export default function Adeudos() {
         <p className="aviso alerta">
           Falta decir qué se cobra así (cuota interna, quinta oportunidad, examen especial,
           reingreso, baja…) y cuánto cuesta.{' '}
-          {perfil?.es_admin ? (
+          {perfil && ponePrecios(perfil) ? (
             <>
               Ponles precio en <Link to="/administracion/conceptos">Conceptos y precios</Link>.
             </>
           ) : (
-            'El administrador les pone precio en «Conceptos y precios».'
+            'Los precios los pone el administrador o el secretario administrativo.'
           )}
         </p>
       )}

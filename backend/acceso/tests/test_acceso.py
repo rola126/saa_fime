@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 
 from acceso import segundo_paso
 from acceso.models import Evento, SegundoPaso
+from constancias.models import INTERRUPTORES
 
 from .base import codigo_de
 
@@ -147,6 +148,17 @@ class BitacoraTest(ConUsuarios):
         self.assertEqual((e.usuario, e.objeto, e.ip), ("jefa", "sec1", "::1"))
         self.assertEqual(e.accion, "Cambió un usuario")
         self.assertEqual(e.detalle, "password: (cambiada); first_name: Ana")
+
+    def test_los_permisos_que_se_dan_no_se_pierden_al_recortar(self):
+        permisos = dict.fromkeys(INTERRUPTORES, False) | {INTERRUPTORES[-1]: True}
+        r = self.como(self.admin).patch(
+            f"/api/gestion/usuarios/{self.sec.pk}/",
+            {"first_name": "", "permisos": permisos},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        dado = f"permisos: {{'{INTERRUPTORES[-1]}': True, "
+        self.assertTrue(Evento.objects.get().detalle.startswith(dado))
 
     def test_no_anota_lo_que_se_rechazo_ni_las_consultas(self):
         self.como(self.admin).get("/api/gestion/usuarios/")

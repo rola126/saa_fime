@@ -20,7 +20,6 @@ from compras import conciliacion as lo_que_sale
 from constancias.gestion import busca_nombre
 from constancias.models import Alumno, Documento, normalizar_codigo, permisos_de
 from constancias.padron import TAMANO_MAXIMO
-from constancias.permissions import EsAdministrador
 from constancias.serializers import PeriodoSerializer
 from constancias.services import pdf_de
 
@@ -56,6 +55,19 @@ from .serializers import (
     RevisionSerializer,
     TerceroSerializer,
 )
+
+
+class PonePrecios(IsAuthenticated):
+    """El administrador, o el secretario administrativo con su permiso."""
+
+    message = "No tienes permiso para cambiar los conceptos ni sus precios."
+
+    def has_permission(self, request, view) -> bool:
+        """Lo deciden los permisos del usuario."""
+        return (
+            super().has_permission(request, view)
+            and permisos_de(request.user).pone_precios
+        )
 
 
 class ConfirmaPagos(IsAuthenticated):
@@ -126,16 +138,17 @@ class ConceptoViewSet(
     mixins.UpdateModelMixin,
     viewsets.GenericViewSet,
 ):
-    """Lo ven todos los del módulo; los precios los mueve el administrador."""
+    """Lo ven todos los del módulo; los precios los mueve quien tiene permiso."""
 
     queryset = Concepto.objects.exclude(clave=None)  # lo que solo se compra no va aquí
     serializer_class = ConceptoSerializer
     pagination_class = None
     http_method_names = ["get", "post", "patch", "head", "options"]
+    quien_cambia = PonePrecios
 
     def get_permissions(self):
         """Leer el catálogo no necesita permiso aparte."""
-        return [IsAuthenticated() if self.action == "list" else EsAdministrador()]
+        return [IsAuthenticated() if self.action == "list" else self.quien_cambia()]
 
 
 class FichaViewSet(

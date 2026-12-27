@@ -12,6 +12,7 @@ from rest_framework.response import Response
 
 from constancias.gestion import busca_nombre
 from constancias.models import permisos_de
+from constancias.permissions import EsAdministrador
 from constancias.serializers import PeriodoSerializer
 from pagos.conciliacion import en
 from pagos.models import Concepto, Tercero
@@ -139,6 +140,7 @@ class ProductoViewSet(ConceptoViewSet):
     """Todo el catálogo: lo que se vende y lo que se compra."""
 
     queryset = Concepto.objects.all()
+    quien_cambia = EsAdministrador  # poner precios no da el resto del catálogo
 
     @action(detail=True, methods=["get"])
     def proveedores(self, request, pk=None):

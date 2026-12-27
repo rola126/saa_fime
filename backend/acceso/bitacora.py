@@ -168,13 +168,21 @@ def _objeto(kwargs: dict, datos) -> str:
     return nombre or kwargs.get("folio") or kwargs.get("pk") or ""
 
 
+def _lo_dado_primero(datos) -> dict:
+    """Lo vacío o apagado, al final: la lista de permisos es larga y se recorta."""
+    return {
+        campo: _lo_dado_primero(valor) if isinstance(valor, dict) else valor
+        for campo, valor in sorted(datos.items(), key=lambda par: not par[1])
+    }
+
+
 def _detalle(enviado) -> str:
     """Lo que se mandó cambiar, sin la contraseña."""
     if not hasattr(enviado, "items"):
         return ""
     return "; ".join(
         f"{campo}: {'(cambiada)' if campo in OCULTOS else valor}"
-        for campo, valor in enviado.items()
+        for campo, valor in _lo_dado_primero(enviado).items()
     )
 
 

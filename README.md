@@ -463,7 +463,7 @@ ve quien atiende.
 
 Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siempre valida una persona**:
 
-1. El administrador captura en **Conceptos y precios** lo que se cobra.
+1. El administrador, o quien tenga el permiso `pone_precios`, captura en **Conceptos y precios** lo que se cobra.
 2. Con la matrícula y el concepto se hace la **ficha de pago** y se imprime. Lleva un número de 15 dígitos que
    nunca se repite; es solo de la facultad, porque Banorte no lo captura. Vence a las 72 horas (las inscripciones, a los 5 días
    hábiles; no se descuentan los festivos).
@@ -489,7 +489,7 @@ Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siemp
    **«Sin recibo»** dice a qué pagos les falta, y quien pagó descarga el PDF con el código de su ficha. Si se anula la
    validación, el recibo queda en el registro de la ficha y hay que cancelarlo también en el sistema de la Universidad.
 
-**Qué se cobra y a quién.** El administrador carga los servicios en **Conceptos y precios**: nombre, precio y a quién se le
+**Qué se cobra y a quién.** Los servicios se cargan en **Conceptos y precios**: nombre, precio y a quién se le
 cobra (alumnos, exalumnos, externos). Uno nuevo nace solo para alumnos: así una constancia nunca se le cobra a alguien de
 fuera. Si el precio cambia según quién paga, se agrega uno para cada quien. La ficha se arma como un pedido: uno o varios
 servicios, cada uno con su cantidad, y el sistema suma el total.
@@ -510,9 +510,10 @@ ventanilla.
 baja. Una ficha vence; lo que se debe, no. Se cobra por **ciclo** (enero – junio 2027) y no por el semestre en que va cada quien:
 a quien repite o lleva más semestres que su plan también le toca, una vez por ciclo.
 
-1. En **Conceptos y precios** el administrador pone cuánto cuesta cada uno, y lo cambia cuando haga falta. Ahí se le proponen los que
-   faltan (cuota interna, quinta oportunidad, examen especial, reingreso y baja) y solo escribe el precio; para otro, se marca «Se carga
-   en la cuenta del alumno». Eso ya no se cobra con una ficha suelta, para no cobrarlo dos veces.
+1. En **Conceptos y precios** el administrador o el secretario administrativo (permiso `pone_precios`) pone cuánto cuesta
+   cada uno, y lo cambia cuando haga falta. Ahí se proponen los que faltan (cuota interna, quinta oportunidad, examen
+   especial, reingreso y baja) y solo escribe el precio; para otro, se marca «Se carga en la cuenta del alumno». Eso ya no se
+   cobra con una ficha suelta, para no cobrarlo dos veces.
 2. Se carga de tres maneras: a **todos los activos** de una vez (antes de guardar dice a cuántos y cuánto
    suma), a **uno** desde su cuenta, o en **Excel**, con su machote (para lo que deben de antes). Lo que ya se cargó, se pagó o se
    canceló no se repite, aunque se suba el mismo archivo otra vez; si un renglón está mal, no se carga ninguno.
@@ -754,7 +755,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/pagos/fichas/{id}/fotos/`, `GET/DELETE …/fotos/{foto}/` | Foto del ticket del banco (`foto` en base64); no se quita si el pago ya está validado |
 | `POST /api/pagos/fichas/{id}/rechazar/` | **Quien valida pagos**: no acepta el aviso; `motivo`, que lee el alumno |
 | `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien valida pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
-| `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra, y `para` quién; crear y cambiar, **solo admin** |
+| `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra, y `para` quién; crear y cambiar, `pone_precios` |
 | `GET /api/pagos/cuentas/`, `GET …/{matricula}/`, `GET …/excel/`, `GET …/cuotas/` | Lo que debe cada alumno: `estado` (`deben`, `al_corriente`, `sin_revisar`), `cobro` (ciclo y concepto: quién falta de ese), `q` y `page`; su cuenta completa; la lista en Excel; y el histórico de cuotas en Excel |
 | `POST /api/pagos/cuentas/{matricula}/ficha/` | La ficha de lo que va a pagar (`adeudos`) |
 | `POST/DELETE /api/pagos/cuentas/{matricula}/revisado/`, `POST …/revisar-a-todos/` | **Quien carga adeudos**: ya está cargado lo que debía de antes, uno o todos los activos |

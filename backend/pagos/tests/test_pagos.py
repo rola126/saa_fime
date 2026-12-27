@@ -14,7 +14,7 @@ from PIL import Image
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from acceso.models import Evento
+from acceso.models import EstadoModulo, Evento
 from constancias.models import (
     Alumno,
     ArchivoPdf,
@@ -181,6 +181,29 @@ class PagosTest(BaseDePagos):
             self.assertEqual(r.status_code, codigo)
             r = cliente.patch(f"{ruta}{self.concepto.pk}/", {"precio": "90"})
             self.assertEqual(r.status_code, 403 if codigo == 403 else 200)
+
+    def test_el_secretario_administrativo_pone_los_precios_con_su_permiso(self):
+        Permisos.objects.filter(usuario=self.sec).update(pone_precios=True)
+        EstadoModulo.objects.update_or_create(
+            clave="compras", defaults={"activo": True}
+        )
+        Permisos.objects.filter(usuario=self.sec).update(usa_compras=True)
+        cliente, ruta = self.cliente(self.sec), "/api/pagos/conceptos/"
+        nuevo = {"clave": 6, "nombre": "Baja", "precio": "50", "en_cuenta": True}
+        self.assertEqual(cliente.post(ruta, nuevo, format="json").status_code, 201)
+        suya = f"{ruta}{self.concepto.pk}/"
+        r = cliente.patch(suya, {"precio": "90"}, format="json")
+        self.assertEqual((r.status_code, r.data["precio"]), (200, "90.00"))
+        evento = Evento.objects.first()
+        self.assertEqual(
+            (evento.usuario, evento.accion, evento.objeto, evento.detalle),
+            ("sec", "Cambió un concepto de pago", "Constancia", "precio: 90"),
+        )
+        # pero no por eso valida pagos, ni toca lo que se compra
+        ficha = self.ficha()
+        self.assertEqual(self.confirmar(ficha, usuario=self.sec).status_code, 403)
+        producto = f"/api/compras/productos/{self.concepto.pk}/"
+        self.assertEqual(cliente.patch(producto, {"precio": "1"}).status_code, 403)
 
     def test_la_clave_de_un_concepto_es_unica_y_no_se_cambia(self):
         cliente, ruta = self.cliente(self.admin), "/api/pagos/conceptos/"

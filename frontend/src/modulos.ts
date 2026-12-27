@@ -21,6 +21,7 @@ const admin = (p: Perfil) => p.es_admin
 /** Ve las órdenes y lo que piden todos; quien solo pide, lo suyo. */
 export const manejaCompras = (p: Perfil) =>
   p.es_admin || p.permisos?.maneja_compras || p.permisos?.autoriza_compras
+export const ponePrecios = (p: Perfil) => p.es_admin || p.permisos?.pone_precios
 const configura = (p: Perfil) => p.es_admin || p.permisos?.configura
 
 /** El menú: un área por módulo, con la misma clave que en `acceso/modulos.py`. */
@@ -63,7 +64,7 @@ const AREAS: Area[] = [
         texto: 'Corte de caja',
         ve: (p) => p.es_admin || p.permisos?.confirma_pagos || p.permisos?.concilia_pagos,
       },
-      { a: '/administracion/conceptos', texto: 'Conceptos y precios', ve: admin },
+      { a: '/administracion/conceptos', texto: 'Conceptos y precios', ve: ponePrecios },
     ],
   },
   {
@@ -151,6 +152,7 @@ export const NINGUNO: Permisos = {
   concilia_pagos: false,
   carga_adeudos: false,
   pone_plazo: false,
+  pone_precios: false,
   maneja_compras: false,
   autoriza_compras: false,
   arma_horarios: false,

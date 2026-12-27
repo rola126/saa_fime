@@ -97,6 +97,7 @@ class PermisosTest(TestCase):
                 "concilia_pagos": False,
                 "carga_adeudos": False,
                 "pone_plazo": False,
+                "pone_precios": False,
                 "maneja_compras": False,
                 "autoriza_compras": False,
                 "arma_horarios": False,

@@ -70,11 +70,10 @@ cada ciclo y se le quita a quien ya no será alumno o pide su baja. Quien deba c
 por ciclo y no por semestre, porque hay quien repite. Y el sistema guarda qué ciclos ha pagado cada quien. Al empezar el ciclo se les
 dan unos días para pagarla antes de que estorbe: los pone el **secretario administrativo**. Se valida igual que una constancia.
 
-Los precios los pone y los cambia el administrador en «Conceptos y precios», que le propone los que faltan; un precio nuevo no mueve
-lo que ya se debía.
+Los precios los ponen y los cambian el administrador y el secretario administrativo en «Conceptos y precios», que propone los
+que faltan; un precio nuevo no mueve lo que ya se debía.
 
-**Por confirmar:** si alguien más que el administrador puede cambiar precios (hoy no); si se permite pagar en abonos o hay
-recargo por pagar tarde (hoy no).
+**Por confirmar:** si se permite pagar en abonos o hay recargo por pagar tarde (hoy no).
 
 **Ticket:** para saber de quién es, el alumno escribe atrás su nombre y matrícula, o lo firma por enfrente. Las indicaciones
 salen junto a donde se sube la foto y en la ficha impresa.
@@ -121,12 +120,13 @@ planeó al principio; donde dice «recibo» u «orden» es la ficha.
   por devolver).
 - **Sin pagar:** cuánto falta por cobrar, por concepto y por alumno. Ya está, en Adeudos.
 - **Documentos por elaborar:** lo ya pagado que falta entregar.
-- **Conceptos y precios:** solo el administrador.
+- **Conceptos y precios:** el administrador y, con su permiso (`pone_precios`), el secretario administrativo.
 
-**Permisos:** `usa_pagos` (hacer fichas), `confirma_pagos` (caja: validar, anular y ver el corte), `concilia_pagos` (contabilidad:
-cotejar con el banco y ver el corte), `carga_adeudos` (cargar y quitar lo que deben los alumnos; condonar es solo del administrador)
-y `pone_plazo` (el secretario administrativo: los días para pagar la cuota). Caja y contabilidad van separados para que quien recibe
-el dinero no sea quien lo coteja; lo conciliado, caja no lo anula.
+**Permisos:** `usa_pagos` (hacer fichas), `confirma_pagos` (caja: validar, anular y ver el corte), `concilia_pagos`
+(contabilidad: cotejar con el banco y ver el corte), `carga_adeudos` (cargar y quitar lo que deben los alumnos; condonar es
+solo del administrador), `pone_plazo` y `pone_precios` (el secretario administrativo: los días para pagar la cuota, y los
+conceptos con sus precios; van aparte). Caja y contabilidad van separados para que quien recibe el dinero no sea quien lo
+coteja; lo conciliado, caja no lo anula.
 
 **Reglas que ya están decididas** (en `docs/requisitos.md` del portal):
 
