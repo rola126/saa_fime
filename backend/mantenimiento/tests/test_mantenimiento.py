@@ -194,6 +194,9 @@ class EquipoTest(_Base):
         self.assertEqual((r.status_code, r.data["por_reparar"]), (200, False), r.data)
         lugares = Equipo.objects.values_list("lugar", flat=True).distinct().order_by()
         self.assertEqual(list(lugares), ["Taller de máquinas"])
+        solo = f"{self.EQUIPOS}{self.equipo('Prensa', 'soldadura')}/"
+        r = self.cliente(self.tecnico).patch(solo, {"lugar": "Soldadura"})
+        self.assertEqual(r.data["lugar"], "Soldadura")
 
     def test_busca_y_resume_por_taller(self):
         self.equipo(materias="Manufactura", numero="UA-7", marca="Titan 1440")

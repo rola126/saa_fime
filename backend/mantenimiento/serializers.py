@@ -108,18 +108,19 @@ class EquipoSerializer(_ConCosto):
         ]  # fmt: skip
         read_only_fields = ["baja", "motivo_baja"]
 
+    def _otros(self):
+        """Los demás equipos: sus propios datos sí se corrigen."""
+        return Equipo.objects.exclude(pk=self.instance.pk if self.instance else None)
+
     def validate_lugar(self, lugar) -> str:
         """Como ya se escribió: así un taller no sale dos veces en el resumen."""
         lugar = " ".join(lugar.split())
-        ya = Equipo.objects.filter(lugar__iexact=lugar).first()
+        ya = self._otros().filter(lugar__iexact=lugar).first()
         return ya.lugar if ya else lugar
 
     def validate_numero(self, numero) -> str:
         """El número de inventario es de uno solo."""
-        otros = Equipo.objects.filter(numero__iexact=numero)
-        if self.instance:
-            otros = otros.exclude(pk=self.instance.pk)
-        if numero and (otro := otros.first()):
+        if numero and (otro := self._otros().filter(numero__iexact=numero).first()):
             msg = f"Ese número ya lo tiene {otro}."
             raise serializers.ValidationError(msg)
         return numero
