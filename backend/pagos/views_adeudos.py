@@ -26,6 +26,7 @@ from . import adeudos
 from .models import Adeudo, Concepto
 from .serializers import (
     AdeudoSerializer,
+    AVariosSerializer,
     CobroSerializer,
     CuentaSerializer,
     ElegidosSerializer,
@@ -224,6 +225,27 @@ class AdeudoViewSet(viewsets.GenericViewSet):
             else adeudos.faltan_de_cargar(**cobro).count()
         )
         return Response({"nombre": str(Adeudo(**cobro)), "nuevos": nuevos})
+
+    @action(detail=False, methods=["post"], url_path="a-varios")
+    def a_varios(self, request):
+        """Lo mismo a los de una lista."""
+        cobro = self._de_varios(request)
+        nuevos = adeudos.cargar_a_varios(request.user, **cobro)
+        del cobro["matriculas"]
+        return Response({"nombre": str(Adeudo(**cobro)), "nuevos": nuevos})
+
+    @action(detail=False, methods=["post"], url_path="a-varios/vista-previa")
+    def a_varios_vista_previa(self, request):
+        """A quiénes se les va a cargar, antes de hacerlo."""
+        faltan, ya_estaban = adeudos.de_la_lista(**self._de_varios(request))
+        alumnos = [{"matricula": a.matricula, "nombre": a.nombre} for a in faltan]
+        return Response({"alumnos": alumnos, "ya_estaban": ya_estaban})
+
+    @staticmethod
+    def _de_varios(request) -> dict:
+        entrada = AVariosSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        return entrada.validated_data
 
     @action(detail=False)
     def machote(self, request):

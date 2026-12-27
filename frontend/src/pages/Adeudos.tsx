@@ -45,7 +45,7 @@ export default function Adeudos() {
   const [cobro, setCobro] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [pagina, setPagina] = useState(1)
-  const [abierto, setAbierto] = useState<'todos' | 'revisar' | 'quitar' | 'plazo' | null>(null)
+  const [abierto, setAbierto] = useState<'varios' | 'revisar' | 'quitar' | 'plazo' | null>(null)
   const carga = perfil?.es_admin || perfil?.permisos?.carga_adeudos === true
   const ponePlazo = perfil?.es_admin || perfil?.permisos?.pone_plazo === true
   // Se busca entre todos: también a quien no debe, para cargarle algo.
@@ -93,8 +93,8 @@ export default function Adeudos() {
       <div className="encabezado-seccion">
         <h1>Adeudos</h1>
         {carga && cobrables && cobrables.length > 0 && (
-          <button className="btn" onClick={() => setAbierto('todos')}>
-            Cobrar a todos
+          <button className="btn" onClick={() => setAbierto('varios')}>
+            Cobrar a varios
           </button>
         )}
       </div>
@@ -278,8 +278,8 @@ export default function Adeudos() {
           )}
         </>
       )}
-      {abierto === 'todos' && cobrables && r && (
-        <CobrarATodos
+      {abierto === 'varios' && cobrables && r && (
+        <CobrarAVarios
           conceptos={cobrables}
           resumen={r}
           onHecho={(aviso) => {
@@ -399,40 +399,66 @@ interface EnVarios {
   onCancelar: () => void
 }
 
-function CobrarATodos({
+interface VistaPrevia {
+  alumnos: { matricula: string; nombre: string }[]
+  ya_estaban: number
+}
+
+/** A todos los activos o a los de una lista; antes de cargarlo dice a quién y cuánto suma. */
+function CobrarAVarios({
   conceptos,
   resumen,
   onHecho,
   onCancelar,
 }: EnVarios & Pick<CobroProps, 'conceptos' | 'resumen'>) {
   const [cobro, setCobro] = useState({ concepto: '', semestre: resumen.por_cargar })
+  const [quienes, setQuienes] = useState<'todos' | 'lista' | null>(null)
+  const [lista, setLista] = useState({ detalle: '', matriculas: '' })
+  const [vista, setVista] = useState<VistaPrevia | null>(null)
   const [errores, setErrores] = useState(SIN_ERRORES)
   const [guardando, setGuardando] = useState(false)
   const elegido = conceptos.find((c) => String(c.id) === cobro.concepto)
+  // La cuota es de todos; un examen, de los que lo llevaron.
+  const deLista = elegido && (quienes ?? (elegido.cada_ciclo ? 'todos' : 'lista')) === 'lista'
   const faltan = useDatos<{ nombre: string; nuevos: number }>(
-    elegido ? `/pagos/adeudos/a-todos/?${new URLSearchParams(cobro)}` : null,
+    elegido && !deLista ? `/pagos/adeudos/a-todos/?${new URLSearchParams(cobro)}` : null,
     'No se pudo ver a cuántos les falta.',
   )
-  const n = faltan.datos?.nuevos
+  const n = deLista ? vista?.alumnos.length : faltan.datos?.nuevos
+
+  /** Si algo cambia, hay que volver a ver a quién se le carga. */
+  function cambiar(accion: () => void) {
+    accion()
+    setVista(null)
+    setErrores(SIN_ERRORES)
+  }
 
   async function guardar() {
     setGuardando(true)
     setErrores(SIN_ERRORES)
+    const ruta = `/pagos/adeudos/a-${deLista ? 'varios' : 'todos'}/`
+    const datos = deLista ? { ...cobro, ...lista } : cobro
     try {
-      const r = await api.post<{ nombre: string; nuevos: number }>('/pagos/adeudos/a-todos/', cobro)
-      onHecho(`${r.nombre}: se cargó a ${r.nuevos} alumnos.`)
+      if (deLista && !vista) {
+        setVista(await api.post<VistaPrevia>(`${ruta}vista-previa/`, datos))
+      } else {
+        const r = await api.post<{ nombre: string; nuevos: number }>(ruta, datos)
+        return onHecho(`${r.nombre}: se cargó a ${enAlumnos(r.nuevos)}.`)
+      }
     } catch (e) {
       setErrores(erroresDeFormulario(e))
-      setGuardando(false)
     }
+    setGuardando(false)
   }
 
   return (
     <MarcoDeFormulario
-      titulo="Cobrar a todos los alumnos activos"
+      titulo="Cobrar a varios alumnos"
       onSubmit={() => void guardar()}
       onCancelar={onCancelar}
       guardando={guardando}
+      boton={deLista && !vista ? 'Ver a quiénes' : n ? `Cargar a ${enAlumnos(n)}` : 'Guardar'}
+      deshabilitado={n === 0}
       general={errores.general || faltan.error}
     >
       <CamposDeCobro
@@ -440,19 +466,76 @@ function CobrarATodos({
         resumen={resumen}
         {...cobro}
         errores={errores}
-        onCambio={(c) => setCobro({ ...cobro, ...c })}
+        onCambio={(c) => cambiar(() => setCobro({ ...cobro, ...c }))}
       />
-      {elegido && n !== undefined && (
+      {elegido && (
+        <Campo etiqueta="A quién">
+          <select
+            value={deLista ? 'lista' : 'todos'}
+            onChange={(e) => cambiar(() => setQuienes(e.target.value as 'todos' | 'lista'))}
+          >
+            <option value="lista">A los de una lista</option>
+            <option value="todos">A todos los alumnos activos</option>
+          </select>
+        </Campo>
+      )}
+      {deLista && (
+        <>
+          <Campo
+            etiqueta="Detalle (opcional)"
+            ayuda="Por ejemplo, la materia del examen."
+            error={errores.campos.detalle}
+          >
+            <input
+              value={lista.detalle}
+              maxLength={100}
+              onChange={(e) => cambiar(() => setLista({ ...lista, detalle: e.target.value }))}
+            />
+          </Campo>
+          <Campo
+            etiqueta="Matrículas"
+            ayuda="Escríbelas o pega la columna de tu lista. Si trae los nombres, no estorban."
+            error={errores.campos.matriculas}
+          >
+            <textarea
+              rows={6}
+              value={lista.matriculas}
+              onChange={(e) => cambiar(() => setLista({ ...lista, matriculas: e.target.value }))}
+              required
+            />
+          </Campo>
+        </>
+      )}
+      {elegido && n === 0 && (
         <p className="aviso" role="status">
-          {n === 0
-            ? 'Ya se les cargó a todos.'
-            : `Se carga a ${n} ${n === 1 ? 'alumno activo' : 'alumnos activos'}, también a quien repite: ${pesos(n * Number(elegido.precio))} en total. A quien ya la tiene, se le quitó o se le condonó, no.`}
+          Ya se les había cargado, quitado o condonado a todos.
         </p>
+      )}
+      {elegido && !!n && (
+        <div className="aviso" role="status">
+          {deLista
+            ? `Se carga a ${enAlumnos(n)}: ${pesos(n * Number(elegido.precio))} en total.`
+            : `Se carga a ${n} ${n === 1 ? 'alumno activo' : 'alumnos activos'}, también a quien repite: ${pesos(n * Number(elegido.precio))} en total. A quien ya la tiene, se le quitó o se le condonó, no.`}
+          {deLista && vista && (
+            <>
+              {vista.ya_estaban > 0 &&
+                ` A ${enAlumnos(vista.ya_estaban)} no: ya se había cargado, quitado o condonado.`}
+              <ul className="renglones">
+                {vista.alumnos.map((a) => (
+                  <li key={a.matricula}>
+                    {a.nombre}, {a.matricula}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
       )}
     </MarcoDeFormulario>
   )
 }
 
+const enAlumnos = (n: number) => (n === 1 ? '1 alumno' : `${n} alumnos`)
 const enDias = (n: number) => (n === 1 ? '1 día' : `${n} días`)
 
 function PonerPlazo({ dias, onHecho, onCancelar }: EnVarios & { dias: number | null }) {

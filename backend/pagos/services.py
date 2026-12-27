@@ -39,6 +39,11 @@ VIGENCIA = timedelta(hours=72)
 DIAS_HABILES_INSCRIPCION = 5
 
 
+def fin_de(dia: date) -> datetime:
+    """Todavía ese día se puede pagar."""
+    return timezone.make_aware(datetime.combine(dia, time(23, 59, 59)))
+
+
 def vencimiento(creada: datetime, es_inscripcion: bool) -> datetime:
     """72 horas, o el final del quinto día hábil si es inscripción."""
     if not es_inscripcion:
@@ -50,7 +55,7 @@ def vencimiento(creada: datetime, es_inscripcion: bool) -> datetime:
         dia += timedelta(days=1)
         if dia.weekday() < 5:
             faltan -= 1
-    return timezone.make_aware(datetime.combine(dia, time(23, 59, 59)))
+    return fin_de(dia)
 
 
 @transaction.atomic

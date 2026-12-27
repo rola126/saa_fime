@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from acceso.models import Evento
 from constancias.models import Alumno, Permisos
-from constancias.periodos import leer_semestre
+from constancias.periodos import leer_semestre, semestre_de
 from pagos.models import Adeudo, Concepto, Ficha
 
 from .test_pagos import BaseDePagos
@@ -112,6 +112,7 @@ class AdeudosTest(BaseDePagos):
         for ruta, datos in (
             (ADEUDOS, {**cobro, "matricula": "25059813"}),
             (f"{ADEUDOS}a-todos/", cobro),
+            (f"{ADEUDOS}a-varios/", {**cobro, "matriculas": "25059813"}),
             (f"{ADEUDOS}importar/", {}),
             (f"{ADEUDOS}{adeudo.pk}/cancelar/", {"motivo": "Pidió su baja"}),
             (f"{ADEUDOS}ya-no-son-alumnos/", {}),
@@ -136,6 +137,65 @@ class AdeudosTest(BaseDePagos):
         self.assertEqual(self.a_todos(), 0)
         self.assertEqual(self.lista(estado="deben"), ["25059813"])
         self.assertEqual(self.a_todos(semestre="2027-2"), 2)
+
+    def test_lo_mismo_a_los_de_una_lista_que_antes_se_revisa(self):
+        self.cargar(concepto=self.quinta, detalle="Cálculo II")
+        ruta = f"{ADEUDOS}a-varios/"
+        cobro = {
+            "concepto": self.quinta.pk,
+            "semestre": "2027-1",
+            "detalle": "cálculo  ii",
+            # como se copia de una lista: con nombres, repetidas y sin su cero
+            "matriculas": "25059812 ANA\n25059813, LUIS\n1234567\n25059813",
+        }
+        anotados = Evento.objects.count()
+        r = self.poner(f"{ruta}vista-previa/", **cobro)
+        self.assertEqual(r.data["ya_estaban"], 1)
+        self.assertEqual(
+            sorted(a["matricula"] for a in r.data["alumnos"]), ["01234567", "25059813"]
+        )
+        # ver no carga nada ni se anota
+        self.assertEqual(
+            (Adeudo.objects.count(), Evento.objects.count()), (1, anotados)
+        )
+        for nuevos in (2, 0):
+            r = self.poner(ruta, **cobro)
+            self.assertEqual(
+                (r.status_code, r.data["nuevos"], r.data["nombre"]),
+                (200, nuevos, "Quinta oportunidad, enero – junio 2027, cálculo ii"),
+            )
+        self.assertEqual({a.monto for a in Adeudo.objects.all()}, {900})
+        self.assertEqual(
+            Evento.objects.first().accion, "Cargó un adeudo a los de una lista"
+        )
+
+    def test_si_una_matricula_de_la_lista_no_existe_no_se_carga_ninguna(self):
+        cobro = {"concepto": self.quinta.pk, "semestre": "2027-1"}
+        for lista, dice in (
+            ("25059812 99999999", "No hay ningún alumno con: 99999999."),
+            ("\n".join(map(str, range(12))), "8, 9 y 2 más."),
+            ("Ana y Luis", "Pega al menos una matrícula."),
+        ):
+            for ruta in ("a-varios/", "a-varios/vista-previa/"):
+                r = self.poner(f"{ADEUDOS}{ruta}", matriculas=lista, **cobro)
+                self.assertEqual(r.status_code, 400)
+                self.assertIn(dice, str(r.data["matriculas"]))
+        self.assertFalse(Adeudo.objects.exists())
+
+    def test_la_ficha_de_la_cuota_sirve_todo_su_plazo(self):
+        self.cuota.dias_para_pagar = 10
+        self.cuota.save()
+        ciclo = semestre_de(timezone.localdate())
+        self.cargar(semestre=ciclo)
+        self.cargar("25059813", concepto=self.quinta, semestre=ciclo)
+        limite = timezone.localdate() + timedelta(days=10)
+        for matricula, dia in (
+            ("25059812", limite),
+            ("25059813", timezone.localdate() + timedelta(days=3)),  # 72 horas
+        ):
+            r = self.hacer_ficha(matricula=matricula)
+            vence = Ficha.objects.get(pk=r.data["id"]).vence
+            self.assertEqual(timezone.localdate(vence), dia)
 
     def test_si_la_cuota_sube_lo_que_ya_se_debia_vale_igual(self):
         self.a_todos()

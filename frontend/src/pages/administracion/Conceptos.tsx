@@ -414,7 +414,7 @@ function FormConcepto({
           />
           <Casilla
             etiqueta="Es inscripción"
-            ayuda="Su ficha vence a los 5 días hábiles. Las demás, a las 72 horas."
+            ayuda="Su ficha vence a los 5 días hábiles. Las demás, a las 72 horas; la de la cuota interna sirve hasta que se acaba su plazo."
             marcada={datos.es_inscripcion}
             onCambio={(es_inscripcion) => poner({ es_inscripcion })}
           />

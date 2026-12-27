@@ -8,6 +8,7 @@ paga o se cancela. Al pagarse una ficha, quedan pagados los adeudos que cobra; s
 concepto acepta parcialidades, cada una es una ficha y se descuenta de lo que falta.
 """
 
+import re
 from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
@@ -31,7 +32,7 @@ from constancias.periodos import (
 )
 
 from .models import Adeudo, Concepto, CuentaRevisada, Ficha, TipoPersona
-from .services import MONTO_MAXIMO, crear_ficha
+from .services import MONTO_MAXIMO, crear_ficha, fin_de
 
 # (título de la columna, campo, ancho, formato de Excel)
 # Matrícula y ciclo van como texto: Excel quita ceros y hace fecha de «2026-2».
@@ -169,20 +170,53 @@ def faltan_de_cargar(concepto: Concepto, semestre: str):
     return Alumno.objects.filter(~Exists(ya), estado=Alumno.Estado.ACTIVO)
 
 
-@transaction.atomic
-def cargar_a_todos(usuario, concepto: Concepto, semestre: str) -> int:
-    """La cuota del semestre, a cada alumno activo que no la tenga."""
+def _a_cada_uno(usuario, alumnos, concepto: Concepto, **cobro) -> int:
+    """Lo mismo a todos ellos, al precio de hoy."""
     nuevos = [
         Adeudo(
             alumno=alumno,
             concepto=concepto,
-            semestre=semestre,
             monto=concepto.precio,
             cargado_por=usuario,
+            **cobro,
         )
-        for alumno in faltan_de_cargar(concepto, semestre)
+        for alumno in alumnos
     ]
     return _cargar(nuevos, set())["nuevos"]
+
+
+@transaction.atomic
+def cargar_a_todos(usuario, concepto: Concepto, semestre: str) -> int:
+    """La cuota del semestre, a cada alumno activo que no la tenga."""
+    faltan = faltan_de_cargar(concepto, semestre)
+    return _a_cada_uno(usuario, faltan, concepto, semestre=semestre)
+
+
+def de_la_lista(matriculas: str, **cobro) -> tuple[list[Alumno], int]:
+    """A quiénes de esa lista les falta ese cobro, y cuántos ya lo tenían.
+
+    La lista se pega como venga: solo se leen los números.
+    """
+    todas = _por_matricula()
+    suyas = list(dict.fromkeys(re.findall(r"\d+", matriculas)))
+    msg = "" if suyas else "Pega al menos una matrícula."
+    if raras := [m for m in suyas if m not in todas]:
+        otras = f" y {len(raras) - 10} más" if len(raras) > 10 else ""  # noqa: PLR2004
+        msg = f"No hay ningún alumno con: {', '.join(raras[:10])}{otras}."
+    if msg:
+        raise ValidationError({"matriculas": msg})
+    alumnos = Alumno.objects.filter(pk__in={todas[m] for m in suyas})
+    detalle = cobro.pop("detalle")
+    ya = Adeudo.objects.filter(**cobro, detalle__iexact=detalle)
+    faltan = list(alumnos.exclude(pk__in=ya.values("alumno")).order_by("nombre"))
+    return faltan, alumnos.count() - len(faltan)
+
+
+@transaction.atomic
+def cargar_a_varios(usuario, matriculas: str, **cobro) -> int:
+    """Lo mismo a los de una lista: los que llevaron una quinta de esa materia."""
+    faltan, _ = de_la_lista(matriculas, **cobro)
+    return _a_cada_uno(usuario, faltan, **cobro)
 
 
 def cobrar_el_ciclo() -> dict[str, int]:
@@ -421,7 +455,10 @@ def hacer_ficha(
     )
     if usuario is None:  # la hizo él: no hay nada que revisar
         ficha.revisada = ficha.creada
-        ficha.save(update_fields=["revisada"])
+    # La de la cuota sirve todo su plazo: no hay que hacerle otra a los tres días.
+    limites = [fin_de(a.limite) for a in suyos if a.limite]
+    ficha.vence = max([ficha.vence, *limites])
+    ficha.save(update_fields=["revisada", "vence"])
     return ficha
 
 

@@ -10,8 +10,21 @@ vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ perfil }) }))
 const permisos = (carga_adeudos: boolean) =>
   ({ es_admin: false, permisos: { carga_adeudos } }) as Partial<Perfil>
 
-const CUOTA = { id: 1, nombre: 'Cuota interna', precio: '400.00', activo: true, en_cuenta: true }
-const QUINTA = { ...CUOTA, id: 2, nombre: 'Quinta oportunidad', precio: '900.00' }
+const CUOTA = {
+  id: 1,
+  nombre: 'Cuota interna',
+  precio: '400.00',
+  activo: true,
+  en_cuenta: true,
+  cada_ciclo: true,
+}
+const QUINTA = {
+  ...CUOTA,
+  id: 2,
+  nombre: 'Quinta oportunidad',
+  precio: '900.00',
+  cada_ciclo: false,
+}
 const CONCEPTOS = [CUOTA, QUINTA, { ...CUOTA, id: 3, nombre: 'Credencial', en_cuenta: false }]
 const RESUMEN: ResumenAdeudos = {
   por_cobrar: '1300.00',
@@ -106,17 +119,21 @@ function abrir(ruta = '/adeudos', error?: { en: string; datos: object }) {
       ? conceptos
       : url.includes('resumen')
         ? resumen
-        : url.includes('a-todos')
-          ? url.includes('revisar')
-            ? { revisados: 2 }
-            : { nombre: 'Cuota interna, enero – junio 2027', nuevos: 1150 }
-          : url.includes('ya-no-son')
-            ? { quitados: 3 }
-            : url.endsWith('/ficha/')
-              ? { id: 31, referencia: '270125059812015' }
-              : url.includes('/cuentas/?')
-                ? { count: 1, results: [ANA] }
-                : cuenta
+        : url.includes('vista-previa')
+          ? { alumnos: [{ matricula: '25059813', nombre: 'LUIS GIL' }], ya_estaban: 1 }
+          : url.includes('a-varios')
+            ? { nombre: 'Quinta oportunidad, enero – junio 2027, Física', nuevos: 1 }
+            : url.includes('a-todos')
+              ? url.includes('revisar')
+                ? { revisados: 2 }
+                : { nombre: 'Cuota interna, enero – junio 2027', nuevos: 1150 }
+              : url.includes('ya-no-son')
+                ? { quitados: 3 }
+                : url.endsWith('/ficha/')
+                  ? { id: 31, referencia: '270125059812015' }
+                  : url.includes('/cuentas/?')
+                    ? { count: 1, results: [ANA] }
+                    : cuenta
     return Promise.resolve(new Response(JSON.stringify(datos)))
   })
   render(
@@ -155,7 +172,7 @@ it('abre con los que deben; al buscar busca entre todos, y un cobro dice quién 
 
 it('la cuota se carga a todos, después de ver a cuántos y cuánto suma', async () => {
   abrir()
-  fireEvent.click(await screen.findByRole('button', { name: 'Cobrar a todos' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Cobrar a varios' }))
   const panel = within(screen.getByRole('dialog'))
   // solo lo que se carga en la cuenta, en el semestre que toca
   expect(panel.queryByRole('option', { name: /Credencial/ })).not.toBeInTheDocument()
@@ -164,11 +181,38 @@ it('la cuota se carga a todos, después de ver a cuántos y cuánto suma', async
   expect(await panel.findByRole('status')).toHaveTextContent(
     'Se carga a 1150 alumnos activos, también a quien repite: $460,000.00 en total.',
   )
-  fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
+  expect(panel.queryByLabelText('Matrículas')).not.toBeInTheDocument()
+  fireEvent.click(panel.getByRole('button', { name: 'Cargar a 1150 alumnos' }))
   expect(await screen.findByText(/se cargó a 1150 alumnos/)).toBeInTheDocument()
   expect(enviado()).toMatchObject({
     ruta: '/adeudos/a-todos/',
     cuerpo: { concepto: '1', semestre: '2027-1' },
+  })
+})
+
+it('un examen se carga a los de una lista, después de ver quiénes son', async () => {
+  abrir()
+  fireEvent.click(await screen.findByRole('button', { name: 'Cobrar a varios' }))
+  const panel = within(screen.getByRole('dialog'))
+  const escribir = (campo: string, value: string) =>
+    fireEvent.change(panel.getByLabelText(campo), { target: { value } })
+  escribir('Qué se cobra', '2')
+  escribir('Detalle (opcional)', 'Física')
+  escribir('Matrículas', '25059812 25059813')
+  fireEvent.click(panel.getByRole('button', { name: 'Ver a quiénes' }))
+  expect(await panel.findByRole('status')).toHaveTextContent(
+    'Se carga a 1 alumno: $900.00 en total. A 1 alumno no: ya se había cargado',
+  )
+  expect(panel.getByText('LUIS GIL, 25059813')).toBeInTheDocument()
+  // si cambia la lista, se vuelve a ver antes de cargar
+  escribir('Matrículas', '25059813')
+  expect(panel.queryByRole('status')).not.toBeInTheDocument()
+  fireEvent.click(panel.getByRole('button', { name: 'Ver a quiénes' }))
+  fireEvent.click(await panel.findByRole('button', { name: 'Cargar a 1 alumno' }))
+  expect(await screen.findByText(/Física: se cargó a 1 alumno\./)).toBeInTheDocument()
+  expect(pedidas.findLast((p) => p.metodo !== 'GET')).toMatchObject({
+    ruta: '/adeudos/a-varios/',
+    cuerpo: { concepto: '2', semestre: '2027-1', detalle: 'Física', matriculas: '25059813' },
   })
 })
 
@@ -309,7 +353,7 @@ it('sin el permiso solo se ve y se hace la ficha', async () => {
   expect(panel.queryByRole('button', { name: /^Quitar / })).not.toBeInTheDocument()
   expect(panel.queryByText('Cargarle algo')).not.toBeInTheDocument()
   expect(panel.queryByRole('button', { name: /No debe nada|Ya está/ })).not.toBeInTheDocument()
-  expect(screen.queryByText('Cobrar a todos')).not.toBeInTheDocument()
+  expect(screen.queryByText('Cobrar a varios')).not.toBeInTheDocument()
   expect(screen.queryByText('Cargar desde Excel')).not.toBeInTheDocument()
 })
 
@@ -317,7 +361,7 @@ it('sin conceptos dice qué falta y a quién le toca', async () => {
   conceptos = [CONCEPTOS[2]]
   abrir()
   expect(await screen.findByText(/Los precios los pone el administrador o/)).toBeInTheDocument()
-  expect(screen.queryByText('Cobrar a todos')).not.toBeInTheDocument()
+  expect(screen.queryByText('Cobrar a varios')).not.toBeInTheDocument()
   cleanup()
   perfil = { es_admin: false, permisos: { pone_precios: true } } as Partial<Perfil>
   abrir()

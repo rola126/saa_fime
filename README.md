@@ -465,7 +465,7 @@ Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siemp
 
 1. El administrador, o quien tenga el permiso `pone_precios`, captura en **Conceptos y precios** lo que se cobra.
 2. Con la matrícula y el concepto se hace la **ficha de pago** y se imprime. Lleva un número de 15 dígitos que
-   nunca se repite; es solo de la facultad, porque Banorte no lo captura. Vence a las 72 horas (las inscripciones, a los 5 días
+   nunca se repite; es solo de la facultad, porque Banorte no lo captura. Vence a las 72 horas (la de la cuota interna, al acabarse su plazo; las inscripciones, a los 5 días
    hábiles; no se descuentan los festivos).
 3. El alumno paga y avisa desde su celular, **sin cuenta**: escanea el código QR de su ficha o entra a `/avisar` y escribe el
    código de 12 letras y números que viene junto. Si fue por SPEI, escribe su clave de rastreo; si no, sube la foto de su
@@ -515,8 +515,8 @@ a quien repite o lleva más semestres que su plan también le toca, una vez por 
    oportunidad, examen especial, reingreso y baja) y solo escribe el precio; para otro, se marca «Se carga en la cuenta del alumno». Eso ya no se
    cobra con una ficha suelta, para no cobrarlo dos veces. Ahí mismo se dice si **se puede pagar en parcialidades**; la cuota
    interna, nunca: siempre se paga completa.
-2. Se carga de tres maneras: a **todos los activos** de una vez (antes de guardar dice a cuántos y cuánto
-   suma), a **uno** desde su cuenta, o en **Excel**, con su machote (para lo que deben de antes). Lo que ya se cargó, se pagó o se
+2. Se carga de cuatro maneras: con «Cobrar a varios», a **todos los activos** o a **los de una lista** (se pegan las matrículas de
+   quienes llevaron la quinta de una materia, con o sin nombres; antes de guardar dice a quiénes y cuánto suma), a **uno** desde su cuenta, o en **Excel**, con su machote (para lo que deben de antes). Lo que ya se cargó, se pagó o se
    canceló no se repite, aunque se suba el mismo archivo otra vez; si un renglón está mal, no se carga ninguno.
 3. Se copia el precio del día: si la cuota sube, lo que ya se debía vale igual. Al cargarlo a uno o en Excel se puede poner otro monto.
 4. La secretaria le hace la **ficha** con lo que va a pagar hoy, o se la hace el alumno en su página. Desde ahí es una ficha como
@@ -533,7 +533,7 @@ La **cuota interna** es el concepto marcado «Todos la pagan cada ciclo»:
   hace falta `cron`), así que también le llega a quien se agrega al padrón en los primeros tres meses; repetirlo no cobra dos veces.
 - **Tienen unos días para pagarla**, desde que se le carga a cada quien. Los pone el secretario administrativo en Adeudos (permiso
   `pone_plazo`) y puede cambiarlos cuando quiera: vale también para la ya cargada. Mientras nadie los ponga, la del ciclo en curso no
-  estorba; la de ciclos pasados, siempre. El alumno ve en su página hasta qué día puede pagarla.
+  estorba; la de ciclos pasados, siempre. El alumno ve en su página hasta qué día puede pagarla, y su ficha sirve todo ese plazo.
 - **Pasado el plazo no se les da otro servicio** hasta que caja valide el pago, igual que con una constancia: ni un documento en Trámites, ni una ficha suelta, ni pedir en su página. Pagar lo
   que deben sí pueden, y también lo que ya se les había hecho. Con el módulo de Pagos apagado no estorba.
 - Si al actualizar el padrón alguien deja de estar activo, Adeudos avisa y con un botón se les quita la cuota del ciclo que ya no
@@ -768,6 +768,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/pagos/adeudos/plazo/` | **Quien pone el plazo** (el secretario administrativo): los `dias` para pagar la cuota, de 0 a 180 |
 | `POST /api/pagos/adeudos/ya-no-son-alumnos/` | **Quien carga adeudos**: quita la cuota del ciclo que ya no van a cursar los que el padrón no tiene activos |
 | `GET/POST /api/pagos/adeudos/a-todos/` | **Quien carga adeudos** (verlo, todos): a cuántos activos les falta ese `concepto` de ese `semestre`; con POST, se les carga |
+| `POST /api/pagos/adeudos/a-varios/`, `POST …/a-varios/vista-previa/` | **Quien carga adeudos**: ese `concepto` de ese `semestre`, con su `detalle`, a los de una lista (`matriculas`, texto pegado); la vista previa dice a quiénes, sin cargar nada |
 | `GET /api/pagos/adeudos/machote/`, `POST …/importar/` | El Excel vacío, y **quien carga adeudos** lo sube lleno (`archivo`, 5 MB) |
 | `GET /api/pagos/adeudos/resumen/` | Cuánto nos deben, cuántos deben y van al corriente, cómo va cada cobro, y los ciclos |
 | `GET /api/pagos/alumnos/{matricula}/` | Nombre del alumno, para no hacerle la ficha a otro, y si ya egresó |

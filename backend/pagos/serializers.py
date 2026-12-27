@@ -302,7 +302,23 @@ class CobroSerializer(serializers.Serializer):
     semestre = serializers.RegexField(SEMESTRE)
 
 
-class NuevoAdeudoSerializer(CobroSerializer):
+class ConDetalleSerializer(CobroSerializer):
+    """El cobro, y de qué es: la materia de un examen."""
+
+    detalle = serializers.CharField(max_length=100, allow_blank=True, default="")
+
+    def validate_detalle(self, valor: str) -> str:
+        """Solo caracteres que el PDF dibuja."""
+        return _imprimible(" ".join(valor.split()))
+
+
+class AVariosSerializer(ConDetalleSerializer):
+    """Lo mismo a los de una lista, siempre al precio del catálogo."""
+
+    matriculas = serializers.CharField(max_length=30_000)
+
+
+class NuevoAdeudoSerializer(ConDetalleSerializer):
     """El cobro de un alumno; sin monto, el del catálogo."""
 
     matricula = serializers.SlugRelatedField(
@@ -311,14 +327,9 @@ class NuevoAdeudoSerializer(CobroSerializer):
         source="alumno",
         error_messages={"does_not_exist": "No hay ningún alumno con esa matrícula."},
     )
-    detalle = serializers.CharField(max_length=100, allow_blank=True, default="")
     monto = serializers.DecimalField(
         max_digits=8, decimal_places=2, min_value=1, required=False
     )
-
-    def validate_detalle(self, valor: str) -> str:
-        """Solo caracteres que el PDF dibuja."""
-        return _imprimible(" ".join(valor.split()))
 
     def validate(self, attrs):
         """El precio de hoy, si no se dice otro."""

@@ -71,6 +71,9 @@ interface MarcoProps {
   onCancelar: () => void
   guardando: boolean
   general: string
+  /** Lo que dice el botón, si no es «Guardar». */
+  boton?: string
+  deshabilitado?: boolean
   children: ReactNode
 }
 
@@ -81,6 +84,8 @@ export function MarcoDeFormulario({
   onCancelar,
   guardando,
   general,
+  boton = 'Guardar',
+  deshabilitado = false,
   children,
 }: MarcoProps) {
   return (
@@ -100,8 +105,8 @@ export function MarcoDeFormulario({
           </p>
         )}
         <div className="acciones">
-          <button className="btn" type="submit" disabled={guardando}>
-            {guardando ? 'Guardando…' : 'Guardar'}
+          <button className="btn" type="submit" disabled={guardando || deshabilitado}>
+            {guardando ? 'Guardando…' : boton}
           </button>
           <button className="btn secundario" type="button" onClick={onCancelar}>
             Cancelar

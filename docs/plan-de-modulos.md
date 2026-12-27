@@ -137,7 +137,7 @@ coteja; lo conciliado, caja no lo anula.
 **Reglas que ya están decididas** (en `docs/requisitos.md` del portal):
 
 - Referencia de 15 dígitos: año (2), concepto (2), matrícula (8), consecutivo (2) y verificador de Luhn. Nunca se reutiliza.
-- Vence a las 72 horas; las inscripciones, a los 5 días hábiles. Máximo 2 órdenes pendientes por alumno y concepto.
+- Vence a las 72 horas; la de la cuota interna, al acabarse su plazo; las inscripciones, a los 5 días hábiles. Máximo 2 órdenes pendientes por alumno y concepto.
 - Nada se acredita solo. Una orden no se paga dos veces y un depósito no paga dos órdenes.
 - El precio se copia a cada renglón de la orden: cambiar el catálogo no altera lo ya entregado.
 
