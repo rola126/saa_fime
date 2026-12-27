@@ -12,6 +12,7 @@ from constancias.pdf import caracteres_no_imprimibles
 from constancias.periodos import SEMESTRE, texto_de
 
 from . import services
+from .adeudos import MOTIVOS_PARA_QUITAR
 from .models import (
     Adeudo,
     Concepto,
@@ -46,7 +47,8 @@ class ConceptoSerializer(serializers.ModelSerializer):
         model = Concepto
         fields = [
             "id", "clave", "nombre", "numero", "unidad", "precio",
-            "es_inscripcion", "para", "en_linea", "en_cuenta", "activo", "se_compra",
+            "es_inscripcion", "para", "en_linea", "en_cuenta", "cada_ciclo",
+            "activo", "se_compra",
         ]  # fmt: skip
 
     def validate_nombre(self, valor: str) -> str:
@@ -83,6 +85,9 @@ class ConceptoSerializer(serializers.ModelSerializer):
         if queda["activo"] and faltan:
             msg = "Hace falta para poder cobrarlo."
             raise serializers.ValidationError(dict.fromkeys(faltan, msg))
+        # Fuera de la cuenta no hay a dónde cargarla cada ciclo.
+        if not attrs.get("en_cuenta", getattr(self.instance, "en_cuenta", False)):
+            attrs["cada_ciclo"] = False
         return attrs
 
 
@@ -250,6 +255,7 @@ class AdeudoSerializer(serializers.ModelSerializer):
     concepto = serializers.StringRelatedField()
     semestre = serializers.SerializerMethodField()
     ficha = serializers.IntegerField(source="ficha.pk", default=None)
+    pagado = serializers.DateField(source="ficha.pago.fecha", default=None)
     cargado_por = serializers.StringRelatedField()
     cancelado_por = serializers.StringRelatedField()
 
@@ -257,7 +263,7 @@ class AdeudoSerializer(serializers.ModelSerializer):
         model = Adeudo
         fields = [
             "id", "nombre", "concepto", "semestre", "detalle", "monto", "situacion",
-            "ficha",
+            "ficha", "pagado",
             "cargado", "cargado_por", "cancelado", "cancelado_por", "motivo",
         ]  # fmt: skip
 
@@ -271,7 +277,7 @@ class AdeudoSerializer(serializers.ModelSerializer):
 
 
 class CobroSerializer(serializers.Serializer):
-    """Qué se cobra y de qué semestre."""
+    """Qué se cobra y de qué ciclo."""
 
     concepto = serializers.PrimaryKeyRelatedField(
         queryset=Concepto.objects.filter(activo=True, en_cuenta=True)
@@ -300,6 +306,12 @@ class NuevoAdeudoSerializer(CobroSerializer):
     def validate(self, attrs):
         """El precio de hoy, si no se dice otro."""
         return {"monto": attrs["concepto"].precio, **attrs}
+
+
+class QuitarSerializer(serializers.Serializer):
+    """Por qué no lo debía."""
+
+    motivo = serializers.ChoiceField(MOTIVOS_PARA_QUITAR)
 
 
 class ElegidosSerializer(serializers.Serializer):

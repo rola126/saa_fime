@@ -25,4 +25,10 @@ else
     python manage.py cargar_inicial
 fi
 
+# Al empezar el ciclo, la cuota de cada alumno. Cada hora, para no depender del cron del servidor.
+while :; do
+    python manage.py cobrar_ciclo || true
+    sleep 3600
+done &
+
 exec "$@"

@@ -283,7 +283,7 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
   )
 }
 
-/** Lo que debe de cada semestre: elige qué va a pagar y se hace su ficha. */
+/** Lo que debe de cada ciclo: elige qué va a pagar y se hace su ficha. */
 function Debe({ datos, onCambio, onSalir }: MiPaginaProps) {
   const navegar = useNavigate()
   const [quitados, setQuitados] = useState<number[]>([])
@@ -427,7 +427,12 @@ function Pedir({ datos, onCambio, onSalir }: MiPaginaProps) {
   return (
     <section>
       <h2>Pedir un documento</h2>
-      {datos.tipos.length === 0 ? (
+      {datos.cuotas.length > 0 ? (
+        <p className="aviso alerta">
+          Primero paga lo que debes: {datos.cuotas.join('; ')}. Si ya pagaste, espera a que
+          validemos tu pago.
+        </p>
+      ) : datos.tipos.length === 0 ? (
         <p className="vacio">Por ahora no hay documentos para pedir en línea.</p>
       ) : (
         <form className="formulario" onSubmit={(e) => void pedir(e)}>
@@ -441,7 +446,9 @@ function Pedir({ datos, onCambio, onSalir }: MiPaginaProps) {
                 </option>
               ))}
             </select>
-            {errores.tipo && <span className="error">{errores.tipo}</span>}
+            {(errores.tipo || errores.matricula) && (
+              <span className="error">{errores.tipo || errores.matricula}</span>
+            )}
           </label>
           {tipo?.campos.map((c) => (
             <CampoDinamico

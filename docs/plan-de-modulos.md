@@ -56,7 +56,7 @@ paso 2 propone sobre todo por el folio del ticket o la clave de rastreo, la matr
 | 1 | Lo que pidió al probarlo: la ficha desde la constancia, el historial de cada alumno y el corte de caja | Hecho; falta el visto bueno |
 | 1 | El recibo oficial de cada pago; fichas de alumnos, exalumnos y externos, con varios servicios y cantidades | Hecho; falta el visto bueno |
 | 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona concilia; lo solo validado, aparte | Hecho con archivos inventados; falta probarlo con uno de Banorte |
-| **Adeudos** | Lo que debe cada alumno de cada semestre: cuota interna, quintas y especiales, reingresos, bajas y lo de antes; y quién va al corriente | Hecho; falta el visto bueno |
+| **Adeudos** | Lo que debe cada alumno de cada ciclo: cuota interna (se carga sola), quintas y especiales, reingresos, bajas y lo de antes; quién va al corriente, y qué ciclos ha pagado cada quien | Hecho; falta el visto bueno |
 | 3 | Depósitos sin identificar o por devolver, y documentos por elaborar | Pendiente |
 
 **Adeudos** (lo pidió la persona el 26 de diciembre de 2026: «eso es lo más importante», para poder arrancar enero – junio 2027).
@@ -65,8 +65,13 @@ oportunidades, los exámenes especiales, los reingresos y las bajas se cobran a 
 alumno lo paga. Algunos deben cuotas pasadas: se cargan a mano o en Excel, y a los demás se les dice que ya no deben nada de lo
 anterior. Está en `backend/pagos/adeudos.py` y `frontend/src/pages/Adeudos.tsx`.
 
-**Por confirmar:** cuánto cuestan la quinta oportunidad, el examen especial, el reingreso y la baja; si alguien no paga la cuota
-interna (becados, nuevo ingreso); si se permite pagar en abonos o hay recargo por pagar tarde (hoy no).
+**Lo que definió ese mismo día:** la cuota interna la pagan todos, sin exentos, y solo la dirección la condona. Se carga al empezar
+cada ciclo y se le quita a quien ya no será alumno o pide su baja. Quien deba cuotas internas no puede pedir otro servicio. Se cobra
+por ciclo y no por semestre, porque hay quien repite. Y el sistema guarda qué ciclos ha pagado cada quien.
+
+**Por confirmar:** cuánto cuestan la quinta oportunidad, el examen especial, el reingreso y la baja; si la cuota del ciclo que
+empieza estorba desde el primer día (hoy sí) o se dan días para pagarla; si se permite pagar en abonos o hay recargo por pagar tarde
+(hoy no).
 
 **Ticket:** para saber de quién es, el alumno escribe atrás su nombre y matrícula, o lo firma por enfrente. Las indicaciones
 salen junto a donde se sube la foto y en la ficha impresa.
@@ -116,7 +121,7 @@ planeó al principio; donde dice «recibo» u «orden» es la ficha.
 - **Conceptos y precios:** solo el administrador.
 
 **Permisos:** `usa_pagos` (hacer fichas), `confirma_pagos` (caja: validar, anular y ver el corte) y `concilia_pagos` (contabilidad:
-cotejar con el banco y ver el corte), y `carga_adeudos` (cargar y cancelar lo que deben los alumnos). Los dos de en medio van separados para que quien recibe el dinero no sea quien lo coteja; lo conciliado, caja
+cotejar con el banco y ver el corte), y `carga_adeudos` (cargar y quitar lo que deben los alumnos; condonar es solo del administrador). Los dos de en medio van separados para que quien recibe el dinero no sea quien lo coteja; lo conciliado, caja
 no lo anula.
 
 **Reglas que ya están decididas** (en `docs/requisitos.md` del portal):

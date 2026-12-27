@@ -18,6 +18,7 @@ const RESUMEN: ResumenAdeudos = {
   deben: 1,
   al_corriente: 0,
   sin_revisar: 2,
+  ya_no_son_alumnos: 0,
   cobros: [
     {
       cobro: '2027-1,1',
@@ -51,6 +52,7 @@ const DEBIDO: Adeudo = {
   monto: '400.00',
   situacion: 'por_cobrar',
   ficha: null,
+  pagado: null,
   cargado: '2026-12-26T16:00:00Z',
   cargado_por: 'escolar',
   cancelado: null,
@@ -62,13 +64,21 @@ const CUENTA: CuentaDetalle = {
   adeudos: [
     DEBIDO,
     { ...DEBIDO, id: 8, concepto: 'Quinta oportunidad', detalle: 'Física', monto: '900.00' },
-    { ...DEBIDO, id: 9, semestre: 'agosto – diciembre 2026', situacion: 'pagado', ficha: 4 },
+    {
+      ...DEBIDO,
+      id: 9,
+      semestre: 'agosto – diciembre 2026',
+      situacion: 'pagado',
+      ficha: 4,
+      pagado: '2026-08-20',
+    },
   ],
   revisada: null,
 }
 
 let pedidas: { ruta: string; metodo: string; cuerpo?: unknown }[]
 let conceptos: object[]
+let resumen: ResumenAdeudos
 
 function abrir(ruta = '/adeudos', error?: { en: string; datos: object }) {
   pedidas = []
@@ -82,16 +92,18 @@ function abrir(ruta = '/adeudos', error?: { en: string; datos: object }) {
     const datos = url.includes('conceptos')
       ? conceptos
       : url.includes('resumen')
-        ? RESUMEN
+        ? resumen
         : url.includes('a-todos')
           ? url.includes('revisar')
             ? { revisados: 2 }
             : { nombre: 'Cuota interna, enero – junio 2027', nuevos: 1150 }
-          : url.endsWith('/ficha/')
-            ? { id: 31, referencia: '270125059812015' }
-            : url.includes('/cuentas/?')
-              ? { count: 1, results: [ANA] }
-              : CUENTA
+          : url.includes('ya-no-son')
+            ? { quitados: 3 }
+            : url.endsWith('/ficha/')
+              ? { id: 31, referencia: '270125059812015' }
+              : url.includes('/cuentas/?')
+                ? { count: 1, results: [ANA] }
+                : CUENTA
     return Promise.resolve(new Response(JSON.stringify(datos)))
   })
   render(
@@ -111,6 +123,7 @@ const lista = () => pedidas.filter((p) => p.ruta.startsWith('/cuentas/?')).at(-1
 beforeEach(() => {
   perfil = permisos(true)
   conceptos = CONCEPTOS
+  resumen = RESUMEN
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -132,10 +145,10 @@ it('la cuota se carga a todos, después de ver a cuántos y cuánto suma', async
   const panel = within(screen.getByRole('dialog'))
   // solo lo que se carga en la cuenta, en el semestre que toca
   expect(panel.queryByRole('option', { name: /Credencial/ })).not.toBeInTheDocument()
-  expect(panel.getByLabelText('De qué semestre')).toHaveValue('2027-1')
+  expect(panel.getByLabelText('De qué ciclo')).toHaveValue('2027-1')
   fireEvent.change(panel.getByLabelText('Qué se cobra'), { target: { value: '1' } })
   expect(await panel.findByRole('status')).toHaveTextContent(
-    'Se carga a 1150 alumnos activos: $460,000.00 en total.',
+    'Se carga a 1150 alumnos activos, también a quien repite: $460,000.00 en total.',
   )
   fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
   expect(await screen.findByText(/se cargó a 1150 alumnos/)).toBeInTheDocument()
@@ -174,17 +187,54 @@ it('se le carga la quinta con su materia, y dice si ya la tenía', async () => {
   })
 })
 
-it('se cancela con su motivo; lo pagado no', async () => {
+it('se quita con su motivo; lo pagado no, y dice cuándo se pagó', async () => {
   abrir('/adeudos/25059812')
   const panel = within(await screen.findByRole('dialog', { name: 'ANA PEÑA RUIZ' }))
-  expect(panel.getByRole('link', { name: 'Pagado' })).toHaveAttribute('href', '/pagos/4')
-  expect(panel.getAllByRole('button', { name: /^Cancelar / })).toHaveLength(2)
-  fireEvent.click(panel.getByRole('button', { name: 'Cancelar Cuota interna, enero – junio 2027' }))
-  fireEvent.change(panel.getByLabelText('Por qué ya no lo debe'), { target: { value: 'Beca' } })
-  fireEvent.click(panel.getByRole('button', { name: 'Cancelar el adeudo' }))
+  const pagado = panel.getByRole('link', { name: 'Pagado' })
+  expect(pagado).toHaveAttribute('href', '/pagos/4')
+  expect(pagado.parentElement).toHaveTextContent('Pagado el 20 ago 2026. Lo cargó escolar')
+  expect(panel.getAllByRole('button', { name: /^Quitar / })).toHaveLength(2)
+  // perdonarlo es solo del administrador
+  expect(panel.queryByRole('button', { name: /^Condonar / })).not.toBeInTheDocument()
+  fireEvent.click(panel.getByRole('button', { name: 'Quitar Cuota interna, enero – junio 2027' }))
+  fireEvent.change(panel.getByLabelText('Por qué se le quita'), {
+    target: { value: 'Pidió su baja' },
+  })
+  fireEvent.click(panel.getByRole('button', { name: 'Quitar' }))
   await waitFor(() =>
-    expect(enviado()).toMatchObject({ ruta: '/adeudos/7/cancelar/', cuerpo: { motivo: 'Beca' } }),
+    expect(enviado()).toMatchObject({
+      ruta: '/adeudos/7/cancelar/',
+      cuerpo: { motivo: 'Pidió su baja' },
+    }),
   )
+})
+
+it('el administrador lo condona y escribe por qué', async () => {
+  perfil = { es_admin: true }
+  abrir('/adeudos/25059812')
+  const panel = within(await screen.findByRole('dialog', { name: 'ANA PEÑA RUIZ' }))
+  fireEvent.click(panel.getByRole('button', { name: 'Condonar Cuota interna, enero – junio 2027' }))
+  fireEvent.change(panel.getByLabelText('Por qué se le condona'), {
+    target: { value: 'Perdió su trabajo' },
+  })
+  fireEvent.click(panel.getByRole('button', { name: 'Condonar' }))
+  await waitFor(() =>
+    expect(enviado()).toMatchObject({
+      ruta: '/adeudos/7/condonar/',
+      cuerpo: { motivo: 'Perdió su trabajo' },
+    }),
+  )
+})
+
+it('a los que ya no están activos se les quita la cuota de una vez', async () => {
+  resumen = { ...RESUMEN, ya_no_son_alumnos: 3 }
+  abrir()
+  fireEvent.click(await screen.findByRole('button', { name: 'Quitársela' }))
+  const panel = within(screen.getByRole('dialog'))
+  expect(panel.getByText(/ya no va a cursar ese ciclo: 3 en total/)).toBeInTheDocument()
+  fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
+  expect(await screen.findByText('Listo: se quitaron 3.')).toBeInTheDocument()
+  expect(enviado()?.ruta).toBe('/adeudos/ya-no-son-alumnos/')
 })
 
 it('al terminar de cargar a los que deben, los demás quedan al corriente', async () => {
@@ -202,7 +252,7 @@ it('sin el permiso solo se ve y se hace la ficha', async () => {
   abrir('/adeudos/25059812')
   const panel = within(await screen.findByRole('dialog', { name: 'ANA PEÑA RUIZ' }))
   expect(panel.getByRole('button', { name: /Hacer su ficha/ })).toBeInTheDocument()
-  expect(panel.queryByRole('button', { name: /^Cancelar / })).not.toBeInTheDocument()
+  expect(panel.queryByRole('button', { name: /^Quitar / })).not.toBeInTheDocument()
   expect(panel.queryByText('Cargarle algo')).not.toBeInTheDocument()
   expect(panel.queryByRole('button', { name: /No debe nada|Ya está/ })).not.toBeInTheDocument()
   expect(screen.queryByText('Cobrar a todos')).not.toBeInTheDocument()

@@ -3,10 +3,12 @@
 import io
 from datetime import datetime, timedelta
 from decimal import Decimal
+from unittest import mock
 
 import openpyxl
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.utils import timezone
 
 from acceso.models import Evento
@@ -19,7 +21,7 @@ from .test_pagos import BaseDePagos
 CUENTAS = "/api/pagos/cuentas/"
 ADEUDOS = "/api/pagos/adeudos/"
 CUOTA = "Cuota interna, enero – junio 2027"
-TITULOS = ["Matrícula", "Concepto", "Semestre", "Detalle", "Monto"]
+TITULOS = ["Matrícula", "Concepto", "Ciclo", "Detalle", "Monto"]
 
 
 class AdeudosTest(BaseDePagos):
@@ -31,7 +33,11 @@ class AdeudosTest(BaseDePagos):
             matricula="01234567", nombre="EVA RÍOS", estado=Alumno.Estado.BAJA
         )
         cls.cuota = Concepto.objects.create(
-            clave=1, nombre="Cuota interna", precio=Decimal(400), en_cuenta=True
+            clave=1,
+            nombre="Cuota interna",
+            precio=Decimal(400),
+            en_cuenta=True,
+            cada_ciclo=True,
         )
         cls.quinta = Concepto.objects.create(
             clave=2, nombre="Quinta oportunidad", precio=Decimal(900), en_cuenta=True
@@ -85,6 +91,18 @@ class AdeudosTest(BaseDePagos):
     def resumen(self):
         return self.cliente(self.sec).get(f"{ADEUDOS}resumen/").data
 
+    def el(self, anio, mes, dia=2):
+        """Como si hoy fuera ese día."""
+        hoy = datetime(anio, mes, dia).date()
+        return mock.patch("pagos.adeudos.timezone.localdate", return_value=hoy)
+
+    def cobrar_solo(self, anio, mes):
+        """Lo que hace el sistema cada hora; dice qué cargó."""
+        salida = io.StringIO()
+        with self.el(anio, mes):
+            call_command("cobrar_ciclo", stdout=salida)
+        return salida.getvalue().strip()
+
     # --- quién puede --------------------------------------------------------
     def test_cargar_y_cancelar_es_un_permiso_aparte(self):
         self.cargar()
@@ -94,7 +112,8 @@ class AdeudosTest(BaseDePagos):
             (ADEUDOS, {**cobro, "matricula": "25059813"}),
             (f"{ADEUDOS}a-todos/", cobro),
             (f"{ADEUDOS}importar/", {}),
-            (f"{ADEUDOS}{adeudo.pk}/cancelar/", {"motivo": "x"}),
+            (f"{ADEUDOS}{adeudo.pk}/cancelar/", {"motivo": "Pidió su baja"}),
+            (f"{ADEUDOS}ya-no-son-alumnos/", {}),
             (f"{CUENTAS}25059812/revisado/", {}),
             (f"{CUENTAS}revisar-a-todos/", {}),
         ):
@@ -109,8 +128,10 @@ class AdeudosTest(BaseDePagos):
     # --- cargar -------------------------------------------------------------
     def test_la_cuota_a_todos_los_activos_y_a_nadie_dos_veces(self):
         self.cargar()  # a ella ya se le había cargado
-        self.poner(f"{ADEUDOS}{Adeudo.objects.get().pk}/cancelar/", motivo="Exenta")
-        self.assertEqual(self.a_todos(), 1)  # ni a la exenta ni a quien es baja
+        self.poner(
+            f"{ADEUDOS}{Adeudo.objects.get().pk}/cancelar/", motivo="Pidió su baja"
+        )
+        self.assertEqual(self.a_todos(), 1)  # ni a quien se le quitó ni a las bajas
         self.assertEqual(self.a_todos(), 0)
         self.assertEqual(self.lista(estado="deben"), ["25059813"])
         self.assertEqual(self.a_todos(semestre="2027-2"), 2)
@@ -181,7 +202,7 @@ class AdeudosTest(BaseDePagos):
         self.assertEqual(errores[1], "Fila 4: revisa el monto.")
         self.assertFalse(Adeudo.objects.exists())
         r = self.excel(titulos=["Matrícula", "Nombre"])
-        self.assertIn("Concepto, Semestre", str(r.data["archivo"]))
+        self.assertIn("Concepto, Ciclo", str(r.data["archivo"]))
         self.assertIn("ningún adeudo", str(self.excel().data["archivo"]))
 
     def test_el_semestre_como_se_escriba(self):
@@ -261,17 +282,19 @@ class AdeudosTest(BaseDePagos):
         ruta = f"{ADEUDOS}{adeudo.pk}/cancelar/"
         self.assertEqual(self.poner(ruta, motivo="").status_code, 400)
         self.hacer_ficha()
-        r = self.poner(ruta, motivo="Tiene beca")
+        # perdonarlo no es quitarlo: eso es de la dirección
+        self.assertEqual(self.poner(ruta, motivo="Tiene beca").status_code, 400)
+        r = self.poner(ruta, motivo="Se cargó por error")
         self.assertEqual(
             (r.data["situacion"], r.data["motivo"], r.data["cancelado_por"]),
-            ("cancelado", "Tiene beca", "escolar"),
+            ("cancelado", "Se cargó por error", "escolar"),
         )
         self.assertIsNone(self.cuenta()["debe"])
         # si aun así paga esa ficha, caja se entera
         ficha = {"id": Ficha.objects.get().pk}
         r = self.confirmar(ficha, monto="400.00")
         self.assertIn("se canceló", str(r.data))
-        self.assertEqual(self.poner(ruta, motivo="Otra vez").status_code, 400)
+        self.assertEqual(self.poner(ruta, motivo="Pidió su baja").status_code, 400)
         # se puede volver a cargar
         self.assertEqual(self.cargar().status_code, 201)
         # y lo pagado o en revisión ya no se cancela
@@ -280,7 +303,128 @@ class AdeudosTest(BaseDePagos):
         ficha = Ficha.objects.get(alumno=self.otro)
         Ficha.objects.filter(pk=ficha.pk).update(avisada=timezone.now())
         ruta = f"{ADEUDOS}{otro.pk}/cancelar/"
-        self.assertEqual(self.poner(ruta, motivo="x").status_code, 400)
+        self.assertEqual(self.poner(ruta, motivo="Pidió su baja").status_code, 400)
+
+    def test_condonar_es_solo_del_administrador(self):
+        self.a_todos()
+        ruta = f"{ADEUDOS}{Adeudo.objects.get(alumno=self.alumno).pk}/condonar/"
+        self.assertEqual(self.poner(ruta, motivo="Es mi amiga").status_code, 403)
+        self.assertEqual(self.poner(ruta, self.admin, motivo="").status_code, 400)
+        r = self.poner(ruta, self.admin, motivo="Perdió su trabajo")
+        self.assertEqual(
+            (r.status_code, r.data["situacion"], r.data["motivo"]),
+            (200, "condonado", "Perdió su trabajo"),
+        )
+        self.assertIsNone(self.cuenta()["debe"])
+        self.assertEqual(Evento.objects.first().accion, "Condonó un adeudo")
+        # no se le vuelve a cargar, ni sola ni con «Cobrar a todos»
+        self.assertEqual((self.cobrar_solo(2027, 1), self.a_todos()), ("", 0))
+
+    # --- al empezar el semestre ----------------------------------------------
+    def test_la_cuota_se_carga_sola_al_empezar_el_semestre(self):
+        # en diciembre no se cobra el semestre que ya se va
+        self.assertEqual(self.cobrar_solo(2026, 12), "")
+        self.assertEqual(self.cobrar_solo(2027, 1), f"{CUOTA}: se cargó a 2.")
+        self.assertEqual(self.cobrar_solo(2027, 1), "")
+        suya = self.cuenta()["adeudos"]
+        self.assertEqual([(a["semestre"], a["cargado_por"]) for a in suya],
+                         [("enero – junio 2027", None)])  # fmt: skip
+        evento = Evento.objects.first()
+        self.assertEqual((evento.usuario, evento.objeto), ("Sistema", CUOTA))
+        # a quien llega después al padrón también, pero ya avanzado el semestre no
+        Alumno.objects.create(matricula="1", nombre="NUEVA", estado="activo")
+        self.assertEqual(self.cobrar_solo(2027, 5), "")
+        self.assertEqual(self.cobrar_solo(2027, 2), f"{CUOTA}: se cargó a 1.")
+        self.assertIn(
+            "agosto – diciembre 2027: se cargó a 3", self.cobrar_solo(2027, 8)
+        )
+        # solo la cuota, no la quinta; y nada con el módulo apagado
+        self.assertFalse(Adeudo.objects.filter(concepto=self.quinta).exists())
+        self.encender(False)
+        self.assertEqual(self.cobrar_solo(2028, 1), "")
+
+    def test_se_cobra_por_ciclo_y_no_por_el_semestre_en_que_va(self):
+        # uno repite tercero y la otra ya se pasó de los nueve de su plan
+        Alumno.objects.filter(pk=self.otro.pk).update(semestre=3)
+        Alumno.objects.filter(pk=self.alumno.pk).update(semestre=13)
+        for anio, mes in ((2027, 1), (2027, 8), (2028, 1)):
+            self.assertIn("se cargó a 2", self.cobrar_solo(anio, mes))
+        for matricula in ("25059812", "25059813"):
+            with self.subTest(matricula):
+                suya = self.cuenta(matricula)["adeudos"]
+                self.assertEqual(
+                    [a["semestre"] for a in suya],
+                    [
+                        "enero – junio 2028",
+                        "agosto – diciembre 2027",
+                        "enero – junio 2027",
+                    ],
+                )
+
+    def test_a_quien_ya_no_es_alumno_se_le_quita_la_del_semestre_que_no_cursa(self):
+        self.a_todos(semestre="2026-2")
+        self.a_todos()
+        self.cargar(concepto=self.quinta)
+        Alumno.objects.filter(pk=self.alumno.pk).update(estado=Alumno.Estado.EGRESADO)
+        ruta = f"{ADEUDOS}ya-no-son-alumnos/"
+        with self.el(2027, 1):
+            self.assertEqual(self.resumen()["ya_no_son_alumnos"], 1)
+            self.assertEqual(self.poner(ruta).data, {"quitados": 1})
+            self.assertEqual(self.poner(ruta).data, {"quitados": 0})
+        # la del que sí cursó y su quinta las sigue debiendo
+        debe = {a["concepto"]: a["semestre"] for a in self.cuenta()["adeudos"]
+                if a["situacion"] == "por_cobrar"}  # fmt: skip
+        self.assertEqual(
+            debe,
+            {
+                "Quinta oportunidad": "enero – junio 2027",
+                "Cuota interna": "agosto – diciembre 2026",
+            },
+        )
+        # terminado el semestre, lo cursó: ya no se ofrece quitársela
+        Alumno.objects.update(estado=Alumno.Estado.EGRESADO)
+        with self.el(2027, 6):
+            self.assertEqual(self.resumen()["ya_no_son_alumnos"], 0)
+
+    def test_si_debe_su_cuota_no_se_le_da_otro_servicio(self):
+        self.cargar(concepto=self.quinta)
+        self.assertEqual(self.pedir().status_code, 201)  # solo estorba la cuota
+        self.cargar()
+        r = self.pedir()
+        self.assertEqual((r.status_code, list(r.data)), (400, ["matricula"]))
+        self.assertIn(CUOTA, str(r.data))
+        # y Trámites lo dice desde que se escribe la matrícula
+        Permisos.objects.filter(usuario=self.sec).update(usa_tramites=True)
+        sec = self.cliente(self.sec)
+        self.assertEqual(sec.get("/api/alumnos/25059812/").data["cuotas"], [CUOTA])
+        self.assertEqual(sec.get("/api/alumnos/25059813/").data["cuotas"], [])
+        # pagada, ya puede
+        self.hacer_ficha()
+        self.confirmar(
+            {"id": Ficha.objects.latest("pk").pk}, monto="1300.00", clave="R-9"
+        )
+        self.assertEqual(sec.get("/api/alumnos/25059812/").data["cuotas"], [])
+        self.assertEqual(self.pedir(matricula="25059813").status_code, 201)
+
+    def test_el_historico_dice_que_semestres_ha_pagado_cada_quien(self):
+        self.a_todos(semestre="2026-2")
+        self.hacer_ficha()
+        hoy = timezone.localdate()
+        self.confirmar({"id": Ficha.objects.get().pk}, monto="400.00")
+        self.assertEqual(self.cuenta()["adeudos"][0]["pagado"], hoy.isoformat())
+        self.a_todos()
+        ultimo = Adeudo.objects.get(alumno=self.otro, semestre="2027-1")
+        self.poner(f"{ADEUDOS}{ultimo.pk}/condonar/", self.admin, motivo="Beca")
+        self.cargar(concepto=self.quinta)  # no es cuota: no sale
+        r = self.cliente(self.sec).get(f"{CUENTAS}cuotas/")
+        hoja = openpyxl.load_workbook(io.BytesIO(r.content)).active
+        titulos, ana, luis = ([c.value for c in f[4:]] for f in hoja.iter_rows())
+        self.assertEqual(titulos, ["Agosto – diciembre 2026", "Enero – junio 2027"])
+        self.assertEqual(ana, [f"Pagada el {hoy:%d/%m/%Y}", "Debe"])
+        self.assertEqual(luis, ["Debe", "Condonada"])
+        self.assertEqual(
+            Evento.objects.first().accion, "Descargó el histórico de cuotas"
+        )
 
     # --- al corriente -------------------------------------------------------
     def test_debe_va_al_corriente_o_falta_revisarlo(self):
@@ -334,11 +478,13 @@ class AdeudosTest(BaseDePagos):
         self.assertEqual([f[0] for f in filas], ["25059812", "25059813"])
         self.assertEqual(filas[0][4], 400)
         self.assertIn("Cuota interna", filas[0][5])
-        self.poner(f"{ADEUDOS}{Adeudo.objects.first().pk}/cancelar/", motivo="Beca")
+        self.poner(
+            f"{ADEUDOS}{Adeudo.objects.first().pk}/cancelar/", motivo="Pidió su baja"
+        )
         self.assertEqual(
             list(Evento.objects.values_list("accion", "objeto")[:3]),
             [
-                ("Canceló un adeudo", f"25059812, {CUOTA}"),
+                ("Quitó un adeudo", f"25059812, {CUOTA}"),
                 ("Descargó la lista de adeudos", ""),
                 ("Cargó un adeudo a todos los alumnos activos", CUOTA),
             ],

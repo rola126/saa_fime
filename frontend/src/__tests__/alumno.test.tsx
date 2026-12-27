@@ -51,6 +51,7 @@ const PAGINA: PaginaDeAlumno = {
   solicitudes: [],
   debe: [],
   al_corriente: false,
+  cuotas: [],
   fichas: [],
   servicios: [],
 }
@@ -153,6 +154,14 @@ describe('La página de los alumnos', () => {
     oprimir('Hacer mi ficha por $400.00')
     expect(await screen.findByText('Su ficha')).toBeInTheDocument()
     expect(enviadas[1]).toMatchObject({ ruta: '/api/portal/ficha/', cuerpo: { adeudos: [7] } })
+  })
+
+  it('si debe su cuota, primero la paga y luego pide', async () => {
+    abrir([{ ...PAGINA, cuotas: ['Cuota interna, enero – junio 2027'] }])
+    expect(await screen.findByText(/^Primero paga lo que debes/)).toHaveTextContent(
+      'Cuota interna, enero – junio 2027',
+    )
+    expect(screen.queryByRole('button', { name: 'Pedirlo' })).toBeNull()
   })
 
   it('si ya se revisó y no debe, se lo dice', async () => {

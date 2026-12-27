@@ -50,6 +50,7 @@ const registrado = {
   semestre: null,
   situacion: '',
   recientes: [],
+  cuotas: [],
 }
 const periodo = {
   id: 7,

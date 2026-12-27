@@ -24,7 +24,7 @@ from constancias.permissions import EsAdministrador
 from constancias.serializers import PeriodoSerializer
 from constancias.services import pdf_de
 
-from . import banco, conciliacion, services
+from . import adeudos, banco, conciliacion, services
 from .ficha import cuenta_configurada, generar_ficha
 from .models import (
     Concepto,
@@ -214,6 +214,9 @@ class FichaViewSet(
         entrada.is_valid(raise_exception=True)
         datos = entrada.validated_data
         codigo = datos.pop("documento", None)
+        # Lo que ya se le hizo sí lo puede pagar.
+        if "alumno" in datos and not codigo:
+            adeudos.exigir_cuotas(datos["alumno"])
         ficha = services.crear_ficha(usuario=request.user, **datos)
         if codigo:
             posibles = services.documentos_para(ficha, request.user)

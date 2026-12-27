@@ -463,7 +463,7 @@ class PermisosBase(models.Model):
     confirma_pagos = models.BooleanField(default=False)
     # Aparte de validar: quien cobra no debería ser quien coteja con el banco.
     concilia_pagos = models.BooleanField(default=False)
-    # Lo que deben los alumnos: cargarlo, cancelarlo y decir quién va al corriente.
+    # Lo que deben los alumnos: cargarlo, quitarlo y decir quién va al corriente.
     carga_adeudos = models.BooleanField(default=False)
     # Hacer las órdenes; pedir lo que hace falta va con entrar.
     maneja_compras = models.BooleanField(default=False)

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
 import { valoresIniciales } from '../api/campos'
 import type {
@@ -360,6 +360,17 @@ function Formulario({ de, solicitud }: FormularioProps) {
               </p>
             )}
             {avisoRepetido}
+            {registrado && registrado.cuotas.length > 0 && (
+              <p className="aviso-padron alerta" role="status">
+                Debe {registrado.cuotas.join('; ')}. Hasta que lo pague no se le puede hacer ningún
+                documento.{' '}
+                {perfil?.modulos.includes('pagos') && (
+                  <Link to={`/adeudos/${encodeURIComponent(registrado.matricula)}`}>
+                    Hacerle su ficha
+                  </Link>
+                )}
+              </p>
+            )}
             {registrado && (
               <p className="ayuda">
                 Lo que ya está registrado no se cambia aquí; si algo está mal, lo corrige el

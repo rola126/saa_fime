@@ -360,6 +360,33 @@ class PedirTest(Base):
         r = self.mandar(ana, "ficha", adeudos=[suyo.pk])
         self.assertEqual(r.status_code, 404)
 
+    def test_mientras_deba_su_cuota_no_pide_ni_se_le_hace_nada(self):
+        self.encender("pagos")
+        ana = self.dentro()
+        self.assertEqual(self.pedir(ana).status_code, 200)
+        cuota = Concepto.objects.create(
+            clave=1, nombre="Cuota interna", precio=400, en_cuenta=True,
+            cada_ciclo=True,
+        )  # fmt: skip
+        adeudo = Adeudo.objects.create(
+            alumno=self.ana, concepto=cuota, semestre="2027-1", monto=400
+        )
+        debe = ["Cuota interna, enero – junio 2027"]
+        self.assertEqual(ana.get(PORTAL).data["cuotas"], debe)
+        r = self.pedir(ana)
+        self.assertEqual((r.status_code, list(r.data)), (400, ["matricula"]))
+        # lo que ya había pedido espera a que pague
+        r = self.emitir(Solicitud.objects.get())
+        self.assertEqual(r.status_code, 400)
+        self.assertIn(debe[0], str(r.data["alumno"]["matricula"]))
+        self.assertFalse(Documento.objects.exists())
+        # condonada, ya no debe
+        Adeudo.objects.filter(pk=adeudo.pk).update(
+            cancelado=timezone.now(), condonado=True
+        )
+        self.assertEqual(ana.get(PORTAL).data["cuotas"], [])
+        self.assertEqual(self.emitir(Solicitud.objects.get()).status_code, 201)
+
     def test_solo_se_le_dice_que_va_al_corriente_si_ya_se_reviso(self):
         self.encender("pagos")
         ana = self.dentro()

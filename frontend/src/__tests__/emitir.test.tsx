@@ -200,7 +200,7 @@ describe('Emitir lo que pidió un alumno en su página', () => {
       if (url.includes('/tipos/')) return Promise.resolve(json(tipos))
       if (url.includes('/carreras/')) return Promise.resolve(json(carreras))
       if (url === '/api/solicitudes/9/captura/') return Promise.resolve(json(captura))
-      return Promise.resolve(json({ ...alumno, recientes: [], codigo: 'ABCD' }))
+      return Promise.resolve(json({ ...alumno, recientes: [], cuotas: [], codigo: 'ABCD' }))
     })
     render(
       <MemoryRouter initialEntries={['/emitir?solicitud=9']}>
@@ -291,6 +291,7 @@ describe('Emitir: aviso de documento repetido', () => {
             semestre: null,
             situacion: '',
             recientes: [{ tipo: 3, fecha: '2026-12-20T18:00:00Z', emitido_por: 'sofia' }],
+            cuotas: [],
           }),
         )
       return Promise.resolve(json({}))
@@ -301,6 +302,9 @@ describe('Emitir: aviso de documento repetido', () => {
     fireEvent.blur(screen.getByLabelText('Matrícula'))
     await screen.findByDisplayValue('JUAN PEREZ')
     expect(screen.queryByText(/Ya tiene este documento/)).not.toBeInTheDocument() // es de otro tipo
+
+    // no debe su cuota: no se le avisa nada
+    expect(screen.queryByText(/Hasta que lo pague/)).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '3' } })
     const aviso =

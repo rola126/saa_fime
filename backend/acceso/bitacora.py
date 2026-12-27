@@ -35,10 +35,13 @@ ACCIONES = {
     ("ficha-recibo", "POST"): "Guardó el recibo oficial de un pago",
     ("ficha-recibo", "DELETE"): "Quitó el recibo oficial de un pago",
     ("adeudo-list", "POST"): "Cargó un adeudo",
-    ("adeudo-cancelar", "POST"): "Canceló un adeudo",
+    ("adeudo-cancelar", "POST"): "Quitó un adeudo",
+    ("adeudo-condonar", "POST"): "Condonó un adeudo",
+    ("adeudo-ya-no-son-alumnos", "POST"): "Quitó la cuota a quien ya no es alumno",
     ("adeudo-a-todos", "POST"): "Cargó un adeudo a todos los alumnos activos",
     ("adeudo-importar", "POST"): "Cargó adeudos desde Excel",
     ("cuenta-excel", "GET"): "Descargó la lista de adeudos",
+    ("cuenta-cuotas", "GET"): "Descargó el histórico de cuotas",
     ("cuenta-ficha", "POST"): "Hizo la ficha de lo que debe un alumno",
     ("cuenta-revisado", "POST"): "Marcó como revisado lo anterior de un alumno",
     ("cuenta-revisado", "DELETE"): "Quitó lo revisado de un alumno",
@@ -126,7 +129,8 @@ SIN_ANOTAR = {
     "portal-contrasena",
     "portal-salir",
 }
-LECTURAS = {"reporte-excel", "cuenta-excel"}  # sacan muchos datos de una vez
+# Sacan muchos datos de una vez.
+LECTURAS = {"reporte-excel", "cuenta-excel", "cuenta-cuotas"}
 OCULTOS = {"password", "csrfmiddlewaretoken", "foto"}  # una foto son miles de letras
 NOMBRES = ("folio", "referencia", "codigo", "username", "nombre", "etiqueta", "cargo")
 

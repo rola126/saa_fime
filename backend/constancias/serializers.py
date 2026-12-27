@@ -8,6 +8,8 @@ from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers
 
+from pagos.adeudos import cuotas_que_debe, exigir_cuotas
+
 from . import foto as fotografia
 from . import services
 from .models import (
@@ -125,12 +127,13 @@ class AlumnoConsultaSerializer(serializers.ModelSerializer):
 
     situacion = serializers.CharField(read_only=True)
     recientes = serializers.SerializerMethodField()
+    cuotas = serializers.SerializerMethodField()
 
     class Meta:
         model = Alumno
         fields = [
             "matricula", "nombre", "carrera", "plan", "estado", "semestre",
-            "situacion", "recientes",
+            "situacion", "recientes", "cuotas",
         ]  # fmt: skip
 
     def get_recientes(self, obj) -> list[dict]:
@@ -147,6 +150,10 @@ class AlumnoConsultaSerializer(serializers.ModelSerializer):
             for d in recientes.select_related("tipo", "emitido_por")
             if permisos.puede_emitir(d.tipo)
         ]
+
+    def get_cuotas(self, obj) -> list[str]:
+        """Las que debe: mientras tanto no se le puede hacer ningún documento."""
+        return cuotas_que_debe(obj)
 
 
 def mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:
@@ -602,6 +609,13 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
                 msg = "Escribe la matrícula."
                 raise serializers.ValidationError({"alumno": {"matricula": msg}})
             registrado = self._fijar_alumno(attrs["alumno"])
+            if registrado:
+                try:
+                    exigir_cuotas(registrado)
+                except serializers.ValidationError as error:
+                    raise serializers.ValidationError(
+                        {"alumno": error.detail}
+                    ) from error
             plan = self._validar_plan(attrs["alumno"], attrs["tipo"], registrado)
             duracion = plan.duracion_semestres
             validar_padron(registrado, attrs["tipo"])

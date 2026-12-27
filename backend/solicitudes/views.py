@@ -126,6 +126,8 @@ class PortalView(APIView):
                     [a for a in debe if con_pagos and a.situacion == "por_cobrar"],
                     many=True,
                 ).data,
+                # Mientras deba alguna, no puede pedir nada.
+                "cuotas": adeudos.cuotas_que_debe(alumno),
                 "al_corriente": con_pagos
                 and not debe
                 and CuentaRevisada.objects.filter(alumno=alumno).exists(),

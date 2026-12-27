@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
+import { Fragment, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
@@ -43,7 +43,7 @@ export default function Adeudos() {
   const [cobro, setCobro] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [pagina, setPagina] = useState(1)
-  const [abierto, setAbierto] = useState<'todos' | 'revisar' | null>(null)
+  const [abierto, setAbierto] = useState<'todos' | 'revisar' | 'quitar' | null>(null)
   const carga = perfil?.es_admin || perfil?.permisos?.carga_adeudos === true
   // Se busca entre todos: también a quien no debe, para cargarle algo.
   const q = busqueda.trim()
@@ -77,9 +77,9 @@ export default function Adeudos() {
     resumen.recargar()
   }
 
-  async function descargar() {
+  async function descargar(ruta: string, nombre: string) {
     try {
-      guardarArchivo(await api.blob(`/pagos/cuentas/excel/?${filtros}`), 'adeudos.xlsx')
+      guardarArchivo(await api.blob(`/pagos/cuentas/${ruta}`), nombre)
     } catch (e) {
       avisar(primerMensaje(e), 'error')
     }
@@ -96,8 +96,8 @@ export default function Adeudos() {
         )}
       </div>
       <p className="ayuda">
-        Lo que debe cada alumno de cada semestre: cuotas, exámenes, reingresos y bajas. Se paga con
-        su ficha y, al validarla, queda pagado solo.
+        Lo que debe cada alumno de cada ciclo: cuotas, exámenes, reingresos y bajas. Se paga con su
+        ficha y, al validarla, queda pagado solo.
       </p>
       {cobrables?.length === 0 && (
         <p className="aviso alerta">
@@ -123,6 +123,17 @@ export default function Adeudos() {
           <Cifra numero={r.al_corriente} texto="van al corriente" />
           <Cifra numero={r.sin_revisar} texto="falta revisar si debían de antes" />
         </div>
+      )}
+      {carga && r && r.ya_no_son_alumnos > 0 && (
+        <p className="aviso alerta">
+          {r.ya_no_son_alumnos === 1
+            ? 'Una persona que ya no está activa tiene'
+            : `${r.ya_no_son_alumnos} que ya no están activos tienen`}{' '}
+          cargada la cuota del ciclo.{' '}
+          <button className="como-enlace" onClick={() => setAbierto('quitar')}>
+            Quitársela
+          </button>
+        </p>
       )}
       {r && r.cobros.length > 0 && (
         <table className="tabla-montos">
@@ -155,6 +166,16 @@ export default function Adeudos() {
             ))}
           </tbody>
         </table>
+      )}
+      {r && r.cobros.length > 0 && (
+        <p>
+          <button
+            className="btn secundario"
+            onClick={() => void descargar('cuotas/', 'cuotas.xlsx')}
+          >
+            Descargar qué ciclos ha pagado cada quien
+          </button>
+        </p>
       )}
       <div className="herramientas">
         <input
@@ -205,7 +226,10 @@ export default function Adeudos() {
           <Paginacion pagina={pagina} total={datos.count} onCambio={setPagina} />
           {datos.count > 0 && (
             <p>
-              <button className="btn secundario" onClick={() => void descargar()}>
+              <button
+                className="btn secundario"
+                onClick={() => void descargar(`excel/?${filtros}`, 'adeudos.xlsx')}
+              >
                 Descargar esta lista en Excel
               </button>
             </p>
@@ -225,9 +249,9 @@ export default function Adeudos() {
             }
           >
             Un renglón por cada cosa que debe un alumno. En Concepto escribe uno de estos:{' '}
-            {cobrables.map((c) => c.nombre).join(', ')}. El semestre, como 2026-2 (agosto –
-            diciembre) o 2027-1 (enero – junio). En Detalle, la materia del examen. Sin monto se
-            cobra el precio de hoy. Si subes el mismo archivo otra vez, nada se repite.
+            {cobrables.map((c) => c.nombre).join(', ')}. El ciclo, como 2026-2 (agosto – diciembre)
+            o 2027-1 (enero – junio). En Detalle, la materia del examen. Sin monto se cobra el
+            precio de hoy. Si subes el mismo archivo otra vez, nada se repite.
           </CargarExcel>
           {r && r.sin_revisar > 0 && (
             <p>
@@ -250,14 +274,38 @@ export default function Adeudos() {
         />
       )}
       {abierto === 'revisar' && r && (
-        <RevisarATodos
-          faltan={r.sin_revisar}
+        <EnTodos<{ revisados: number }>
+          titulo="Ya cargué a todos los que deben"
+          ruta="/pagos/cuentas/revisar-a-todos/"
+          listo={({ revisados }) =>
+            `Listo: ${revisados} alumnos revisados. Los que no deben nada van al corriente.`
+          }
           onHecho={(aviso) => {
             setAbierto(null)
             cambio(aviso)
           }}
           onCancelar={() => setAbierto(null)}
-        />
+        >
+          Los {r.sin_revisar} alumnos activos que faltan quedan como revisados: quien no tenga nada
+          cargado sale «Al corriente» y así lo ve en su página. Si después aparece algo que debía,
+          se le carga igual.
+        </EnTodos>
+      )}
+      {abierto === 'quitar' && r && (
+        <EnTodos<{ quitados: number }>
+          titulo="Quitar la cuota a quien ya no es alumno"
+          ruta="/pagos/adeudos/ya-no-son-alumnos/"
+          listo={({ quitados }) => `Listo: se quitaron ${quitados}.`}
+          onHecho={(aviso) => {
+            setAbierto(null)
+            cambio(aviso)
+          }}
+          onCancelar={() => setAbierto(null)}
+        >
+          Es a quien, según el padrón, ya no va a cursar ese ciclo: {r.ya_no_son_alumnos} en total.
+          Se le quita esa cuota y queda anotado; lo que debía de antes lo sigue debiendo. Si ya
+          avisó que la pagó, no se toca.
+        </EnTodos>
       )}
       {matricula && (
         <PanelCuenta
@@ -265,6 +313,7 @@ export default function Adeudos() {
           matricula={matricula}
           conceptos={carga ? (cobrables ?? []) : []}
           carga={carga}
+          condona={perfil?.es_admin === true}
           resumen={r}
           onCambio={() => cambio()}
           onCerrar={() => void navegar('/adeudos')}
@@ -292,7 +341,7 @@ interface CobroProps {
   onCambio: (cambio: { concepto?: string; semestre?: string }) => void
 }
 
-/** Qué se cobra y de qué semestre. */
+/** Qué se cobra y de qué ciclo. */
 function CamposDeCobro({ conceptos, resumen, concepto, semestre, errores, onCambio }: CobroProps) {
   return (
     <>
@@ -306,7 +355,7 @@ function CamposDeCobro({ conceptos, resumen, concepto, semestre, errores, onCamb
           ))}
         </select>
       </Campo>
-      <Campo etiqueta="De qué semestre" error={errores.campos.semestre}>
+      <Campo etiqueta="De qué ciclo" error={errores.campos.semestre}>
         <select value={semestre} onChange={(e) => onCambio({ semestre: e.target.value })}>
           {resumen.semestres.map((s) => (
             <option key={s.clave} value={s.clave}>
@@ -371,22 +420,29 @@ function CobrarATodos({
         <p className="aviso" role="status">
           {n === 0
             ? 'Ya se les cargó a todos.'
-            : `Se carga a ${n} ${n === 1 ? 'alumno activo' : 'alumnos activos'}: ${pesos(n * Number(elegido.precio))} en total. A quien ya la tiene o se le canceló, no.`}
+            : `Se carga a ${n} ${n === 1 ? 'alumno activo' : 'alumnos activos'}, también a quien repite: ${pesos(n * Number(elegido.precio))} en total. A quien ya la tiene, se le quitó o se le condonó, no.`}
         </p>
       )}
     </MarcoDeFormulario>
   )
 }
 
-function RevisarATodos({ faltan, onHecho, onCancelar }: EnVarios & { faltan: number }) {
+interface EnTodosProps<T> extends EnVarios {
+  titulo: string
+  ruta: string
+  listo: (respuesta: T) => string
+  children: ReactNode
+}
+
+/** Algo que se hace a muchos de una vez: dice qué va a pasar y espera el sí. */
+function EnTodos<T>({ titulo, ruta, listo, children, onHecho, onCancelar }: EnTodosProps<T>) {
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
 
   async function guardar() {
     setGuardando(true)
     try {
-      const r = await api.post<{ revisados: number }>('/pagos/cuentas/revisar-a-todos/', {})
-      onHecho(`Listo: ${r.revisados} alumnos revisados. Los que no deben nada van al corriente.`)
+      onHecho(listo(await api.post<T>(ruta, {})))
     } catch (e) {
       setError(primerMensaje(e))
       setGuardando(false)
@@ -395,17 +451,13 @@ function RevisarATodos({ faltan, onHecho, onCancelar }: EnVarios & { faltan: num
 
   return (
     <MarcoDeFormulario
-      titulo="Ya cargué a todos los que deben"
+      titulo={titulo}
       onSubmit={() => void guardar()}
       onCancelar={onCancelar}
       guardando={guardando}
       general={error}
     >
-      <p>
-        Los {faltan} alumnos activos que faltan quedan como revisados: quien no tenga nada cargado
-        sale «Al corriente» y así lo ve en su página. Si después aparece algo que debía, se le carga
-        igual.
-      </p>
+      <p>{children}</p>
     </MarcoDeFormulario>
   )
 }
@@ -414,13 +466,23 @@ interface CuentaProps {
   matricula: string
   conceptos: Concepto[]
   carga: boolean
+  /** Perdonar lo que sí se debe es solo del administrador. */
+  condona: boolean
   resumen: ResumenAdeudos | null
   onCambio: () => void
   onCerrar: () => void
 }
 
 /** La cuenta de un alumno: qué debe, cobrárselo, y cargarle o cancelarle algo. */
-function PanelCuenta({ matricula, conceptos, carga, resumen, onCambio, onCerrar }: CuentaProps) {
+function PanelCuenta({
+  matricula,
+  conceptos,
+  carga,
+  condona,
+  resumen,
+  onCambio,
+  onCerrar,
+}: CuentaProps) {
   const navegar = useNavigate()
   const ruta = `/pagos/cuentas/${encodeURIComponent(matricula)}/`
   const { datos: c, error, recargar } = useDatos<CuentaDetalle>(ruta, 'No se encontró al alumno.')
@@ -515,11 +577,17 @@ function PanelCuenta({ matricula, conceptos, carga, resumen, onCambio, onCerrar 
                 <RenglonDeCuenta
                   key={a.id}
                   de={a}
-                  onCancelar={
-                    carga && (a.situacion === 'por_cobrar' || a.situacion === 'en_ficha')
-                      ? (motivo) =>
-                          hacer(() => api.post(`/pagos/adeudos/${a.id}/cancelar/`, { motivo }))
-                      : undefined
+                  puede={
+                    a.situacion !== 'por_cobrar' && a.situacion !== 'en_ficha'
+                      ? []
+                      : condona
+                        ? ['condonar', 'cancelar']
+                        : carga
+                          ? ['cancelar']
+                          : []
+                  }
+                  onHacer={(que, motivo) =>
+                    hacer(() => api.post(`/pagos/adeudos/${a.id}/${que}/`, { motivo }))
                   }
                 />
               ))}
@@ -544,7 +612,7 @@ function PanelCuenta({ matricula, conceptos, carga, resumen, onCambio, onCerrar 
             </p>
           ) : (
             <p>
-              Falta revisar si debía de semestres anteriores.{' '}
+              Falta revisar si debía de ciclos anteriores.{' '}
               {carga && (
                 <button
                   className="btn secundario"
@@ -567,16 +635,22 @@ const SITUACION: Record<Adeudo['situacion'], string> = {
   por_cobrar: 'Lo debe',
   en_ficha: 'Lo debe, ya tiene su ficha',
   pagado: 'Pagado',
-  cancelado: 'Cancelado',
+  cancelado: 'Se le quitó',
+  condonado: 'Condonado',
 }
+
+type Accion = 'cancelar' | 'condonar'
+const ACCION: Record<Accion, string> = { cancelar: 'Quitar', condonar: 'Condonar' }
+const MOTIVOS_PARA_QUITAR = ['Ya no es alumno', 'Pidió su baja', 'Se cargó por error']
 
 interface RenglonProps {
   de: Adeudo
-  onCancelar?: (motivo: string) => Promise<void>
+  puede: Accion[]
+  onHacer: (que: Accion, motivo: string) => Promise<void>
 }
 
-function RenglonDeCuenta({ de: a, onCancelar }: RenglonProps) {
-  const [cancelando, setCancelando] = useState(false)
+function RenglonDeCuenta({ de: a, puede, onHacer }: RenglonProps) {
+  const [haciendo, setHaciendo] = useState<Accion | null>(null)
   const [motivo, setMotivo] = useState('')
   return (
     <li>
@@ -587,43 +661,62 @@ function RenglonDeCuenta({ de: a, onCancelar }: RenglonProps) {
         ) : (
           SITUACION[a.situacion]
         )}
+        {a.pagado && ` el ${soloDia(a.pagado)}`}
         {a.cancelado
-          ? `: ${a.motivo}. Lo canceló ${a.cancelado_por}, ${soloDia(a.cancelado)}`
-          : `. Lo cargó ${a.cargado_por}, ${soloDia(a.cargado)}`}
-        {onCancelar && !cancelando && (
-          <>
-            {'. '}
-            <button
-              className="como-enlace"
-              aria-label={`Cancelar ${nombreDe(a)}`}
-              onClick={() => setCancelando(true)}
-            >
-              Cancelar
-            </button>
-          </>
-        )}
+          ? `: ${a.motivo}. Lo hizo ${a.cancelado_por}, ${soloDia(a.cancelado)}`
+          : `. Lo cargó ${a.cargado_por ?? 'el sistema'}, ${soloDia(a.cargado)}`}
+        {!haciendo &&
+          puede.map((que) => (
+            <Fragment key={que}>
+              {'. '}
+              <button
+                className="como-enlace"
+                aria-label={`${ACCION[que]} ${nombreDe(a)}`}
+                onClick={() => {
+                  setMotivo('')
+                  setHaciendo(que)
+                }}
+              >
+                {ACCION[que]}
+              </button>
+            </Fragment>
+          ))}
       </span>
-      {onCancelar && cancelando && (
+      {haciendo && puede.includes(haciendo) && (
         <form
           className="edicion"
-          aria-label={`Cancelar ${nombreDe(a)}`}
+          aria-label={`${ACCION[haciendo]} ${nombreDe(a)}`}
           onSubmit={(e) => {
             e.preventDefault()
-            void onCancelar(motivo)
+            void onHacer(haciendo, motivo)
           }}
         >
-          <Campo etiqueta="Por qué ya no lo debe" ayuda="Un error, una beca… Queda anotado.">
-            <input
-              value={motivo}
-              maxLength={300}
-              onChange={(e) => setMotivo(e.target.value)}
-              required
-              autoFocus
-            />
-          </Campo>
+          {haciendo === 'condonar' ? (
+            <Campo etiqueta="Por qué se le condona" ayuda="Queda anotado en su cuenta.">
+              <input
+                value={motivo}
+                maxLength={300}
+                onChange={(e) => setMotivo(e.target.value)}
+                required
+                autoFocus
+              />
+            </Campo>
+          ) : (
+            <Campo
+              etiqueta="Por qué se le quita"
+              ayuda="Si sí lo debe pero se le perdona, eso lo hace la dirección."
+            >
+              <select value={motivo} onChange={(e) => setMotivo(e.target.value)} required autoFocus>
+                <option value="">Selecciona…</option>
+                {MOTIVOS_PARA_QUITAR.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+            </Campo>
+          )}
           <div className="acciones">
-            <button className="btn">Cancelar el adeudo</button>
-            <button className="btn secundario" type="button" onClick={() => setCancelando(false)}>
+            <button className="btn">{ACCION[haciendo]}</button>
+            <button className="btn secundario" type="button" onClick={() => setHaciendo(null)}>
               Dejarlo como está
             </button>
           </div>

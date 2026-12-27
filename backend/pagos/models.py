@@ -56,6 +56,9 @@ class Concepto(models.Model):
     # Cuota, examen, reingreso, baja: se carga en la cuenta del alumno, por semestre, y
     # solo se paga desde ahí; así no se le cobra dos veces.
     en_cuenta = models.BooleanField(default=False)
+    # La cuota interna: se carga sola a los activos al empezar cada ciclo y, mientras
+    # la deban, no se les da otro servicio.
+    cada_ciclo = models.BooleanField(default=False)
     activo = models.BooleanField("se cobra", default=True)
     se_compra = models.BooleanField(default=False)
 
@@ -202,26 +205,29 @@ class AdeudoQuerySet(models.QuerySet):
 
 
 class Adeudo(models.Model):
-    """Algo que un alumno debe de un semestre, aunque todavía no tenga ficha.
+    """Algo que un alumno debe de un ciclo escolar, aunque todavía no tenga ficha.
 
     Una ficha vence; lo que se debe, no. Cuándo se pagó sale de su ficha.
     """
 
     alumno = models.ForeignKey(Alumno, on_delete=models.PROTECT, related_name="adeudos")
     concepto = models.ForeignKey(Concepto, on_delete=models.PROTECT, related_name="+")
+    # El ciclo («2027-1»), no el semestre en que va: quien repite también lo debe.
     semestre = models.CharField(max_length=6, validators=[RegexValidator(SEMESTRE)])
-    # Para distinguir dos iguales del mismo semestre: la materia del examen.
+    # Para distinguir dos iguales del mismo ciclo: la materia del examen.
     detalle = models.CharField(max_length=100, blank=True)
     # Copia del precio: si la cuota sube, lo que ya se debía vale igual.
     monto = models.DecimalField(
         max_digits=8, decimal_places=2, validators=[MinValueValidator(1)]
     )
     cargado = models.DateTimeField(default=timezone.now)
+    # Vacío: lo cargó el sistema, al empezar el ciclo.
     cargado_por = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="+"
     )
-    # Un error o alguien exento: no se borra, se cancela y se dice por qué.
+    # No se borra: se quita, o la dirección lo condona, y se dice por qué.
     cancelado = models.DateTimeField(null=True)
+    condonado = models.BooleanField(default=False)
     cancelado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="+"
     )
@@ -263,7 +269,7 @@ class Adeudo(models.Model):
     def situacion(self) -> str:
         """No se guarda: sale de su ficha."""
         if self.cancelado:
-            return "cancelado"
+            return "condonado" if self.condonado else "cancelado"
         if self.ficha is None:
             return "por_cobrar"
         return "pagado" if self.ficha.pago else "en_ficha"

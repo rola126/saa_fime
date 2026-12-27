@@ -1,5 +1,8 @@
 """Lo que deben los alumnos: cargarlo, cobrarlo y saber quién va al corriente.
 
+Se cobra por ciclo (enero – junio 2027), no por el semestre en que va cada quien: a
+quien repite o lleva más semestres que su plan también le toca, una vez por ciclo.
+
 Un adeudo no es una ficha: la ficha vence a los días y el adeudo se queda hasta que se
 paga o se cancela. Al pagarse una ficha, quedan pagados los adeudos que cobra.
 """
@@ -12,6 +15,8 @@ from django.db.models import Count, Exists, OuterRef, Subquery, Sum
 from django.utils import timezone
 from rest_framework.serializers import ValidationError
 
+from acceso.bitacora import anotar
+from acceso.modulos import encendidos
 from constancias.empleados import MachoteInvalidoError, recortar, tabla
 from constancias.models import Alumno
 from constancias.padron import _sin_acentos, _texto
@@ -27,11 +32,11 @@ from .models import Adeudo, Concepto, CuentaRevisada, Ficha, TipoPersona
 from .services import MONTO_MAXIMO, crear_ficha
 
 # (título de la columna, campo, ancho, formato de Excel)
-# Matrícula y semestre van como texto: Excel quita ceros y hace fecha de «2026-2».
+# Matrícula y ciclo van como texto: Excel quita ceros y hace fecha de «2026-2».
 COLUMNAS = (
     ("Matrícula", "matricula", 14, "@"),
     ("Concepto", "concepto", 34, "General"),
-    ("Semestre", "semestre", 26, "@"),
+    ("Ciclo", "semestre", 26, "@"),
     ("Detalle", "detalle", 34, "General"),
     ("Monto", "monto", 12, "0.00"),
 )
@@ -39,10 +44,15 @@ OPCIONALES = ("detalle", "monto")
 SEMESTRES_QUE_SE_OFRECEN = 16  # ocho años; los de antes, por Excel
 MAXIMO_EN_FICHA = 15
 CENTAVOS = Decimal("0.01")
+YA_NO_ES_ALUMNO = "Ya no es alumno"
+# Lo demás es condonar, y eso solo lo hace el administrador.
+MOTIVOS_PARA_QUITAR = (YA_NO_ES_ALUMNO, "Pidió su baja", "Se cargó por error")
+# Al padrón del ciclo siguen llegando alumnos unas semanas después de que empieza.
+MESES_DE_INICIO = (1, 2, 3, 8, 9, 10)
 
 
 def por_cargar() -> str:
-    """El semestre que toca cobrar: desde mes y medio antes, ya es el que viene."""
+    """El ciclo que toca cobrar: desde mes y medio antes, ya es el que viene."""
     return semestre_de(timezone.localdate() + timedelta(days=45))
 
 
@@ -73,7 +83,7 @@ def cuentas():
 def filtrar(qs, estado: str, cobro: str = ""):
     """Quién debe, quién va al corriente y a quién falta revisarle lo de antes.
 
-    ``cobro`` («2027-1,3»: semestre y concepto) deja a los que deben justo ese.
+    ``cobro`` («2027-1,3»: ciclo y concepto) deja a los que deben justo ese.
     """
     if cobro:
         semestre, _, concepto = cobro.partition(",")
@@ -92,7 +102,7 @@ def filtrar(qs, estado: str, cobro: str = ""):
 
 
 def resumen() -> dict:
-    """Cuánto nos deben, quiénes, y cómo va cada cobro, del semestre más nuevo atrás."""
+    """Cuánto nos deben, quiénes, y cómo va cada cobro, del ciclo más nuevo atrás."""
     por = ("semestre", "concepto", "concepto__nombre")
     cuenta = {"n": Count("pk"), "total": Sum("monto")}
     cargado = Adeudo.objects.filter(cancelado=None).values(*por).annotate(**cuenta)
@@ -120,6 +130,7 @@ def resumen() -> dict:
             estado: filtrar(cuentas(), estado).count()
             for estado in ("deben", "al_corriente", "sin_revisar")
         },
+        "ya_no_son_alumnos": de_quien_ya_no_es_alumno().count(),
         "cobros": cobros,
     }
 
@@ -159,6 +170,36 @@ def cargar_a_todos(usuario, concepto: Concepto, semestre: str) -> int:
         for alumno in faltan_de_cargar(concepto, semestre)
     ]
     return _cargar(nuevos, set())["nuevos"]
+
+
+def cobrar_el_ciclo() -> dict[str, int]:
+    """Al empezar, su cuota a cada activo que no la tenga; el resto del año, nada."""
+    hoy = timezone.localdate()
+    cargadas = {}
+    if hoy.month not in MESES_DE_INICIO or "pagos" not in encendidos():
+        return cargadas
+    for cuota in Concepto.objects.filter(activo=True, cada_ciclo=True):
+        cobro = {"concepto": cuota, "semestre": semestre_de(hoy)}
+        if nuevos := cargar_a_todos(None, **cobro):
+            nombre = str(Adeudo(**cobro))
+            cargadas[nombre] = nuevos
+            anotar("Sistema", "Cargó la cuota del ciclo", nombre, f"{nuevos} en total")
+    return cargadas
+
+
+def cuotas_que_debe(alumno: Alumno) -> list[str]:
+    """Las cuotas internas sin pagar; mientras haya, no se le da otro servicio."""
+    if "pagos" not in encendidos():
+        return []
+    suyas = alumno.adeudos.por_cobrar().filter(concepto__cada_ciclo=True)
+    return [str(a) for a in suyas.select_related("concepto")]
+
+
+def exigir_cuotas(alumno: Alumno) -> None:
+    """Antes de darle un servicio: que no deba ninguna cuota interna."""
+    if debe := cuotas_que_debe(alumno):
+        msg = f"Debe {'; '.join(debe)}. Hasta que lo pague no se le da otro servicio."
+        raise ValidationError({"matricula": msg})
 
 
 def cargar(usuario, **datos) -> Adeudo:
@@ -219,7 +260,7 @@ def importar(usuario, contenido: bytes) -> dict[str, int]:
         elif monto is None:
             mal.append("revisa el monto")
         if not semestre:
-            mal.append("escribe el semestre como 2026-2")
+            mal.append("escribe el ciclo como 2026-2")
         if len(detalle) > 100:  # noqa: PLR2004
             mal.append("el detalle pasa de 100 letras")
         if mal:
@@ -244,16 +285,67 @@ def importar(usuario, contenido: bytes) -> dict[str, int]:
 
 
 @transaction.atomic
-def cancelar(adeudo: Adeudo, usuario, motivo: str) -> None:
-    """No lo debía o quedó exento; el registro se conserva."""
+def cancelar(adeudo: Adeudo, usuario, motivo: str, *, condonado=False) -> None:
+    """No lo debía, o la dirección se lo condona; el registro se conserva."""
     adeudo = Adeudo.objects.select_for_update().get(pk=adeudo.pk)
-    ficha = adeudo.ficha
-    if adeudo.cancelado or (ficha and ficha.situacion != "por_pagar"):
-        msg = "No se puede: ya está cancelado, pagado o su pago está en revisión."
+    if adeudo.cancelado or not _sin_pagar(adeudo):
+        msg = "No se puede: ya se quitó, está pagado o su pago está en revisión."
         raise ValidationError({"detail": msg})
     adeudo.cancelado, adeudo.cancelado_por = timezone.now(), usuario
-    adeudo.motivo = motivo
-    adeudo.save(update_fields=["cancelado", "cancelado_por", "motivo"])
+    adeudo.motivo, adeudo.condonado = motivo, condonado
+    adeudo.save(update_fields=["cancelado", "cancelado_por", "motivo", "condonado"])
+
+
+def _sin_pagar(adeudo: Adeudo) -> bool:
+    """Ni pagado ni avisado: nadie ha dicho que ya dio ese dinero."""
+    return adeudo.ficha is None or adeudo.ficha.situacion == "por_pagar"
+
+
+def de_quien_ya_no_es_alumno():
+    """Las cuotas de un ciclo que no cursan: se les cargaron antes de saberlo.
+
+    Ya avanzado el ciclo, el que está en curso sí lo cursaron.
+    """
+    hoy = timezone.localdate()
+    desde = semestre_de(hoy)
+    if hoy.month not in MESES_DE_INICIO:
+        desde = siguiente(desde)
+    cuotas = Adeudo.objects.por_cobrar().filter(
+        concepto__cada_ciclo=True, semestre__gte=desde
+    )
+    return cuotas.exclude(alumno__estado=Alumno.Estado.ACTIVO)
+
+
+@transaction.atomic
+def quitar_a_quien_ya_no_es_alumno(usuario) -> int:
+    """Todas de una vez, menos las que ya avisaron que pagaron."""
+    cuotas = de_quien_ya_no_es_alumno().prefetch_related("renglones__ficha__pagos")
+    quitar = [a for a in cuotas if _sin_pagar(a)]
+    for adeudo in quitar:
+        cancelar(adeudo, usuario, YA_NO_ES_ALUMNO)
+    return len(quitar)
+
+
+def cuotas_por_ciclo() -> tuple[list[str], list[tuple[Alumno, dict[str, str]]]]:
+    """El histórico: los ciclos, y cómo quedó cada alumno en cada uno."""
+    cuotas = (
+        Adeudo.objects.filter(concepto__cada_ciclo=True)
+        .select_related("alumno")
+        .prefetch_related("renglones__ficha__pagos")
+        # Si se quitó y se volvió a cargar, vale la última.
+        .order_by("alumno__nombre", "alumno_id", "id")
+    )
+    todos, suyos = set(), {}
+    for a in cuotas:
+        todos.add(a.semestre)
+        suyos.setdefault(a.alumno, {})[a.semestre] = (
+            f"Pagada el {a.ficha.pago.fecha:%d/%m/%Y}"
+            if a.situacion == "pagado"
+            else {"condonado": "Condonada", "cancelado": a.motivo}.get(
+                a.situacion, "Debe"
+            )
+        )
+    return sorted(todos), list(suyos.items())
 
 
 @transaction.atomic

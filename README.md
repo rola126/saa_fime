@@ -506,22 +506,35 @@ cuenta: primero **valida lo que otra persona le cargó** («Sí, está bien» o 
 paga y avisa. Lo que dice que está mal sale en «Por aclarar». Esa respuesta no da nada por pagado, ni impide pagar en
 ventanilla.
 
-**Adeudos** (`/adeudos`) es lo que debe cada alumno de cada semestre: cuota interna, quinta oportunidad, examen especial, reingreso,
-baja. Una ficha vence; lo que se debe, no.
+**Adeudos** (`/adeudos`) es lo que debe cada alumno de cada ciclo: cuota interna, quinta oportunidad, examen especial, reingreso,
+baja. Una ficha vence; lo que se debe, no. Se cobra por **ciclo** (enero – junio 2027) y no por el semestre en que va cada quien:
+a quien repite o lleva más semestres que su plan también le toca, una vez por ciclo.
 
 1. En **Conceptos y precios** se marca «Se carga en la cuenta del alumno». Eso ya no se cobra con una ficha suelta, para no
    cobrarlo dos veces.
-2. Se carga de tres maneras: a **todos los activos** de una vez (la cuota del semestre; antes de guardar dice a cuántos y cuánto
+2. Se carga de tres maneras: a **todos los activos** de una vez (antes de guardar dice a cuántos y cuánto
    suma), a **uno** desde su cuenta, o en **Excel**, con su machote (para lo que deben de antes). Lo que ya se cargó, se pagó o se
    canceló no se repite, aunque se suba el mismo archivo otra vez; si un renglón está mal, no se carga ninguno.
 3. Se copia el precio del día: si la cuota sube, lo que ya se debía vale igual. Al cargarlo a uno o en Excel se puede poner otro monto.
 4. La secretaria le hace la **ficha** con lo que va a pagar hoy, o se la hace el alumno en su página. Desde ahí es una ficha como
    todas; al validarse el pago, lo que cobra queda pagado solo, y si el pago se anula, lo vuelve a deber.
-5. Un error o alguien exento se **cancela** con su motivo; no se borra. Lo pagado o en revisión no se cancela.
+5. Lo que no debía se le **quita** (ya no es alumno, pidió su baja o se cargó por error). Lo que sí debe pero se le perdona se
+   **condona**, y eso solo lo hace el administrador. Nada se borra: queda quién fue y por qué. Lo pagado o en revisión no se toca.
 
-Cada alumno **debe**, va **al corriente** o está **sin revisar**: mientras no se diga que ya se cargó lo que debía de semestres
+La **cuota interna** es el concepto marcado «Todos la pagan cada ciclo»:
+
+- **Se carga sola** a todos los activos al empezar enero y agosto. El contenedor corre `python manage.py cobrar_ciclo` cada hora (no
+  hace falta `cron`), así que también le llega a quien se agrega al padrón en los primeros tres meses; repetirlo no cobra dos veces.
+- **Mientras la deban no se les da otro servicio**: ni un documento en Trámites, ni una ficha suelta, ni pedir en su página. Pagar lo
+  que deben sí pueden, y también lo que ya se les había hecho. Con el módulo de Pagos apagado no estorba.
+- Si al actualizar el padrón alguien deja de estar activo, Adeudos avisa y con un botón se les quita la cuota del ciclo que ya no
+  van a cursar; la de los que sí cursaron la siguen debiendo.
+- **Histórico:** la cuenta de cada alumno dice qué día pagó cada ciclo, y «Descargar qué ciclos ha pagado cada quien» da un Excel con
+  un renglón por alumno y una columna por ciclo (pagada, debe, condonada o por qué se le quitó).
+
+Cada alumno **debe**, va **al corriente** o está **sin revisar**: mientras no se diga que ya se cargó lo que debía de ciclos
 anteriores, el sistema no afirma que no debe nada. Al terminar de cargar a los que deben, «Ya cargué a todos los que deben» pone
-al corriente a los demás. Todo el que usa Pagos ve quién debe y hace fichas; cargar, cancelar y poner al corriente es de
+al corriente a los demás. Todo el que usa Pagos ve quién debe y hace fichas; cargar, quitar y poner al corriente es de
 `carga_adeudos`.
 
 El **historial de cada alumno** se abre desde su ficha («Ver todo lo que ha pagado») o en Alumnos («Pagos»): fecha, qué pagó,
@@ -738,13 +751,15 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/pagos/fichas/{id}/rechazar/` | **Quien valida pagos**: no acepta el aviso; `motivo`, que lee el alumno |
 | `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien valida pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
 | `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra, y `para` quién; crear y cambiar, **solo admin** |
-| `GET /api/pagos/cuentas/`, `GET …/{matricula}/`, `GET …/excel/` | Lo que debe cada alumno: `estado` (`deben`, `al_corriente`, `sin_revisar`), `cobro` (semestre y concepto: quién falta de ese), `q` y `page`; su cuenta completa; y la lista en Excel |
+| `GET /api/pagos/cuentas/`, `GET …/{matricula}/`, `GET …/excel/`, `GET …/cuotas/` | Lo que debe cada alumno: `estado` (`deben`, `al_corriente`, `sin_revisar`), `cobro` (ciclo y concepto: quién falta de ese), `q` y `page`; su cuenta completa; la lista en Excel; y el histórico de cuotas en Excel |
 | `POST /api/pagos/cuentas/{matricula}/ficha/` | La ficha de lo que va a pagar (`adeudos`) |
 | `POST/DELETE /api/pagos/cuentas/{matricula}/revisado/`, `POST …/revisar-a-todos/` | **Quien carga adeudos**: ya está cargado lo que debía de antes, uno o todos los activos |
-| `POST /api/pagos/adeudos/`, `POST …/{id}/cancelar/` | **Quien carga adeudos**: `matricula`, `concepto`, `semestre` (`2027-1`), `detalle` y `monto` opcional; cancelar, con `motivo` |
+| `POST /api/pagos/adeudos/`, `POST …/{id}/cancelar/` | **Quien carga adeudos**: `matricula`, `concepto`, `semestre` (`2027-1`), `detalle` y `monto` opcional; quitarlo, con su `motivo` (uno de tres) |
+| `POST /api/pagos/adeudos/{id}/condonar/` | **Solo admin**: se le perdona, con `motivo` |
+| `POST /api/pagos/adeudos/ya-no-son-alumnos/` | **Quien carga adeudos**: quita la cuota del ciclo que ya no van a cursar los que el padrón no tiene activos |
 | `GET/POST /api/pagos/adeudos/a-todos/` | **Quien carga adeudos** (verlo, todos): a cuántos activos les falta ese `concepto` de ese `semestre`; con POST, se les carga |
 | `GET /api/pagos/adeudos/machote/`, `POST …/importar/` | El Excel vacío, y **quien carga adeudos** lo sube lleno (`archivo`, 5 MB) |
-| `GET /api/pagos/adeudos/resumen/` | Cuánto nos deben, cuántos deben y van al corriente, cómo va cada cobro, y los semestres |
+| `GET /api/pagos/adeudos/resumen/` | Cuánto nos deben, cuántos deben y van al corriente, cómo va cada cobro, y los ciclos |
 | `GET /api/pagos/alumnos/{matricula}/` | Nombre del alumno, para no hacerle la ficha a otro, y si ya egresó |
 | `GET/POST /api/pagos/conciliacion/` | **Quien concilia**: los ingresos del banco contra los pagos entre `desde` y `hasta`, y subir los movimientos (`archivo`, multipart, 5 MB) |
 | `GET /api/pagos/depositos/` | **Quien valida pagos**: los ya conciliados entre `desde` y `hasta` (`page`) |

@@ -23,6 +23,8 @@ export interface AlumnoConsulta extends Alumno {
   situacion: 'regular' | 'irregular' | ''
   /** Sus documentos vigentes del último mes, los haya hecho quien los haya hecho. */
   recientes: { tipo: number; fecha: string; emitido_por: string }[]
+  /** Cuotas internas que debe: mientras tanto no se le puede hacer ninguno. */
+  cuotas: string[]
 }
 
 export interface Plan {
@@ -606,8 +608,10 @@ export interface Concepto {
   para: TipoPersona[]
   /** Se anuncia en la página de alumnos y externos, a quien se le cobra. */
   en_linea: boolean
-  /** Se le carga al alumno por semestre, en Adeudos, y solo se paga desde ahí. */
+  /** Se le carga al alumno por ciclo, en Adeudos, y solo se paga desde ahí. */
   en_cuenta: boolean
+  /** La cuota interna: se carga sola a los activos y, si la deben, no hay otro servicio. */
+  cada_ciclo: boolean
   activo: boolean
 }
 
@@ -632,10 +636,13 @@ export interface Adeudo {
   /** La materia del examen, por ejemplo. */
   detalle: string
   monto: string
-  situacion: 'por_cobrar' | 'en_ficha' | 'pagado' | 'cancelado'
+  situacion: 'por_cobrar' | 'en_ficha' | 'pagado' | 'cancelado' | 'condonado'
   ficha: number | null
+  /** El día que lo pagó. */
+  pagado: string | null
   cargado: string
-  cargado_por: string
+  /** `null`: lo cargó el sistema, al empezar el ciclo. */
+  cargado_por: string | null
   cancelado: string | null
   cancelado_por: string | null
   motivo: string
@@ -651,7 +658,9 @@ export interface ResumenAdeudos {
   deben: number
   al_corriente: number
   sin_revisar: number
-  /** Cómo va cada cobro: la cuota de un semestre, las quintas de otro. */
+  /** Cuántos tienen cargada la cuota de un ciclo que ya no van a cursar. */
+  ya_no_son_alumnos: number
+  /** Cómo va cada cobro: la cuota de un ciclo, las quintas de otro. */
   cobros: {
     cobro: string
     nombre: string
@@ -661,7 +670,7 @@ export interface ResumenAdeudos {
     falta: string
   }[]
   semestres: { clave: string; texto: string }[]
-  /** El semestre que toca cobrar. */
+  /** El ciclo que toca cobrar. */
   por_cargar: string
 }
 
@@ -1189,6 +1198,8 @@ export interface PaginaDeAlumno {
   debe: { id: number; concepto: string; monto: string }[]
   /** Ya se revisó y no debe nada. */
   al_corriente: boolean
+  /** Cuotas internas sin pagar: mientras tenga una, no puede pedir nada. */
+  cuotas: string[]
   /** Lo que le cargó la Facultad sin que lo pidiera aquí. */
   fichas: FichaDeAlumno[]
   /** Lo demás que se le ofrece, según sea alumno o exalumno. */

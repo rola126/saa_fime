@@ -13,6 +13,7 @@ from constancias.models import (
     TipoDocumento,
 )
 from constancias.serializers import CAMPOS_AUTOMATICOS, del_padron, validar_padron
+from pagos.adeudos import exigir_cuotas
 from pagos.models import Concepto
 
 from .models import Solicitud
@@ -64,6 +65,7 @@ def servicios_para(perfil: str) -> list[dict]:
 
 def pedir(alumno: Alumno, tipo: TipoDocumento, campos: dict) -> Solicitud:
     """Deja su solicitud para la secretaria; una a la vez de cada documento."""
+    exigir_cuotas(alumno)
     suyas = Solicitud.objects.filter(alumno=alumno, tipo=tipo, rechazo="")
     # Si se canceló el que se le hizo, su solicitud volvió a la lista.
     nueva = not suyas.filter(documento__cancelado=True).exists()

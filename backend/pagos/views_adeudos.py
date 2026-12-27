@@ -6,6 +6,7 @@ from django.db.models import Prefetch, Q
 from django.http import HttpResponse
 from django.utils import timezone
 from openpyxl import Workbook
+from openpyxl.utils import get_column_letter
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -18,6 +19,7 @@ from constancias.gestion import busca_nombre
 from constancias.models import Alumno, permisos_de
 from constancias.padron import TAMANO_MAXIMO
 from constancias.periodos import texto_de
+from constancias.permissions import EsAdministrador
 from constancias.reportes import _agregar, _encabezado
 
 from . import adeudos
@@ -28,16 +30,18 @@ from .serializers import (
     CuentaSerializer,
     ElegidosSerializer,
     NuevoAdeudoSerializer,
+    QuitarSerializer,
     RechazarSerializer,
 )
 
+ALUMNO = {"Matrícula": 14, "Nombre": 42, "Carrera": 36}  # columna y su ancho
 EXCEL = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 class CargaAdeudos(IsAuthenticated):
     """Todos los del módulo ven quién debe; lo cambia quien tiene permiso."""
 
-    message = "No tienes permiso para cargar ni cancelar adeudos."
+    message = "No tienes permiso para cargar ni quitar adeudos."
 
     def has_permission(self, request, view) -> bool:
         """Lo deciden los permisos del usuario."""
@@ -47,9 +51,27 @@ class CargaAdeudos(IsAuthenticated):
 
 
 def _excel(contenido: bytes, nombre: str) -> HttpResponse:
+    """Para descargarlo."""
     respuesta = HttpResponse(contenido, content_type=EXCEL)
     respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
     return respuesta
+
+
+def _lista(nombre: str, titulos: dict[str, int], filas) -> HttpResponse:
+    """Una hoja de Excel con esas columnas (título y ancho) y esos renglones."""
+    libro = Workbook()
+    hoja = libro.active
+    hoja.title = nombre
+    _encabezado(hoja, 1, tuple(titulos))
+    for fila in filas:
+        _agregar(hoja, fila)
+    for numero, ancho in enumerate(titulos.values(), start=1):
+        hoja.column_dimensions[get_column_letter(numero)].width = ancho
+    hoja.freeze_panes = "A2"
+    salida = io.BytesIO()
+    libro.save(salida)
+    archivo = f"{nombre.lower()}_{timezone.localdate()}.xlsx"
+    return _excel(salida.getvalue(), archivo)
 
 
 class CuentaViewSet(
@@ -131,20 +153,25 @@ class CuentaViewSet(
     @action(detail=False)
     def excel(self, request):
         """La misma lista, completa."""
-        libro = Workbook()
-        hoja = libro.active
-        hoja.title = "Adeudos"
-        titulos = ("Matrícula", "Nombre", "Carrera", "Semestre", "Debe", "De qué")
-        _encabezado(hoja, 1, titulos)
-        for a in self.get_queryset():
-            datos = (a.matricula, a.nombre, a.carrera, a.semestre, a.debe or 0)
-            _agregar(hoja, (*datos, "; ".join(map(str, a.por_cobrar))))
-        for columna, ancho in zip("ABCDEF", (14, 42, 36, 11, 12, 90), strict=True):
-            hoja.column_dimensions[columna].width = ancho
-        hoja.freeze_panes = "A2"
-        salida = io.BytesIO()
-        libro.save(salida)
-        return _excel(salida.getvalue(), f"adeudos_{timezone.localdate()}.xlsx")
+        titulos = {**ALUMNO, "Semestre": 11, "Debe": 12, "De qué": 90}
+        filas = (
+            (a.matricula, a.nombre, a.carrera, a.semestre, a.debe or 0,
+             "; ".join(map(str, a.por_cobrar)))
+            for a in self.get_queryset()
+        )  # fmt: skip
+        return _lista("Adeudos", titulos, filas)
+
+    @action(detail=False)
+    def cuotas(self, request):
+        """El histórico: un renglón por alumno y una columna por ciclo."""
+        semestres, alumnos = adeudos.cuotas_por_ciclo()
+        titulos = {**ALUMNO, "Estado": 12, **{texto_de(s): 26 for s in semestres}}
+        filas = (
+            (a.matricula, a.nombre, a.carrera, a.get_estado_display(),
+             *(suyas.get(s, "") for s in semestres))
+            for a, suyas in alumnos
+        )  # fmt: skip
+        return _lista("Cuotas", titulos, filas)
 
 
 class AdeudoViewSet(viewsets.GenericViewSet):
@@ -164,7 +191,7 @@ class AdeudoViewSet(viewsets.GenericViewSet):
 
     @action(detail=False)
     def resumen(self, request):
-        """Cuánto nos deben y cómo va cada cobro; y los semestres para elegir."""
+        """Cuánto nos deben y cómo va cada cobro; y los ciclos para elegir."""
         semestres = [{"clave": s, "texto": texto_de(s)} for s in adeudos.semestres()]
         cobros = adeudos.resumen()
         return Response(
@@ -205,8 +232,23 @@ class AdeudoViewSet(viewsets.GenericViewSet):
 
     @action(detail=True, methods=["post"])
     def cancelar(self, request, pk=None):
-        """No lo debía o quedó exento, y por qué."""
-        entrada = RechazarSerializer(data=request.data)
+        """No lo debía, y por qué."""
+        return self._cancelar(request, QuitarSerializer)
+
+    @action(detail=True, methods=["post"], permission_classes=[EsAdministrador])
+    def condonar(self, request, pk=None):
+        """Sí lo debía, pero la dirección se lo perdona, y por qué."""
+        return self._cancelar(request, RechazarSerializer, condonado=True)
+
+    def _cancelar(self, request, forma, **extra):
+        entrada = forma(data=request.data)
         entrada.is_valid(raise_exception=True)
-        adeudos.cancelar(self.get_object(), request.user, **entrada.validated_data)
+        datos = {**entrada.validated_data, **extra}
+        adeudos.cancelar(self.get_object(), request.user, **datos)
         return Response(AdeudoSerializer(self.get_object()).data)
+
+    @action(detail=False, methods=["post"], url_path="ya-no-son-alumnos")
+    def ya_no_son_alumnos(self, request):
+        """Les quita la cuota del ciclo que ya no van a cursar."""
+        n = adeudos.quitar_a_quien_ya_no_es_alumno(request.user)
+        return Response({"quitados": n})

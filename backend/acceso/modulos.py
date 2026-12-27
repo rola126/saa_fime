@@ -99,7 +99,7 @@ MODULOS = (
             ),
             (
                 "carga_adeudos",
-                "Adeudos: cargar cuotas, exámenes, reingresos y bajas, y cancelarlos",
+                "Adeudos: cargar cuotas, exámenes, reingresos y bajas, y quitarlos",
             ),
         ),
     ),
