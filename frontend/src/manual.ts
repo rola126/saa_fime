@@ -152,6 +152,8 @@ export const GUIAS: Record<string, Guia> = {
       'Quien paga avisa desde su celular con el código de la ficha. También puedes anotar su aviso tú, en ventanilla.',
       'Caja abre «Por validar», compara con el ticket (puedes acercarlo y rotarlo) o la clave de rastreo y valida. En «Validar varios» puedes filtrar Solo SPEI o Solo ticket y rechazar sin salir.',
       'Si no cuadra, se rechaza con un motivo: el alumno lo lee y también puedes usar el botón rápido de WhatsApp.',
+      'En «Por entregar» está lo que ya se pagó y falta darle a cada quien; primero, quien lleva más tiempo esperando. Abre su ficha y usa «Hacer el documento»: ya trae sus datos y su pago. Al generarlo sale solo de la lista y el alumno lo descarga con su código.',
+      'Lo que no se hace en Trámites, como una credencial, se anota ahí mismo con «Ya se le entregó».',
       'Si pagaron por el camino de siempre, sin avisar aquí: abajo, en «Los que ya pagaron sin avisar aquí», descarga el machote. Ya trae a todos los que deben; ponle la fecha y el folio a quien ya pagó y súbelo.',
       'Guarda ahí el recibo oficial de la Universidad: su número y su PDF. «Sin recibo» dice cuáles faltan.',
     ],
@@ -160,6 +162,8 @@ export const GUIAS: Record<string, Guia> = {
       'Desde cualquier ficha de alumno puedes abrir su «Ver expediente» completo.',
       'Cuotas, exámenes, bajas y reingresos se cobran desde Adeudos, no con una ficha suelta.',
       'Validar no es conciliar: validar es que alguien revisó que se pagó; conciliar, que el dinero ya está en el banco.',
+      'Si alguien pagó dos constancias en una ficha, hay que hacer las dos. Con su código descarga la primera; la otra se la das tú.',
+      'No le quites el número de ficha al recibo del documento: con ese número se sabe qué pago lo cubre.',
       'Una validación equivocada se anula con su motivo. No se borra.',
     ],
   },
@@ -233,6 +237,7 @@ export const GUIAS: Record<string, Guia> = {
       '«Nuevo concepto» agrega otro. Di a quién se le cobra: alumnos, exalumnos o externos.',
       'Marca «Todos la pagan cada ciclo» solo en la cuota interna.',
       'Marca «Se puede pagar en parcialidades» en los que lo permitan.',
+      'Marca «Se entrega algo al pagarlo» en las constancias, credenciales y diplomas: así salen en «Por entregar» hasta que se den. Las constancias ya vienen marcadas.',
     ],
     saber: [
       'Si un precio va a subir, cámbialo antes de que empiece el ciclo.',
@@ -249,6 +254,7 @@ export const GUIAS: Record<string, Guia> = {
       '«Hojas de códigos» saca los papelitos de toda una carrera, para repartirlos.',
     ],
     saber: [
+      'Si se cancela un documento que ya estaba pagado, la solicitud vuelve a la lista. Al hacerlo otra vez ya sale pagado: no se le cobra dos veces.',
       'Con el código se entra a esa cuenta: entrégalo en mano. El de ventanilla dura 30 minutos; el de las hojas, 15 días.',
     ],
   },

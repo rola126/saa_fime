@@ -251,6 +251,19 @@ def _liberar(ficha: Ficha) -> None:
     ).update(estado_pago=Documento.Pago.PAGADO, recibo=ficha.referencia)
 
 
+def _reponer(cancelado: Documento | None, documento: Documento) -> None:
+    """Si el cancelado lo pidió en línea, ahí también queda el que lo reemplaza."""
+    pedido = getattr(cancelado, "solicitud", None)
+    if (
+        pedido
+        and cancelado.cancelado
+        and cancelado.tipo_id == documento.tipo_id
+        and not hasattr(documento, "solicitud")
+    ):
+        pedido.documento = documento
+        pedido.save(update_fields=["documento"])
+
+
 @transaction.atomic
 def enlazar_documento(ficha: Ficha, documento: Documento | None) -> None:
     """Dice qué documento se entrega con esta ficha; ``None`` lo suelta."""
@@ -260,10 +273,44 @@ def enlazar_documento(ficha: Ficha, documento: Documento | None) -> None:
         raise ValidationError({"detail": msg})
     if documento:  # el de una ficha vencida pasa a la nueva
         Ficha.objects.filter(documento=documento).update(documento=None)
+        _reponer(ficha.documento, documento)
     ficha.documento = documento
     ficha.save(update_fields=["documento"])
     if ficha.pago:
         _liberar(ficha)
+
+
+@transaction.atomic
+def enlazar_con_su_ficha(documento: Documento) -> None:
+    """Se hizo con el número de una ficha pagada como recibo: se entrega con ella."""
+    suya = getattr(documento, "ficha", None)
+    if (
+        documento.alumno_id is None
+        or not documento.pdf_disponible
+        or (suya and suya.pago)  # el que ya se entrega con otro pago ahí se queda
+    ):
+        return
+    ficha = (
+        Ficha.objects.select_for_update()
+        .filter(alumno=documento.alumno_id, referencia=documento.recibo)
+        .first()
+    )
+    falta = ficha and (ficha.documento is None or ficha.documento.cancelado)
+    if falta and ficha.pago:
+        enlazar_documento(ficha, documento)
+
+
+@transaction.atomic
+def anotar_entrega(ficha: Ficha, usuario, *, entregada: bool, nota: str) -> None:
+    """Se le dio algo que no se hizo en Trámites, o se anotó por error."""
+    ficha = Ficha.objects.select_for_update().get(pk=ficha.pk)
+    if entregada and not ficha.por_entregar:
+        msg = "Con esta ficha ya no falta entregar nada."
+        raise ValidationError({"detail": msg})
+    ficha.entregada = timezone.now() if entregada else None
+    ficha.entregada_por = usuario if entregada else None
+    ficha.nota_de_entrega = nota if entregada else ""
+    ficha.save(update_fields=["entregada", "entregada_por", "nota_de_entrega"])
 
 
 @transaction.atomic
@@ -321,10 +368,13 @@ def anular_pago(ficha: Ficha, usuario, *, pago: int, motivo: str) -> None:
     Deposito.objects.filter(pago=pago).update(
         pago=None, conciliado=None, conciliado_por=None
     )
-    # El documento deja de entregarse, si lo pagó esta ficha y no otra cosa.
-    Documento.objects.filter(ficha=ficha, recibo=ficha.referencia).update(
-        estado_pago=Documento.Pago.PENDIENTE, recibo=""
-    )
+    # Sus documentos dejan de entregarse, si los pagó esta ficha y no otra cosa.
+    if ficha.alumno_id:
+        Documento.objects.filter(
+            Q(ficha=ficha) | Q(ficha=None),
+            alumno=ficha.alumno_id,
+            recibo=ficha.referencia,
+        ).update(estado_pago=Documento.Pago.PENDIENTE, recibo="")
 
 
 def recibos_de(ficha: Ficha):

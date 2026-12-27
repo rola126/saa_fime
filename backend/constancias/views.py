@@ -18,6 +18,7 @@ from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
 from acceso.modulos import modulos_de
+from pagos.services import enlazar_con_su_ficha
 
 from . import reportes, services
 from .gestion import busca_nombre
@@ -258,7 +259,7 @@ class DocumentoViewSet(
         ):
             msg = "El pago lo registra quien emitió el documento o caja."
             raise PermissionDenied(msg)
-        serializer.save()
+        enlazar_con_su_ficha(serializer.save())
 
     @action(detail=True, methods=["post"])
     def cancelar(self, request, folio=None):

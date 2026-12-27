@@ -65,6 +65,10 @@ const FICHA: FichaDePago = {
   revisada: null,
   objecion: '',
   documento: null,
+  por_entregar: [],
+  entregada: null,
+  entregada_por: null,
+  nota_de_entrega: '',
   situacion: 'por_pagar',
   creada_por: 'sec1',
   pagos: [],
@@ -407,6 +411,48 @@ describe('Fichas de pago', () => {
     expect(screen.queryByRole('table')).toBeNull()
   })
 
+  it('lo pagado que falta entregar se ve en la lista y se hace desde su ficha', async () => {
+    perfil = { ...CAJA, modulos: ['pagos', 'tramites'] }
+    const debe = { ...PAGADA, por_entregar: ['Constancia', 'Constancia'] }
+    abrir('/pagos?estado=por_entregar', debe)
+    expect(await screen.findByText('Falta entregar')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Por entregar' })).toBeInTheDocument()
+    cleanup()
+    abrir('/pagos/1', debe)
+    expect(await screen.findByText('Constancia (2)')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Hacer el documento' })).toHaveAttribute(
+      'href',
+      '/emitir?ficha=1',
+    )
+  })
+
+  it('lo que no sale de Trámites se anota a mano, y se puede corregir', async () => {
+    perfil = CAJA
+    const debe = { ...PAGADA, por_entregar: ['Credencial'] }
+    let enviadas = abrir('/pagos/1', debe)
+    fireEvent.click(await screen.findByRole('button', { name: 'Ya se le entregó' }))
+    // sin el módulo de Trámites no se le ofrece hacerlo
+    expect(screen.queryByRole('link', { name: 'Hacer el documento' })).toBeNull()
+    escribir(/Qué se le dio/, 'A su mamá')
+    fireEvent.click(screen.getByRole('button', { name: 'Anotar la entrega' }))
+    const ruta = '/pagos/fichas/1/entregar/'
+    await waitFor(() =>
+      expect(enviadas).toEqual([{ ruta, cuerpo: { entregada: true, nota: 'A su mamá' } }]),
+    )
+    cleanup()
+    enviadas = abrir('/pagos/1', {
+      ...PAGADA,
+      entregada: '2026-12-22T16:00:00Z',
+      entregada_por: 'caja',
+      nota_de_entrega: 'A su mamá',
+    })
+    expect(await screen.findByText('Ya se le entregó. A su mamá')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Todavía no se le entrega' }))
+    await waitFor(() =>
+      expect(enviadas).toEqual([{ ruta, cuerpo: { entregada: false, nota: '' } }]),
+    )
+  })
+
   it('elige el documento que se libera con el pago', async () => {
     perfil = CAJA
     const documento = {
@@ -579,7 +625,7 @@ describe('Fichas de pago', () => {
         },
       },
     ])
-    expect(screen.queryByText('Documento que se entrega')).toBeNull() // las constancias son de alumnos
+    expect(screen.queryByText('Lo que se entrega')).toBeNull() // las constancias son de alumnos
     expect(screen.getByRole('link', { name: 'Ver todo lo que ha pagado' })).toHaveAttribute(
       'href',
       '/pagos/cliente/4',
@@ -1131,6 +1177,20 @@ describe('Conceptos y precios', () => {
       cada_ciclo: false,
       en_parcialidades: true,
     })
+  })
+
+  it('una constancia ya sale marcada como algo que se entrega; se puede quitar', async () => {
+    const enviadas = abrir('/conceptos')
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo concepto' }))
+    const entrega = () => screen.getByLabelText(/^Se entrega algo al pagarlo/)
+    escribir('Nombre', 'Credencial')
+    expect(entrega()).not.toBeChecked()
+    escribir('Nombre', 'Constancia de estudios')
+    expect(entrega()).toBeChecked()
+    escribir('Precio', '80')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(enviadas).toHaveLength(1))
+    expect(enviadas[0].cuerpo).toMatchObject({ se_entrega: true })
   })
 
   it('cambia el precio sin mover la clave, y apaga lo que ya no se cobra', async () => {

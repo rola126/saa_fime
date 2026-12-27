@@ -151,6 +151,7 @@ describe('BuscadorGlobal, Expediente, SPEI y WhatsApp', () => {
         rechazo: '',
         documento: null,
         recibo: null,
+        por_entregar: [],
         cuenta: {
           beneficiario: 'FIME PRUEBA',
           numero: '0123456789',

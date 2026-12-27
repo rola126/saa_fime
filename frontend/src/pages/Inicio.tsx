@@ -128,6 +128,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const entregar = useDatos<Pagina<FichaDePago>>(
+    pagos ? '/pagos/fichas/?estado=por_entregar' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const solicitudes = useDatos<Pagina<SolicitudEnLinea>>(
     usa(perfil, 'solicitudes') ? '/solicitudes/' : null,
     ERROR,
@@ -358,6 +363,15 @@ export default function Inicio() {
             texto={rastrea ? 'Pagos por validar' : 'Fichas por pagar'}
             nota={fichas.datos.count ? 'Falta validar su pago' : 'Ninguna pendiente'}
             atencion={rastrea && fichas.datos.count > 0}
+          />
+        )}
+        {entregar.datos && (
+          <Ramal
+            a="/pagos?estado=por_entregar"
+            valor={entregar.datos.count}
+            texto="Pagados por entregar"
+            nota={entregar.datos.count ? 'Falta hacerlos o darlos' : 'Ninguno pendiente'}
+            atencion={entregar.datos.count > 0}
           />
         )}
         {pedidos.datos && (

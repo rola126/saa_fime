@@ -73,6 +73,8 @@ class Concepto(models.Model):
     dias_para_pagar = models.PositiveSmallIntegerField(null=True, blank=True)
     # Lo que se debe se puede ir pagando en partes; la cuota interna, nunca.
     en_parcialidades = models.BooleanField(default=False)
+    # Una constancia, una credencial: ya pagada, alguien tiene que hacerla y darla.
+    se_entrega = models.BooleanField(default=False)
     activo = models.BooleanField("se cobra", default=True)
     se_compra = models.BooleanField(default=False)
 
@@ -122,6 +124,52 @@ class Tercero(models.Model):
         return self.nombre
 
 
+class FichaQuerySet(models.QuerySet):
+    """Las fichas que se han hecho."""
+
+    def por_entregar(self):
+        """Las pagadas a las que les falta algo; primero la que se validó antes.
+
+        La misma cuenta que ``Ficha.por_entregar``, hecha en la base.
+        """
+        # shortcut: cuenta en todas las pagadas (0.3 s con 6,000); guardar en la ficha
+        # que ya se entregó si un día tarda.
+        piezas = (
+            Renglon.objects.filter(
+                ficha=models.OuterRef("pk"), concepto__se_entrega=True
+            )
+            .order_by()
+            .values("ficha")
+            .annotate(n=models.Sum("cantidad"))
+            .values("n")
+        )
+        suyos = models.Q(pk=models.OuterRef("documento")) | models.Q(
+            ficha=None,
+            alumno=models.OuterRef("alumno"),
+            recibo=models.OuterRef("referencia"),
+        )
+        hechos = (
+            Documento.objects.filter(suyos, cancelado=False)
+            .exclude(estado_pago=Documento.Pago.PENDIENTE)
+            .order_by()
+            .annotate(uno=models.Value(1))
+            .values("uno")
+            .annotate(n=models.Count("pk"))
+            .values("n")
+        )
+        pago = Pago.objects.filter(ficha=models.OuterRef("pk"), anulado=None)
+        return (
+            self.filter(entregada=None)
+            .annotate(
+                validada=models.Subquery(pago.values("confirmado")[:1]),
+                piezas=models.Subquery(piezas),
+                hechos=Coalesce(models.Subquery(hechos), 0),
+            )
+            .filter(validada__isnull=False, piezas__gt=models.F("hechos"))
+            .order_by("validada")
+        )
+
+
 class Ficha(models.Model):
     """La hoja con la que se paga en el banco: de un alumno o de otro cliente."""
 
@@ -153,10 +201,18 @@ class Ficha(models.Model):
     documento = models.OneToOneField(
         Documento, null=True, on_delete=models.PROTECT, related_name="ficha"
     )
+    # Lo que no se hace en Trámites: una persona dice que ya se lo dio.
+    entregada = models.DateTimeField(null=True)
+    entregada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="+"
+    )
+    nota_de_entrega = models.CharField(max_length=300, blank=True)
     # Vacío: se la hizo el alumno, de lo que debe, en su página.
     creada_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="+"
     )
+
+    objects = FichaQuerySet.as_manager()
 
     class Meta:
         ordering = ["-creada", "-id"]
@@ -194,6 +250,32 @@ class Ficha(models.Model):
         """Su documento, solo si esta ficha está pagada y Trámites deja entregarlo."""
         listo = self.pago and self.documento and self.documento.pdf_disponible
         return self.documento if listo else None
+
+    @property
+    def por_entregar(self) -> list[str]:
+        """Lo que ya pagó y falta darle; una vez por cada uno que pidió.
+
+        Cuenta como hecho su documento y los que lleven el número de ficha como recibo,
+        si no se entregan con otra.
+        """
+        if self.pago is None or self.entregada:
+            return []
+        renglones = [r for r in self.renglones.all() if r.concepto.se_entrega]
+        faltan = [r.concepto.nombre for r in renglones for _ in range(r.cantidad)]
+        if not faltan:
+            return []
+        suyos = models.Q(pk=self.documento_id)
+        if self.alumno_id:
+            suyos |= models.Q(ficha=None, alumno=self.alumno_id, recibo=self.referencia)
+        hechos = Documento.objects.filter(suyos, cancelado=False).exclude(
+            estado_pago=Documento.Pago.PENDIENTE
+        )
+        for nombre in hechos.values_list("tipo__nombre", flat=True):
+            # El que se llama igual o, si se cobra con otro nombre, el primero.
+            iguales = (f for f in faltan if f.casefold() == nombre.casefold())
+            if faltan:
+                faltan.remove(next(iguales, faltan[0]))
+        return faltan
 
     @property
     def situacion(self) -> str:

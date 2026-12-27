@@ -40,6 +40,7 @@ ACCIONES = {
     ("ficha-fotos", "POST"): "Subió la foto de un ticket",
     ("ficha-foto", "DELETE"): "Quitó la foto de un ticket",
     ("ficha-documento", "POST"): "Eligió el documento de una ficha",
+    ("ficha-entregar", "POST"): "Anotó la entrega de lo que se pagó",
     ("ficha-confirmar", "POST"): "Validó un pago",
     ("ficha-rechazar", "POST"): "Rechazó el aviso de un pago",
     ("ficha-machote", "GET"): "Descargó la lista de los que deben, para anotar pagos",

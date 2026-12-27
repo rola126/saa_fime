@@ -277,7 +277,8 @@ export interface DatosPago {
 
 /** Lo que se capturó al emitir un documento, para hacer otro con los mismos datos. */
 export interface Captura extends DatosPago {
-  tipo: number
+  /** Vacío si no se sabe cuál es: lo elige la persona. */
+  tipo: number | null
   /** Uno de los dos, según a quién se emitió. */
   alumno?: Alumno
   expediente?: string
@@ -752,6 +753,8 @@ export interface Concepto {
   cada_ciclo: boolean
   /** Lo que se debe se puede pagar en partes; la cuota interna, nunca. */
   en_parcialidades: boolean
+  /** Ya pagado, alguien tiene que hacerlo y darlo: una constancia, una credencial. */
+  se_entrega: boolean
   activo: boolean
 }
 
@@ -1146,6 +1149,12 @@ export interface FichaDePago {
   /** Lo que dice que está mal; vacío si está bien. */
   objecion: string
   documento: DocumentoDeFicha | null
+  /** Lo que ya pagó y falta darle; uno por cada pieza. */
+  por_entregar: string[]
+  /** Cuándo se anotó a mano que ya se le dio, quién y qué. */
+  entregada: string | null
+  entregada_por: string | null
+  nota_de_entrega: string
   situacion: SituacionFicha
   /** `null` si se la hizo el alumno en su página. */
   creada_por: string | null
@@ -1370,6 +1379,7 @@ export interface AvisoDePago extends Pick<
   | 'rechazo'
   | 'revisada'
   | 'objecion'
+  | 'por_entregar'
 > {
   documento: { nombre: string; listo: boolean } | null
   /** Si ya puede descargar su recibo oficial. */

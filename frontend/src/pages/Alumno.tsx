@@ -946,7 +946,10 @@ function Debe({ datos, onCambio, onSalir }: MiPaginaProps) {
 /** Lo que le toca hacer a él con esa ficha. */
 function comoVa(ficha: AvisoDePago): string {
   if (ficha.situacion === 'por_rastrear') return 'La Facultad está revisando tu pago.'
-  if (ficha.situacion === 'pagada') return 'Tu pago ya está validado.'
+  if (ficha.situacion === 'pagada')
+    return ficha.por_entregar.length > 0
+      ? 'Tu pago ya está validado. Falta entregarte lo que pagaste.'
+      : 'Tu pago ya está validado.'
   if (ficha.situacion === 'vencida') return 'Se venció. Pide otra en ventanilla.'
   if (ficha.rechazo) return 'No se pudo validar tu pago. Ábrela para ver por qué.'
   if (ficha.objecion) return 'Dijiste que algo está mal: la Facultad lo va a revisar.'

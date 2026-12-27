@@ -11,6 +11,16 @@ export function contiene(texto: string, busqueda: string): boolean {
   return sinAcentos(texto).includes(sinAcentos(busqueda.trim()))
 }
 
+/** Los repetidos, una vez y con cuántos son: «Constancia de estudios (2), Credencial». */
+export function contados(nombres: string[]): string {
+  return [...new Set(nombres)]
+    .map((n) => {
+      const cuantos = nombres.filter((otro) => otro === n).length
+      return cuantos > 1 ? `${n} (${cuantos})` : n
+    })
+    .join(', ')
+}
+
 /** Iniciales para un avatar: «Ana López» → «AL»; sin nombre, las del usuario. */
 export function iniciales(nombre: string, usuario: string): string {
   const partes = nombre.trim().split(/\s+/).filter(Boolean)

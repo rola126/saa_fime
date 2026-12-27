@@ -17,6 +17,7 @@ const FICHA: FichaDeAlumno = {
   revisada: null,
   objecion: '',
   recibo: false,
+  por_entregar: [],
 }
 const PEDIDA: SolicitudDeAlumno = {
   id: 1,

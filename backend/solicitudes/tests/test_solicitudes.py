@@ -557,6 +557,53 @@ class PedirTest(Base):
         self.assertEqual(self.emitir(solicitud).status_code, 201)
         self.assertEqual(self.cliente(self.sec).get(RUTA).data["count"], 0)
 
+    def test_si_ya_lo_pago_el_que_lo_reemplaza_no_se_le_cobra(self):
+        self.encender("pagos")
+        ana = self.dentro()
+        self.pedir(ana)
+        solicitud = Solicitud.objects.get()
+        self.emitir(solicitud)
+        sec = self.cliente(self.sec)
+        concepto = Concepto.objects.create(
+            clave=1, nombre=self.tipo.nombre, precio=80, se_entrega=True
+        )
+        viejo = Documento.objects.get()
+        ficha = sec.post(
+            "/api/pagos/fichas/",
+            {
+                "tipo": "alumno", "matricula": "25059812", "documento": viejo.codigo,
+                "renglones": [{"concepto": concepto.pk}],
+            },
+            format="json",
+        ).data  # fmt: skip
+        ruta = f"/api/pagos/fichas/{ficha['id']}/"
+        hoy = str(timezone.localdate())
+        datos = {"clave": "R-1", "fecha": hoy, "monto": "80.00"}
+        self.cliente(self.admin).post(f"{ruta}confirmar/", datos, format="json")
+
+        def listo():
+            """Lo pedido, y la lista de lo que falta entregar."""
+            faltan = sec.get("/api/pagos/fichas/?estado=por_entregar").data["count"]
+            return ana.get(PORTAL).data["solicitudes"][0]["situacion"], faltan
+
+        self.assertEqual(listo(), ("lista", 0))
+        Documento.objects.update(cancelado=True)
+        self.assertEqual(listo(), ("pedida", 1))
+        captura = sec.get(f"{RUTA}{solicitud.pk}/captura/").data
+        self.assertEqual(captura["recibo"], ficha["referencia"])
+        # desde Solicitudes, con lo que ya viene puesto
+        pago = {k: captura[k] for k in ("estado_pago", "recibo")}
+        self.assertEqual(self.emitir(solicitud, **pago).status_code, 201)
+        self.assertEqual(listo(), ("lista", 0))
+        # y desde Pagos: su solicitud tampoco se queda pendiente
+        Documento.objects.update(cancelado=True)
+        self.assertEqual(listo(), ("pedida", 1))
+        captura = sec.get(f"{ruta}captura/").data
+        campos = {"semestre": "3", "motivo": "Beca"}
+        r = sec.post("/api/documentos/", {**captura, "campos": campos}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(listo(), ("lista", 0))
+
     def test_solo_se_ofrece_lo_que_esta_en_linea_y_le_corresponde(self):
         CargaPadron.objects.create(usuario=self.admin)
         egresados = TipoDocumento.objects.create(

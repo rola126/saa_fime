@@ -1255,11 +1255,15 @@ h3 .etiqueta {
 @media (min-width: 640px) {
   .tablero {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: 1.5rem;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 1.5rem 0;
     padding: 0;
     border-left: 0;
+  }
+
+  /* Cada uno trae su tramo de barra: si no caben, hay una por renglón. */
+  .ramal {
+    padding-right: 1.5rem;
     border-top: var(--cable) solid var(--azul);
   }
 

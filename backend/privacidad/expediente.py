@@ -72,9 +72,15 @@ def _hojas(alumno: Alumno) -> dict:
             ],
         ),
         "Fichas": (
-            ("Fecha", "Concepto", "Ficha", "Monto", "Folio o clave que dio"),
+            (
+                "Fecha", "Concepto", "Ficha", "Monto", "Folio o clave que dio",
+                "Se le entregó",
+            ),
             [
-                (_dia(f.creada), f.concepto, f.referencia, f.monto, f.folio_ticket)
+                (
+                    _dia(f.creada), f.concepto, f.referencia, f.monto, f.folio_ticket,
+                    f.entregada and f"{_dia(f.entregada)} {f.nota_de_entrega}".strip(),
+                )
                 for f in fichas.prefetch_related("renglones__concepto")
             ],
         ),

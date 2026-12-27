@@ -48,7 +48,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   el QR o el código de su ficha (`/avisar`): escribe la clave de rastreo de su SPEI o sube la foto de su ticket, marcado con
   su nombre o su firma, y ve «en revisión» hasta que una persona lo valida o lo rechaza con su motivo; también puede avisar
   en la ventanilla de su secretaria. La constancia la hace antes la secretaria, «No pagada», y desde ahí le hace su ficha
-  con todo puesto; al validar se libera sola y el alumno la descarga ahí mismo. Banorte no deja poner referencia: los 15
+  con todo puesto; al validar se libera sola y el alumno la descarga ahí mismo. Hecho también el 3: si se pagó y nadie la ha hecho,
+  sale en «Por entregar», y desde ahí se hace con todo puesto; una credencial o un diploma se anotan a mano. Falta que diga si a quien ya
+  la pagó y luego se le venció la cuota se le entrega (hoy no). Banorte no deja poner referencia: los 15
   dígitos son solo el número de ficha. Cada alumno tiene su historial de lo que ha pagado, con su total (desde su ficha o en
   Alumnos), y caja tiene su corte: lo cobrado por concepto, por mes y por día, según la fecha del depósito.
   Hecho el 2, la conciliación. **Validar no es conciliar**, y van separados en todo el módulo: validar es que una persona

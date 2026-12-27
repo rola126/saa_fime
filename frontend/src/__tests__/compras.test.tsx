@@ -196,6 +196,7 @@ const CEMENTO: Producto = {
   en_cuenta: false,
   cada_ciclo: false,
   en_parcialidades: false,
+  se_entrega: false,
   para: ['alumno'],
   activo: false,
   se_compra: true,

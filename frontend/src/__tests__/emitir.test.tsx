@@ -218,6 +218,41 @@ describe('Emitir lo que pidió un alumno en su página', () => {
   })
 })
 
+describe('Emitir lo que ya se pagó', () => {
+  it('llega con el alumno y el número de su ficha; el documento, si no se sabe, se elige', async () => {
+    const alumno = {
+      matricula: '1234567',
+      nombre: 'ANA PEÑA',
+      carrera: 'Ingeniería Mecánica Eléctrica',
+      plan: '966',
+    }
+    const ficha = {
+      tipo: null,
+      alumno,
+      campos: {},
+      foto: '',
+      estado_pago: 'pagado',
+      recibo: '260525059812013',
+      observaciones: '',
+    }
+    vi.spyOn(globalThis, 'fetch').mockImplementation((entrada) => {
+      const url = String(entrada)
+      if (url.includes('/tipos/')) return Promise.resolve(json(tipos))
+      if (url.includes('/carreras/')) return Promise.resolve(json(carreras))
+      if (url === '/api/pagos/fichas/9/captura/') return Promise.resolve(json(ficha))
+      return Promise.resolve(json({ ...alumno, recientes: [], cuotas: [], debe: [] }))
+    })
+    render(
+      <MemoryRouter initialEntries={['/emitir?ficha=9']}>
+        <Emitir />
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(screen.getByLabelText('Matrícula')).toHaveValue('1234567'))
+    expect(screen.getByText(/Ya está pagado/)).toBeInTheDocument()
+    expect(screen.getByDisplayValue('260525059812013')).toBeInTheDocument()
+  })
+})
+
 describe('Emitir con los datos de un documento cancelado', () => {
   const captura = {
     tipo: 2,

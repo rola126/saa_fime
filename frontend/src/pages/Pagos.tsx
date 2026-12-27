@@ -41,6 +41,7 @@ const FILTROS = [
   ['por_pagar', 'Por pagar'],
   ['por_aclarar', 'Por aclarar'],
   ['por_rastrear', 'Por validar'],
+  ['por_entregar', 'Por entregar'],
   ['validada', 'Validadas'],
   ['conciliada', 'Conciliadas'],
   ['sin_recibo', 'Sin recibo'],
@@ -65,8 +66,9 @@ const COLOR: Record<SituacionFicha, string> = {
 
 const TIPOS = Object.keys(TIPO_PERSONA) as TipoPersona[]
 
+const vigenteDe = (f: FichaDePago) => f.pagos.find((p) => !p.anulado)
 /** Validada y, además, con su depósito en el banco. */
-const depositoDe = (f: FichaDePago) => f.pagos.find((p) => !p.anulado)?.deposito ?? null
+const depositoDe = (f: FichaDePago) => vigenteDe(f)?.deposito ?? null
 
 const plazo = (f: FichaDePago) =>
   `${new Date(f.vence) < new Date() ? 'Venció' : 'Vence'} el ${conHora(f.vence)}`
@@ -304,6 +306,12 @@ export default function Pagos() {
                     <Situacion de={f} />
                     {f.objecion && f.situacion === 'por_pagar' && (
                       <span className="etiqueta cancelado">Por aclarar</span>
+                    )}
+                    {f.por_entregar.length > 0 && (
+                      <>
+                        <span className="etiqueta beca">Falta entregar</span>
+                        {` desde ${haceCuanto(vigenteDe(f)?.confirmado ?? f.creada)}`}
+                      </>
                     )}
                     {f.situacion === 'por_rastrear' && f.avisada
                       ? `Avisó ${haceCuanto(f.avisada)}, ${f.fotos.length ? 'con ticket' : 'por SPEI'}`
@@ -568,7 +576,7 @@ function Ficha({ id, confirma, concilia, onCambio, onGuardada, onCerrar }: Ficha
     onCambio()
   }
 
-  const vigente = f?.pagos.find((p) => !p.anulado)
+  const vigente = f && vigenteDe(f)
   return (
     <Panel titulo={f ? f.alumno.nombre : 'Ficha de pago'} onCerrar={onCerrar}>
       {error && <p className="error">{error}</p>}
@@ -677,7 +685,9 @@ function Ficha({ id, confirma, concilia, onCambio, onGuardada, onCerrar }: Ficha
               mensaje={`Hola ${f.alumno.nombre}, no se pudo validar tu pago de ${f.concepto} (${pesos(f.monto)}). Motivo: ${f.rechazo}. Vuelve a avisar aquí: ${direccionAlumnos(perfil)}/avisar/${f.codigo}`}
             />
           )}
-          {!f.tercero && <DocumentoDePago ficha={f} onCambio={cambio} />}
+          {(!f.tercero || f.por_entregar.length > 0 || f.entregada) && (
+            <DocumentoDePago ficha={f} onCambio={cambio} />
+          )}
           {vigente && (
             <ReciboOficial ficha={f} recibo={vigente.recibo} guarda={confirma} onCambio={cambio} />
           )}
@@ -733,8 +743,10 @@ function FormConfirmar({ ficha, onGuardada }: FormFichaProps) {
     setGuardando(true)
     setErrores(SIN_ERRORES)
     try {
-      await api.post(`/pagos/fichas/${ficha.id}/confirmar/`, datos)
-      onGuardada(`Quedó validado el pago de ${ficha.alumno.nombre}.`)
+      const ruta = `/pagos/fichas/${ficha.id}/confirmar/`
+      const { por_entregar } = await api.post<FichaDePago>(ruta, datos)
+      const falta = por_entregar.length > 0 ? ' Lo que falta darle está en «Por entregar».' : ''
+      onGuardada(`Quedó validado el pago de ${ficha.alumno.nombre}.${falta}`)
     } catch (e) {
       setErrores(erroresDeFormulario(e))
       setGuardando(false)

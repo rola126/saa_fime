@@ -58,6 +58,7 @@ from .serializers import (
     DevolverSerializer,
     DocumentoSerializer,
     EnlaceSerializer,
+    EntregarSerializer,
     FichaSerializer,
     FotoSerializer,
     GuardarReciboSerializer,
@@ -68,6 +69,7 @@ from .serializers import (
     RevisionSerializer,
     TerceroSerializer,
     UnoDelLoteSerializer,
+    captura_de,
 )
 from .views_adeudos import del_archivo, en_excel
 
@@ -197,7 +199,7 @@ class FichaViewSet(
     def get_queryset(self):
         """Todas; en la lista, las que se buscan."""
         qs = Ficha.objects.select_related(
-            "alumno", "tercero", "creada_por", "documento__tipo"
+            "alumno", "tercero", "creada_por", "entregada_por", "documento__tipo"
         ).prefetch_related(
             "renglones__concepto",
             "pagos__confirmado_por",
@@ -233,6 +235,8 @@ class FichaViewSet(
                 | Q(folio_ticket__iexact=junto)
                 | Q(pk__in=recibos.values("pago__ficha"))
             )
+        if params.get("estado") == "por_entregar":
+            return qs.por_entregar()
         pagada = Exists(Pago.objects.filter(ficha=OuterRef("pk"), anulado=None))
         conciliada = Exists(Deposito.objects.filter(pago__ficha=OuterRef("pk")))
         con_recibo = Exists(
@@ -322,6 +326,25 @@ class FichaViewSet(
         codigo = entrada.validated_data["documento"]
         elegido = get_object_or_404(posibles, codigo=codigo) if codigo else None
         services.enlazar_documento(ficha, elegido)
+        return self._respuesta(pk)
+
+    @action(detail=True, methods=["get"])
+    def captura(self, request, pk=None):
+        """Para abrir «Nuevo documento» con lo que ya pagó y falta hacerle."""
+        ficha = self.get_object()
+        if not ficha.alumno or not ficha.por_entregar:
+            msg = "Con esta ficha ya no falta hacer ningún documento."
+            return Response({"detail": msg}, status=status.HTTP_409_CONFLICT)
+        return Response(captura_de(ficha))
+
+    @action(detail=True, methods=["post"])
+    def entregar(self, request, pk=None):
+        """Anota que ya se le dio lo que pagó, si no se hizo en Trámites."""
+        entrada = EntregarSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        services.anotar_entrega(
+            self.get_object(), request.user, **entrada.validated_data
+        )
         return self._respuesta(pk)
 
     @action(detail=True, methods=["post"], permission_classes=[ConfirmaPagos])

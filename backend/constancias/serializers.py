@@ -11,6 +11,7 @@ from rest_framework import serializers
 
 from acceso.modulos import encendidos
 from pagos.adeudos import cuotas_vencidas, exigir_cuotas, lo_que_debe, revisar
+from pagos.services import enlazar_con_su_ficha
 
 from . import foto as fotografia
 from . import services
@@ -693,6 +694,7 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
         if tipo.sin_adeudos and revisada:
             # Queda en su cuenta quién lo revisó.
             revisar(usuario, Alumno.objects.filter(pk=documento.alumno_id))
+        enlazar_con_su_ficha(documento)
         return documento
 
     @staticmethod

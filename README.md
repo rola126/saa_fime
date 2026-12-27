@@ -603,6 +603,12 @@ en Trámites sale aparte, sin monto, y cada quien ve ahí los mismos documentos 
 - **Validado:** una persona revisó que se pagó, con el ticket o el comprobante. Con eso se libera la constancia.
 - **Conciliado:** su depósito ya aparece en la cuenta del banco.
 
+**Lo pagado que falta entregar** (`estado=por_entregar`): las fichas pagadas de conceptos con `se_entrega` que tienen menos documentos
+que piezas; primero la que se validó antes. Cuenta el documento de la ficha y los del mismo alumno con su número de ficha como `recibo`,
+sin contar los cancelados. Al hacer un documento con ese número, o al registrárselo después, queda ligado a la ficha
+(`enlazar_con_su_ficha`) y el alumno lo descarga con su código; si se había pedido en línea, su solicitud apunta al nuevo. Con el código
+solo se descarga uno: si la ficha lleva dos, el otro se le da en ventanilla. Lo que no sale de Trámites se cierra a mano (`entregada`).
+
 La **conciliación** (`/conciliacion`) es de contabilidad (`concilia_pagos`), un permiso aparte del de caja: quien recibe el dinero no
 es quien lo coteja con el banco. Lo ya conciliado, caja no lo puede anular: antes lo deshace quien concilia. Se bajan del banco los movimientos en Excel (`.csv`, `.xlsx`,
 `.xls`) o texto y se suben ahí; el PDF no sirve. Busca las columnas por su título: una que empiece con «Fecha» y una de
@@ -864,12 +870,14 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/pagos/avisos/{codigo}/recibo/` | **Sin sesión**: el PDF del recibo oficial de esa ficha, si ya se guardó |
 | `POST/DELETE /api/pagos/fichas/{id}/recibo/`, `GET …/recibo/pdf/` | El recibo oficial del pago vigente: guardarlo (`folio` y `pdf`, multipart, 5 MB; sin `pdf` se queda el que tenía) y quitarlo, **quien valida pagos**; verlo, quien usa Pagos |
 | `GET/POST /api/pagos/fichas/{id}/documento/` | Qué documentos «No pagados» de ese alumno se pueden entregar, y elegir uno (`documento`: su código, o nulo para quitarlo) |
+| `GET /api/pagos/fichas/{id}/captura/` | De una ficha pagada a la que le falta su documento: los datos con que se abre `/emitir?ficha=…`, con su número como `recibo` |
+| `POST /api/pagos/fichas/{id}/entregar/` | `entregada` y `nota`: ya se le dio lo que pagó y no se hizo en Trámites, o se anotó por error |
 | `POST /api/pagos/fichas/{id}/fotos/`, `GET/DELETE …/fotos/{foto}/` | Foto del ticket del banco (`foto` en base64); no se quita si el pago ya está validado |
 | `POST /api/pagos/fichas/{id}/rechazar/` | **Quien valida pagos**: no acepta el aviso; `motivo`, que lee el alumno |
 | `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien valida pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
 | `GET /api/pagos/fichas/machote/`, `POST …/importar/` | **Quien valida pagos**: el Excel de todo lo que se debe; con la fecha y el folio de quienes ya pagaron, lo sube (`archivo`, 5 MB) y quedan validados. Si un renglón está mal, ninguno |
 | `POST /api/pagos/fichas/varios/` | **Quien valida pagos**: hasta 50 `pagos` (`ficha`, `clave`, `fecha`), por el monto exacto de cada ficha. Devuelve las `validadas` y, por ficha, los `errores` |
-| `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra, y `para` quién; crear y cambiar, `pone_precios` |
+| `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra, `para` quién y si se entrega algo al pagarlo (`se_entrega`); crear y cambiar, `pone_precios` |
 | `GET /api/pagos/cuentas/`, `GET …/{matricula}/`, `GET …/excel/`, `GET …/cuotas/` | Lo que debe cada alumno: `estado` (`deben`, `al_corriente`, `sin_revisar`), `cobro` (ciclo y concepto: quién falta de ese), `q` y `page`; su cuenta completa; la lista en Excel; y el histórico de cuotas en Excel |
 | `GET /api/pagos/cuentas/{matricula}/pdf/` | Su estado de cuenta en PDF |
 | `POST /api/pagos/cuentas/{matricula}/ficha/` | La ficha de lo que va a pagar (`adeudos` y, de lo que acepta parcialidades, `montos`: cuánto de cada uno) |

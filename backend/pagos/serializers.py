@@ -8,8 +8,8 @@ from rest_framework import serializers
 
 from compras.models import Salida
 from constancias import foto as fotografia
-from constancias.models import LARGO_CODIGO, Alumno, Documento
-from constancias.padron import TAMANO_MAXIMO
+from constancias.models import LARGO_CODIGO, Alumno, Documento, TipoDocumento
+from constancias.padron import TAMANO_MAXIMO, _sin_acentos
 from constancias.pdf import caracteres_no_imprimibles, texto_de
 from constancias.periodos import SEMESTRE
 
@@ -50,7 +50,7 @@ class ConceptoSerializer(serializers.ModelSerializer):
         fields = [
             "id", "clave", "nombre", "numero", "unidad", "precio",
             "es_inscripcion", "para", "en_linea", "en_cuenta", "cada_ciclo",
-            "en_parcialidades", "activo", "se_compra",
+            "en_parcialidades", "se_entrega", "activo", "se_compra",
         ]  # fmt: skip
 
     def validate_nombre(self, valor: str) -> str:
@@ -90,6 +90,8 @@ class ConceptoSerializer(serializers.ModelSerializer):
         # Fuera de la cuenta no hay a dónde cargarla cada ciclo, ni saldo que llevar.
         if not attrs.get("en_cuenta", getattr(self.instance, "en_cuenta", False)):
             attrs["cada_ciclo"] = attrs["en_parcialidades"] = False
+        else:  # lo que se debe se paga; no es algo que se le dé
+            attrs["se_entrega"] = False
         if attrs.get("cada_ciclo", getattr(self.instance, "cada_ciclo", False)):
             attrs["en_parcialidades"] = False
         return attrs
@@ -217,6 +219,15 @@ class EnlaceSerializer(serializers.Serializer):
     documento = serializers.CharField(max_length=LARGO_CODIGO, allow_null=True)
 
 
+class EntregarSerializer(serializers.Serializer):
+    """Ya se le dio, y qué o cómo; o no, si se anotó por error."""
+
+    entregada = serializers.BooleanField()
+    nota = serializers.CharField(
+        max_length=300, required=False, allow_blank=True, default=""
+    )
+
+
 class FichaSerializer(serializers.ModelSerializer):
     """Una ficha con sus pagos: el vigente y los anulados."""
 
@@ -227,6 +238,8 @@ class FichaSerializer(serializers.ModelSerializer):
     pagos = PagoSerializer(many=True)
     fotos = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
     documento = DocumentoSerializer()
+    por_entregar = serializers.ListField()
+    entregada_por = serializers.StringRelatedField()
 
     class Meta:
         model = Ficha
@@ -234,8 +247,35 @@ class FichaSerializer(serializers.ModelSerializer):
             "id", "referencia", "codigo", "tipo", "alumno", "tercero", "concepto",
             "renglones", "monto", "creada", "vence", "avisada", "folio_ticket",
             "fecha_ticket", "rechazo", "situacion", "creada_por", "pagos", "fotos",
-            "documento", "revisada", "objecion",
+            "documento", "revisada", "objecion", "por_entregar", "entregada",
+            "entregada_por", "nota_de_entrega",
         ]  # fmt: skip
+
+
+def captura_de(ficha: Ficha) -> dict:
+    """Lo que ya se sabe, en la forma en que lo recibe «Nuevo documento».
+
+    Como ya está pagado, lleva el número de ficha en su recibo: así queda ligado a ella.
+    """
+    tipos = {
+        _sin_acentos(t.nombre): t.pk
+        for t in TipoDocumento.objects.filter(activo=True, para_empleados=False)
+    }
+    faltan = (tipos.get(_sin_acentos(nombre)) for nombre in ficha.por_entregar)
+    alumno = ficha.alumno
+    return {
+        "alumno": {
+            clave: getattr(alumno, clave)
+            for clave in ("matricula", "nombre", "carrera", "plan")
+        },
+        # Si no se cobra con el nombre del documento, la persona lo elige.
+        "tipo": next(filter(None, faltan), None),
+        "campos": {},
+        "foto": "",
+        "estado_pago": Documento.Pago.PAGADO,
+        "recibo": ficha.referencia,
+        "observaciones": "",
+    }
 
 
 class CuentaSerializer(serializers.ModelSerializer):
@@ -493,12 +533,14 @@ class AvisoPublicoSerializer(serializers.ModelSerializer):
     documento = serializers.SerializerMethodField()
     recibo = serializers.SerializerMethodField()
     cuenta = serializers.SerializerMethodField()
+    por_entregar = serializers.ListField()
 
     class Meta:
         model = Ficha
         fields = [
             "referencia", "concepto", "monto", "vence", "avisada", "situacion",
             "documento", "rechazo", "recibo", "revisada", "objecion", "cuenta",
+            "por_entregar",
         ]  # fmt: skip
 
     def get_documento(self, ficha) -> dict | None:

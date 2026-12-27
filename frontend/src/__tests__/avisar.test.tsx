@@ -25,6 +25,7 @@ const FICHA: AvisoDePago = {
   revisada: '2026-12-20T16:00:00Z',
   objecion: '',
   recibo: false,
+  por_entregar: [],
 }
 const AVISADA: AvisoDePago = {
   ...FICHA,
@@ -131,6 +132,22 @@ describe('El alumno avisa que ya pagó', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tu pago')
     expect(screen.queryByText('Avisaste que ya pagaste')).toBeNull() // la confirmaron sin aviso
     expect(screen.queryByRole('heading', { name: '¿Cómo pagaste?' })).toBeNull()
+  })
+
+  it('ya pagó y falta su documento: se le dice, y que lo descarga aquí', async () => {
+    const debe = { ...FICHA, situacion: 'pagada', por_entregar: ['Constancia', 'Constancia'] }
+    abrir('/avisar/ABCDEFGHJKMN', respuesta(debe))
+    expect(await screen.findByText(/Falta entregarte: Constancia \(2\)/)).toHaveTextContent(
+      'aquí la vas a descargar',
+    )
+    cleanup()
+    // con su código solo se descarga uno: el otro se le da en ventanilla
+    const uno = { nombre: 'Constancia', listo: true }
+    abrir(
+      '/avisar/ABCDEFGHJKMN',
+      respuesta({ ...debe, documento: uno, por_entregar: ['Constancia'] }),
+    )
+    expect(await screen.findByText(/Falta entregarte: Constancia/)).toHaveTextContent('ventanilla')
   })
 
   it('descarga su documento solo cuando ya está listo', async () => {

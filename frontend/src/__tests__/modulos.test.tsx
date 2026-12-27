@@ -95,7 +95,10 @@ describe('Inicio', () => {
     const pedidas = abrir('/')
     const cifra = await screen.findByRole('link', { name: /0 ?Pagos por validar/ })
     expect(cifra).toHaveAttribute('href', '/pagos?estado=por_rastrear')
-    expect(pedidas.map((p) => p.ruta)).toEqual(['/api/pagos/fichas/?estado=por_rastrear'])
+    expect(pedidas.map((p) => p.ruta)).toEqual([
+      '/api/pagos/fichas/?estado=por_rastrear',
+      '/api/pagos/fichas/?estado=por_entregar',
+    ])
   })
 
   it('quien solo pide una compra no ve las órdenes', async () => {

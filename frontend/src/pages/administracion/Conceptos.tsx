@@ -136,6 +136,7 @@ export default function Conceptos({ completo = false }: { completo?: boolean }) 
                       ? 'Se carga sola a todos cada ciclo'
                       : 'Se carga en la cuenta del alumno'),
                   c.precio && c.en_parcialidades && 'Acepta parcialidades',
+                  c.precio && c.se_entrega && 'Se entrega algo al pagarlo',
                 ]
                   .filter(Boolean)
                   .join('. ')}
@@ -220,6 +221,7 @@ function FormConcepto({
     en_cuenta: concepto.en_cuenta ?? false,
     cada_ciclo: concepto.cada_ciclo ?? false,
     en_parcialidades: concepto.en_parcialidades ?? false,
+    se_entrega: concepto.se_entrega,
     para: concepto.para ?? (['alumno'] as TipoPersona[]),
   })
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
@@ -233,10 +235,12 @@ function FormConcepto({
   // Lo que no se cobra no lleva precio ni clave; si ya los tenía, los conserva.
   const seCobra = !completo || datos.activo
   const { nombre, numero, unidad, se_compra, activo, ...cobro } = datos
+  // Una constancia siempre se entrega: ya sale marcada, y se puede quitar.
+  const se_entrega = datos.se_entrega ?? contiene(nombre, 'constancia')
   const cuerpo = {
     nombre,
     ...(completo && { numero, unidad, se_compra, activo }),
-    ...(seCobra && cobro),
+    ...(seCobra && { ...cobro, se_entrega }),
   }
 
   async function guardar() {
@@ -404,6 +408,14 @@ function FormConcepto({
               ayuda="En cada ficha se elige cuánto pagar, hasta cubrir lo que debe. La cuota interna siempre se paga completa."
               marcada={datos.en_parcialidades}
               onCambio={(en_parcialidades) => poner({ en_parcialidades })}
+            />
+          )}
+          {!datos.en_cuenta && (
+            <Casilla
+              etiqueta="Se entrega algo al pagarlo"
+              ayuda="Una constancia, una credencial, un diploma. Al validar el pago sale en «Por entregar» hasta que se haga o se dé."
+              marcada={se_entrega}
+              onCambio={(si) => poner({ se_entrega: si })}
             />
           )}
           <Casilla

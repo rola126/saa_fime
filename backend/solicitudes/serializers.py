@@ -202,6 +202,9 @@ class DarCodigoSerializer(serializers.Serializer):
 def captura_de(solicitud: Solicitud) -> dict:
     """Lo que ya se sabe, en la forma en que lo recibe «Nuevo documento»."""
     alumno = solicitud.alumno
+    # Si se canceló uno ya pagado, el nuevo sale con ese pago: no se le cobra otra vez.
+    ficha = getattr(solicitud.documento, "ficha", None)
+    pagada = ficha is not None and ficha.pago is not None
     return {
         "alumno": {
             clave: getattr(alumno, clave)
@@ -210,7 +213,7 @@ def captura_de(solicitud: Solicitud) -> dict:
         "tipo": solicitud.tipo_id,
         "campos": solicitud.campos,
         "foto": "",
-        "estado_pago": Documento.Pago.PENDIENTE,
-        "recibo": "",
+        "estado_pago": Documento.Pago.PAGADO if pagada else Documento.Pago.PENDIENTE,
+        "recibo": ficha.referencia if pagada else "",
         "observaciones": "",
     }

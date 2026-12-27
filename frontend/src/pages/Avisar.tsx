@@ -15,6 +15,7 @@ import Encabezado from '../components/Encabezado'
 import { MarcarTicket } from '../components/FotosTicket'
 import { comoCampo } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
+import { contados } from '../utils/texto'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
 const conHora = (iso: string) =>
@@ -214,6 +215,14 @@ function Avance({ ficha, codigo }: { ficha: AvisoDePago; codigo: string }) {
                   ) : (
                     <p className="ayuda">Aquí vas a descargar: {ficha.documento.nombre}.</p>
                   ))}
+                {ficha.por_entregar.length > 0 && (
+                  <p>
+                    Falta entregarte: {contados(ficha.por_entregar)}.{' '}
+                    {ficha.documento?.listo
+                      ? 'Te lo da la Facultad en ventanilla.'
+                      : 'Si es una constancia, vuelve a abrir esta página: aquí la vas a descargar.'}
+                  </p>
+                )}
                 {ficha.recibo && (
                   <p>
                     <a
