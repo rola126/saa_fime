@@ -148,13 +148,30 @@ scp "root@IP-DEL-VPS:/root/saa_fime/respaldo/db-*.dump" .
 
 Además, activa las copias del propio VPS en el panel de Hostinger si el plan las ofrece. Los respaldos tienen
 **datos personales de alumnos**: guárdalos cifrados o bajo llave, nunca en una carpeta compartida o sincronizada
-ni en GitHub. Prueba de vez en cuando que se pueden restaurar:
+ni en GitHub. Prueba de vez en cuando que se pueden restaurar. **Borra lo que haya ahora** y deja el sistema como estaba ese día:
 
 ```bash
 docker compose stop web
-docker compose exec -T db pg_restore -U constancias -d constancias --clean --if-exists --no-owner < respaldo/db-AAAAMMDD-HHMMSS.dump
-docker compose start web
+docker compose exec -T db dropdb -U constancias --force constancias
+docker compose exec -T db createdb -U constancias constancias
+docker compose exec -T db pg_restore -U constancias -d constancias --no-owner --exit-on-error < respaldo/db-AAAAMMDD-HHMMSS.dump
+docker compose up -d --wait
 ```
+
+La base se hace de nuevo a propósito: si el sistema se actualizó después del respaldo, encima de la que ya existe quedarían tablas
+de más y no arrancaría.
+
+### Hacer una prueba y luego borrarla
+
+En la prueba la cuota se carga a **todos** los activos. Si después no se borra, quien no la haya pagado en el sistema la seguirá
+debiendo el ciclo que sigue, y no podrá pedir otros servicios. Por eso, antes de empezar:
+
+```bash
+sh docker/respaldar.sh ~/antes-de-la-prueba
+```
+
+Va en otra carpeta porque en `respaldo` se borran los de más de 14 días. Al terminar, ese respaldo se restaura como arriba. Se pierde
+todo lo que se hizo desde entonces: si en la prueba hubo pagos de verdad, no se borra.
 
 ## Pasar los datos del sistema de constancias
 

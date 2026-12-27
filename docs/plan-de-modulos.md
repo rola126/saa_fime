@@ -9,7 +9,7 @@ en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de
 |---|---|---|---|
 | Hecho | Trámites | Constancias y otros documentos | — |
 | Hecho | Mantenimiento (fallas) | Reportar una falla y seguirla | — |
-| **1** | **Pagos de alumnos** | Lo que deben de cada semestre, fichas, validar que se pagaron y conciliar con el banco. **Urge para enero – junio 2027** | `servicios_alumnos-_fime` |
+| **1** | **Pagos de alumnos** | Lo que deben de cada semestre, fichas, validar que se pagaron y conciliar con el banco. **Primero: se prueba en enero – junio 2027** | `servicios_alumnos-_fime` |
 | **2** | **Materias y horarios** (sección 4) | Las materias de cada plan, quién da cada una y el horario de cada semestre. Para **agosto de 2027**, con pilotos desde mayo | `sistema-horarios` |
 | 3 | Extracurriculares | Actividades, asistencia, horas y el reporte avanzado | `sistema-ae` |
 | Hecho, falta su visto bueno | Equipo y talleres (sección 3) | Qué hay en cada taller, si sirve y cuánto ha costado repararlo | El módulo de fallas |
@@ -59,7 +59,8 @@ paso 2 propone sobre todo por el folio del ticket o la clave de rastreo, la matr
 | **Adeudos** | Lo que debe cada alumno de cada ciclo: cuota interna (se carga sola), quintas y especiales, reingresos, bajas y lo de antes; quién va al corriente, y qué ciclos ha pagado cada quien | Hecho; falta el visto bueno |
 | 3 | Depósitos sin identificar o por devolver, y documentos por elaborar | Pendiente |
 
-**Adeudos** (lo pidió la persona el 26 de diciembre de 2026: «eso es lo más importante», para poder arrancar enero – junio 2027).
+**Adeudos** (lo pidió la persona el 26 de diciembre de 2026: «eso es lo más importante», para poder arrancar enero – junio 2027; el 27
+aclaró que en enero será una prueba, todavía no definitiva).
 Cada semestre todos los alumnos pagan su cuota interna (400 pesos, que después puede subir) para poder hacer su horario; las quintas
 oportunidades, los exámenes especiales, los reingresos y las bajas se cobran a quien le toca. La secretaria hace el cargo y el
 alumno lo paga. Algunos deben cuotas pasadas: se cargan a mano o en Excel, y a los demás se les dice que ya no deben nada de lo

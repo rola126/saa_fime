@@ -169,14 +169,8 @@ la aplicación con `GET /salud/`.
 
 **Respaldo** (a diario; todo —documentos, PDF emitidos y usuarios— está en la base de datos).
 `sh docker/respaldar.sh` hace una copia coherente, comprueba que no esté dañada y borra las de más de 14 días
-(cómo programarlo cada noche y copiarlo fuera del servidor: ver la guía). **Restauración** en un servidor nuevo o
-tras perder el volumen:
-
-```bash
-docker compose up -d db
-docker compose exec -T db pg_restore -U constancias -d constancias --clean --if-exists --no-owner < respaldo/db-AAAAMMDD-HHMMSS.dump
-docker compose up -d
-```
+(cómo programarlo cada noche, copiarlo fuera del servidor y **restaurarlo**: ver
+[Respaldos](docs/despliegue-vps.md#respaldos-obligatorio) en la guía).
 
 Notas: `DOMINIO` es lo único que hay que poner para la red: de ahí salen el certificado, `DJANGO_ALLOWED_HOSTS`,
 `CSRF_TRUSTED_ORIGINS` y `VERIFY_BASE_URL`. Si el nombre con que se entra no es `DOMINIO`, Django responde

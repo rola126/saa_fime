@@ -8,6 +8,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Cómo quiere seguir** (27 de diciembre de 2026): no está revisando paso por paso. Pidió **avanzar y dejarle un manual** de qué hace
   cada sección y cómo se usa; si algo no le gusta, pide cambios. El manual está en el sistema (`/manual`, textos en
   `frontend/src/manual.ts`): **se actualiza con cada cambio de una pantalla**.
+- **Enero de 2027 es una prueba, no el arranque** (27 de diciembre de 2026): quiere que funcione como está, pero es muy pronto para
+  capacitar gente. Antes de empezarla se saca un respaldo aparte, para poder borrarla después
+  (`docs/despliegue-vps.md`, «Hacer una prueba y luego borrarla»).
 
 - **Hecho:** el cascarón (inicio, menú por módulos, usuarios, grupos, permisos, bitácora, entrada en dos pasos), Trámites y
   Mantenimiento (fallas).
@@ -19,7 +22,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   «Configurar» sin ser administrador, quitar a una persona lo que da su grupo, la búsqueda y los filtros de Documentos, ver
   la hoja antes de generar, de un documento cancelado hacer otro sin volver a capturar, avisar (sin impedirlo) si el alumno
   ya tiene uno igual de los últimos 30 días, y el permiso de caja para registrar pagos de otros.
-- **Ahora, lo más urgente:** los cobros del semestre, para arrancar enero – junio 2027. Hecho «Adeudos» (dentro de Pagos, `/adeudos`):
+- **Ahora, lo más urgente:** los cobros del semestre, para probarlos en enero – junio 2027. Hecho «Adeudos» (dentro de Pagos, `/adeudos`):
   lo que debe cada alumno de cada **ciclo** (no por el semestre en que va: hay quien repite): cuota interna de 400
   pesos, quintas, exámenes especiales, reingresos, bajas y lo que debían de antes, cargado a todos los activos de una vez, a uno o desde
   Excel. La cuota la pagan todos: se carga sola al empezar enero y agosto, se le quita a quien ya no es alumno o pide su baja, **solo el
