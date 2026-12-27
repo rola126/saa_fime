@@ -6,7 +6,9 @@ Para que se lea bien, agrega sus acciones a ``ACCIONES``.
 """
 
 import ipaddress
+from datetime import timedelta
 
+from django.utils import timezone
 from rest_framework.throttling import BaseThrottle
 
 from .models import Evento
@@ -59,6 +61,11 @@ ACCIONES = {
     ("portal-ficha", "POST"): "Hizo su ficha de lo que debe",
     ("concepto-list", "POST"): "Creó un concepto de pago",
     ("concepto-detail", "PATCH"): "Cambió un concepto de pago",
+    ("aviso-privacidad", "POST"): "Publicó el aviso de privacidad",
+    ("mis-datos", "POST"): "Pidió algo sobre sus datos",
+    ("mis-datos-aviso", "POST"): "Leyó el aviso de privacidad",
+    ("peticion-list", "POST"): "Anotó una petición sobre datos personales",
+    ("peticion-atender", "POST"): "Contestó una petición sobre datos personales",
     ("requisicion-list", "POST"): "Pidió una compra",
     ("requisicion-descartar", "POST"): "Cerró lo que faltaba de una compra pedida",
     ("requisicion-recibir", "POST"): "Confirmó que llegó una compra",
@@ -137,6 +144,22 @@ SIN_ANOTAR = {
 }
 # Sacan muchos datos de una vez.
 LECTURAS = {"reporte-excel", "cuenta-excel", "cuenta-cuotas"}
+# Abren los datos de una persona: queda quién los vio.
+# shortcut: las listas y las búsquedas también traen nombres y no se anotan; hacerlo si
+# lo pide el documento de seguridad.
+CONSULTAS = {
+    "alumno-detail": "Vio los datos de un alumno",
+    "pagos-alumno": "Vio los datos de un alumno",
+    "empleado-detail": "Vio los datos de un empleado",
+    "pagos-historial": "Vio lo que ha pagado una persona",
+    "cuenta-detail": "Vio lo que debe un alumno",
+    "cuenta-pdf": "Abrió el estado de cuenta de un alumno",
+    "ficha-detail": "Vio una ficha de pago",
+    "documento-detail": "Vio un documento",
+    "documento-pdf": "Abrió el PDF de un documento",
+    "solicitud-alumno-detail": "Vio lo que pidió un alumno en línea",
+    "peticion-detail": "Vio una petición sobre datos personales",
+}
 OCULTOS = {"password", "csrfmiddlewaretoken", "foto"}  # una foto son miles de letras
 NOMBRES = ("folio", "referencia", "codigo", "username", "nombre", "etiqueta", "cargo")
 
@@ -163,6 +186,31 @@ def anotar(usuario: str, accion: str, objeto="", detalle="", request=None) -> No
         accion=_recortar(accion, 80),
         objeto=_recortar(str(objeto or ""), 200),
         detalle=_recortar(detalle, 500),
+    )
+
+
+def _anotar_consulta(request, ruta, datos) -> None:
+    """Quién vio los datos de quién, por su matrícula; una vez por hora."""
+    datos = datos if isinstance(datos, dict) else {}
+    persona = datos.get("alumno") or datos
+    de_quien = (
+        persona.get("matricula")
+        or datos.get("identificador")  # el expediente, si es un empleado
+        or next(iter(ruta.kwargs.values()), "")
+    )
+    visto = {
+        "usuario": request.user.get_username(),
+        "accion": CONSULTAS[ruta.view_name],
+        "objeto": str(de_quien)[:200],
+    }
+    hace_una_hora = timezone.now() - timedelta(hours=1)
+    if Evento.objects.filter(**visto, fecha__gte=hace_una_hora).exists():
+        return
+    Evento.objects.create(
+        **visto,
+        ip=_ip(request),
+        detalle=str(datos.get("folio") or datos.get("referencia") or ""),
+        consulta=True,
     )
 
 
@@ -204,6 +252,10 @@ class BitacoraMiddleware:
         if ruta is None or respuesta.status_code >= 400:
             return respuesta
         seguro = request.method in ("GET", "HEAD", "OPTIONS")
+        if request.method == "GET" and ruta.view_name in CONSULTAS:
+            if request.user.is_authenticated:
+                _anotar_consulta(request, ruta, getattr(respuesta, "data", None))
+            return respuesta
         if ruta.view_name in SIN_ANOTAR or (seguro and ruta.view_name not in LECTURAS):
             return respuesta
         if request.path.startswith("/admin/"):

@@ -139,11 +139,14 @@ class BitacoraView(generics.ListAPIView):
     serializer_class = EventoSerializer
 
     def get_queryset(self):
-        """Todo, o lo que coincida con ``q``."""
+        """Lo que coincida con ``q``; quién vio datos, solo con ``todo``."""
+        eventos = Evento.objects.all()
+        if "todo" not in self.request.query_params:
+            eventos = eventos.filter(consulta=False)
         texto = self.request.query_params.get("q", "").strip()
         if not texto:
-            return Evento.objects.all()
-        return Evento.objects.filter(
+            return eventos
+        return eventos.filter(
             Q(usuario__icontains=texto)
             | Q(accion__icontains=texto)
             | Q(objeto__icontains=texto)

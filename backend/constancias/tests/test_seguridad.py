@@ -165,6 +165,7 @@ class DominioDeAlumnosTest(TestCase):
             "/admin/", "/admin/login/", "/login", "/emitir", "/static/admin/base.css",
             "/api/auth/login/", "/api/auth/yo/", "/api/documentos/", "/api/gestion/",
             "/api/pagos/fichas/", "/api/pagos/avisos", "/api/solicitudes/", "/salud/",
+            "/api/privacidad/peticiones/", "/api/privacidad/avisos/",
             "/alumnosX", "/x//admin/", "/api/portal/../auth/yo/", "/assets/../admin/",
         ):  # fmt: skip
             # con mayúsculas, puerto o punto final sigue siendo la misma dirección
@@ -182,11 +183,17 @@ class DominioDeAlumnosTest(TestCase):
             ),
             override_settings(FRONTEND_DIST="x"),
         ):
-            for ruta in ("/alumnos", "/servicios", "/avisar/ABCD", "/verificar/ABCD"):
+            for ruta in (
+                "/alumnos", "/servicios", "/privacidad", "/avisar/ABCD",
+                "/verificar/ABCD",
+            ):  # fmt: skip
                 with self.subTest(ruta):
                     self.assertEqual(self.abrir(ruta).status_code, 200)
         # contestan ellas, no el candado de la dirección
-        for ruta in ("/api/portal/", "/api/pagos/avisos/ABCD/", "/api/verificar/ABCD/"):
+        for ruta in (
+            "/api/portal/", "/api/pagos/avisos/ABCD/", "/api/verificar/ABCD/",
+            "/api/privacidad/aviso/", "/api/privacidad/mis-datos/excel/",
+        ):  # fmt: skip
             with self.subTest(ruta):
                 self.assertEqual(self.abrir(ruta)["Content-Type"], "application/json")
 

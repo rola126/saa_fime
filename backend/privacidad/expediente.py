@@ -1,0 +1,137 @@
+"""Todo lo que el sistema tiene de un alumno, en un Excel: su derecho de acceso."""
+
+import io
+
+from django.http import HttpResponse
+from django.utils import timezone
+from openpyxl import Workbook
+from openpyxl.utils import get_column_letter
+
+from constancias.models import Alumno, Documento
+from constancias.reportes import _agregar, _encabezado
+from pagos.models import Adeudo, Ficha, FotoTicket, Pago
+from solicitudes.models import Cuenta, Solicitud
+
+from .models import Enterado, Peticion
+
+
+def _dia(momento):
+    """Solo la fecha, la de aquí."""
+    return momento and timezone.localdate(momento)
+
+
+def _hojas(alumno: Alumno) -> dict:
+    """Título de cada hoja → sus columnas y sus renglones."""
+    suyo = {"alumno": alumno}
+    fotos = FotoTicket.objects.filter(ficha__alumno=alumno).count()
+    documentos = Documento.objects.filter(**suyo).order_by("fecha")
+    fichas = Ficha.objects.filter(**suyo).order_by("creada")
+    return {
+        "Datos": (
+            ("Dato", "Lo que hay"),
+            [
+                ("Matrícula", alumno.matricula),
+                ("Nombre", alumno.nombre),
+                ("Correo", alumno.correo),
+                ("Carrera", alumno.carrera),
+                ("Plan", alumno.plan),
+                ("Semestre", alumno.semestre),
+                ("Estatus en el padrón", alumno.estatus),
+                ("Estado", alumno.get_estado_display()),
+                ("Cuenta en la página", "Sí" if Cuenta.objects.filter(**suyo) else ""),
+                ("Fotos de tickets guardadas", fotos),
+                (
+                    "Documentos con su fotografía",
+                    documentos.exclude(huella_foto="").count(),
+                ),
+            ],
+        ),
+        "Documentos": (
+            (
+                "Fecha", "Documento", "Folio o código", "Pago", "Cancelado",
+                "Lo que dice",
+            ),
+            [
+                (
+                    _dia(d.fecha), d.nombre_de_tipo, d.folio or d.codigo,
+                    d.get_estado_pago_display(), "Sí" if d.cancelado else "",
+                    "; ".join(f"{c}: {v}" for c, v in d.datos.items()),
+                )
+                for d in documentos.select_related("tipo")
+            ],
+        ),
+        "Fichas": (
+            ("Fecha", "Concepto", "Ficha", "Monto", "Folio o clave que dio"),
+            [
+                (_dia(f.creada), f.concepto, f.referencia, f.monto, f.folio_ticket)
+                for f in fichas.prefetch_related("renglones__concepto")
+            ],
+        ),
+        "Pagos": (
+            ("Fecha", "Concepto", "Folio o clave", "Monto", "Anulado"),
+            [
+                (p.fecha, p.ficha.concepto, p.clave, p.monto, _dia(p.anulado))
+                for p in Pago.objects.filter(ficha__alumno=alumno)
+                .select_related("ficha")
+                .prefetch_related("ficha__renglones__concepto")
+                .order_by("fecha")
+            ],
+        ),
+        "Adeudos": (
+            ("Cargado", "Qué", "Monto", "Quitado o condonado", "Motivo"),
+            [
+                (_dia(a.cargado), str(a), a.monto, _dia(a.cancelado), a.motivo)
+                for a in Adeudo.objects.filter(**suyo).select_related("concepto")
+            ],
+        ),
+        "Solicitudes": (
+            ("Fecha", "Qué pidió", "Lo que escribió", "Rechazo"),
+            [
+                (
+                    _dia(s.creada), str(s.tipo),
+                    "; ".join(f"{c}: {v}" for c, v in s.campos.items()), s.rechazo,
+                )
+                for s in Solicitud.objects.filter(**suyo).select_related("tipo")
+            ],
+        ),
+        "Privacidad": (
+            ("Fecha", "Qué", "Detalle", "Respuesta"),
+            [
+                *(
+                    (_dia(e.fecha), "Leyó el aviso de privacidad", str(e.aviso), "")
+                    for e in Enterado.objects.filter(**suyo).select_related("aviso")
+                ),
+                *(
+                    (
+                        _dia(p.creada), f"{p.folio}: {p.get_derecho_display()}",
+                        p.detalle, p.respuesta,
+                    )
+                    for p in Peticion.objects.filter(**suyo)
+                ),
+            ],
+        ),
+    }  # fmt: skip
+
+
+def en_excel(alumno: Alumno) -> HttpResponse:
+    """Una hoja por cada cosa; las fotos se cuentan y se piden aparte."""
+    libro = Workbook()
+    libro.remove(libro.active)
+    for titulo, (columnas, filas) in _hojas(alumno).items():
+        hoja = libro.create_sheet(titulo)
+        _encabezado(hoja, 1, columnas)
+        for fila in filas:
+            _agregar(hoja, fila)
+        for numero in range(1, len(columnas) + 1):
+            hoja.column_dimensions[get_column_letter(numero)].width = 28
+        hoja.freeze_panes = "A2"
+    salida = io.BytesIO()
+    libro.save(salida)
+    respuesta = HttpResponse(
+        salida.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    nombre = f"datos_{alumno.matricula}_{timezone.localdate()}.xlsx"
+    respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+    respuesta["Cache-Control"] = "private, no-store"
+    return respuesta

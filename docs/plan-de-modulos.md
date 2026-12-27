@@ -354,7 +354,7 @@ cierra y se hace otra) y avisarle por correo a quien pidió.
 
 ## 11. Protección de datos personales
 
-La persona pidió el 26 de diciembre de 2026 irlo pensando, «porque me lo van a pedir». **Es una propuesta: no hay nada hecho.**
+La persona pidió el 26 de diciembre de 2026 irlo pensando, «porque me lo van a pedir», y el 27, seguir con ella.
 
 La Universidad es pública, así que le tocan la [Ley General de Protección de Datos Personales en Posesión de Sujetos
 Obligados](https://www.diputados.gob.mx/LeyesBiblio/pdf/LGPDPPSO.pdf), nueva desde el 20 de marzo de 2025, y la
@@ -366,20 +366,24 @@ simplificado](https://www.uadec.mx/transparencia/acceso-a-la-informacion/53-avis
 y actualización». Según el buscador (no se pudieron abrir desde aquí), el general cita una ley estatal anterior a la de protección de datos de 2017, y los derechos ARCO
 se piden en persona, en la Unidad de Transparencia o en la dependencia.
 
-**Ya ayuda:** permisos por persona, entrada en dos pasos, bitácora de cambios, y cuentas y dirección aparte para los alumnos.
+**Ya ayudaba:** permisos por persona, entrada en dos pasos, bitácora de cambios, y cuentas y dirección aparte para los alumnos.
 
-**Primera versión, por acordar:**
+**Hecho, falta su visto bueno** (módulo «Protección de datos», apagado):
 
-1. **Aviso de privacidad** a la vista donde un alumno o un externo deja sus datos, y registro de quién lo aceptó, cuándo y qué versión.
-2. **Derechos ARCO:** el alumno pide desde su cuenta ver, corregir o borrar sus datos, u oponerse a que se usen; una persona lo atiende y queda la
-   fecha y la respuesta.
-3. **Quién vio los datos de quién:** hoy la bitácora anota los cambios, no las consultas.
-4. **Cuánto se guarda cada cosa** (fotos, tickets, alumnos que ya no están) y borrarlo al vencer.
-5. **Respaldos cifrados:** hoy quien se lleve uno tiene todo.
+1. **Aviso de privacidad** en `/privacidad`, en la página del alumno y donde un externo valida o paga su ficha; queda quién lo leyó, cuándo y qué
+   versión. El texto es una propuesta nuestra: no se pudo comprobar aquí qué exige la ley nueva para el aviso simplificado.
+2. **Derechos ARCO:** el alumno pide desde su página ver, corregir o borrar sus datos, u oponerse a un uso; una persona contesta y queda la
+   fecha y la respuesta. Los 20 días hábiles para contestar se tomaron de un resumen de la ley (artículo 45).
+3. **Quién vio los datos de quién:** la bitácora ya anota quién abre lo de una persona.
+
+**Falta:**
+
+4. **Cuánto se guarda cada cosa** (fotos, tickets, alumnos que ya no están) y borrarlo al vencer: necesita los plazos de la Universidad.
+5. **Respaldos cifrados:** hoy quien se lleve uno tiene todo. Hay que acordar quién guarda la clave: sin ella no hay respaldo.
 
 **Por confirmar con la Unidad de Transparencia de la Universidad:** si ese aviso sigue vigente y alcanza para este
-sistema o hace falta uno propio, quién atiende las solicitudes, los plazos
-para guardar y borrar, y si pide un documento de seguridad del sistema.
+sistema o hace falta uno propio, si el texto propuesto está bien, quién atiende las solicitudes, los plazos para contestar, guardar
+y borrar, y si pide un documento de seguridad del sistema.
 
 ## Cuándo está terminado un módulo
 

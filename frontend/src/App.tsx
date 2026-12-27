@@ -18,6 +18,7 @@ import Alumno from './pages/Alumno'
 import Compras from './pages/Compras'
 import Conciliacion from './pages/Conciliacion'
 import Corte from './pages/Corte'
+import DatosPersonales from './pages/DatosPersonales'
 import Detalle from './pages/Detalle'
 import Emitir from './pages/Emitir'
 import Adeudos from './pages/Adeudos'
@@ -32,6 +33,7 @@ import Mantenimiento from './pages/Mantenimiento'
 import Manual from './pages/Manual'
 import Materias from './pages/Materias'
 import Pagos from './pages/Pagos'
+import Privacidad from './pages/Privacidad'
 import Proveedores from './pages/Proveedores'
 import Requisiciones from './pages/Requisiciones'
 import Servicios from './pages/Servicios'
@@ -49,6 +51,7 @@ export default function App() {
           <Route path="/avisar/:codigo?" element={<Avisar />} />
           <Route path="/alumnos" element={<Alumno />} />
           <Route path="/servicios" element={<Servicios />} />
+          <Route path="/privacidad" element={<Privacidad />} />
           <Route element={<Layout />}>
             <Route index element={<Inicio />} />
             <Route path="manual" element={<Manual />} />
@@ -56,6 +59,7 @@ export default function App() {
             <Route path="emitir" element={<Emitir />} />
             <Route path="documento/:folio" element={<Detalle />} />
             <Route path="reportes" element={<Reportes />} />
+            <Route path="datos-personales/:id?" element={<DatosPersonales />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="equipos/:id?" element={<Equipos />} />
             <Route path="grupos/:id?" element={<GruposEscolares />} />

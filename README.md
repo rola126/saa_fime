@@ -10,6 +10,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Pagos**: fichas de pago, validar que se pagaron y conciliarlas con el banco.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos.
 - **Materias y horarios**: las materias de cada plan, los grupos del semestre y quién da cada una (el horario, después).
+- **Protección de datos**: el aviso de privacidad, quién lo leyó y lo que cada persona pide sobre sus datos.
 
 **Personas** (padrón de estudiantes y empleados) y **Configuración** (módulos, usuarios, grupos de permisos y bitácora) son
 la base y no se apagan.
@@ -33,6 +34,7 @@ backend/    API REST (Django + Django REST Framework + JWT)
   solicitudes/     La página de los alumnos y lo que piden en ella
   compras/         Órdenes de compra, proveedores y el catálogo completo
   horarios/        Materias de cada plan, grupos del semestre y quién da cada una
+  privacidad/      Aviso de privacidad y peticiones sobre datos personales
   acceso/          Entrada en dos pasos, bitácora y módulos
 frontend/   SPA responsiva (React + TypeScript + Vite)
 Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker
@@ -441,7 +443,8 @@ El administrador ve en el menú, además, **Personas** y **Configuración**. Tod
   validados.
 - **Puestos y firmas**: puesto y nombre de quienes firman; se pueden agregar puestos.
 - **Bitácora**: quién entró, quién se equivocó de contraseña o de código, y qué cambió cada quien (emitir,
-  registrar un pago, cancelar, usuarios, configuración, `/admin/` y bajar el Excel), con fecha e IP. No se edita ni
+  registrar un pago, cancelar, usuarios, configuración, `/admin/` y bajar el Excel), con fecha e IP; y, aparte, quién vio los
+  datos de alguien. No se edita ni
   se borra desde el sistema, y las contraseñas nunca se guardan ahí.
 
 De fábrica viene también la **Constancia de Pago**, **apagada**: revisa su texto en Tipos de documento y enciéndela
@@ -636,7 +639,7 @@ primero lo quita de ahí.
 Los externos y los exalumnos sin cuenta ven sus servicios en `/servicios`; los documentos, como una constancia, nunca salen ahí.
 
 **Su propia dirección** (opcional): con `DOMINIO_ALUMNOS` en `.env`, alumnos y externos entran en otro subdominio del mismo
-servidor. Ahí solo se abren `/alumnos`, `/servicios`, `/avisar` y `/verificar`: ni la entrada del personal ni `/admin/` existen.
+servidor. Ahí solo se abren `/alumnos`, `/servicios`, `/avisar`, `/privacidad` y `/verificar`: ni la entrada del personal ni `/admin/` existen.
 Los enlaces y los QR de las fichas salen con esa dirección, y los que ya se habían entregado con la otra mandan a ella.
 
 Si se cancela el documento que se le hizo, su solicitud vuelve a la lista. Su sesión dura una hora y termina también al cambiar
@@ -706,6 +709,24 @@ Llega apagado: se enciende en Módulos. Quien entra (`usa_horarios`) lo ve; lo c
 3. **Docentes**: qué da cada quien en el semestre y cuántas horas suma. Los docentes son los de Personas → Empleados.
 
 Cambiar el plan no cambia los grupos ya abiertos. No se puede quitar una materia que ya lleva un grupo, ni un grupo con docentes. El horario (días, horas y salones) todavía no está.
+
+### Protección de datos
+
+Llega apagado: se enciende en Módulos. Lo atiende quien tiene `usa_privacidad`, en Privacidad → Datos personales.
+
+1. **Aviso de privacidad**: lo publica el administrador. La pantalla trae una propuesta que dice lo que el sistema de verdad hace; **la
+   tiene que revisar la Unidad de Transparencia de la Universidad**. Se lee en `/privacidad`. El alumno lo lee al entrar a su página
+   antes de seguir, y quien no tiene cuenta, desde el enlace de su ficha: contestarla o avisar su pago dice que lo leyó. Queda quién,
+   cuándo y qué versión. Un aviso no se edita: se publica otro, y todos lo leen otra vez.
+2. **Peticiones** (derechos ARCO: acceso, rectificación, cancelación y oposición): el alumno las hace en «Tus datos», en su página, y ahí
+   lee la respuesta. Las de quien viene en persona se anotan con su matrícula o su nombre. Cada una trae su día límite, 20 días hábiles
+   (`DIAS_PARA_CONTESTAR`; no conoce los festivos), y las que faltan salen en Inicio. Contestar no cambia ningún dato: eso se hace en Alumnos.
+3. **Todo lo que hay de una persona**, en un Excel: el alumno baja el suyo cuando quiera; quien atiende, el de quien lo pidió. Las fotos
+   solo se cuentan.
+4. **Quién vio los datos de quién**: la bitácora anota quién abrió la ficha, los adeudos, los pagos o un documento de alguien, una vez por
+   hora. Se busca por matrícula en Bitácora, «También quién vio datos». Las listas y las búsquedas no se anotan.
+
+Falta decidir cuánto tiempo se guarda cada cosa y cifrar los respaldos (`docs/plan-de-modulos.md`, sección 11).
 
 ### Padrón de estudiantes (pestaña Alumnos)
 
@@ -783,6 +804,10 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/horarios/grupos/`, `GET/DELETE …/{id}/` | Los grupos de un `periodo`; uno, con sus materias; y abrir los de una carrera: `periodo`, `plan` y `semestres` (`semestre`, `nombres`, `optativas`) |
 | `POST /api/horarios/grupos/{id}/asignar/`, `…/llevar/` | Quién da una `materia` (`docente`, o nada para quitarlo), y si el grupo la `lleva` |
 | `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`, `tipo`, `documento`: su código), hacer (`tipo`: `alumno`, `exalumno` o `externo`; `matricula` o, sin ella, `cliente`: su nombre; `renglones`: cada `concepto` con su `cantidad`; y, si ya está hecho, `documento`), ver e imprimir |
+| `GET /api/privacidad/aviso/` | **Pública**: el aviso de privacidad vigente |
+| `GET/POST /api/privacidad/avisos/` | El vigente y cuántos lo leyeron; publicar otro (`texto`, `enlace`), **solo admin** |
+| `POST /api/privacidad/mis-datos/`, `…/enterado/`, `GET …/excel/` | **Del alumno**: pedir algo sobre sus datos (`derecho`, `detalle`), decir que leyó el aviso y bajar todo lo suyo |
+| `GET/POST /api/privacidad/peticiones/`, `GET …/{id}/`, `POST …/{id}/atender/`, `GET …/{id}/excel/` | Lo que piden (`estado=atendidas`, `q`, `page`), anotar la de quien viene en persona, contestarla (`resultado`, `respuesta`) y bajar todo lo de esa persona |
 | `POST /api/pagos/fichas/{id}/avisar/` | `avisada`: el alumno dice que ya transfirió (o se quita el aviso), y `folio`: su clave de rastreo si la trae |
 | `GET/POST /api/pagos/avisos/{codigo}/` | **Sin sesión**, con el código de la ficha: en qué va, y avisar: `forma` (`spei` o `ticket`), `folio` (el del ticket o la clave de rastreo), `fecha` en que pagó y, con ticket, `fotos` (1 o 2). Una sola vez |
 | `POST /api/pagos/avisos/{codigo}/revision/` | **Sin sesión**: `objecion`, qué está mal de la ficha; vacía si está bien. Solo mientras esté por pagar |
@@ -843,7 +868,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/compras/proveedores/`, `PATCH …/{id}/` | A quién se le compra (`q`, `page`). Si ya tiene órdenes autorizadas, lo cambia quien autoriza |
 | `GET /api/compras/proveedores/{id}/productos/`, `GET /api/compras/productos/{id}/proveedores/` | Lo que ya se le ha comprado a ese proveedor, y a quién se le ha comprado ese producto (**solo admin**): su número de parte y su último costo |
 | `GET/POST /api/compras/productos/`, `PATCH …/{id}/` | Todo el catálogo, lo que se vende y lo que se compra; crear y cambiar, **solo admin** |
-| `GET /api/gestion/bitacora/` | **Solo admin**: la bitácora (`q`, `page`) |
+| `GET /api/gestion/bitacora/` | **Solo admin**: la bitácora (`q`, `page`; con `todo`, también quién vio datos) |
 | `POST /api/gestion/usuarios/{id}/quitar-codigo/` | **Solo admin**: le quita la app de códigos |
 | `GET /api/auth/yo/` | Usuario actual, rol, módulos a los que entra y permisos |
 | `GET /api/gestion/modulos/`, `PATCH …/{clave}/` | **Solo admin**: el catálogo / `{"activo": true\|false}` |
@@ -1029,7 +1054,7 @@ antivirus y el «Acceso controlado a carpetas» de Windows, y no navegar ni leer
 python -m venv $env:TEMP\seguridad; & $env:TEMP\seguridad\Scripts\pip install semgrep bandit pip-audit
 $env:PYTHONUTF8 = "1"
 & $env:TEMP\seguridad\Scripts\semgrep scan --metrics=off --config p/python --config p/django --config p/security-audit --config p/owasp-top-ten --config p/secrets --config p/react --config p/typescript --config p/dockerfile backend frontend/src Dockerfile docker
-& $env:TEMP\seguridad\Scripts\bandit -r backend -x backend/.venv,backend/constancias/tests,backend/mantenimiento/tests,backend/acceso/tests,backend/pagos/tests,backend/horarios/tests
+& $env:TEMP\seguridad\Scripts\bandit -r backend -x backend/.venv,backend/constancias/tests,backend/mantenimiento/tests,backend/acceso/tests,backend/pagos/tests,backend/horarios/tests,backend/privacidad/tests
 & $env:TEMP\seguridad\Scripts\pip-audit -r backend/requirements.txt --no-deps --disable-pip
 cd frontend; npm audit
 ```

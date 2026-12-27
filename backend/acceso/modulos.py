@@ -155,6 +155,18 @@ MODULOS = (
             ),
         ),
     ),
+    Modulo(
+        clave="privacidad",
+        nombre="Protección de datos",
+        descripcion="El aviso de privacidad y lo que pide cada quien sobre sus datos.",
+        rutas=("/api/privacidad",),
+        permisos=(
+            (
+                "usa_privacidad",
+                "Entrar: atender lo que piden las personas sobre sus datos",
+            ),
+        ),
+    ),
 )
 
 

@@ -5,13 +5,23 @@ Julio es de vacaciones y se queda con el semestre que acaba de terminar.
 """
 
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from .models import PeriodoVacacional
 from .pdf import rango_de_fechas
 
 ULTIMO_MES_ENERO_JUNIO = 7  # julio se cuenta con enero – junio
 SEMESTRE = r"^20\d{2}-[12]$"  # «2027-1», enero – junio; «2027-2», agosto – diciembre
+
+
+def habiles_despues(dia: date, faltan: int) -> date:
+    """El día en que se cumplen esos días hábiles, sin contar el primero."""
+    # shortcut: no conoce días festivos; agregar un calendario si hace falta.
+    while faltan:
+        dia += timedelta(days=1)
+        if dia.weekday() < 5:  # noqa: PLR2004
+            faltan -= 1
+    return dia
 
 
 def periodo_escolar(dia: date) -> str:

@@ -83,8 +83,10 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   docente. **Falta** que mande el Excel de materias de cada plan, porque las quiere cargadas desde un principio. **Sigue** el paso 2:
   materias equivalentes; luego salones y horario. Al final, en la página de los alumnos, la encuesta de las materias que no se abrieron
   y las intrasemestrales.
-- **Por acordar:** protección de datos personales, que le van a pedir (propuesta en la sección 11 del plan). La Universidad sí tiene
-  aviso de privacidad publicado; falta saber si sigue vigente y si alcanza para este sistema.
+- **Hecho, falta su visto bueno:** «Protección de datos» (sección 11 del plan), que le van a pedir: el aviso de privacidad y quién lo leyó, lo
+  que cada alumno pide sobre sus datos (verlos, corregirlos, borrarlos) con su día límite, todo lo suyo en un Excel, y en la bitácora
+  quién vio los datos de alguien. **Antes de encenderlo**, la Unidad de Transparencia debe revisar el texto, que es una propuesta, y los
+  plazos. Falta acordar cuánto se guarda cada cosa y los respaldos cifrados.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
 

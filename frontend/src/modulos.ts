@@ -92,6 +92,11 @@ const AREAS: Area[] = [
     ],
   },
   {
+    clave: 'privacidad',
+    nombre: 'Privacidad',
+    enlaces: [{ a: '/datos-personales', texto: 'Datos personales' }],
+  },
+  {
     clave: 'personas',
     nombre: 'Personas',
     base: true,
@@ -139,6 +144,7 @@ export const NINGUNO: Permisos = {
   usa_solicitudes: false,
   usa_compras: false,
   usa_horarios: false,
+  usa_privacidad: false,
   todos_los_documentos: false,
   documentos: [],
   puede_cancelar: false,

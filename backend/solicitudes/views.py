@@ -30,6 +30,9 @@ from pagos import adeudos, estado_de_cuenta
 from pagos.models import Adeudo, CuentaRevisada, Ficha, Pago, TipoPersona, perfil_de
 from pagos.serializers import ElegidosSerializer
 from pagos.services import fin_de
+from privacidad import services as privacidad
+from privacidad.models import Peticion
+from privacidad.serializers import AvisoSerializer, PeticionDeAlumnoSerializer
 
 from . import acceso, services
 from .hojas import hojas_de_codigos
@@ -87,6 +90,20 @@ class PortalView(APIView):
         super().initial(request, *args, **kwargs)
 
     @staticmethod
+    def _privacidad(alumno) -> dict | None:
+        """El aviso que no ha leído, sus datos y lo que ha pedido sobre ellos."""
+        if "privacidad" not in encendidos():
+            return None
+        aviso = privacidad.por_leer(alumno)
+        peticiones = Peticion.objects.filter(alumno=alumno).order_by("-id")[:RECIENTES]
+        return {
+            "aviso": aviso and AvisoSerializer(aviso).data,
+            "correo": alumno.correo,
+            "carrera": alumno.carrera,
+            "peticiones": PeticionDeAlumnoSerializer(peticiones, many=True).data,
+        }
+
+    @staticmethod
     def datos(cuenta) -> Response:
         """Todo lo de su página: qué puede pedir, qué pidió y qué le cobran."""
         alumno = cuenta.alumno
@@ -117,6 +134,7 @@ class PortalView(APIView):
                     "nombre": alumno.nombre,
                     "estado": alumno.estado,
                 },
+                "privacidad": PortalView._privacidad(alumno),
                 "duracion": duracion,
                 "servicios": services.servicios_para(perfil_de(alumno)),
                 "tipos": TipoEnLineaSerializer(

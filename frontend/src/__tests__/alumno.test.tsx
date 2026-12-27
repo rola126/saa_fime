@@ -30,6 +30,7 @@ const PEDIDA: SolicitudDeAlumno = {
 }
 const PAGINA: PaginaDeAlumno = {
   alumno: { matricula: '25059812', nombre: 'ANA PEÑA RUIZ', estado: 'activo' },
+  privacidad: null,
   duracion: 9,
   tipos: [
     {
@@ -62,6 +63,8 @@ const SIN_ENTRAR = { alumno: null, correo: false }
 function abrir(...respuestas: [object, number?][]) {
   const enviadas: { ruta: string; cuerpo: unknown; csrf: string }[] = []
   vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+    if (String(url).includes('/privacidad/aviso/'))
+      return Promise.resolve(new Response('{"aviso":null}'))
     if (init?.method === 'POST')
       enviadas.push({
         ruta: String(url),

@@ -19,6 +19,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.serializers import ValidationError
 
 from constancias.models import Alumno, Documento, permisos_de
+from constancias.periodos import habiles_despues
 
 from .models import (
     Deposito,
@@ -48,13 +49,7 @@ def vencimiento(creada: datetime, es_inscripcion: bool) -> datetime:
     """72 horas, o el final del quinto día hábil si es inscripción."""
     if not es_inscripcion:
         return creada + VIGENCIA
-    dia = timezone.localdate(creada)
-    faltan = DIAS_HABILES_INSCRIPCION
-    # shortcut: no conoce días festivos; agregar un calendario si hace falta.
-    while faltan:
-        dia += timedelta(days=1)
-        if dia.weekday() < 5:
-            faltan -= 1
+    dia = habiles_despues(timezone.localdate(creada), DIAS_HABILES_INSCRIPCION)
     return fin_de(dia)
 
 

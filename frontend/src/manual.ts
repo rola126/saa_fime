@@ -177,6 +177,21 @@ export const GUIAS: Record<string, Guia> = {
       'Con el código se entra a esa cuenta: entrégalo en mano. El de ventanilla dura 30 minutos; el de las hojas, 15 días.',
     ],
   },
+  '/datos-personales': {
+    para: 'El aviso de privacidad y lo que las personas piden sobre sus datos.',
+    pasos: [
+      'Primero publica el «Aviso de privacidad»: ya viene una propuesta. Que la revise la Unidad de Transparencia de la Universidad.',
+      'Desde entonces cada alumno lo lee al entrar a su página, y queda registrado quién lo leyó y cuándo.',
+      'El alumno pide desde su página ver, corregir o borrar sus datos. Si alguien viene en persona, usa «Anotar una petición».',
+      'Abre la petición, haz lo que pide y contéstale. Para quien pide ver sus datos, «Descargar todo lo que hay de esta persona» baja un Excel.',
+    ],
+    saber: [
+      'Cada petición trae su día límite: 20 días hábiles, sin contar los días festivos. Confírmalo con la Unidad de Transparencia.',
+      'Contestar no cambia ningún dato: eso se hace en Alumnos. El nombre que corrijas ahí se queda; el correo y el semestre vienen del padrón, así que también hay que corregirlos en la Universidad.',
+      'Si cambias el aviso, todos lo leen otra vez. El anterior se conserva.',
+      'El aviso lo publica solo el administrador.',
+    ],
+  },
   '/requisiciones': {
     para: 'Pedir lo que tu área necesita y saber en qué va.',
     pasos: [
@@ -296,8 +311,11 @@ export const GUIAS: Record<string, Guia> = {
     saber: ['Si cambias el grupo, cambia para todos los que están en él.'],
   },
   '/administracion/bitacora': {
-    para: 'Quién entró y qué cambió, con fecha y hora.',
-    pasos: ['Busca por persona, por folio o por lo que se hizo.'],
+    para: 'Quién entró, qué cambió y quién vio los datos de alguien, con fecha y hora.',
+    pasos: [
+      'Busca por persona, por folio o por lo que se hizo.',
+      'Para saber quién vio los datos de un alumno, elige «También quién vio datos» y busca su matrícula.',
+    ],
     saber: ['No se puede editar ni borrar.'],
   },
 }
@@ -327,6 +345,7 @@ export const AFUERA: (Guia & { a: string; titulo: string })[] = [
       'Arriba ve lo que debe: elige qué va a pagar y hace su ficha.',
       'Pide su constancia, la paga y la descarga ahí mismo cuando se valida su pago.',
       'Para una beca acude con su secretaria y lleva la convocatoria.',
+      'En «Tus datos», hasta abajo, descarga todo lo que hay de él o pide que se corrija o se borre algo.',
     ],
     saber: [
       'Quien egresa o causa baja conserva su cuenta, con las condiciones de un exalumno.',
@@ -351,6 +370,12 @@ export const AFUERA: (Guia & { a: string; titulo: string })[] = [
     pasos: [
       'Sale lo que se marcó «Se ve en la página de alumnos y externos» en Conceptos y precios.',
     ],
+  },
+  {
+    a: '/privacidad',
+    titulo: 'Aviso de privacidad',
+    para: 'Cualquiera lee qué datos se usan y para qué.',
+    pasos: ['Sale el que se publicó en Datos personales.'],
   },
   {
     a: '/verificar',
@@ -418,6 +443,11 @@ export const PARA_EMPEZAR: { que: string; a: string; donde: string }[] = [
     que: 'Revisa los textos, enciende los documentos que se van a hacer y los que se piden en línea.',
     a: '/administracion/tipos',
     donde: 'Tipos de documento',
+  },
+  {
+    que: 'Publica el aviso de privacidad, ya revisado.',
+    a: '/datos-personales',
+    donde: 'Datos personales',
   },
   { que: 'Escribe quién firma.', a: '/administracion/puestos', donde: 'Puestos y firmas' },
 ]

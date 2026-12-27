@@ -28,9 +28,15 @@ router.register("fichas", FichaViewSet, basename="ficha")
 router.register("depositos", DepositoViewSet, basename="deposito")
 urlpatterns = [
     path("alumnos/<str:matricula>/", AlumnoView.as_view(), name="pagos-alumno"),
-    path("alumnos/<str:matricula>/pagos/", HistorialView.as_view()),
+    path(
+        "alumnos/<str:matricula>/pagos/",
+        HistorialView.as_view(),
+        name="pagos-historial",
+    ),
     path("terceros/", TercerosView.as_view(), name="pagos-terceros"),
-    path("terceros/<int:tercero>/pagos/", HistorialView.as_view()),
+    path(
+        "terceros/<int:tercero>/pagos/", HistorialView.as_view(), name="pagos-historial"
+    ),
     path("conciliacion/", ConciliacionView.as_view(), name="pagos-conciliacion"),
     path("corte/", CorteView.as_view(), name="pagos-corte"),
     path("avisos/<str:codigo>/", AvisoView.as_view(), name="pagos-aviso"),

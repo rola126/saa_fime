@@ -9,6 +9,7 @@ import { MENSAJE_FOTO_ILEGIBLE, TICKET_LADO_MAX, reducirFoto } from '../api/foto
 import type { AvisoDePago } from '../api/types'
 import { Campo } from '../components/administracion/Formulario'
 import AvisoBeca from '../components/AvisoBeca'
+import AvisoPrivacidad from '../components/AvisoPrivacidad'
 import { Circuito } from '../components/Circuito'
 import Encabezado from '../components/Encabezado'
 import { MarcarTicket } from '../components/FotosTicket'
@@ -73,6 +74,9 @@ export default function Avisar() {
             </p>
             {ficha.documento && ficha.situacion === 'por_pagar' && <AvisoBeca />}
             <Avance ficha={ficha} codigo={normalizarCodigo(codigo)} />
+            {ficha.situacion === 'por_pagar' && !ficha.avisada && (
+              <AvisoPrivacidad antes="Al contestar o avisar aquí, dices que leíste nuestro" />
+            )}
             {ficha.situacion === 'por_pagar' && (!ficha.revisada || ficha.objecion) ? (
               <FormRevision ficha={ficha} codigo={normalizarCodigo(codigo)} onRevisada={setFicha} />
             ) : (

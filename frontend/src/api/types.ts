@@ -170,6 +170,7 @@ export interface Permisos {
   usa_solicitudes: boolean
   usa_compras: boolean
   usa_horarios: boolean
+  usa_privacidad: boolean
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -1229,8 +1230,52 @@ export interface SolicitudDeAlumno {
   ficha: FichaDeAlumno | null
 }
 
+/** Una versión del aviso de privacidad. */
+export interface AvisoDePrivacidad {
+  texto: string
+  /** El integral, el de la Universidad. */
+  enlace: string
+  publicado: string
+}
+
+export type Derecho = 'acceso' | 'rectificacion' | 'cancelacion' | 'oposicion'
+
+/** Lo que pidió el alumno sobre sus datos. */
+export interface MiPeticion {
+  id: number
+  folio: string
+  derecho: string
+  detalle: string
+  creada: string
+  /** Hasta cuándo hay para contestarla. */
+  limite: string
+  /** Vacío: falta contestarla. */
+  resultado: string
+  respuesta: string
+}
+
+/** Lo mismo, para quien la atiende. */
+export interface PeticionDeDatos extends MiPeticion {
+  /** Vacía: no es alumno. */
+  matricula: string
+  nombre: string
+  contacto: string
+  /** Vacío: la pidió en su página. */
+  registrada_por: string
+  atendida: string | null
+  atendida_por: string
+}
+
 export interface PaginaDeAlumno {
   alumno: { matricula: string; nombre: string; estado: EstadoAlumno }
+  /** Sin él, el módulo está apagado. */
+  privacidad: {
+    /** El que le falta leer. */
+    aviso: AvisoDePrivacidad | null
+    correo: string
+    carrera: string
+    peticiones: MiPeticion[]
+  } | null
   /** Semestres de su plan; 0 si no se sabe. */
   duracion: number
   /** Lo que puede pedir, solo con los campos que el sistema no sabe. */

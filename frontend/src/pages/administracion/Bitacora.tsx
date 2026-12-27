@@ -6,9 +6,10 @@ import Paginacion from '../../components/Paginacion'
 /** Quién hizo qué y cuándo, en todos los módulos. Solo se consulta: nadie la edita. */
 export default function Bitacora() {
   const [busqueda, setBusqueda] = useState('')
+  const [todo, setTodo] = useState(false)
   const [pagina, setPagina] = useState(1)
   const { datos, error } = useDatos<Pagina<Evento>>(
-    `/gestion/bitacora/?q=${encodeURIComponent(busqueda.trim())}&page=${pagina}`,
+    `/gestion/bitacora/?q=${encodeURIComponent(busqueda.trim())}&page=${pagina}${todo ? '&todo=1' : ''}`,
     'No se pudo cargar la bitácora.',
     60_000,
   )
@@ -16,12 +17,13 @@ export default function Bitacora() {
     <>
       <h1>Bitácora</h1>
       <p className="ayuda">
-        Quién entró y qué cambió, lo más reciente primero. No se puede editar ni borrar.
+        Quién entró y qué cambió, lo más reciente primero. No se puede editar ni borrar. Para saber
+        quién vio los datos de alguien, busca su matrícula en «También quién vio datos».
       </p>
       <div className="herramientas">
         <input
           type="search"
-          placeholder="Buscar por usuario, acción o folio"
+          placeholder="Usuario, acción, folio o matrícula"
           aria-label="Buscar en la bitácora"
           value={busqueda}
           onChange={(e) => {
@@ -29,6 +31,21 @@ export default function Bitacora() {
             setPagina(1)
           }}
         />
+        <div className="chips" role="group" aria-label="Qué se muestra">
+          {[false, true].map((opcion) => (
+            <button
+              key={String(opcion)}
+              className={todo === opcion ? 'chip activo' : 'chip'}
+              aria-pressed={todo === opcion}
+              onClick={() => {
+                setTodo(opcion)
+                setPagina(1)
+              }}
+            >
+              {opcion ? 'También quién vio datos' : 'Solo cambios'}
+            </button>
+          ))}
+        </div>
       </div>
       {error && <p className="error">{error}</p>}
       {datos && (

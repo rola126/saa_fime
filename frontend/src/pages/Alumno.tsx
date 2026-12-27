@@ -6,6 +6,7 @@ import { valoresIniciales } from '../api/campos'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type {
   AvisoDePago,
+  AvisoDePrivacidad,
   EstadoAlumno,
   PaginaDeAlumno,
   SinEntrar,
@@ -13,12 +14,14 @@ import type {
 } from '../api/types'
 import { Campo } from '../components/administracion/Formulario'
 import AvisoBeca from '../components/AvisoBeca'
+import AvisoPrivacidad, { TextoDelAviso } from '../components/AvisoPrivacidad'
 import CampoDinamico from '../components/CampoDinamico'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
 import type { Contacto } from '../components/Circuito'
 import Encabezado from '../components/Encabezado'
 import ListaDeServicios from '../components/ListaDeServicios'
 import QueSePaga from '../components/QueSePaga'
+import TusDatos from '../components/TusDatos'
 import { haceCuanto, soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 
@@ -56,7 +59,11 @@ export default function Alumno() {
     <>
       <Encabezado titulo="FIME Unidad Norte" />
       {datos?.alumno ? (
-        <MiPagina datos={datos} onCambio={setDatos} onSalir={salir} />
+        datos.privacidad?.aviso ? (
+          <PorLeer aviso={datos.privacidad.aviso} onCambio={setDatos} onSalir={salir} />
+        ) : (
+          <MiPagina datos={datos} onCambio={setDatos} onSalir={salir} />
+        )
       ) : (
         <main className="contenido portada">
           {datos ? (
@@ -217,6 +224,7 @@ function Entrar({ correo, aviso, onEntrar }: EntrarProps) {
         <p>
           ¿No eres alumno? <Link to="/servicios">Ver servicios para exalumnos y externos</Link>
         </p>
+        <AvisoPrivacidad />
       </div>
       <Circuito
         pasos={[
@@ -238,6 +246,48 @@ interface MiPaginaProps {
   datos: PaginaDeAlumno
   onCambio: Guardar
   onSalir: (motivo?: string) => Promise<void>
+}
+
+/** El aviso de privacidad, antes de seguir: la primera vez y cada que cambia. */
+function PorLeer({
+  aviso,
+  onCambio,
+  onSalir,
+}: Omit<MiPaginaProps, 'datos'> & { aviso: AvisoDePrivacidad }) {
+  const [error, setError] = useState('')
+  const [enviando, setEnviando] = useState(false)
+
+  async function seguir() {
+    setEnviando(true)
+    try {
+      onCambio(await api.publico<PaginaDeAlumno>('/privacidad/mis-datos/enterado/', {}))
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401)
+        return void onSalir('Tu sesión terminó. Vuelve a entrar para continuar.')
+      setError(primerMensaje(e))
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <main className="contenido medio">
+      <h1>Aviso de privacidad</h1>
+      <TextoDelAviso aviso={aviso} />
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="acciones">
+        <button className="btn" disabled={enviando} onClick={() => void seguir()}>
+          Ya lo leí, seguir
+        </button>
+        <button className="btn secundario" onClick={() => void onSalir()}>
+          Salir
+        </button>
+      </div>
+    </main>
+  )
 }
 
 const YA_NO: Partial<Record<EstadoAlumno, string>> = {
@@ -309,6 +359,9 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
           <p className="ayuda">Pídelos en la ventanilla de tu secretaria.</p>
           <ListaDeServicios servicios={datos.servicios} />
         </section>
+      )}
+      {datos.privacidad && (
+        <TusDatos suyos={datos.privacidad} onCambio={onCambio} onSalir={onSalir} />
       )}
     </main>
   )

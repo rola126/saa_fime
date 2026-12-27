@@ -646,7 +646,8 @@ class AdeudosTest(BaseDePagos):
             (200, "condonado", "Perdió su trabajo"),
         )
         self.assertIsNone(self.cuenta()["debe"])
-        self.assertEqual(Evento.objects.first().accion, "Condonó un adeudo")
+        cambios = Evento.objects.filter(consulta=False)
+        self.assertEqual(cambios.first().accion, "Condonó un adeudo")
         # no se le vuelve a cargar, ni sola ni con «Cobrar a todos»
         self.assertEqual((self.cobrar_solo(2027, 1), self.a_todos()), ("", 0))
 
@@ -659,7 +660,7 @@ class AdeudosTest(BaseDePagos):
         suya = self.cuenta()["adeudos"]
         self.assertEqual([(a["semestre"], a["cargado_por"]) for a in suya],
                          [("enero – junio 2027", None)])  # fmt: skip
-        evento = Evento.objects.first()
+        evento = Evento.objects.filter(consulta=False).first()
         self.assertEqual((evento.usuario, evento.objeto), ("Sistema", CUOTA))
         # a quien llega después al padrón también, pero ya avanzado el semestre no
         Alumno.objects.create(matricula="1", nombre="NUEVA", estado="activo")

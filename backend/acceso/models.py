@@ -53,6 +53,8 @@ class Evento(models.Model):
     accion = models.CharField("acción", max_length=80)
     objeto = models.CharField(max_length=200, blank=True)
     detalle = models.CharField(max_length=500, blank=True)
+    # Solo vio los datos de alguien; no cambió nada.
+    consulta = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-id"]

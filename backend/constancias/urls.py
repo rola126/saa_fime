@@ -58,6 +58,7 @@ urlpatterns = [
     path("pagos/", include("pagos.urls")),
     path("compras/", include("compras.urls")),
     path("horarios/", include("horarios.urls")),
+    path("privacidad/", include("privacidad.urls")),
     path("", include("solicitudes.urls")),
     path("", include(router.urls)),
 ]

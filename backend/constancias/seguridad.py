@@ -103,9 +103,9 @@ class DominioAlumnosMiddleware:
     documentos se abre en las dos.
     """
 
-    SUYAS = re.compile(r"/(alumnos|servicios|avisar)(/|$)")
+    SUYAS = re.compile(r"/(alumnos|servicios|avisar|privacidad)(/|$)")
     TAMBIEN = re.compile(
-        r"/verificar(/|$)|/api/(portal|pagos/avisos|verificar)/|/assets/"
+        r"/verificar(/|$)|/api/(portal|pagos/avisos|verificar|privacidad/(aviso|mis-datos))/|/assets/"
         r"|/(favicon\.png|icons\.svg)$"
     )
 

@@ -468,6 +468,7 @@ class PermisosBase(models.Model):
     usa_solicitudes = models.BooleanField(default=False)
     usa_compras = models.BooleanField(default=False)
     usa_horarios = models.BooleanField(default=False)
+    usa_privacidad = models.BooleanField(default=False)
     # Incluye los tipos que se creen después; si no, solo los marcados.
     todos_los_documentos = models.BooleanField(default=False)
     documentos = models.ManyToManyField(TipoDocumento, blank=True, related_name="+")

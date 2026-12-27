@@ -7,7 +7,15 @@ import { GUIAS, PARA_EMPEZAR } from '../manual'
 import { areasDe, NINGUNO } from '../modulos'
 import Manual from '../pages/Manual'
 
-const MODULOS = ['tramites', 'mantenimiento', 'pagos', 'solicitudes', 'compras', 'horarios']
+const MODULOS = [
+  'tramites',
+  'mantenimiento',
+  'pagos',
+  'solicitudes',
+  'compras',
+  'horarios',
+  'privacidad',
+]
 const JEFE = { username: 'jefe', es_admin: true, modulos: MODULOS } as unknown as Perfil
 const CAJA = {
   username: 'caja',

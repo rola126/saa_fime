@@ -1,14 +1,18 @@
+from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase, TestCase
+from django.urls import get_resolver
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from acceso import segundo_paso
+from acceso.bitacora import CONSULTAS
 from acceso.models import Evento, SegundoPaso
-from constancias.models import INTERRUPTORES
+from constancias.models import INTERRUPTORES, Alumno, Permisos
 
 from .base import codigo_de
 
@@ -164,6 +168,41 @@ class BitacoraTest(ConUsuarios):
         self.como(self.admin).get("/api/gestion/usuarios/")
         self.api.patch(f"/api/gestion/usuarios/{self.sec.pk}/", {"password": "a"})
         self.assertFalse(Evento.objects.exists())
+
+    def test_anota_quien_vio_los_datos_de_alguien_una_vez_por_hora(self):
+        Alumno.objects.create(matricula="21000001", nombre="ANA", carrera="IME")
+        Permisos.objects.update_or_create(
+            usuario=self.sec,
+            defaults={"usa_tramites": True, "todos_los_documentos": True},
+        )
+        ver = "/api/alumnos/21000001/"
+        self.assertEqual(self.como(self.sec).get(ver).status_code, 200)
+        self.api.get(ver)
+        self.api.get("/api/alumnos/99999999/")  # no hay nadie: no vio nada
+        e = Evento.objects.get()
+        self.assertEqual(
+            (e.usuario, e.accion, e.objeto),
+            ("sec1", "Vio los datos de un alumno", "21000001"),
+        )
+        # otra persona, o la misma más tarde, sí
+        self.como(self.admin).get(ver)
+        Evento.objects.update(fecha=timezone.now() - timedelta(hours=2))
+        self.api.get(ver)
+        self.assertEqual(Evento.objects.count(), 3)
+        # en la bitácora no tapan los cambios: se piden aparte
+        ruta = "/api/gestion/bitacora/"
+        self.assertEqual(self.api.get(ruta).data["count"], 0)
+        busca = {"q": "21000001", "todo": 1}
+        self.assertEqual(self.api.get(ruta, busca).data["count"], 3)
+
+    def test_lo_que_se_anota_al_verlo_existe(self):
+        def nombres(rutas):
+            for r in rutas:
+                yield from (
+                    nombres(r.url_patterns) if hasattr(r, "url_patterns") else [r.name]
+                )
+
+        self.assertLessEqual(set(CONSULTAS), set(nombres(get_resolver().url_patterns)))
 
     def test_un_modulo_nuevo_queda_anotado_aunque_nadie_le_ponga_nombre(self):
         falla = {"titulo": "Foco", "lugar": "A1", "categoria": "electrico"}

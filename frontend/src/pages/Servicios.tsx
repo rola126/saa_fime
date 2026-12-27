@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
 import { TIPO_PERSONA } from '../api/types'
 import type { ServiciosPublicos } from '../api/types'
+import AvisoPrivacidad from '../components/AvisoPrivacidad'
 import Encabezado from '../components/Encabezado'
 import ListaDeServicios from '../components/ListaDeServicios'
 
@@ -75,6 +76,7 @@ export default function Servicios() {
             <p>
               <Link to="/avisar">Ya tengo el código de mi ficha</Link>
             </p>
+            <AvisoPrivacidad />
           </>
         )}
       </main>

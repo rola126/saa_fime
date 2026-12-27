@@ -22,6 +22,7 @@ from constancias.models import Alumno, Documento, normalizar_codigo, permisos_de
 from constancias.padron import TAMANO_MAXIMO
 from constancias.serializers import PeriodoSerializer
 from constancias.services import pdf_de
+from privacidad import services as privacidad
 
 from . import adeudos, banco, conciliacion, services
 from .ficha import cuenta_configurada, generar_ficha
@@ -550,6 +551,7 @@ class AvisoView(APIView):
         entrada.is_valid(raise_exception=True)
         datos = entrada.validated_data
         services.avisar_alumno(ficha, **datos)
+        privacidad.enterar(ficha=ficha)
         # Sin sesión, la bitácora no lo anota sola.
         anotar(
             _quien(ficha),
@@ -573,6 +575,7 @@ class AvisoRevisionView(AvisoView):
         entrada.is_valid(raise_exception=True)
         objecion = entrada.validated_data["objecion"]
         services.revisar_ficha(ficha, objecion)
+        privacidad.enterar(ficha=ficha)
         accion = "Dijo que su ficha está mal" if objecion else "Validó su ficha"
         anotar(_quien(ficha), accion, ficha.referencia, objecion, request)
         return self.get(request, codigo)

@@ -39,6 +39,7 @@ function abrir(ruta: string, ficha: Response, alAvisar = respuesta(AVISADA)) {
   const enviados: unknown[] = []
   const pedidas: string[] = []
   vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+    if (String(url).includes('/privacidad/')) return Promise.resolve(respuesta({ aviso: null }))
     pedidas.push(String(url))
     if (init?.method !== 'POST') return Promise.resolve(ficha)
     enviados.push(JSON.parse(init.body as string))

@@ -89,6 +89,7 @@ class PermisosTest(TestCase):
                 "usa_solicitudes": False,
                 "usa_compras": False,
                 "usa_horarios": False,
+                "usa_privacidad": False,
                 "registra_pagos": False,
                 "empleados": False,
                 "configura_tramites": False,

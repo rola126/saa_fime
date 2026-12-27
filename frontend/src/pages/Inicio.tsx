@@ -8,6 +8,7 @@ import type {
   FichaDePago,
   OrdenDeCompra,
   Pagina,
+  PeticionDeDatos,
   Requisicion,
   ResumenAlumnos,
   ResumenReporte,
@@ -116,6 +117,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const peticiones = useDatos<Pagina<PeticionDeDatos>>(
+    usa(perfil, 'privacidad') ? '/privacidad/peticiones/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const pedidos = useDatos<Pagina<Requisicion>>(
     compras ? '/compras/requisiciones/?estado=por_atender' : null,
     ERROR,
@@ -146,6 +152,7 @@ export default function Inicio() {
     fallas,
     fichas,
     solicitudes,
+    peticiones,
     pedidos,
     ordenes,
     porPagar,
@@ -233,6 +240,15 @@ export default function Inicio() {
             texto="Solicitudes en línea"
             nota={solicitudes.datos.count ? 'Falta atenderlas' : 'Ninguna pendiente'}
             atencion={solicitudes.datos.count > 0}
+          />
+        )}
+        {peticiones.datos && (
+          <Ramal
+            a="/datos-personales"
+            valor={peticiones.datos.count}
+            texto="Peticiones sobre datos personales"
+            nota={peticiones.datos.count ? 'Falta contestarlas' : 'Ninguna pendiente'}
+            atencion={peticiones.datos.count > 0}
           />
         )}
         {fichas.datos && (
