@@ -4,6 +4,7 @@ from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import Group
+from django.utils import timezone
 
 from .models import (
     Alumno,
@@ -123,6 +124,12 @@ class AlumnoAdmin(admin.ModelAdmin):
     list_display = ("matricula", "nombre", "carrera", "plan", "estatus", "estado")
     list_filter = ("estado", "carrera", "estatus")
     search_fields = ("matricula", "nombre")
+
+    def save_model(self, request, obj, form, change):
+        """Si aquí se le cambia el estado, también queda qué día."""
+        if change and "estado" in form.changed_data:
+            obj.cambio = timezone.localdate()
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(Empleado)

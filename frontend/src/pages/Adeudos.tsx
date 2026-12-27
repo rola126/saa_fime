@@ -18,8 +18,14 @@ import Panel from '../components/administracion/Panel'
 import { ponePrecios } from '../modulos'
 import { soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
+import { contiene } from '../utils/texto'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
+/** Lo que se cobra cuando el padrón dice que alguien se fue o volvió. */
+const CAMBIOS = [
+  { palabra: 'baja', la: 'la baja', uno: 'causó baja', varios: 'causaron baja' },
+  { palabra: 'reingreso', la: 'el reingreso', uno: 'reingresó', varios: 'reingresaron' },
+] as const
 const FILTROS = [
   ['deben', 'Deben'],
   ['al_corriente', 'Al corriente'],
@@ -47,6 +53,8 @@ export default function Adeudos() {
   const [busqueda, setBusqueda] = useState('')
   const [pagina, setPagina] = useState(1)
   const [abierto, setAbierto] = useState<'varios' | 'revisar' | 'quitar' | 'plazo' | null>(null)
+  const [sinCobrar, setSinCobrar] = useState<(typeof CAMBIOS)[number] | null>(null)
+  const [propuesta, setPropuesta] = useState({ concepto: '', matriculas: '' })
   const carga = perfil?.es_admin || perfil?.permisos?.carga_adeudos === true
   const ponePlazo = perfil?.es_admin || perfil?.permisos?.pone_plazo === true
   // Se busca entre todos: también a quien no debe, para cargarle algo.
@@ -81,6 +89,15 @@ export default function Adeudos() {
     resumen.recargar()
   }
 
+  /** Abre «Cobrar a varios»; con alumnos, ya con ellos y lo que se les cobra. */
+  function cobrar(alumnos: { matricula: string; nombre: string }[], suyos: Concepto[]) {
+    setPropuesta({
+      concepto: suyos.length === 1 ? String(suyos[0].id) : '',
+      matriculas: alumnos.map((a) => `${a.matricula} ${a.nombre}`).join('\n'),
+    })
+    setAbierto('varios')
+  }
+
   async function descargar(ruta: string, nombre: string) {
     try {
       guardarArchivo(await api.blob(`/pagos/cuentas/${ruta}`), nombre)
@@ -94,7 +111,7 @@ export default function Adeudos() {
       <div className="encabezado-seccion">
         <h1>Adeudos</h1>
         {carga && cobrables && cobrables.length > 0 && (
-          <button className="btn" onClick={() => setAbierto('varios')}>
+          <button className="btn" onClick={() => cobrar([], [])}>
             Cobrar a varios
           </button>
         )}
@@ -152,6 +169,31 @@ export default function Adeudos() {
           </button>
         </p>
       )}
+      {carga &&
+        r &&
+        cobrables &&
+        CAMBIOS.map((c) => {
+          const alumnos = r.sin_su_cobro[c.palabra]
+          const suyos = cobrables.filter((x) => contiene(x.nombre, c.palabra))
+          if (alumnos.length === 0) return null
+          return (
+            <p key={c.palabra} className="aviso alerta">
+              {alumnos.length === 1
+                ? `${alumnos[0].nombre} ${c.uno} y no se le ha cobrado.`
+                : `${alumnos.length} alumnos ${c.varios} y no se les ha cobrado.`}{' '}
+              {suyos.length > 0 ? (
+                <button className="como-enlace" onClick={() => cobrar(alumnos, suyos)}>
+                  Cobrar {c.la}
+                </button>
+              ) : (
+                `Falta su precio en Conceptos y precios.`
+              )}{' '}
+              <button className="como-enlace" onClick={() => setSinCobrar(c)}>
+                No le{alumnos.length > 1 && 's'} toca
+              </button>
+            </p>
+          )
+        })}
       {r && r.cobros.length > 0 && (
         <table className="tabla-montos">
           <thead>
@@ -281,6 +323,7 @@ export default function Adeudos() {
       )}
       {abierto === 'varios' && cobrables && r && (
         <CobrarAVarios
+          propuesta={propuesta}
           conceptos={cobrables}
           resumen={r}
           onHecho={(aviso) => {
@@ -316,6 +359,23 @@ export default function Adeudos() {
           Los {r.sin_revisar} alumnos activos que faltan quedan como revisados: quien no tenga nada
           cargado sale «Al corriente» y así lo ve en su página. Si después aparece algo que debía,
           se le carga igual.
+        </EnTodos>
+      )}
+      {sinCobrar && r && (
+        <EnTodos<{ quitados: number }>
+          titulo={`No cobrar ${sinCobrar.la}`}
+          ruta={`/pagos/adeudos/no-les-toca/${sinCobrar.palabra}/`}
+          cuerpo={{ matriculas: r.sin_su_cobro[sinCobrar.palabra].map((a) => a.matricula) }}
+          listo={({ quitados }) => `Listo: ya no se avisa de ${enAlumnos(quitados)}.`}
+          onHecho={(aviso) => {
+            setSinCobrar(null)
+            cambio(aviso)
+          }}
+          onCancelar={() => setSinCobrar(null)}
+        >
+          Ya no se va a avisar de:{' '}
+          {r.sin_su_cobro[sinCobrar.palabra].map((a) => a.nombre).join(', ')}. Si a alguno sí le
+          toca, cancela y cóbraselo primero.
         </EnTodos>
       )}
       {abierto === 'quitar' && r && (
@@ -407,14 +467,21 @@ interface VistaPrevia {
 
 /** A todos los activos o a los de una lista; antes de cargarlo dice a quién y cuánto suma. */
 function CobrarAVarios({
+  propuesta,
   conceptos,
   resumen,
   onHecho,
   onCancelar,
-}: EnVarios & Pick<CobroProps, 'conceptos' | 'resumen'>) {
-  const [cobro, setCobro] = useState({ concepto: '', semestre: resumen.por_cargar })
+}: EnVarios &
+  Pick<CobroProps, 'conceptos' | 'resumen'> & {
+    propuesta: { concepto: string; matriculas: string }
+  }) {
+  const [cobro, setCobro] = useState({
+    concepto: propuesta.concepto,
+    semestre: resumen.por_cargar,
+  })
   const [quienes, setQuienes] = useState<'todos' | 'lista' | null>(null)
-  const [lista, setLista] = useState({ detalle: '', matriculas: '' })
+  const [lista, setLista] = useState({ detalle: '', matriculas: propuesta.matriculas })
   const [vista, setVista] = useState<VistaPrevia | null>(null)
   const [errores, setErrores] = useState(SIN_ERRORES)
   const [guardando, setGuardando] = useState(false)
@@ -586,19 +653,28 @@ function PonerPlazo({ dias, onHecho, onCancelar }: EnVarios & { dias: number | n
 interface EnTodosProps<T> extends EnVarios {
   titulo: string
   ruta: string
+  cuerpo?: object
   listo: (respuesta: T) => string
   children: ReactNode
 }
 
 /** Algo que se hace a muchos de una vez: dice qué va a pasar y espera el sí. */
-function EnTodos<T>({ titulo, ruta, listo, children, onHecho, onCancelar }: EnTodosProps<T>) {
+function EnTodos<T>({
+  titulo,
+  ruta,
+  cuerpo = {},
+  listo,
+  children,
+  onHecho,
+  onCancelar,
+}: EnTodosProps<T>) {
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
 
   async function guardar() {
     setGuardando(true)
     try {
-      onHecho(listo(await api.post<T>(ruta, {})))
+      onHecho(listo(await api.post<T>(ruta, cuerpo)))
     } catch (e) {
       setError(primerMensaje(e))
       setGuardando(false)

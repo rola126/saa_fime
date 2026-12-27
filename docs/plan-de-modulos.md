@@ -82,6 +82,9 @@ tiene matrícula, que es quien tiene cuenta.
 **constancia de no adeudo** se vende y solo se ofrece a egresados. A quien causó baja se le hace la de **estudios parciales**: hasta
 qué semestre cursó y cuándo fue su última inscripción. Los activos tienen la de estudios, y los egresados la de terminación.
 
+**Bajas y reingresos** (27 de diciembre de 2026): el padrón ya dice quién se fue y quién volvió. Adeudos avisa a quién falta cobrárselo
+y deja la lista y el precio puestos; una persona la revisa y la carga.
+
 **Por confirmar:** si a los externos, que no tienen matrícula, también se les permite pagar en parcialidades, y si hay recargo
 por pagar tarde (hoy no).
 

@@ -193,7 +193,7 @@ a {
     display: flex;
     align-items: center;
     min-height: 2.75rem;
-    padding: 0 1rem;
+    padding: 0 0.8rem;
     text-decoration: none;
   }
 
@@ -2315,5 +2315,74 @@ label.casilla-linea {
 @media (prefers-reduced-motion: reduce) {
   .btn {
     transition: none;
+  }
+}
+
+/* --- Manual: el índice en columnas y una guía por pantalla --- */
+/* En el celular va en el menú; en la computadora, en la barra. */
+.barra .a-manual {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .barra .a-manual {
+    display: inline;
+  }
+
+  .menu .a-manual {
+    display: none;
+  }
+}
+
+.indice {
+  columns: 14rem;
+  margin-block: 1.5rem;
+  padding-block: 0.75rem;
+  border-block: 2px solid var(--azul);
+}
+
+.indice a {
+  display: flex;
+  break-inside: avoid;
+  align-items: center;
+  min-height: 38px;
+}
+
+.guia {
+  max-width: 44rem;
+  margin-block: 0 2rem;
+  scroll-margin-top: 1rem;
+}
+
+.guia li {
+  margin-block: 0.35rem;
+}
+
+@media print {
+  html,
+  body {
+    background: #fff;
+  }
+
+  .barra,
+  .menu,
+  .saltar,
+  .indice,
+  .contenido .btn {
+    display: none !important;
+  }
+
+  .marco .contenido {
+    padding: 0;
+  }
+
+  .guia,
+  .tabla-responsiva tr {
+    break-inside: avoid;
+  }
+
+  h2,
+  h3 {
+    break-after: avoid;
   }
 }

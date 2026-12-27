@@ -47,6 +47,9 @@ YA_NO_ES_ALUMNO = "Ya no es alumno"
 MOTIVOS_PARA_QUITAR = (YA_NO_ES_ALUMNO, "Pidió su baja", "Se cargó por error")
 # Al padrón del ciclo siguen llegando alumnos unas semanas después de que empieza.
 MESES_DE_INICIO = (1, 2, 3, 8, 9, 10)
+# Con qué palabra se llama ese cobro en el catálogo, y cómo quedó quien lo debe.
+CAMBIOS = {"baja": Alumno.Estado.BAJA, "reingreso": Alumno.Estado.ACTIVO}
+MEDIO_ANIO = timedelta(days=180)
 
 
 def por_cargar() -> str:
@@ -140,6 +143,10 @@ def resumen() -> dict:
         .values("nombre", "dias_para_pagar")
         .first(),
         "ya_no_son_alumnos": de_quien_ya_no_es_alumno().count(),
+        "sin_su_cobro": {
+            palabra: list(sin_su_cobro(palabra).values("matricula", "nombre"))
+            for palabra in CAMBIOS
+        },
         "cobros": cobros,
     }
 
@@ -379,6 +386,24 @@ def quitar_a_quien_ya_no_es_alumno(usuario) -> int:
     for adeudo in quitar:
         cancelar(adeudo, usuario, YA_NO_ES_ALUMNO)
     return len(quitar)
+
+
+def sin_su_cobro(palabra: str):
+    """Quien causó baja o reingresó en el último medio año y no tiene ese cobro.
+
+    También cuenta el de hasta medio año antes: la baja se paga al pedirla, y el padrón
+    lo dice después. Si se le quitó o condonó, alguien ya lo decidió.
+    """
+    suyo = Adeudo.objects.filter(
+        alumno=OuterRef("pk"),
+        concepto__nombre__icontains=palabra,
+        cargado__date__gte=OuterRef("cambio") - MEDIO_ANIO,
+    )
+    return Alumno.objects.filter(
+        ~Exists(suyo),
+        estado=CAMBIOS[palabra],
+        cambio__gt=timezone.localdate() - MEDIO_ANIO,
+    ).order_by("nombre")
 
 
 def cuotas_por_ciclo() -> tuple[list[str], list[tuple[Alumno, dict[str, str]]]]:

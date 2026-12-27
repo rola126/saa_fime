@@ -30,6 +30,7 @@ from .serializers import (
     CobroSerializer,
     CuentaSerializer,
     ElegidosSerializer,
+    MatriculasSerializer,
     NuevoAdeudoSerializer,
     PlazoSerializer,
     QuitarSerializer,
@@ -302,3 +303,19 @@ class AdeudoViewSet(viewsets.GenericViewSet):
         """Les quita la cuota del ciclo que ya no van a cursar."""
         n = adeudos.quitar_a_quien_ya_no_es_alumno(request.user)
         return Response({"quitados": n})
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path=f"no-les-toca/(?P<palabra>{'|'.join(adeudos.CAMBIOS)})",
+    )
+    def no_les_toca(self, request, palabra):
+        """A los que quedan no se les cobra la baja o el reingreso: ya no se avisa."""
+        entrada = MatriculasSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        # Solo los que vio quien lo decide, no otro que haya llegado después.
+        suyos = Alumno.objects.filter(
+            pk__in=adeudos.sin_su_cobro(palabra).values("pk"),
+            matricula__in=entrada.validated_data["matriculas"],
+        )
+        return Response({"quitados": suyos.update(cambio=None), "nombre": palabra})

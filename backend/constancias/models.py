@@ -362,6 +362,9 @@ class Alumno(models.Model):
         default=Estado.ACTIVO,
         help_text="Activo = aparece en el último padrón de estudiantes.",
     )
+    # El día que cambió de estado; vacío, sigue como llegó. Un activo que lo tiene es
+    # que reingresó. Sirve para cobrarlo (``pagos.adeudos.sin_su_cobro``).
+    cambio = models.DateField(null=True, editable=False)
     nombre_padron = models.CharField(
         max_length=200,
         blank=True,

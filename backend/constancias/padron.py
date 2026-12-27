@@ -20,6 +20,7 @@ import xlrd
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
+from django.utils import timezone
 
 from .models import Alumno, CargaPadron, Documento
 from .pdf import caracteres_no_imprimibles
@@ -312,6 +313,7 @@ def comparar(padron: Padron, reactivar: Collection[str] = ()) -> Comparacion:
             comparacion.reaparecen.append((alumno, alumno.estado))
             if fila.matricula in reactivar:
                 alumno.estado = Alumno.Estado.ACTIVO
+                alumno.cambio = timezone.localdate()
                 comparacion.reactivados.append(alumno)
                 reactivado = True
         if visibles or reactivado:
@@ -494,7 +496,15 @@ def cargar(
     cambiados = [a for a, _ in comparacion.cambios] + comparacion.silenciosos
     Alumno.objects.bulk_update(
         cambiados,
-        ["nombre", "nombre_padron", "correo", "semestre", "estatus", "estado"],
+        [
+            "nombre",
+            "nombre_padron",
+            "correo",
+            "semestre",
+            "estatus",
+            "estado",
+            "cambio",
+        ],
         batch_size=500,
     )
     con_terminacion = _con_terminacion()
@@ -504,7 +514,9 @@ def cargar(
         destinos.setdefault(destino, []).append(alumno.pk)
     for destino, ids in destinos.items():
         for i in range(0, len(ids), 500):
-            Alumno.objects.filter(pk__in=ids[i : i + 500]).update(estado=destino)
+            Alumno.objects.filter(pk__in=ids[i : i + 500]).update(
+                estado=destino, cambio=timezone.localdate()
+            )
     return CargaPadron.objects.create(
         usuario=usuario,
         archivo=archivo[:200],

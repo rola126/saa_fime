@@ -5,6 +5,10 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 
 ## En qué vamos (27 de diciembre de 2026)
 
+- **Cómo quiere seguir** (27 de diciembre de 2026): no está revisando paso por paso. Pidió **avanzar y dejarle un manual** de qué hace
+  cada sección y cómo se usa; si algo no le gusta, pide cambios. El manual está en el sistema (`/manual`, textos en
+  `frontend/src/manual.ts`): **se actualiza con cada cambio de una pantalla**.
+
 - **Hecho:** el cascarón (inicio, menú por módulos, usuarios, grupos, permisos, bitácora, entrada en dos pasos), Trámites y
   Mantenimiento (fallas).
 - **Ahora:** ya corre en una HP con Ubuntu Server de la red local de la persona, en lugar de su laptop: el
@@ -26,8 +30,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   debe cada persona, y se descuenta lo que de verdad depositó. Falta que diga si también los externos. Ya lo probó y pidió seguir mejorándolo: un examen se
   carga de una vez a los de una lista de matrículas, la ficha de la cuota sirve todo su plazo, no 72 horas, y caja valida
   **varios pagos juntos**, comparando cada uno con su ticket (el alumno dice al avisar qué día pagó). Hecho también el **estado de cuenta** en PDF, la **constancia de no adeudo** (se vende, solo a
-  egresados que no deben nada) y la de **estudios parciales** (solo a quien causó baja); falta su visto bueno y que revise sus textos y ponga
-  sus precios. **Lo demás espera a que esto quede.**
+  egresados que no deben nada) y la de **estudios parciales** (solo a quien causó baja): ya aprobó sus textos; falta que las encienda y ponga
+  sus precios. Y **bajas y reingresos**: al subir el padrón, Adeudos avisa a quién falta cobrárselo y deja la lista puesta; no se cobra solo. **Lo demás espera a que esto quede.**
 - El módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1), por pasos. Hecho el 1; lo probó y pidió seguir
   mejorándolo: conceptos y precios, fichas, y validar o anular a mano. El alumno avisa desde su celular, sin cuenta, con
   el QR o el código de su ficha (`/avisar`): escribe la clave de rastreo de su SPEI o sube la foto de su ticket, marcado con
@@ -86,7 +90,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 
 ## Lo que pidió la persona
 
-- **Ir paso a paso.** Un módulo a la vez; enseñárselo y esperar su visto bueno antes del siguiente.
+- **Ir paso a paso**, un módulo a la vez, pero sin esperar su visto bueno para seguir (lo cambió el 27 de diciembre de 2026): se le
+  dice qué se hizo y queda en el manual. A producción nada pasa sin que lo diga.
 - Respuestas en español, sencillas y breves, sin tecnicismos.
 - Interfaz moderna, que no se vea fea ni sea difícil. El estilo es el de su **portal de pagos** (`servicios_alumnos-_fime`):
   un circuito eléctrico en azul marino, dorado y gris, con bordes de 2 px, sin sombras ni tarjetas.
@@ -122,6 +127,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 | Laptop, Railway y Hostinger | `docs/plan-de-despliegue.md`, `docs/despliegue-vps.md`, `docs/despliegue-railway.md` |
 | Receta para agregar un módulo, y todo lo demás | `README.md` |
 | Catálogo de módulos | `backend/acceso/modulos.py` y `frontend/src/modulos.ts` |
+| Manual para quien usa el sistema | `frontend/src/manual.ts` y `frontend/src/pages/Manual.tsx` |
 | Permisos | `PermisosBase` en `backend/constancias/models.py` |
 | Un módulo pequeño para copiar su forma | `backend/mantenimiento/` y `frontend/src/pages/Mantenimiento.tsx` |
 

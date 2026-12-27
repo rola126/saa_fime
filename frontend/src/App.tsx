@@ -29,6 +29,7 @@ import Docentes from './pages/Docentes'
 import Equipos from './pages/Equipos'
 import GruposEscolares from './pages/GruposEscolares'
 import Mantenimiento from './pages/Mantenimiento'
+import Manual from './pages/Manual'
 import Materias from './pages/Materias'
 import Pagos from './pages/Pagos'
 import Proveedores from './pages/Proveedores'
@@ -50,6 +51,7 @@ export default function App() {
           <Route path="/servicios" element={<Servicios />} />
           <Route element={<Layout />}>
             <Route index element={<Inicio />} />
+            <Route path="manual" element={<Manual />} />
             <Route path="documentos" element={<Lista />} />
             <Route path="emitir" element={<Emitir />} />
             <Route path="documento/:folio" element={<Detalle />} />

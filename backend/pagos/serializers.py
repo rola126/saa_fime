@@ -319,6 +319,14 @@ class AVariosSerializer(ConDetalleSerializer):
     matriculas = serializers.CharField(max_length=30_000)
 
 
+class MatriculasSerializer(serializers.Serializer):
+    """De quiénes se decide algo."""
+
+    matriculas = serializers.ListField(
+        child=serializers.CharField(max_length=20), allow_empty=False, max_length=5000
+    )
+
+
 class NuevoAdeudoSerializer(ConDetalleSerializer):
     """El cobro de un alumno; sin monto, el del catálogo."""
 

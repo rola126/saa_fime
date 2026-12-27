@@ -17,6 +17,10 @@ la base y no se apagan.
 **Inicio** junta lo pendiente de los módulos de cada quien: documentos sin pagar, fallas abiertas, solicitudes en línea,
 fichas por pagar y compras por autorizar.
 
+**Manual** (`/manual`, arriba a la derecha) dice qué hace cada sección y cómo se usa. A cada quien le salen solo las suyas; al
+administrador, además, qué dejar listo antes de un ciclo y qué permisos darle a cada persona. Se puede imprimir o guardar en PDF. Sus
+textos están en `frontend/src/manual.ts`, uno por cada pantalla del menú: una prueba exige que no falte ninguno.
+
 **Hacia dónde va.** Todo lo de la facultad que la UAdeC no tiene ya en sus sistemas: extracurriculares, el horario,
 docentes, insumos, cursos y badges. Cada parte llegará como un módulo; **todavía no están hechos** (el orden, en
 [docs/plan-de-modulos.md](docs/plan-de-modulos.md)).
@@ -372,7 +376,7 @@ Un documento «No pagado» o cancelado no se puede enviar por ningún medio.
 
 **Agregar un módulo** (programación): su app de Django en `INSTALLED_APPS`; su renglón en `backend/acceso/modulos.py`
 (nombre, rutas de la API y permisos); un campo por permiso en `PermisosBase` (el primero `usa_<clave>`, con
-`default=False`) y su migración; y sus pantallas en `frontend/src/modulos.ts` y `App.tsx`. El candado de la API, el menú y
+`default=False`) y su migración; sus pantallas en `frontend/src/modulos.ts` y `App.tsx`, y su guía en `frontend/src/manual.ts`. El candado de la API, el menú y
 las pantallas de Módulos, Grupos y Usuarios lo toman de ahí. Llega apagado.
 
 ### Panel `/admin/`
@@ -543,6 +547,10 @@ La **cuota interna** es el concepto marcado «Todos la pagan cada ciclo»:
   que deben sí pueden, y también lo que ya se les había hecho. Con el módulo de Pagos apagado no estorba.
 - Si al actualizar el padrón alguien deja de estar activo, Adeudos avisa y con un botón se les quita la cuota del ciclo que ya no
   van a cursar; la de los que sí cursaron la siguen debiendo.
+- **Bajas y reingresos:** el sistema anota qué día cambió de estado cada alumno (al subir el padrón, al clasificarlo o a mano). A quien
+  causó baja o reingresó en el último medio año y no se le ha cobrado, Adeudos lo avisa a quien carga: «Cobrar la baja» abre «Cobrar a
+  varios» con esos alumnos y su precio ya puestos, para revisarlos antes, y «No les toca» quita el aviso. El concepto se reconoce por su
+  nombre (que diga «baja» o «reingreso»). No se cobra solo, porque salir del padrón no siempre es un trámite de baja.
 - **Histórico:** la cuenta de cada alumno dice qué día pagó cada ciclo, y «Descargar qué ciclos ha pagado cada quien» da un Excel con
   un renglón por alumno y una columna por ciclo (pagada, debe, condonada o por qué se le quitó).
 
@@ -796,6 +804,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/pagos/adeudos/{id}/condonar/` | **Solo admin**: se le perdona, con `motivo` |
 | `POST /api/pagos/adeudos/plazo/` | **Quien pone el plazo** (el secretario administrativo): los `dias` para pagar la cuota, de 0 a 180 |
 | `POST /api/pagos/adeudos/ya-no-son-alumnos/` | **Quien carga adeudos**: quita la cuota del ciclo que ya no van a cursar los que el padrón no tiene activos |
+| `POST /api/pagos/adeudos/no-les-toca/{baja\|reingreso}/` | **Quien carga adeudos**: a esos alumnos (`matriculas`) no se les cobra la baja o el reingreso, y ya no se avisa |
 | `GET/POST /api/pagos/adeudos/a-todos/` | **Quien carga adeudos** (verlo, todos): a cuántos activos les falta ese `concepto` de ese `semestre`; con POST, se les carga |
 | `POST /api/pagos/adeudos/a-varios/`, `POST …/a-varios/vista-previa/` | **Quien carga adeudos**: ese `concepto` de ese `semestre`, con su `detalle`, a los de una lista (`matriculas`, texto pegado); la vista previa dice a quiénes, sin cargar nada |
 | `GET /api/pagos/adeudos/machote/`, `POST …/importar/` | El Excel vacío, y **quien carga adeudos** lo sube lleno (`archivo`, 5 MB) |

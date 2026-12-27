@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Adeudo, Cuenta, CuentaDetalle, Perfil, ResumenAdeudos } from '../api/types'
 import Avisos from '../components/administracion/Avisos'
 import Adeudos from '../pages/Adeudos'
@@ -32,6 +32,7 @@ const RESUMEN: ResumenAdeudos = {
   al_corriente: 0,
   sin_revisar: 2,
   ya_no_son_alumnos: 0,
+  sin_su_cobro: { baja: [], reingreso: [] },
   cuota: { nombre: 'Cuota interna', dias_para_pagar: null },
   cobros: [
     {
@@ -213,6 +214,60 @@ it('un examen se carga a los de una lista, después de ver quiénes son', async 
   expect(pedidas.findLast((p) => p.metodo !== 'GET')).toMatchObject({
     ruta: '/adeudos/a-varios/',
     cuerpo: { concepto: '2', semestre: '2027-1', detalle: 'Física', matriculas: '25059813' },
+  })
+})
+
+describe('quien causó baja o reingresó y no se le ha cobrado', () => {
+  const LUIS = { matricula: '25059813', nombre: 'LUIS GIL' }
+  const EVA = { matricula: '01234567', nombre: 'EVA RÍOS' }
+  const BAJA = { ...QUINTA, id: 4, nombre: 'Baja', precio: '300.00' }
+
+  it('se cobra con la lista ya puesta, y se puede quitar a alguien', async () => {
+    conceptos = [...CONCEPTOS, BAJA]
+    resumen = { ...RESUMEN, sin_su_cobro: { baja: [EVA, LUIS], reingreso: [] } }
+    abrir()
+    expect(await screen.findByText(/2 alumnos causaron baja y no se les ha cobrado/)).toBeVisible()
+    expect(screen.queryByText(/reingres(ó|aron) y no/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cobrar la baja' }))
+    const panel = within(screen.getByRole('dialog'))
+    expect(panel.getByLabelText('Qué se cobra')).toHaveDisplayValue('Baja, $300.00')
+    expect(panel.getByLabelText('Matrículas')).toHaveValue('01234567 EVA RÍOS\n25059813 LUIS GIL')
+    fireEvent.click(panel.getByRole('button', { name: 'Ver a quiénes' }))
+    fireEvent.click(await panel.findByRole('button', { name: 'Cargar a 1 alumno' }))
+    await waitFor(() =>
+      expect(pedidas.findLast((p) => p.metodo !== 'GET')).toMatchObject({
+        ruta: '/adeudos/a-varios/',
+        cuerpo: { concepto: '4', matriculas: '01234567 EVA RÍOS\n25059813 LUIS GIL' },
+      }),
+    )
+    // abierto a mano, empieza vacío
+    fireEvent.click(await screen.findByRole('button', { name: 'Cobrar a varios' }))
+    expect(within(screen.getByRole('dialog')).getByLabelText('Qué se cobra')).toHaveValue('')
+  })
+
+  it('sin su precio dice qué falta; y si no le toca, ya no se avisa', async () => {
+    resumen = { ...RESUMEN, sin_su_cobro: { baja: [], reingreso: [LUIS] } }
+    abrir()
+    expect(await screen.findByText(/^LUIS GIL reingresó y no se le ha cobrado/)).toHaveTextContent(
+      'Falta su precio en Conceptos y precios.',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'No le toca' }))
+    const panel = within(screen.getByRole('dialog', { name: 'No cobrar el reingreso' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() =>
+      expect(pedidas.findLast((p) => p.metodo !== 'GET')).toMatchObject({
+        ruta: '/adeudos/no-les-toca/reingreso/',
+        cuerpo: { matriculas: ['25059813'] },
+      }),
+    )
+  })
+
+  it('a quien no carga adeudos no se le pide nada', async () => {
+    perfil = permisos(false)
+    resumen = { ...RESUMEN, sin_su_cobro: { baja: [EVA], reingreso: [] } }
+    abrir()
+    await screen.findByText('nos deben')
+    expect(screen.queryByText(/causó baja/)).not.toBeInTheDocument()
   })
 })
 

@@ -24,6 +24,7 @@ export default function Layout() {
   const actual = areas.find((area) => area.clave === suya?.clave)
   // Lo que no sale en su menú tampoco se abre escribiendo la dirección.
   const enlace = suya?.enlaces.find((e) => ruta.startsWith(e.a))
+  const manual = `/manual${enlace ? `#${enlace.a}` : ''}`
   const sinPermiso = !actual || (enlace && !actual.enlaces.includes(enlace))
 
   return (
@@ -50,6 +51,9 @@ export default function Layout() {
             ))}
           </nav>
           <span className="usuario">{perfil.username}</span>
+          <Link className="a-manual" to={manual}>
+            Manual
+          </Link>
           <button className="btn secundario pequeno" onClick={salir}>
             Salir
           </button>
@@ -92,6 +96,9 @@ export default function Layout() {
               )}
             </div>
           ))}
+          <Link className="a-manual" to={manual}>
+            Manual
+          </Link>
         </nav>
         {/* Si al reingresar es otra persona, no hereda lo que había en pantalla. */}
         <main

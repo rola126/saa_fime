@@ -17,6 +17,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Count, Max, Q
 from django.http import HttpResponse
+from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
@@ -984,7 +985,11 @@ class AlumnoViewSet(
 
     def perform_update(self, serializer):
         """Deja constancia de quién cambió el estado de un alumno."""
+        antes = serializer.instance.estado
         alumno = serializer.save()
+        if alumno.estado != antes:
+            alumno.cambio = timezone.localdate()
+            alumno.save(update_fields=["cambio"])
         logger.info(
             "Alumno %s pasó a «%s» por %s",
             alumno.matricula,
@@ -999,10 +1004,11 @@ class AlumnoViewSet(
         entrada.is_valid(raise_exception=True)
         ids, estado = entrada.validated_data["ids"], entrada.validated_data["estado"]
         # Solo se reclasifica a quien ya no es activo: para activar a alguien, a mano.
+        # El que ya estaba así no cambia de fecha.
         cambiados = Alumno.objects.filter(pk__in=ids).exclude(
-            estado=Alumno.Estado.ACTIVO
+            estado__in=[Alumno.Estado.ACTIVO, estado]
         )
-        total = cambiados.update(estado=estado)
+        total = cambiados.update(estado=estado, cambio=timezone.localdate())
         logger.info("%s alumnos pasaron a «%s» por %s", total, estado, request.user)
         return Response({"actualizados": total})
 

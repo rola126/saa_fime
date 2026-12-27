@@ -1,10 +1,12 @@
 import io
+from datetime import timedelta
 from pathlib import Path
 
 import openpyxl
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
 
 from constancias import padron
 from constancias.models import (
@@ -361,6 +363,23 @@ class CargaTest(TestCase):
         self.assertEqual(alumno.estado, E.EGRESADO)
         self.assertEqual((alumno.semestre, alumno.correo), (9, "nuevo@uadec.edu.mx"))
 
+    def test_se_anota_que_dia_cambio_de_estado(self):
+        """De ahí sale a quién falta cobrarle la baja o el reingreso."""
+
+        def cambios():
+            return dict(Alumno.objects.values_list("matricula", "cambio"))
+
+        hoy = timezone.localdate()
+        self.cargar([fila(1), fila(2)])
+        self.assertEqual(set(cambios().values()), {None})  # nuevos: no reingresan
+        self.cargar([fila(1)])
+        self.assertEqual(cambios(), {"20000001": None, "20000002": hoy})
+        Alumno.objects.update(cambio=None)
+        self.cargar([fila(1), fila(2)])  # reaparece, pero nadie lo reactivó
+        self.assertEqual(set(cambios().values()), {None})
+        self.cargar([fila(1), fila(2)], reactivar=["20000002"])
+        self.assertEqual(cambios(), {"20000001": None, "20000002": hoy})
+
     def test_reactivar_solo_vale_para_quien_reaparece_siendo_inactivo(self):
         self.padron_y_se_van("bajas")
         # 20000003 no viene en el archivo; 20000001 ya está activo; 99999999 no existe
@@ -665,6 +684,25 @@ class PadronApiTest(SinLimites, GestionBase):
         self.assertEqual(r.data["actualizados"], 2)  # el activo no se toca
         self.assertEqual(self.api("get", "/alumnos/resumen/").data["bajas"], 2)
         self.assertEqual(Alumno.objects.get(matricula="20000001").estado, E.ACTIVO)
+
+    def test_a_mano_tambien_se_anota_el_dia_y_solo_si_de_verdad_cambio(self):
+        self.cargar([fila(1), fila(2)])
+        a, b = Alumno.objects.order_by("matricula")
+        ayer = timezone.localdate() - timedelta(days=1)
+
+        def dia(alumno):
+            return Alumno.objects.values_list("cambio", flat=True).get(pk=alumno.pk)
+
+        self.api("patch", f"/alumnos/{a.pk}/", {"estado": "activo"})
+        self.assertIsNone(dia(a))
+        self.api("patch", f"/alumnos/{a.pk}/", {"estado": "baja"})
+        self.assertEqual(dia(a), timezone.localdate())
+        Alumno.objects.update(estado="baja", cambio=ayer)
+        datos = {"ids": [a.pk, b.pk], "estado": "baja"}
+        r = self.api("post", "/alumnos/clasificar/", datos)
+        self.assertEqual((r.data["actualizados"], dia(a)), (0, ayer))
+        self.api("post", "/alumnos/clasificar/", {**datos, "estado": "egresado"})
+        self.assertEqual(dia(b), timezone.localdate())
 
     def test_clasificar_no_activa_a_nadie_y_valida_lo_que_recibe(self):
         self.prueba_con_alumnos()

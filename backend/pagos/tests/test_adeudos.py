@@ -716,6 +716,53 @@ class AdeudosTest(BaseDePagos):
         with self.el(2027, 6):
             self.assertEqual(self.resumen()["ya_no_son_alumnos"], 0)
 
+    def test_avisa_a_quien_falta_cobrarle_la_baja_o_el_reingreso(self):
+        baja = Concepto.objects.create(
+            clave=3, nombre="Trámite de Baja", precio=Decimal(300), en_cuenta=True
+        )
+        hoy = timezone.localdate()
+
+        def faltan():
+            return {
+                palabra: [a["matricula"] for a in suyos]
+                for palabra, suyos in self.resumen()["sin_su_cobro"].items()
+            }
+
+        # quien causó baja antes de llevarlo aquí, y quien sigue como llegó, no salen
+        self.assertEqual(faltan(), {"baja": [], "reingreso": []})
+        Alumno.objects.update(cambio=hoy)
+        todos = {"baja": ["01234567"], "reingreso": ["25059812", "25059813"]}
+        self.assertEqual(faltan(), todos)
+        Alumno.objects.update(cambio=hoy - timedelta(days=180))
+        self.assertEqual(faltan(), {"baja": [], "reingreso": []})
+        Alumno.objects.update(cambio=hoy)
+
+        # ya cobrada, deja de salir, aunque se cargara antes de que lo dijera el padrón
+        self.cargar("01234567", concepto=self.quinta)
+        self.assertEqual(faltan(), todos)
+        self.cargar("01234567", concepto=baja)
+        self.assertEqual(faltan()["baja"], [])
+        suya = Adeudo.objects.filter(concepto=baja)
+        suya.update(cargado=timezone.now() - timedelta(days=150))
+        self.assertEqual(faltan()["baja"], [])
+        # se la hacen aunque ya no sea alumno
+        self.assertEqual(self.hacer_ficha(*suya, matricula="01234567").status_code, 201)
+        # la de otra vez que se fue no cuenta
+        suya.update(cargado=timezone.now() - timedelta(days=400))
+        self.assertEqual(faltan()["baja"], ["01234567"])
+
+        # a quien no le toca, ya no se avisa: solo de los que se dijo, y con permiso
+        ruta = f"{ADEUDOS}no-les-toca/reingreso/"
+        suyos = {"matriculas": ["25059812", "01234567"]}
+        self.assertEqual(self.poner(ruta, self.sec, **suyos).status_code, 403)
+        self.assertEqual(self.poner(ruta).status_code, 400)
+        self.assertEqual(self.poner(f"{ADEUDOS}no-les-toca/x/").status_code, 404)
+        self.assertEqual(self.poner(ruta, **suyos).data["quitados"], 1)
+        self.assertEqual(faltan(), {"baja": ["01234567"], "reingreso": ["25059813"]})
+        evento = Evento.objects.first()
+        self.assertEqual(evento.accion, "Decidió no cobrar una baja o un reingreso")
+        self.assertIn("25059812", evento.detalle)
+
     def dias(self, dias, usuario=None):
         """El plazo que pone el secretario administrativo."""
         if usuario is None:

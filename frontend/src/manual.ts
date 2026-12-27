@@ -1,0 +1,423 @@
+/** Qué hace una sección y cómo se usa. */
+export interface Guia {
+  para: string
+  pasos: string[]
+  /** Lo que conviene saber antes de que pase. */
+  saber?: string[]
+}
+
+/**
+ * El manual: una guía por cada pantalla del menú, con su misma ruta que en `modulos.ts`.
+ * Hay una prueba que lo exige: una pantalla nueva llega con la suya.
+ */
+export const GUIAS: Record<string, Guia> = {
+  '/': {
+    para: 'Lo que tienes pendiente hoy, en una sola pantalla.',
+    pasos: [
+      'Cada número es algo que falta atender: documentos sin pagar, pagos por validar, fallas abiertas, compras por autorizar.',
+      'Toca un número y te lleva a su lista.',
+    ],
+    saber: ['Se actualiza solo cada minuto. Cada quien ve nada más lo de sus módulos.'],
+  },
+  '/documentos': {
+    para: 'Todos los documentos que se han hecho, para buscarlos, entregarlos o cancelarlos.',
+    pasos: [
+      'Búscalo por nombre, matrícula, folio o código. Puedes filtrar por tipo y por pago.',
+      'Ábrelo con su folio. Ahí está su PDF, su pago y cómo enviarlo por correo o WhatsApp.',
+      'Si no está pagado, usa «Hacer su ficha de pago»: ya trae al alumno y el documento. Al validarse el pago, el documento se libera solo.',
+      'Si salió con un error, «Cancelar documento» y luego «Hacer otro con estos datos», sin volver a capturar.',
+    ],
+    saber: [
+      'Un documento «No pagado» no se puede descargar ni enviar. Con beca o sin costo, sí.',
+      'Lo ya hecho no se edita ni se borra: se cancela y queda registrado.',
+    ],
+  },
+  '/emitir': {
+    para: 'Hacer una constancia u otro documento.',
+    pasos: [
+      'Elige el documento y escribe la matrícula: el nombre y lo que trae el padrón salen solos. Los de un empleado piden su expediente.',
+      'Llena lo que falte y di si ya pagó, si falta o si es beca.',
+      '«Revisar la hoja» te enseña cómo va a quedar.',
+      'Si está bien, «Generar documento».',
+    ],
+    saber: [
+      'Con una cuota interna vencida no se le puede hacer ningún documento hasta que la pague.',
+      'Si al alumno ya se le hizo uno igual en los últimos 30 días, te avisa.',
+      'La de no adeudo es solo para egresados que no deben nada; la de estudios parciales, solo para quien causó baja.',
+    ],
+  },
+  '/reportes': {
+    para: 'Cuántos documentos se han hecho, de qué tipo, de qué carrera y quién los hizo.',
+    pasos: [
+      'Elige las fechas, o un atajo: este mes, el mes anterior, este año.',
+      'Si quieres, escoge un solo tipo de documento.',
+      '«Descargar Excel» baja los totales y la lista completa.',
+    ],
+    saber: ['Aquí no hay dinero. Lo cobrado está en Pagos, Corte de caja.'],
+  },
+  '/administracion/tipos': {
+    para: 'Qué documentos se pueden hacer, qué dicen y con qué reglas.',
+    pasos: [
+      'Los interruptores dicen si se puede hacer, si lleva pago, si se pide en línea y para quién es: alumnos, egresados o bajas.',
+      '«Texto y campos» cambia lo que dice la hoja y lo que se pregunta al hacerla, con vista previa.',
+      '«Configurar» cambia su nombre, su folio y quién lo firma.',
+      '«Nuevo documento» crea otro, en blanco o copiando uno. Nace apagado: enciéndelo cuando esté listo.',
+    ],
+    saber: ['Un cambio vale para los que se hagan desde ese momento. Los ya hechos no cambian.'],
+  },
+  '/administracion/vacaciones': {
+    para: 'Los periodos vacacionales que salen en las constancias.',
+    pasos: ['Agrega el primer y el último día.', 'Valídalo: solo los validados salen en la hoja.'],
+  },
+  '/administracion/puestos': {
+    para: 'Quién firma los documentos.',
+    pasos: [
+      'Escribe el nombre de quien ocupa cada puesto.',
+      'Si cambia la persona, cámbiala aquí: sale en los documentos que se hagan desde entonces.',
+      'Qué puesto firma cada documento se elige en Tipos de documento.',
+    ],
+  },
+  '/mantenimiento': {
+    para: 'Reportar lo que no funciona en las instalaciones y seguirlo hasta que se arregle.',
+    pasos: [
+      '«Reportar una falla»: qué es, dónde y si es urgente.',
+      'Quien reporta ve en qué va lo suyo. Quien atiende ve las de todos.',
+      'Quien atiende la abre y registra cada avance, con su costo si lo hubo.',
+      'Para terminarla o descartarla hay que escribir qué se hizo o por qué.',
+    ],
+    saber: ['Primero salen las urgentes y las más antiguas.'],
+  },
+  '/equipos': {
+    para: 'Qué equipo hay en cada taller, si sirve y cuánto ha costado repararlo.',
+    pasos: [
+      'Agrega el equipo con su taller. Lo demás es opcional.',
+      'Si algo falla, ábrelo y usa «Reportar una falla».',
+      'Sale «Por reparar» mientras tenga una falla abierta: no se marca aparte.',
+      'Si ya no se usa, «Dar de baja» con su motivo.',
+    ],
+    saber: ['El inventario oficial y sus responsables los sigue llevando Activo Fijo.'],
+  },
+  '/pagos': {
+    para: 'Hacer las fichas con las que se paga y validar que ya se pagaron.',
+    pasos: [
+      '«Nueva ficha»: escribe la matrícula, o el nombre si es alguien de fuera, y elige uno o varios servicios.',
+      'Imprímela, o «Mandarle su enlace» por WhatsApp o correo.',
+      'Quien paga avisa desde su celular con el código de la ficha. También puedes anotar su aviso tú, en ventanilla.',
+      'Caja abre «Por validar», compara con el ticket o la clave de rastreo y valida. «Validar varios» sirve cuando son muchos.',
+      'Si no cuadra, se rechaza con un motivo: el alumno lo lee y avisa otra vez.',
+      'Guarda ahí el recibo oficial de la Universidad: su número y su PDF. «Sin recibo» dice cuáles faltan.',
+    ],
+    saber: [
+      'La ficha vence a las 72 horas. La de la cuota interna sirve todo su plazo.',
+      'Cuotas, exámenes, bajas y reingresos se cobran desde Adeudos, no con una ficha suelta.',
+      'Validar no es conciliar: validar es que alguien revisó que se pagó; conciliar, que el dinero ya está en el banco.',
+      'Una validación equivocada se anula con su motivo. No se borra.',
+    ],
+  },
+  '/adeudos': {
+    para: 'Lo que debe cada alumno de cada ciclo, y cobrárselo.',
+    pasos: [
+      'La cuota interna se carga sola a todos los activos al empezar enero y agosto.',
+      '«Cobrar a varios» carga lo mismo a todos o a los de una lista de matrículas, como una quinta oportunidad. Antes de guardar dice a quiénes y cuánto suma.',
+      'Para uno solo, búscalo, abre su cuenta y usa «Cargarle algo».',
+      'Si alguien causó baja o reingresó y no se le ha cobrado, sale un aviso. «Cobrar la baja» ya trae la lista puesta; «No le toca» quita el aviso.',
+      'Para cobrar, en su cuenta marca qué va a pagar y «Hacer su ficha». Al validarse el pago queda pagado solo.',
+      '«Abrir su estado de cuenta» da la hoja en PDF con lo que debe y lo que ha pagado.',
+    ],
+    saber: [
+      'Lo que deben de antes se carga a mano o desde Excel. Al terminar, «Ya cargué a todos los que deben» pone a los demás al corriente.',
+      'Pasado el plazo, a quien deba la cuota no se le da otro servicio. Los días los pone el secretario administrativo aquí mismo.',
+      'Quitar es para lo que no debía. Condonar, perdonar lo que sí debe, solo lo hace el administrador.',
+      'Si un precio sube, lo que ya se debía vale igual.',
+    ],
+  },
+  '/conciliacion': {
+    para: 'Comparar lo que se cobró y se pagó con lo que de verdad pasó en la cuenta del banco.',
+    pasos: [
+      'Baja del banco los movimientos en Excel o texto (el PDF no sirve) y súbelos aquí.',
+      'En «Lo que entró» el sistema propone de quién es cada depósito. Si es suyo, «Conciliar»; si no, busca de quién es.',
+      'En «Lo que salió», cada salida se liga con el pago de una orden de compra.',
+      '«Solo validados» son los pagos que alguien revisó pero todavía no aparecen en el banco.',
+    ],
+    saber: [
+      'Puedes subir las mismas fechas varias veces: no se repite nada.',
+      'Una conciliación equivocada se deshace, y la ficha sigue validada.',
+    ],
+  },
+  '/corte': {
+    para: 'Cuánto se cobró en un periodo, para caja y contabilidad.',
+    pasos: [
+      'Elige las fechas.',
+      'Sale por concepto, por quién pagó, por mes y por día, con lo conciliado aparte de lo solo validado.',
+    ],
+    saber: ['Cuenta la fecha del depósito, no la del día en que se validó.'],
+  },
+  '/administracion/conceptos': {
+    para: 'Lo que se cobra, cuánto cuesta y a quién.',
+    pasos: [
+      'Arriba se proponen los que faltan, como cuota interna, baja o reingreso: solo escribe su precio.',
+      '«Nuevo concepto» agrega otro. Di a quién se le cobra: alumnos, exalumnos o externos.',
+      'Marca «Todos la pagan cada ciclo» solo en la cuota interna.',
+      'Marca «Se puede pagar en parcialidades» en los que lo permitan.',
+    ],
+    saber: [
+      'Si un precio va a subir, cámbialo antes de que empiece el ciclo.',
+      'Lo que ya no se cobra se apaga, no se borra.',
+    ],
+  },
+  '/solicitudes': {
+    para: 'Atender lo que piden los alumnos desde su página y darles su código para entrar.',
+    pasos: [
+      'Abre una solicitud y usa «Hacer el documento»: ya viene lleno. Revisa la hoja y genérala.',
+      'Si no se puede, recházala con un motivo: el alumno lo lee en su página.',
+      '«Dar su código a un alumno» sirve para crear su contraseña o cambiarla si la olvidó. Revisa antes su credencial.',
+      '«Hojas de códigos» saca los papelitos de toda una carrera, para repartirlos.',
+    ],
+    saber: [
+      'Con el código se entra a esa cuenta: entrégalo en mano. El de ventanilla dura 30 minutos; el de las hojas, 15 días.',
+    ],
+  },
+  '/requisiciones': {
+    para: 'Pedir lo que tu área necesita y saber en qué va.',
+    pasos: [
+      '«Pedir una compra»: para qué se necesita, qué y cuánto.',
+      'Ahí mismo ves si ya se hizo la orden, si se autorizó y si ya se pidió.',
+      'Cuando llegue, ábrela y confirma cuánto llegó. Puedes poner fotos.',
+      'Si ya no hace falta, ciérrala con su motivo.',
+    ],
+    saber: ['Quien solo pide no ve costos ni lo que piden otros.'],
+  },
+  '/compras': {
+    para: 'Las órdenes de compra, desde que se hacen hasta que se pagan.',
+    pasos: [
+      'Quien compra hace la orden, desde una solicitud o con «Nueva orden»: proveedor, qué, cuánto y su costo sin IVA.',
+      'Otra persona la autoriza. Esa autorización vale para pedirla y para pagarla.',
+      'Se manda su hoja en PDF al proveedor y se marca como pedida.',
+      'Al llegar se confirma producto por producto, aunque llegue en partes.',
+      'Se guarda la factura (su XML y su PDF) y su comprobante de vigencia del SAT.',
+      'Se registra el pago con su comprobante. Si la factura se paga después, se guarda también el complemento que manda el proveedor.',
+    ],
+    saber: [
+      'Nadie autoriza lo que pidió, hizo o cambió, salvo el administrador.',
+      'Si se paga antes de que llegue la factura, queda en «Sin factura» hasta guardarla.',
+      'Las listas de arriba dicen qué le falta a cada orden.',
+    ],
+  },
+  '/productos': {
+    para: 'Todo lo que se vende y lo que se compra, en una sola lista.',
+    pasos: [
+      'Cada cosa dice si se vende, si se compra o las dos.',
+      'Ábrela para ver su número de parte, a quién se le ha comprado y a cuánto.',
+    ],
+    saber: [
+      'Lo que se escribe por primera vez en una orden se agrega solo.',
+      'Lo que se vende es lo mismo que en Conceptos y precios.',
+    ],
+  },
+  '/proveedores': {
+    para: 'A quién se le compra, con sus datos.',
+    pasos: [
+      'Agrégalo aquí, o escríbelo en una orden y se registra solo.',
+      'Completa su RFC, teléfono y correo: salen en la hoja que se le manda.',
+    ],
+  },
+  '/grupos': {
+    para: 'Los grupos del semestre, con sus materias y quién da cada una.',
+    pasos: [
+      '«Abrir grupos»: elige la carrera y escribe qué grupos hay en cada semestre, separados por comas.',
+      'Se abren ya con sus materias. Si hay optativas, pregunta cuáles llevan.',
+      'Abre un grupo y elige quién da cada materia: se guarda solo.',
+    ],
+    saber: ['El horario, con días, horas y salones, todavía no está.'],
+  },
+  '/docentes': {
+    para: 'Qué da cada docente en el semestre y cuántas horas suma.',
+    pasos: ['Elige el semestre y busca por nombre.'],
+    saber: ['Los docentes salen de Personas, Empleados.'],
+  },
+  '/materias': {
+    para: 'Las materias de cada plan de estudios.',
+    pasos: [
+      'Elige la carrera y el plan.',
+      'Cárgalas desde Excel, con el formato de la Facultad o el machote, o una por una con «Agregar materia».',
+      'Marca las optativas.',
+    ],
+    saber: ['Cambiar el plan no cambia los grupos que ya se abrieron.'],
+  },
+  '/administracion/alumnos': {
+    para: 'El padrón: quién es alumno, quién egresó y quién causó baja.',
+    pasos: [
+      '«Actualizar padrón» sube el Excel completo del sistema escolar.',
+      'Antes de guardar dice quiénes son nuevos, quiénes cambian y quiénes ya no vienen.',
+      'A los que ya no vienen, márcalos como egresados o bajas: ahí mismo o después, uno por uno o varios juntos.',
+      'Si alguien que se había ido vuelve a venir, márcalo para reactivarlo: es un reingreso.',
+    ],
+    saber: [
+      'Mantenlo al día: de aquí salen la cuota de cada ciclo, las bajas y los reingresos por cobrar.',
+      'Sube siempre la lista completa, no solo los nuevos.',
+      'Nadie se borra: sus documentos y sus pagos se conservan.',
+    ],
+  },
+  '/administracion/empleados': {
+    para: 'Los trabajadores: para sus constancias y para elegir docentes.',
+    pasos: [
+      '«Descargar machote», llénalo y súbelo.',
+      'Para corregir a uno, vuelve a subir su renglón: se actualiza por su expediente.',
+    ],
+  },
+  '/administracion/carreras': {
+    para: 'Las carreras y sus planes de estudio.',
+    pasos: [
+      'Agrega una carrera o un plan, con cuántos semestres dura.',
+      'Apaga un plan solo cuando ya no tenga alumnos en curso.',
+    ],
+  },
+  '/administracion/modulos': {
+    para: 'Encender y apagar las partes del sistema.',
+    pasos: ['Cada módulo tiene su interruptor. Apagado, desaparece del menú de todos.'],
+    saber: ['Apagarlo no borra nada: al encenderlo vuelve como estaba.'],
+  },
+  '/administracion/usuarios': {
+    para: 'Quién entra al sistema y qué puede hacer.',
+    pasos: [
+      '«Nuevo usuario»: su nombre de usuario, una contraseña inicial y su grupo.',
+      'Una cuenta nueva no puede nada hasta que le des un grupo o le marques un permiso.',
+      'En «Editar» puedes darle o quitarle algo a esa sola persona, aunque lo dé su grupo.',
+      'Si alguien cambió de celular, «Quitar su app de códigos»: la configura al volver a entrar.',
+      'Si alguien se va, apaga su cuenta. Lo que hizo se conserva.',
+    ],
+  },
+  '/administracion/grupos': {
+    para: 'Permisos iguales para varias personas, como las secretarias.',
+    pasos: [
+      'Crea el grupo y marca lo que puede hacer en cada módulo.',
+      'En Usuarios eliges quién está en él.',
+    ],
+    saber: ['Si cambias el grupo, cambia para todos los que están en él.'],
+  },
+  '/administracion/bitacora': {
+    para: 'Quién entró y qué cambió, con fecha y hora.',
+    pasos: ['Busca por persona, por folio o por lo que se hizo.'],
+    saber: ['No se puede editar ni borrar.'],
+  },
+}
+
+/** Lo que no está en el menú y le sirve a todos. */
+export const ENTRAR: Guia = {
+  para: 'Cada persona tiene su usuario. No lo compartas: todo queda a su nombre.',
+  pasos: [
+    'Escribe tu usuario y tu contraseña.',
+    'La primera vez, escanea el cuadro con una app de códigos en tu celular, como Google Authenticator.',
+    'Desde entonces, cada vez que entres escribe el código de 6 dígitos que da la app.',
+  ],
+  saber: [
+    'Si olvidas tu contraseña o cambias de celular, el administrador lo arregla en Usuarios.',
+    'Si se cierra tu sesión a medio trabajo, vuelve a entrar: lo que escribías sigue ahí.',
+  ],
+}
+
+/** Las páginas que usan los de afuera, sin entrar al sistema. */
+export const AFUERA: (Guia & { a: string; titulo: string })[] = [
+  {
+    a: '/alumnos',
+    titulo: 'La página de los alumnos',
+    para: 'Cada alumno entra con su matrícula para pedir documentos, ver lo que debe y pagarlo.',
+    pasos: [
+      'La primera vez crea su contraseña con el código que le da su secretaria.',
+      'Arriba ve lo que debe: elige qué va a pagar y hace su ficha.',
+      'Pide su constancia, la paga y la descarga ahí mismo cuando se valida su pago.',
+      'Para una beca acude con su secretaria y lleva la convocatoria.',
+    ],
+    saber: [
+      'Quien egresa o causa baja conserva su cuenta, con las condiciones de un exalumno.',
+      'Necesita encendido el módulo «Solicitudes en línea».',
+    ],
+  },
+  {
+    a: '/avisar',
+    titulo: 'Avisar que ya pagué',
+    para: 'Con el código de su ficha, quien pagó lo avisa desde su celular, sin cuenta.',
+    pasos: [
+      'Escanea el QR de la ficha o escribe su código.',
+      'Dice si lo que se le cobra está bien.',
+      'Escribe la clave de rastreo de su SPEI, o sube la foto de su ticket con su nombre o su firma.',
+      'Ve «En revisión» hasta que caja lo valida. Si se rechaza, ahí lee por qué.',
+    ],
+  },
+  {
+    a: '/servicios',
+    titulo: 'Servicios para exalumnos y externos',
+    para: 'Lo que se les ofrece, con su precio.',
+    pasos: [
+      'Sale lo que se marcó «Se ve en la página de alumnos y externos» en Conceptos y precios.',
+    ],
+  },
+  {
+    a: '/verificar',
+    titulo: 'Verificar un documento',
+    para: 'Cualquiera comprueba que un documento es auténtico.',
+    pasos: ['Escanea el QR del documento o escribe su código, y compara los datos.'],
+  },
+]
+
+/** Para la dirección: quién hace qué y con qué permisos. */
+export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
+  {
+    quien: 'Secretarias',
+    hace: 'Hacen constancias, fichas de pago y lo que piden los alumnos en línea; reportan fallas.',
+    permisos:
+      'Trámites: entrar y los documentos que hacen. Pagos: entrar. Solicitudes en línea y Mantenimiento: entrar.',
+  },
+  {
+    quien: 'Caja',
+    hace: 'Valida los pagos, guarda el recibo oficial y saca el corte.',
+    permisos: 'Pagos: entrar y caja. Trámites: entrar y caja, si registra pagos de otros.',
+  },
+  {
+    quien: 'Quien lleva los adeudos',
+    hace: 'Carga exámenes, bajas, reingresos y lo que deben de antes.',
+    permisos: 'Pagos: entrar y adeudos.',
+  },
+  {
+    quien: 'Contadora',
+    hace: 'Concilia con el banco, hace las órdenes de compra, guarda facturas y paga.',
+    permisos: 'Pagos: entrar y contabilidad. Compras: entrar, y comprar y pagar.',
+  },
+  {
+    quien: 'Secretario administrativo',
+    hace: 'Autoriza las compras, pone los precios y los días para pagar la cuota.',
+    permisos: 'Compras: entrar y autorizar. Pagos: entrar, plazo y precios.',
+  },
+  {
+    quien: 'Dirección',
+    hace: 'Ve todo, condona adeudos, enciende módulos y da los permisos.',
+    permisos: 'Administrador.',
+  },
+]
+
+/** Para la dirección: lo que hay que dejar listo antes de que empiece un ciclo. */
+export const PARA_EMPEZAR: { que: string; a: string; donde: string }[] = [
+  { que: 'Enciende Pagos y Solicitudes en línea.', a: '/administracion/modulos', donde: 'Módulos' },
+  {
+    que: 'Crea las cuentas de tu personal y dale a cada quien su grupo.',
+    a: '/administracion/usuarios',
+    donde: 'Usuarios',
+  },
+  { que: 'Sube el padrón más reciente.', a: '/administracion/alumnos', donde: 'Alumnos' },
+  {
+    que: 'Pon los precios y marca la cuota interna como «Todos la pagan cada ciclo».',
+    a: '/administracion/conceptos',
+    donde: 'Conceptos y precios',
+  },
+  {
+    que: 'Pon los días para pagar la cuota y carga lo que deben de antes.',
+    a: '/adeudos',
+    donde: 'Adeudos',
+  },
+  {
+    que: 'Revisa los textos, enciende los documentos que se van a hacer y los que se piden en línea.',
+    a: '/administracion/tipos',
+    donde: 'Tipos de documento',
+  },
+  { que: 'Escribe quién firma.', a: '/administracion/puestos', donde: 'Puestos y firmas' },
+]
