@@ -239,7 +239,7 @@ REST_FRAMEWORK = {
         # La página de los alumnos. Entrar no pide un segundo paso: por matrícula se
         # permiten menos intentos que al personal.
         "portal": "300/min",
-        "portal_entrar": "30/min",
+        "portal_entrar": "120/min",  # un salón completo crea su contraseña a la vez
         "portal_matricula": "30/hour",
         "portal_codigo": "5/hour",  # correos a un mismo alumno
     },

@@ -117,7 +117,7 @@ ACCIONES = {
     ("gestion-vacaciones-detail", "DELETE"): "Borró un periodo de vacaciones",
     ("admin:login", "POST"): "Entró al panel avanzado",
 }
-# No cambian nada, o ya se anotan aparte (la entrada).
+# No cambian nada, o ya se anotan aparte (la entrada y las hojas de códigos).
 SIN_ANOTAR = {
     "login",
     "refresh",
@@ -131,6 +131,7 @@ SIN_ANOTAR = {
     "portal-entrar",
     "portal-contrasena",
     "portal-salir",
+    "solicitud-alumno-hojas",
 }
 # Sacan muchos datos de una vez.
 LECTURAS = {"reporte-excel", "cuenta-excel", "cuenta-cuotas"}

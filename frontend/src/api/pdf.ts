@@ -13,12 +13,12 @@ export function mensajeDePdf(error: unknown): string {
 /** Abre el PDF de un documento emitido. */
 export const abrirPdf = (folio: string) => abrirArchivo(`/documentos/${folio}/pdf/`)
 
-/** Abre un PDF autenticado en una pestaña nueva. */
-export async function abrirArchivo(ruta: string): Promise<void> {
+/** Abre un PDF autenticado en una pestaña nueva; con `cuerpo`, lo pide por POST. */
+export async function abrirArchivo(ruta: string, cuerpo?: unknown): Promise<void> {
   // La pestaña se abre antes del fetch para que el navegador no bloquee la ventana.
   const ventana = window.open('', '_blank')
   try {
-    const blob = await api.blob(ruta)
+    const blob = await api.blob(ruta, cuerpo)
     const url = URL.createObjectURL(blob)
     if (ventana) ventana.location.href = url
     else window.location.href = url

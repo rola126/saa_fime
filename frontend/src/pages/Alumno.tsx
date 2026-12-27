@@ -131,7 +131,8 @@ function Entrar({ correo, aviso, onEntrar }: EntrarProps) {
         )}
         {nueva && (
           <p>
-            Pide tu código en la ventanilla de tu secretaria, con tu credencial
+            Usa el código del papel que te dio la Facultad. Si no lo tienes o ya venció, pide otro
+            en la ventanilla de tu secretaria, con tu credencial
             {correo && ', o que te llegue al correo que tienes registrado'}.
           </p>
         )}

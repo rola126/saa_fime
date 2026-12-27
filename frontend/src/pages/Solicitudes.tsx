@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
+import { abrirArchivo } from '../api/pdf'
 import type { Pagina, SolicitudEnLinea } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
@@ -26,7 +27,7 @@ const SITUACION: Record<SolicitudEnLinea['situacion'], string> = {
   rechazada: 'Rechazada',
 }
 
-/** Lo que piden los alumnos en su página; `/solicitudes/codigo` y `/solicitudes/:id`, su panel. */
+/** Lo que piden los alumnos; `/solicitudes/codigo`, `…/hojas` y `…/:id` abren su panel. */
 export default function Solicitudes() {
   const { id } = useParams()
   const navegar = useNavigate()
@@ -45,9 +46,14 @@ export default function Solicitudes() {
     <>
       <div className="encabezado-seccion">
         <h1>Solicitudes en línea</h1>
-        <Link className="btn" to="/solicitudes/codigo">
-          Dar su código a un alumno
-        </Link>
+        <div className="acciones">
+          <Link className="btn secundario" to="/solicitudes/hojas">
+            Hojas de códigos
+          </Link>
+          <Link className="btn" to="/solicitudes/codigo">
+            Dar su código a un alumno
+          </Link>
+        </div>
       </div>
       <p className="ayuda">
         Lo que piden los alumnos en su página: {suPagina}. Lo más antiguo sale primero.
@@ -107,7 +113,8 @@ export default function Solicitudes() {
         </>
       )}
       {id === 'codigo' && <DarCodigo onCerrar={cerrar} />}
-      {id && id !== 'codigo' && (
+      {id === 'hojas' && <HojasDeCodigos onCerrar={cerrar} />}
+      {id && id !== 'codigo' && id !== 'hojas' && (
         <Solicitud
           key={id}
           id={id}
@@ -232,6 +239,86 @@ function Rechazar({
         </button>
       </div>
     </form>
+  )
+}
+
+interface CarreraConCodigos {
+  carrera: string
+  alumnos: number
+  /** Los que no han creado su contraseña. */
+  faltan: number
+  /** De esos, los que ya tienen un código que todavía sirve. */
+  con_codigo: number
+}
+
+/** Un papelito por alumno, para repartirlos sin que vayan a ventanilla. */
+function HojasDeCodigos({ onCerrar }: { onCerrar: () => void }) {
+  const {
+    datos: carreras,
+    error,
+    recargar,
+  } = useDatos<CarreraConCodigos[]>('/solicitudes/codigos/hojas/', 'No se pudo cargar la lista.')
+  const [carrera, setCarrera] = useState('')
+  const [falla, setFalla] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const elegida = carreras?.find((c) => c.carrera === carrera)
+
+  async function sacar() {
+    setEnviando(true)
+    setFalla('')
+    try {
+      await abrirArchivo('/solicitudes/codigos/hojas/', { carrera })
+      recargar()
+    } catch (e) {
+      setFalla(primerMensaje(e))
+    }
+    setEnviando(false)
+  }
+
+  return (
+    <Panel titulo="Hojas de códigos" onCerrar={onCerrar}>
+      <p>
+        Un papelito por alumno, con el código para crear su contraseña. Salen por semestre, solo de
+        quien no la ha creado, y sirven 15 días.
+      </p>
+      <p>
+        Entrega a cada quien el suyo: con ese código se entra a su cuenta. Si guardas el archivo,
+        bórralo al terminar de imprimir.
+      </p>
+      {error && <p className="error">{error}</p>}
+      {carreras && (
+        <form
+          className="edicion"
+          aria-label="Hojas de códigos"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void sacar()
+          }}
+        >
+          <Campo etiqueta="Carrera" error={falla}>
+            <select value={carrera} onChange={(e) => setCarrera(e.target.value)} required>
+              <option value="">Elige una</option>
+              {carreras.map((c) => (
+                <option key={c.carrera} value={c.carrera} disabled={c.faltan === 0}>
+                  {c.carrera}: faltan {c.faltan} de {c.alumnos}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          {!!elegida?.con_codigo && (
+            <p className="aviso alerta" role="status">
+              Ya hay {elegida.con_codigo} con un código que todavía sirve. Si vuelves a sacar las
+              hojas, ese deja de servir y hay que darles el nuevo.
+            </p>
+          )}
+          <div className="acciones">
+            <button className="btn" disabled={enviando || !elegida?.faltan}>
+              {enviando ? 'Un momento…' : 'Sacar las hojas'}
+            </button>
+          </div>
+        </form>
+      )}
+    </Panel>
   )
 }
 

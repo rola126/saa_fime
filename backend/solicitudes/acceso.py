@@ -1,13 +1,14 @@
 """Cómo entra el alumno: con su matrícula y una contraseña que él crea.
 
 Para crearla (o recuperarla) hace falta un código de un solo uso: le llega al correo
-del padrón o se lo da una persona en ventanilla. No tiene nada que ver con la entrada
-del personal: aquí no hay usuarios ni permisos del sistema.
+del padrón, se lo da una persona en ventanilla o viene en su papelito de las hojas. No
+tiene nada que ver con la entrada del personal: aquí no hay usuarios ni permisos del
+sistema.
 """
 
 import logging
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 from threading import Thread
 
 from django.conf import settings
@@ -15,7 +16,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.core.mail import send_mail
 from django.db.models import F
 from django.utils import timezone
-from django.utils.crypto import constant_time_compare
+from django.utils.crypto import constant_time_compare, salted_hmac
 from rest_framework.authentication import SessionAuthentication
 
 from constancias.models import Alumno
@@ -23,24 +24,37 @@ from constancias.models import Alumno
 from .models import CodigoDeEntrada, Cuenta
 
 VIGENCIA = timedelta(minutes=30)
+EN_PAPEL = timedelta(days=15)  # mientras se reparten las hojas
 INTENTOS = 5
 SESION = 60 * 60  # segundos: suele ser un celular o una computadora prestada
 
 log = logging.getLogger(__name__)
 
 
-def nuevo_codigo(alumno: Alumno) -> str:
-    """Un código de 8 dígitos; solo se guarda su hash y reemplaza al anterior."""
-    codigo = f"{secrets.randbelow(10**8):08d}"
-    CodigoDeEntrada.objects.update_or_create(
-        alumno=alumno,
-        defaults={
-            "huella": make_password(codigo),
-            "vence": timezone.now() + VIGENCIA,
-            "intentos": 0,
-        },
+def _huella(alumno: Alumno, codigo: str) -> str:
+    """Lleva la clave del servidor: con una copia de la base no se adivina el código."""
+    sal = f"solicitudes.codigo.{alumno.pk}"
+    return salted_hmac(sal, codigo, algorithm="sha256").hexdigest()
+
+
+def nuevos_codigos(alumnos: list[Alumno], vence: datetime) -> list[str]:
+    """Uno de 8 dígitos para cada quien; reemplaza al que tenía y no se guarda."""
+    codigos = [f"{secrets.randbelow(10**8):08d}" for _ in alumnos]
+    CodigoDeEntrada.objects.bulk_create(
+        [
+            CodigoDeEntrada(alumno=alumno, huella=_huella(alumno, codigo), vence=vence)
+            for alumno, codigo in zip(alumnos, codigos, strict=True)
+        ],
+        update_conflicts=True,
+        unique_fields=["alumno"],
+        update_fields=["huella", "vence", "intentos"],
     )
-    return codigo
+    return codigos
+
+
+def nuevo_codigo(alumno: Alumno) -> str:
+    """El de un alumno, para usarlo en ese momento."""
+    return nuevos_codigos([alumno], timezone.now() + VIGENCIA)[0]
 
 
 def _enviar(correo: str, codigo: str) -> None:
@@ -61,7 +75,6 @@ def mandar_codigo(matricula: str) -> None:
     """Al correo del padrón, si lo hay; quien lo pide no sabe si se mandó."""
     alumno = Alumno.objects.filter(matricula=matricula).exclude(correo="").first()
     if alumno is None or not settings.CORREO_ACTIVO:
-        make_password("que tarde lo mismo")
         return
     # En otro hilo: la espera del servidor de correo diría qué matrículas existen.
     Thread(target=_enviar, args=(alumno.correo, nuevo_codigo(alumno))).start()
@@ -75,10 +88,11 @@ def usar_codigo(matricula: str, codigo: str) -> Alumno | None:
     # Se cuenta en la base antes de comparar: ni con muchas peticiones a la vez se pasa
     # del tope.
     if not vigentes.filter(intentos__lt=INTENTOS).update(intentos=F("intentos") + 1):
-        make_password(codigo)  # que tarde lo mismo que comparar
         return None
     acceso = vigentes.select_related("alumno").first()
-    if acceso is None or not check_password(codigo, acceso.huella):
+    if acceso is None or not constant_time_compare(
+        acceso.huella, _huella(acceso.alumno, codigo)
+    ):
         return None
     # Solo una petición lo gasta, y solo si no lo reemplazó otro.
     gastado, _ = CodigoDeEntrada.objects.filter(

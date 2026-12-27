@@ -48,7 +48,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Hecho, falta su visto bueno:** la página de los alumnos (`/alumnos`, módulo «Solicitudes en línea», sección 6 del plan),
   que la persona pidió adelantar. Cada alumno entra con su cuenta, aparte de la del personal, y pide su constancia; la
   secretaria la revisa y la hace, él valida su ficha, paga y la descarga. El código para crear su contraseña se le da en
-  ventanilla, porque la HP no manda correos. Alumnos y externos van en **otro subdominio** del mismo servidor
+  ventanilla o en papelitos por carrera y semestre («Hojas de códigos»), porque la HP no manda correos. Alumnos y externos van en **otro subdominio** del mismo servidor
   (`DOMINIO_ALUMNOS`; confirmado): ahí no existe la entrada del personal. El administrador elige qué ve cada perfil; los
   externos ven sus servicios en `/servicios`. Para una **beca** acuden con la secretaria y llevan la convocatoria.
   Extracurriculares va después.

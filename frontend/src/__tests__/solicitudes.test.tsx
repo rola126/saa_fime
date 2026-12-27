@@ -31,6 +31,12 @@ function abrir(ruta: string, solicitud = SOLICITUD) {
     if (init?.method === 'POST')
       enviadas.push({ ruta: url, cuerpo: JSON.parse(init.body as string) })
     if (url.includes('?')) cuerpo = { count: 1, results: [solicitud] }
+    if (url === '/solicitudes/codigos/hojas/' && init?.method !== 'POST')
+      cuerpo = [
+        { carrera: 'CARRERA A', alumnos: 340, faltan: 312, con_codigo: 280 },
+        { carrera: 'CARRERA B', alumnos: 90, faltan: 90, con_codigo: 0 },
+        { carrera: 'CARRERA C', alumnos: 5, faltan: 0, con_codigo: 0 },
+      ]
     if (url === '/solicitudes/codigos/') cuerpo = { nombre: 'ANA PEÑA RUIZ', clave: '12345678' }
     return Promise.resolve(new Response(JSON.stringify(cuerpo)))
   })
@@ -85,6 +91,27 @@ describe('Quien atiende lo que piden los alumnos', () => {
       '/documento/CE-1',
     )
     expect(screen.queryByRole('button', { name: 'Rechazarla' })).toBeNull()
+  })
+
+  it('saca las hojas de una carrera y avisa si los papelitos de antes dejan de servir', async () => {
+    modulos = ['solicitudes']
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    const crear = vi.fn(() => '#hoja')
+    Object.assign(URL, { createObjectURL: crear, revokeObjectURL: vi.fn() })
+    const enviadas = abrir('/solicitudes/hojas')
+    const carrera = await screen.findByLabelText('Carrera')
+    const boton = screen.getByRole('button', { name: 'Sacar las hojas' })
+    expect(boton).toBeDisabled()
+    expect(screen.getByRole('option', { name: 'CARRERA C: faltan 0 de 5' })).toBeDisabled()
+    fireEvent.change(carrera, { target: { value: 'CARRERA B' } })
+    expect(screen.queryByText(/deja de servir/)).toBeNull()
+    fireEvent.change(carrera, { target: { value: 'CARRERA A' } })
+    expect(screen.getByText(/Ya hay 280 con un código/)).toBeInTheDocument()
+    fireEvent.click(boton)
+    await waitFor(() => expect(crear).toHaveBeenCalled())
+    expect(enviadas).toEqual([
+      { ruta: '/solicitudes/codigos/hojas/', cuerpo: { carrera: 'CARRERA A' } },
+    ])
   })
 
   it('en ventanilla le da su código para entrar', async () => {

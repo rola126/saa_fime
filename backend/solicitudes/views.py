@@ -5,7 +5,8 @@ personal no abre la página de un alumno.
 """
 
 from django.conf import settings
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
@@ -28,15 +29,18 @@ from constancias.throttles import LoginPorUsuarioThrottle
 from pagos import adeudos
 from pagos.models import Adeudo, CuentaRevisada, Ficha, Pago, TipoPersona
 from pagos.serializers import ElegidosSerializer
+from pagos.services import fin_de
 
 from . import acceso, services
-from .models import Solicitud
+from .hojas import hojas_de_codigos
+from .models import CodigoDeEntrada, Solicitud
 from .serializers import (
     AdeudoDeAlumnoSerializer,
     ContrasenaSerializer,
     DarCodigoSerializer,
     EntradaSerializer,
     FichaDeAlumnoSerializer,
+    HojasSerializer,
     MatriculaSerializer,
     PedirSerializer,
     RechazarSerializer,
@@ -342,3 +346,51 @@ class SolicitudViewSet(
         alumno = entrada.validated_data["matricula"]
         # «clave» y no «codigo»: ese lo anotaría la bitácora.
         return Response({"nombre": alumno.nombre, "clave": acceso.nuevo_codigo(alumno)})
+
+    @action(detail=False, methods=["get", "post"], url_path="codigos/hojas")
+    def hojas(self, request):
+        """Los códigos de una carrera, para repartirlos; antes, cuántos faltan.
+
+        Solo de los activos que no han creado su contraseña: a quien ya entra no se le
+        da un papel con el que otro se la pueda cambiar.
+        """
+        activos = Alumno.objects.filter(estado=Alumno.Estado.ACTIVO)
+        faltan = Q(cuenta=None)
+        if request.method == "GET":
+            vigentes = CodigoDeEntrada.objects.filter(vence__gt=timezone.now())
+            tiene = Q(pk__in=vigentes.values("alumno"))
+            return Response(
+                activos.values("carrera")
+                .annotate(
+                    alumnos=Count("pk"),
+                    faltan=Count("pk", filter=faltan),
+                    con_codigo=Count("pk", filter=faltan & tiene),
+                )
+                .order_by("carrera")
+            )
+        entrada = HojasSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        carrera = entrada.validated_data["carrera"]
+        alumnos = activos.filter(faltan, carrera=carrera)
+        alumnos = list(alumnos.order_by("semestre", "nombre"))
+        if not alumnos:
+            msg = "En esa carrera ya no falta nadie por crear su contraseña."
+            raise ValidationError({"carrera": msg})
+        hasta = timezone.localdate() + acceso.EN_PAPEL
+        pagina = f"{settings.DIRECCION_ALUMNOS}/alumnos"
+        # Si la hoja no se puede hacer, siguen sirviendo los códigos de antes.
+        with transaction.atomic():
+            codigos = acceso.nuevos_codigos(alumnos, fin_de(hasta))
+            hoja = hojas_de_codigos(
+                carrera,
+                list(zip(alumnos, codigos, strict=True)),
+                hasta,
+                request.build_absolute_uri(pagina),
+            )
+        quien = request.user.get_username()
+        detalle = f"alumnos: {len(alumnos)}"
+        anotar(quien, "Sacó las hojas de códigos", carrera, detalle, request)
+        respuesta = HttpResponse(hoja, content_type="application/pdf")
+        respuesta["Content-Disposition"] = 'inline; filename="codigos.pdf"'
+        respuesta["Cache-Control"] = "private, no-store"
+        return respuesta

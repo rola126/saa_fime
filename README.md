@@ -590,7 +590,11 @@ sesión no abre ninguna pantalla interna, ni la del personal abre la suya.
    trae encendido.
 2. **Su cuenta.** La primera vez, o si olvidó su contraseña, la crea con un código de 8 números que dura 30 minutos y sirve
    una vez. Se lo da una persona en ventanilla, viendo su credencial (**Solicitudes → Dar su código a un alumno**), o le
-   llega al correo que tiene en el padrón, si el servidor manda correos (`EMAIL_HOST`).
+   llega al correo que tiene en el padrón, si el servidor manda correos (`EMAIL_HOST`). Para no hacer filas al empezar el
+   ciclo, **Solicitudes → Hojas de códigos** saca los de toda una carrera: un papelito para recortar por cada alumno activo que
+   no ha creado su contraseña, por semestre, que sirve 15 días. Los códigos no se guardan: si se sacan otra vez, los papelitos de
+   antes dejan de servir (el sistema lo avisa). Quien tenga el papelito entra a esa cuenta: se entregan en mano, y si se guardó el
+   archivo, se borra después de imprimir.
 3. **Pide.** Solo se le ofrecen los documentos que le corresponden según el padrón, y solo se le pregunta lo que el sistema
    no sabe. No puede pedir dos veces el mismo mientras no se lo hayan hecho.
 4. **La secretaria lo hace**, como siempre: su solicitud abre «Nuevo documento» ya lleno, comprueba lo que escribió el
@@ -786,6 +790,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/solicitudes/`, `…/{id}/`, `…/{id}/captura/` | Lo que piden los alumnos (`estado=atendidas` para lo ya atendido, `q`, `page`) y sus datos para «Nuevo documento» |
 | `POST /api/solicitudes/{id}/emitir/`, `…/rechazar/` | Hacer el documento, con lo mismo que `POST /api/documentos/`, o rechazarla con `motivo` |
 | `POST /api/solicitudes/codigos/` | Dar a un alumno (`matricula`) su código para entrar; solo se ve en esa respuesta |
+| `GET/POST /api/solicitudes/codigos/hojas/` | Por `carrera`: cuántos `alumnos` activos hay, cuántos `faltan` por crear su contraseña y cuántos de esos ya tienen un código vigente (`con_codigo`); y las hojas en PDF con uno nuevo para cada quien |
 | `GET/POST /api/compras/requisiciones/`, `GET …/{id}/` | Lo que piden las áreas (`estado`, `q`, `page`): `motivo` y `renglones` (`nombre`, `cantidad`, `unidad`). Quien solo pide ve las suyas |
 | `POST /api/compras/requisiciones/{id}/descartar/`, `…/recibir/` | Cerrar con `motivo` lo que no tiene orden; y quien lo pidió confirma lo que llegó de una `orden`, con los datos de una recepción |
 | `GET/POST /api/compras/ordenes/`, `GET/PATCH …/{id}/` | **Quien compra o autoriza**, igual que todo lo de órdenes y proveedores (`estado`, `q`, `page`): `proveedor`, `renglones` (`requerido`, lo que alguien pidió; `nombre`, `numero`, `numero_proveedor`, `unidad`, `cantidad`, `costo`), `iva` (16, 8 o 0) y `notas`. Autorizada ya no se cambia |

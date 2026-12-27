@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -24,6 +24,7 @@ from constancias.periodos import semestre_de, texto_de
 from constancias.tests.test_seguridad import HASH_RAPIDO
 from pagos.models import Adeudo, Concepto, CuentaRevisada, Ficha
 from solicitudes import acceso
+from solicitudes.hojas import hojas_de_codigos
 from solicitudes.models import CodigoDeEntrada, Cuenta, Solicitud
 
 PORTAL = "/api/portal/"
@@ -213,6 +214,70 @@ class EntradaTest(Base):
         codigo = acceso.nuevo_codigo(self.ana)
         self.mandar(nav, "codigo", matricula="25059812")
         self.assertIsNotNone(acceso.usar_codigo("25059812", codigo))
+
+    def test_las_hojas_de_una_carrera_dan_su_codigo_a_quien_no_ha_entrado(self):
+        self.dentro()  # Ana ya creó su contraseña
+        extra = {"carrera": self.ana.carrera, "semestre": 1}
+        Alumno.objects.create(matricula="1", nombre="YA SE FUE", estado="baja", **extra)
+        Alumno.objects.create(
+            matricula="2", nombre="DE OTRA", carrera="OTRA", estado="activo"
+        )
+        sec, ruta = self.cliente(self.sec), f"{RUTA}codigos/hojas/"
+
+        def cuentas():
+            campos = ("alumnos", "faltan", "con_codigo")
+            return [tuple(c[n] for n in campos) for c in sec.get(ruta).data]
+
+        self.assertEqual(cuentas(), [(2, 1, 0), (1, 1, 0)])
+        dados = []
+        with patch(
+            "solicitudes.views.hojas_de_codigos",
+            side_effect=lambda *a: dados.append(a) or hojas_de_codigos(*a),
+        ):
+            r = sec.post(ruta, {"carrera": self.ana.carrera}, format="json")
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "application/pdf"))
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        self.assertEqual(r["Cache-Control"], "private, no-store")
+        self.assertEqual(cuentas(), [(2, 1, 1), (1, 1, 0)])
+        [(_, [(alumno, codigo)], hasta, pagina)] = dados
+        self.assertEqual((alumno, len(codigo)), (self.luis, 8))
+        self.assertTrue(pagina.endswith("/alumnos"))
+        evento = Evento.objects.first()
+        self.assertEqual(evento.objeto, self.ana.carrera)
+        self.assertEqual(evento.detalle, "alumnos: 1")
+        self.assertEqual(Evento.objects.filter(accion=evento.accion).count(), 1)
+        # sirve hasta el último día que dice el papel, y no al siguiente
+        mediodia = timezone.make_aware(datetime.combine(hasta, time(12)))
+        for dias, esperado in ((1, None), (0, self.luis)):
+            ahora = mediodia + timedelta(days=dias)
+            with patch("solicitudes.acceso.timezone.now", return_value=ahora):
+                self.assertEqual(acceso.usar_codigo("25059813", codigo), esperado)
+
+        acceso.guardar_contrasena(self.luis, CLAVE)
+        r = sec.post(ruta, {"carrera": self.ana.carrera}, format="json")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["carrera"]))
+
+    def test_las_hojas_no_se_sacan_sin_el_modulo(self):
+        otro = User.objects.create_user("otro", password="x")
+        Permisos.objects.create(usuario=otro, usa_tramites=True)
+        r = self.cliente(otro).post(
+            f"{RUTA}codigos/hojas/", {"carrera": self.ana.carrera}, format="json"
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(CodigoDeEntrada.objects.exists())
+
+    def test_las_hojas_van_por_semestre(self):
+        dados = [
+            (
+                Alumno(matricula=f"{n}", nombre="NOMBRE & <LARGO> " * 4, semestre=s),
+                "12345678",
+            )
+            for s in (1, 2, None)
+            for n in range(13)
+        ]
+        hoja = hojas_de_codigos("CARRERA", dados, date(2027, 1, 11), "https://x.mx/a")
+        # trece no caben en una hoja: dos por cada semestre
+        self.assertEqual(hoja.count(b"/Type /Page\n"), 6)
 
     def test_cambiar_la_contrasena_cierra_las_otras_sesiones(self):
         antes = self.dentro()

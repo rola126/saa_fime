@@ -243,7 +243,8 @@ límite, y quién convoca a cada academia.
 su documento, la secretaria lo revisa y lo hace, él valida su ficha, la paga y lo descarga. Es una entrada separada de la del
 personal: un alumno nunca llega a las pantallas internas. Cómo funciona, en el `README.md`.
 
-- **El código para entrar** lo da la secretaria en ventanilla, viendo la credencial. Por correo ya está hecho, pero necesita un
+- **El código para entrar** lo da la secretaria en ventanilla, viendo la credencial, o se reparte en papelitos por carrera y
+  semestre («Hojas de códigos»), para que no se hagan filas en enero y agosto. Por correo ya está hecho, pero necesita un
   servidor de correo y que el padrón traiga el del alumno.
 - **Lo que le carga otra persona** también lo ve ahí, y lo valida o dice qué está mal antes de pagar.
 - **Los externos no llevan cuenta:** validan con el enlace de su ficha (sección 1).
