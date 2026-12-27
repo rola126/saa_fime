@@ -33,6 +33,7 @@ from .models import (
     Pago,
     ReciboOficial,
     Tercero,
+    perfil_de,
 )
 from .serializers import (
     AlumnoSerializer,
@@ -49,11 +50,13 @@ from .serializers import (
     FichaSerializer,
     FotoSerializer,
     GuardarReciboSerializer,
+    LoteSerializer,
     NuevaFichaSerializer,
     PagoHechoSerializer,
     RechazarSerializer,
     RevisionSerializer,
     TerceroSerializer,
+    UnoDelLoteSerializer,
 )
 
 
@@ -209,7 +212,10 @@ class FichaViewSet(
             "por_aclarar": qs.filter(~pagada, avisada=None, vence__gt=ahora).exclude(
                 objecion=""
             ),
-            "por_rastrear": qs.filter(~pagada, avisada__isnull=False),
+            # Quien avisó primero, primero se atiende.
+            "por_rastrear": qs.filter(~pagada, avisada__isnull=False).order_by(
+                "avisada"
+            ),
             "vencida": qs.filter(~pagada, avisada=None, vence__lte=ahora),
             "validada": qs.filter(pagada, ~conciliada),
             "conciliada": qs.filter(conciliada),
@@ -297,6 +303,35 @@ class FichaViewSet(
         conciliacion.ligar(pago)
         return self._respuesta(pk)
 
+    @action(detail=False, methods=["post"], permission_classes=[ConfirmaPagos])
+    def varios(self, request):
+        """Valida los que la persona ya comparó; el que no cuadra se queda igual."""
+        lote = LoteSerializer(data=request.data)
+        lote.is_valid(raise_exception=True)
+        validadas, errores = [], {}
+        for datos in lote.validated_data["pagos"]:
+            uno = UnoDelLoteSerializer(data=datos)
+            try:
+                uno.is_valid(raise_exception=True)
+                ficha = uno.validated_data.pop("ficha")
+                pago = services.confirmar_pago(
+                    ficha,
+                    request.user,
+                    monto=ficha.monto,
+                    motivo="",
+                    **uno.validated_data,
+                )
+            except ValidationError as error:
+                errores[str(datos.get("ficha"))] = error.detail
+                continue
+            conciliacion.ligar(pago)
+            # Uno por uno: así cada ficha se encuentra en la bitácora.
+            detalle = f"clave: {pago.clave}; fecha: {pago.fecha}; monto: {pago.monto}"
+            quien = request.user.get_username()
+            anotar(quien, "Validó un pago", ficha, detalle, request)
+            validadas.append(ficha.pk)
+        return Response({"validadas": validadas, "errores": errores})
+
     @action(detail=True, methods=["post"], permission_classes=[ConfirmaPagos])
     def rechazar(self, request, pk=None):
         """No acepta el aviso del alumno y le dice por qué."""
@@ -340,10 +375,9 @@ class AlumnoView(APIView):
     """El alumno de una matrícula, para no hacerle la ficha a otro."""
 
     def get(self, request, matricula):
-        """Su matrícula, su nombre y si ya egresó según el padrón."""
+        """Su matrícula, su nombre y cómo se le cobra según el padrón."""
         alumno = get_object_or_404(Alumno, matricula=matricula)
-        egresado = alumno.estado == Alumno.Estado.EGRESADO
-        return Response({**AlumnoSerializer(alumno).data, "egresado": egresado})
+        return Response({**AlumnoSerializer(alumno).data, "tipo": perfil_de(alumno)})
 
 
 class TercerosView(APIView):

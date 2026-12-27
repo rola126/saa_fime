@@ -25,6 +25,12 @@ class TipoPersona(models.TextChoices):
     EXTERNO = "externo", "Externo"
 
 
+def perfil_de(alumno: Alumno) -> str:
+    """Egresado o de baja, ya no se le cobra como alumno; sin clasificar, todavía sí."""
+    ya_no = (Alumno.Estado.EGRESADO, Alumno.Estado.BAJA)
+    return TipoPersona.EXALUMNO if alumno.estado in ya_no else TipoPersona.ALUMNO
+
+
 def solo_alumnos() -> list[str]:
     """Una constancia nunca se le cobra a alguien de fuera: lo demás se marca."""
     return [TipoPersona.ALUMNO]
@@ -136,6 +142,7 @@ class Ficha(models.Model):
     avisada = models.DateTimeField(null=True)
     # El del ticket o, por SPEI, la clave de rastreo: como lo escribió él.
     folio_ticket = models.CharField(max_length=40, blank=True)
+    fecha_ticket = models.DateField(null=True)  # el día que pagó, también según él
     # Por qué no se aceptó su último aviso; lo lee el alumno y puede avisar otra vez.
     rechazo = models.CharField(max_length=300, blank=True)
     # Quien paga la revisó desde su enlace: vacía si está bien; si no, qué está mal.

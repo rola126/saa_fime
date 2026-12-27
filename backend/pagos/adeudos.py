@@ -31,7 +31,7 @@ from constancias.periodos import (
     texto_de,
 )
 
-from .models import Adeudo, Concepto, CuentaRevisada, Ficha, TipoPersona
+from .models import Adeudo, Concepto, CuentaRevisada, Ficha, perfil_de
 from .services import MONTO_MAXIMO, crear_ficha, fin_de
 
 # (título de la columna, campo, ancho, formato de Excel)
@@ -437,10 +437,9 @@ def hacer_ficha(
             msg = msg or f"«{a}» se paga completo: ${a.saldo:,.2f}."
     if msg:
         raise ValidationError({"adeudos": msg})
-    egresado = alumno.estado == Alumno.Estado.EGRESADO
     ficha = crear_ficha(
         usuario,
-        tipo=TipoPersona.EXALUMNO if egresado else TipoPersona.ALUMNO,
+        tipo=perfil_de(alumno),
         alumno=alumno,
         renglones=[
             {

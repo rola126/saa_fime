@@ -60,6 +60,7 @@ const FICHA: FichaDePago = {
   vence: '2026-12-23T16:00:00Z',
   avisada: null,
   folio_ticket: '',
+  fecha_ticket: null,
   rechazo: '',
   revisada: null,
   objecion: '',
@@ -577,12 +578,57 @@ describe('Fichas de pago', () => {
     )
   })
 
+  it('valida juntos los que cuadran y dice por qué se queda el que no', async () => {
+    perfil = { modulos: ['pagos'], permisos: { ...NADA, confirma_pagos: true } }
+    const aviso = { situacion: 'por_rastrear' as const, avisada: '2026-12-21T16:00:00Z' }
+    const fichas = [
+      { ...FICHA, ...aviso, folio_ticket: 'T1', fecha_ticket: '2026-12-21' },
+      { ...FICHA, ...aviso, id: 2, alumno: { matricula: '2', nombre: 'LUIS MORA' } },
+    ]
+    const enviadas = abrir('/pagos?estado=por_rastrear', FICHA, (_, ruta) =>
+      ruta.startsWith('/pagos/fichas/?')
+        ? [{ count: 2, results: fichas }]
+        : ruta === '/pagos/fichas/varios/'
+          ? [{ validadas: [1], errores: { 2: { clave: 'Ese depósito ya se usó.' } } }]
+          : undefined,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Validar varios' }))
+    const luis = within(screen.getByRole('listitem', { name: 'LUIS MORA' }))
+    // Sin su folio y su fecha no hay con qué compararlo.
+    expect(luis.getByRole('checkbox')).toBeDisabled()
+    fireEvent.change(luis.getByLabelText('Folio o clave de rastreo'), { target: { value: 'T1' } })
+    fireEvent.change(luis.getByLabelText('Fecha del depósito'), { target: { value: '2026-12-21' } })
+    for (const casilla of screen.getAllByRole('checkbox')) fireEvent.click(casilla)
+    fireEvent.click(screen.getByRole('button', { name: 'Validar 2 pagos, $160.00' }))
+    expect(await luis.findByText('Ese depósito ya se usó.')).toBeInTheDocument()
+    expect(screen.getByText('Quedó validado 1 pago.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Marca los que cuadran' })).toBeDisabled()
+    expect(enviadas).toEqual([
+      {
+        ruta: '/pagos/fichas/varios/',
+        cuerpo: {
+          pagos: [
+            { ficha: 1, clave: 'T1', fecha: '2026-12-21' },
+            { ficha: 2, clave: 'T1', fecha: '2026-12-21' },
+          ],
+        },
+      },
+    ])
+  })
+
+  it('quien no valida pagos no ve cómo validar varios', async () => {
+    perfil = { modulos: ['pagos'], permisos: NADA }
+    abrir('/pagos?estado=por_rastrear')
+    await screen.findByRole('link', { name: FICHA.alumno.nombre })
+    expect(screen.queryByRole('button', { name: 'Validar varios' })).toBeNull()
+  })
+
   it('un egresado sale como exalumno, por su matrícula o por su nombre', async () => {
     perfil = { modulos: ['pagos'], permisos: NADA }
     const paraEx = { ...CONCEPTO, para: ['alumno', 'exalumno'] }
     const enviadas = abrir('/pagos/nueva', FICHA, (_, ruta) =>
       ruta === '/pagos/alumnos/25059812/'
-        ? [{ ...FICHA.alumno, egresado: true }]
+        ? [{ ...FICHA.alumno, tipo: 'exalumno' }]
         : ruta === '/pagos/conceptos/'
           ? [[paraEx]]
           : ruta.startsWith('/pagos/terceros/')

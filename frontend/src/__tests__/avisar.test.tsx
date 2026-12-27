@@ -67,12 +67,16 @@ describe('El alumno avisa que ya pagó', () => {
     expect(screen.getByLabelText('Clave de rastreo')).toBeRequired()
     expect(screen.queryByLabelText('Foto de enfrente')).toBeNull()
     fireEvent.change(screen.getByLabelText('Clave de rastreo'), { target: { value: 'MBAN01' } })
+    expect(screen.getByLabelText('¿Qué día pagaste?')).toBeRequired()
+    fireEvent.change(screen.getByLabelText('¿Qué día pagaste?'), {
+      target: { value: '2026-12-20' },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Avisar que ya pagué' }))
     // En revisión no es pagada, y ya no se puede avisar otra vez.
     expect(await screen.findByText(/En revisión.*Todavía no es un comprobante/)).toBeInTheDocument()
     expect(screen.queryByText('La Facultad revisó tu pago')).toBeNull()
     expect(screen.queryByRole('heading', { name: '¿Cómo pagaste?' })).toBeNull()
-    expect(enviados).toEqual([{ forma: 'spei', folio: 'MBAN01' }])
+    expect(enviados).toEqual([{ forma: 'spei', folio: 'MBAN01', fecha: '2026-12-20' }])
     expect(pedidas.every((p) => p.endsWith('/pagos/avisos/ABCDEFGHJKMN/'))).toBe(true)
   })
 
@@ -95,6 +99,9 @@ describe('El alumno avisa que ya pagó', () => {
     elegir(screen.getByLabelText(/^Foto de atrás/), 'b', 'image/jpeg')
     expect(await screen.findAllByRole('img', { name: /^Vista previa/ })).toHaveLength(2)
     fireEvent.change(screen.getByLabelText('Folio del ticket'), { target: { value: 'T/45' } })
+    fireEvent.change(screen.getByLabelText('¿Qué día pagaste?'), {
+      target: { value: '2026-12-21' },
+    })
     fireEvent.submit(screen.getByRole('form', { name: 'Avisar que ya pagué' }))
     expect(await screen.findByText(/solo letras, números y guiones/)).toBeInTheDocument()
     expect(screen.getByLabelText('Folio del ticket')).toHaveValue('T/45')
@@ -102,6 +109,7 @@ describe('El alumno avisa que ya pagó', () => {
       {
         forma: 'ticket',
         folio: 'T/45',
+        fecha: '2026-12-21',
         fotos: ['data:image/jpeg;base64,a1600', 'data:image/jpeg;base64,b1600'],
       },
     ])

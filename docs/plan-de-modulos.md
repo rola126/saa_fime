@@ -88,7 +88,8 @@ salen junto a donde se sube la foto y en la ficha impresa.
 ficha abre `/avisar`, sin cuenta, y escribe la clave de rastreo de su SPEI o sube su ticket con el folio. Se le contesta «en revisión», nunca
 «pagado», hasta que una persona lo valida. El código es al azar porque el número de ficha se puede adivinar. También puede
 avisar en la ventanilla de su secretaria. Si no se puede validar, se rechaza con un motivo (de una lista o escrito a mano), el
-alumno lo lee ahí y avisa otra vez.
+alumno lo lee ahí y avisa otra vez. También dice qué día pagó, para que caja solo compare; con «Validar varios» se validan
+juntos los que cuadran.
 
 **Conciliación** (la pidió ese mismo día): se suben los movimientos que se bajan del banco. Según una guía de Banorte, salen en
 «Consulta de movimientos» → «Exportar», en Excel (csv) o texto; no se pudo confirmar qué columnas traen, así que se buscan
@@ -246,6 +247,8 @@ personal: un alumno nunca llega a las pantallas internas. Cómo funciona, en el 
 - **El código para entrar** lo da la secretaria en ventanilla, viendo la credencial, o se reparte en papelitos por carrera y
   semestre («Hojas de códigos»), para que no se hagan filas en enero y agosto. Por correo ya está hecho, pero necesita un
   servidor de correo y que el padrón traiga el del alumno.
+- **La cuenta se conserva** al egresar o causar baja (lo pidió la persona): sigue entrando, con las condiciones de un exalumno.
+  Las hojas de códigos solo sacan a los nuevos, los que todavía no tienen cuenta.
 - **Lo que le carga otra persona** también lo ve ahí, y lo valida o dice qué está mal antes de pagar.
 - **Los externos no llevan cuenta:** validan con el enlace de su ficha (sección 1).
 

@@ -3,7 +3,7 @@
 Sistema interno de la FIME Unidad Norte (UAdeC, Monclova): un solo sistema y un solo usuario para todos los procesos de la
 facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En qué vamos» al terminar cada trabajo**.
 
-## En qué vamos (26 de diciembre de 2026)
+## En qué vamos (27 de diciembre de 2026)
 
 - **Hecho:** el cascarón (inicio, menú por módulos, usuarios, grupos, permisos, bitácora, entrada en dos pasos), Trámites y
   Mantenimiento (fallas).
@@ -24,7 +24,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   precios los ponen el administrador y, con su permiso aparte, el secretario administrativo en «Conceptos y precios», que propone los que faltan; son fijos hasta que la Universidad avisa que subieron. La cuota se paga
   siempre completa; lo demás, en **parcialidades** si se marca en su concepto: como en Dolibarr, se registran pagos hasta cubrir lo que
   debe cada persona, y se descuenta lo que de verdad depositó. Falta que diga si también los externos. Ya lo probó y pidió seguir mejorándolo: un examen se
-  carga de una vez a los de una lista de matrículas, y la ficha de la cuota sirve todo su plazo, no 72 horas. **Lo demás espera a que esto quede.**
+  carga de una vez a los de una lista de matrículas, la ficha de la cuota sirve todo su plazo, no 72 horas, y caja valida
+  **varios pagos juntos**, comparando cada uno con su ticket (el alumno dice al avisar qué día pagó). **Lo demás espera a que esto quede.**
 - El módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1), por pasos. Hecho el 1; lo probó y pidió seguir
   mejorándolo: conceptos y precios, fichas, y validar o anular a mano. El alumno avisa desde su celular, sin cuenta, con
   el QR o el código de su ficha (`/avisar`): escribe la clave de rastreo de su SPEI o sube la foto de su ticket, marcado con
@@ -48,7 +49,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Hecho, falta su visto bueno:** la página de los alumnos (`/alumnos`, módulo «Solicitudes en línea», sección 6 del plan),
   que la persona pidió adelantar. Cada alumno entra con su cuenta, aparte de la del personal, y pide su constancia; la
   secretaria la revisa y la hace, él valida su ficha, paga y la descarga. El código para crear su contraseña se le da en
-  ventanilla o en papelitos por carrera y semestre («Hojas de códigos»), porque la HP no manda correos. Alumnos y externos van en **otro subdominio** del mismo servidor
+  ventanilla o en papelitos por carrera y semestre («Hojas de códigos»), porque la HP no manda correos. Quien egresa o
+  causa baja **conserva su cuenta**, con las condiciones de un exalumno. Alumnos y externos van en **otro subdominio** del mismo servidor
   (`DOMINIO_ALUMNOS`; confirmado): ahí no existe la entrada del personal. El administrador elige qué ve cada perfil; los
   externos ven sus servicios en `/servicios`. Para una **beca** acuden con la secretaria y llevan la convocatoria.
   Extracurriculares va después.

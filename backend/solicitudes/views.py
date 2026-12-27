@@ -27,7 +27,7 @@ from constancias.serializers import DocumentoSerializer, EmitirSerializer
 from constancias.services import pdf_de
 from constancias.throttles import LoginPorUsuarioThrottle
 from pagos import adeudos
-from pagos.models import Adeudo, CuentaRevisada, Ficha, Pago, TipoPersona
+from pagos.models import Adeudo, CuentaRevisada, Ficha, Pago, TipoPersona, perfil_de
 from pagos.serializers import ElegidosSerializer
 from pagos.services import fin_de
 
@@ -97,8 +97,6 @@ class PortalView(APIView):
         ).prefetch_related(
             "documento__ficha__renglones__concepto", "documento__ficha__pagos"
         )
-        egresado = alumno.estado == Alumno.Estado.EGRESADO
-        perfil = TipoPersona.EXALUMNO if egresado else TipoPersona.ALUMNO
         debe = Adeudo.objects.por_cobrar().filter(alumno=alumno)
         fichas = Ficha.objects.filter(alumno=alumno, documento__solicitud=None)
         # La vencida de algo que todavía debe estorba: arriba se hace otra.
@@ -114,9 +112,13 @@ class PortalView(APIView):
         )
         return Response(
             {
-                "alumno": {"matricula": alumno.matricula, "nombre": alumno.nombre},
+                "alumno": {
+                    "matricula": alumno.matricula,
+                    "nombre": alumno.nombre,
+                    "estado": alumno.estado,
+                },
                 "duracion": duracion,
-                "servicios": services.servicios_para(perfil),
+                "servicios": services.servicios_para(perfil_de(alumno)),
                 "tipos": TipoEnLineaSerializer(
                     services.que_puede_pedir(alumno),
                     many=True,

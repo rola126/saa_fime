@@ -1001,6 +1001,8 @@ export interface FichaDePago {
   avisada: string | null
   /** El del ticket o la clave de rastreo que dio el alumno. */
   folio_ticket: string
+  /** El día que pagó, como lo puso él al avisar. */
+  fecha_ticket: string | null
   /** Por qué no se aceptó su último aviso. */
   rechazo: string
   /** Cuándo dijo quien paga si está bien lo que se le cargó. */
@@ -1216,7 +1218,7 @@ export interface SolicitudDeAlumno {
 }
 
 export interface PaginaDeAlumno {
-  alumno: { matricula: string; nombre: string }
+  alumno: { matricula: string; nombre: string; estado: EstadoAlumno }
   /** Semestres de su plan; 0 si no se sabe. */
   duracion: number
   /** Lo que puede pedir, solo con los campos que el sistema no sabe. */

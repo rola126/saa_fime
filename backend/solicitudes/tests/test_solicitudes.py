@@ -572,6 +572,8 @@ class PedirTest(Base):
         self.assertEqual((r.status_code, list(r.data)), (400, ["tipo"]))
         Alumno.objects.filter(pk=self.ana.pk).update(estado="egresado")
         self.assertEqual(ofrecidos(), [egresados.pk])
+        Alumno.objects.filter(pk=self.ana.pk).update(estado="baja")
+        self.assertEqual(ofrecidos(), [])
 
     def test_cada_perfil_ve_solo_sus_servicios(self):
         for clave, (nombre, cambios) in enumerate(
@@ -602,8 +604,14 @@ class PedirTest(Base):
             publicos(),
             {"externo": ["De fuera"], "exalumno": ["De egresados", "De fuera"]},
         )
-        Alumno.objects.filter(pk=self.ana.pk).update(estado="egresado")
-        self.assertEqual(suyos(), ["De egresados", "De fuera"])
+        # Al egresar o causar baja conserva su cuenta, pero ya no como alumno.
+        for estado in ("egresado", "baja"):
+            Alumno.objects.filter(pk=self.ana.pk).update(estado=estado)
+            self.assertEqual(suyos(), ["De egresados", "De fuera"])
+            self.assertEqual(ana.get(PORTAL).data["alumno"]["estado"], estado)
+            datos = {"matricula": self.ana.matricula, "contrasena": CLAVE}
+            r = self.mandar(self.navegador(), "entrar", **datos)
+            self.assertEqual(r.status_code, 200, r.data)
         self.encender(activo=False)
         self.assertEqual(nadie.get(f"{PORTAL}servicios/").status_code, 404)
 

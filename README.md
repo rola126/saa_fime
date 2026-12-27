@@ -468,14 +468,17 @@ Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siemp
    nunca se repite; es solo de la facultad, porque Banorte no lo captura. Vence a las 72 horas (la de la cuota interna, al acabarse su plazo; las inscripciones, a los 5 días
    hábiles; no se descuentan los festivos).
 3. El alumno paga y avisa desde su celular, **sin cuenta**: escanea el código QR de su ficha o entra a `/avisar` y escribe el
-   código de 12 letras y números que viene junto. Si fue por SPEI, escribe su clave de rastreo; si no, sube la foto de su
-   ticket con el folio. El ticket lleva atrás su nombre y matrícula, o su firma por enfrente. Ahí mismo ve si su pago ya
+   código de 12 letras y números que viene junto. Dice qué día pagó y, si fue por SPEI, escribe su clave de rastreo; si no, sube
+   la foto de su ticket con el folio. El ticket lleva atrás su nombre y matrícula, o su firma por enfrente. Ahí mismo ve si su pago ya
    quedó. Con ese código no se ve su nombre ni sus fotos, y nada se da por pagado. También puede ir a la ventanilla de su
    secretaria, que anota el aviso (con la clave, si la trae) o sube las fotos (hasta 4 por ficha; solo las ve quien entra a
    Pagos). La ficha queda **por validar**, aunque venza mientras tanto.
 4. Quien tenga el permiso de caja (`confirma_pagos`) **valida** que se pagó: escribe el folio del ticket o la clave de rastreo, la fecha y el
-   monto. El que dio el alumno ya viene puesto, para compararlo. Si pagó tarde u otra
+   monto. El folio y la fecha que dio el alumno ya vienen puestos, para compararlos. Si pagó tarde u otra
    cantidad, hay que decir por qué se acepta.
+   Cuando son muchos, en «Por validar» está **«Validar varios»**: 25 por página, primero quien avisó antes, cada uno con su
+   ticket a la vista. Se marcan los que cuadran y se validan juntos; si alguno no se puede (pagó tarde, o ese depósito ya se usó),
+   se queda en la lista con su motivo y no detiene a los demás. No hay «marcar todos»: cada uno lo compara una persona.
    Si el aviso no se puede validar, lo **rechaza** con un motivo de la lista o escrito a mano: el alumno lo lee en la misma
    página y puede avisar otra vez. Sus fotos nuevas reemplazan a las rechazadas.
 5. **La constancia se entrega sola.** La secretaria la hace en Trámites como «No pagado» y ahí mismo usa «Hacer su ficha de
@@ -495,7 +498,7 @@ fuera. Si el precio cambia según quién paga, se agrega uno para cada quien. La
 servicios, cada uno con su cantidad, y el sistema suma el total.
 
 **Quién paga.** Cada ficha dice si es de un **alumno**, un **exalumno** o un **externo**, y con eso se filtra la lista y se
-separa el corte. El alumno va con su matrícula; si el padrón dice que ya egresó, sale como exalumno. Un exalumno que no está
+separa el corte. El alumno va con su matrícula; si el padrón dice que ya egresó o está de baja, sale como exalumno. Un exalumno que no está
 en el sistema y un externo (persona o empresa) van con su nombre: la primera vez se registra y después sale en la lista para
 no repetirlo. Lo demás es igual para todos (avisar, validar, conciliar, recibo e historial). Quien va por su nombre puede
 tener varias fichas por pagar del mismo servicio. Un nombre mal escrito se corrige en `/admin/`.
@@ -595,6 +598,8 @@ sesión no abre ninguna pantalla interna, ni la del personal abre la suya.
    no ha creado su contraseña, por semestre, que sirve 15 días. Los códigos no se guardan: si se sacan otra vez, los papelitos de
    antes dejan de servir (el sistema lo avisa). Quien tenga el papelito entra a esa cuenta: se entregan en mano, y si se guardó el
    archivo, se borra después de imprimir.
+   **La cuenta se conserva** aunque egrese o cause baja: entra con la misma contraseña y ve lo que ya tenía (sus documentos, sus
+   pagos y lo que quedó a deber), pero en adelante se le ofrece y se le cobra como exalumno. De baja no puede pedir documentos.
 3. **Pide.** Solo se le ofrecen los documentos que le corresponden según el padrón, y solo se le pregunta lo que el sistema
    no sabe. No puede pedir dos veces el mismo mientras no se lo hayan hecho.
 4. **La secretaria lo hace**, como siempre: su solicitud abre «Nuevo documento» ya lleno, comprueba lo que escribió el
@@ -753,7 +758,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/horarios/grupos/{id}/asignar/`, `…/llevar/` | Quién da una `materia` (`docente`, o nada para quitarlo), y si el grupo la `lleva` |
 | `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`, `tipo`, `documento`: su código), hacer (`tipo`: `alumno`, `exalumno` o `externo`; `matricula` o, sin ella, `cliente`: su nombre; `renglones`: cada `concepto` con su `cantidad`; y, si ya está hecho, `documento`), ver e imprimir |
 | `POST /api/pagos/fichas/{id}/avisar/` | `avisada`: el alumno dice que ya transfirió (o se quita el aviso), y `folio`: su clave de rastreo si la trae |
-| `GET/POST /api/pagos/avisos/{codigo}/` | **Sin sesión**, con el código de la ficha: en qué va, y avisar: `forma` (`spei` o `ticket`), `folio` (el del ticket o la clave de rastreo) y, con ticket, `fotos` (1 o 2). Una sola vez |
+| `GET/POST /api/pagos/avisos/{codigo}/` | **Sin sesión**, con el código de la ficha: en qué va, y avisar: `forma` (`spei` o `ticket`), `folio` (el del ticket o la clave de rastreo), `fecha` en que pagó y, con ticket, `fotos` (1 o 2). Una sola vez |
 | `POST /api/pagos/avisos/{codigo}/revision/` | **Sin sesión**: `objecion`, qué está mal de la ficha; vacía si está bien. Solo mientras esté por pagar |
 | `GET /api/pagos/avisos/{codigo}/ficha/` | **Sin sesión**: su ficha en PDF, mientras esté por pagar |
 | `GET /api/pagos/avisos/{codigo}/documento/` | **Sin sesión**: el PDF del documento de esa ficha, solo si ya está pagada |
@@ -763,6 +768,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/pagos/fichas/{id}/fotos/`, `GET/DELETE …/fotos/{foto}/` | Foto del ticket del banco (`foto` en base64); no se quita si el pago ya está validado |
 | `POST /api/pagos/fichas/{id}/rechazar/` | **Quien valida pagos**: no acepta el aviso; `motivo`, que lee el alumno |
 | `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien valida pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
+| `POST /api/pagos/fichas/varios/` | **Quien valida pagos**: hasta 50 `pagos` (`ficha`, `clave`, `fecha`), por el monto exacto de cada ficha. Devuelve las `validadas` y, por ficha, los `errores` |
 | `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra, y `para` quién; crear y cambiar, `pone_precios` |
 | `GET /api/pagos/cuentas/`, `GET …/{matricula}/`, `GET …/excel/`, `GET …/cuotas/` | Lo que debe cada alumno: `estado` (`deben`, `al_corriente`, `sin_revisar`), `cobro` (ciclo y concepto: quién falta de ese), `q` y `page`; su cuenta completa; la lista en Excel; y el histórico de cuotas en Excel |
 | `POST /api/pagos/cuentas/{matricula}/ficha/` | La ficha de lo que va a pagar (`adeudos` y, de lo que acepta parcialidades, `montos`: cuánto de cada uno) |
@@ -775,7 +781,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/pagos/adeudos/a-varios/`, `POST …/a-varios/vista-previa/` | **Quien carga adeudos**: ese `concepto` de ese `semestre`, con su `detalle`, a los de una lista (`matriculas`, texto pegado); la vista previa dice a quiénes, sin cargar nada |
 | `GET /api/pagos/adeudos/machote/`, `POST …/importar/` | El Excel vacío, y **quien carga adeudos** lo sube lleno (`archivo`, 5 MB) |
 | `GET /api/pagos/adeudos/resumen/` | Cuánto nos deben, cuántos deben y van al corriente, cómo va cada cobro, y los ciclos |
-| `GET /api/pagos/alumnos/{matricula}/` | Nombre del alumno, para no hacerle la ficha a otro, y si ya egresó |
+| `GET /api/pagos/alumnos/{matricula}/` | Nombre del alumno, para no hacerle la ficha a otro, y cómo se le cobra (`tipo`: `alumno`, o `exalumno` si egresó o causó baja) |
 | `GET/POST /api/pagos/conciliacion/` | **Quien concilia**: los ingresos del banco contra los pagos entre `desde` y `hasta`, y subir los movimientos (`archivo`, multipart, 5 MB) |
 | `GET /api/pagos/depositos/` | **Quien valida pagos**: los ya conciliados entre `desde` y `hasta` (`page`) |
 | `POST /api/pagos/depositos/{id}/conciliar/`, `…/deshacer/` | **Quien valida pagos**: de qué `ficha` es ese ingreso (y `motivo` si no cuadra) o, si no tiene ficha, `concepto`: qué fue. Si la ficha no estaba validada, la valida. Deshacer no quita la validación |

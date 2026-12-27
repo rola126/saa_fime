@@ -24,6 +24,7 @@ import FotosTicket from '../components/FotosTicket'
 import Paginacion from '../components/Paginacion'
 import ReciboOficial from '../components/ReciboOficial'
 import RenglonesDeFicha from '../components/RenglonesDeFicha'
+import ValidarVarios from '../components/ValidarVarios'
 import type { RenglonEscrito } from '../components/RenglonesDeFicha'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
@@ -192,6 +193,7 @@ export default function Pagos() {
   const [tipo, setTipo] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [pagina, setPagina] = useState(1)
+  const [varios, setVarios] = useState(false)
   const buscando = busqueda.trim()
   const { datos, error, recargar } = useDatos<Pagina<FichaDePago>>(
     `/pagos/fichas/?estado=${estado}&tipo=${tipo}&q=${encodeURIComponent(buscando)}&page=${pagina}`,
@@ -199,6 +201,8 @@ export default function Pagos() {
     60_000,
   )
   const cerrar = () => void navegar('/pagos')
+  const confirma = perfil?.es_admin || perfil?.permisos?.confirma_pagos === true
+  const porValidar = confirma && estado === 'por_rastrear' && !!datos?.results.length
 
   function guardada(texto: string) {
     avisar(texto)
@@ -262,31 +266,47 @@ export default function Pagos() {
         </div>
       </div>
       {error && <p className="error">{error}</p>}
+      {porValidar && (
+        <button className="btn secundario" aria-pressed={varios} onClick={() => setVarios(!varios)}>
+          {varios ? 'Volver a la lista' : 'Validar varios'}
+        </button>
+      )}
       {datos && (
         <>
-          <ul className="derivaciones con-circuito">
-            {datos.results.map((f) => (
-              <li key={f.id}>
-                <Link to={`/pagos/${f.id}`}>{f.alumno.nombre}</Link>
-                <span>{haceCuanto(f.creada)}</span>
-                <span className="entero">
-                  {f.tipo !== 'alumno' && `${TIPO_PERSONA[f.tipo]}. `}
-                  {f.concepto}, {pesos(f.monto)}
-                </span>
-                <CircuitoCorto contactos={depositoDe(f) ? CONCILIADA : CONTACTOS[f.situacion]} />
-                <span>
-                  <Situacion de={f} />
-                  {f.objecion && f.situacion === 'por_pagar' && (
-                    <span className="etiqueta cancelado">Por aclarar</span>
-                  )}
-                  {f.situacion === 'por_rastrear' && f.avisada
-                    ? `Avisó ${haceCuanto(f.avisada)}, ${f.fotos.length ? 'con ticket' : 'por SPEI'}`
-                    : f.situacion !== 'pagada' && plazo(f)}
-                </span>
-                <span className="ayuda">{f.referencia}</span>
-              </li>
-            ))}
-          </ul>
+          {porValidar && varios ? (
+            <ValidarVarios
+              fichas={datos.results}
+              onValidadas={(n) => {
+                if (n) avisar(n === 1 ? 'Quedó validado 1 pago.' : `Quedaron validados ${n} pagos.`)
+                setPagina(1)
+                recargar()
+              }}
+            />
+          ) : (
+            <ul className="derivaciones con-circuito">
+              {datos.results.map((f) => (
+                <li key={f.id}>
+                  <Link to={`/pagos/${f.id}`}>{f.alumno.nombre}</Link>
+                  <span>{haceCuanto(f.creada)}</span>
+                  <span className="entero">
+                    {f.tipo !== 'alumno' && `${TIPO_PERSONA[f.tipo]}. `}
+                    {f.concepto}, {pesos(f.monto)}
+                  </span>
+                  <CircuitoCorto contactos={depositoDe(f) ? CONCILIADA : CONTACTOS[f.situacion]} />
+                  <span>
+                    <Situacion de={f} />
+                    {f.objecion && f.situacion === 'por_pagar' && (
+                      <span className="etiqueta cancelado">Por aclarar</span>
+                    )}
+                    {f.situacion === 'por_rastrear' && f.avisada
+                      ? `Avisó ${haceCuanto(f.avisada)}, ${f.fotos.length ? 'con ticket' : 'por SPEI'}`
+                      : f.situacion !== 'pagada' && plazo(f)}
+                  </span>
+                  <span className="ayuda">{f.referencia}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           {datos.results.length === 0 && (
             <div className="vacio">
               <p>
@@ -319,7 +339,7 @@ export default function Pagos() {
           key={id}
           id={id}
           onCambio={recargar}
-          confirma={perfil?.es_admin || perfil?.permisos?.confirma_pagos === true}
+          confirma={confirma}
           concilia={perfil?.es_admin || perfil?.permisos?.concilia_pagos === true}
           onGuardada={guardada}
           onCerrar={cerrar}
@@ -366,14 +386,14 @@ function FormNueva({ documento, onHecha, onCancelar }: FormNuevaProps) {
   const quien = (entrega?.alumno?.matricula ?? escrito).trim()
   const matricula = entrega ? quien : buscada
   // El nombre sale al terminar de escribir la matrícula, para no hacérsela a otro.
-  const alumno = useDatos<FichaDePago['alumno'] & { egresado: boolean }>(
+  const alumno = useDatos<FichaDePago['alumno'] & { tipo: TipoPersona }>(
     matricula ? `/pagos/alumnos/${encodeURIComponent(matricula)}/` : null,
     'No hay ningún alumno con esa matrícula.',
   )
   const esLaBuscada = matricula !== '' && quien === matricula
   const suyo = esLaBuscada && alumno.datos?.matricula === matricula ? alumno.datos : null
-  // Si ya egresó según el padrón, sale como exalumno; la persona lo puede cambiar.
-  const tipo = elegido ?? (suyo?.egresado ? 'exalumno' : 'alumno')
+  // Si egresó o causó baja, sale como exalumno; la persona lo puede cambiar.
+  const tipo = elegido ?? suyo?.tipo ?? 'alumno'
   const conMatricula = tipo === 'alumno' || (tipo === 'exalumno' && /^\d+$/.test(quien))
   const registrados = useDatos<{ id: number; nombre: string }[]>(
     !conMatricula && quien ? `/pagos/terceros/?q=${encodeURIComponent(quien)}` : null,
@@ -651,7 +671,7 @@ interface FormFichaProps {
 function FormConfirmar({ ficha, onGuardada }: FormFichaProps) {
   const [datos, setDatos] = useState({
     clave: ficha.folio_ticket,
-    fecha: '',
+    fecha: ficha.fecha_ticket ?? '',
     monto: '',
     motivo: '',
   })
@@ -713,7 +733,11 @@ function FormConfirmar({ ficha, onGuardada }: FormFichaProps) {
             required
           />
         </Campo>
-        <Campo etiqueta="Fecha del depósito" error={errores.campos.fecha}>
+        <Campo
+          etiqueta="Fecha del depósito"
+          ayuda={ficha.fecha_ticket ? 'También la dio al avisar: compárala.' : undefined}
+          error={errores.campos.fecha}
+        >
           <input
             type="date"
             value={datos.fecha}

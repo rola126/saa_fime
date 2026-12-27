@@ -1053,6 +1053,29 @@ h3 .etiqueta {
   list-style: none;
 }
 
+/* El ticket grande y, a un lado, lo que escribió quien pagó: se comparan de un vistazo. */
+.por-comparar,
+.por-comparar > :last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.5rem;
+}
+
+.por-comparar {
+  margin-top: 0.4rem;
+}
+
+.por-comparar > :last-child {
+  flex: 1 1 18rem;
+  align-content: start;
+  align-items: end;
+}
+
+.por-comparar .caras img {
+  height: 26rem;
+  object-fit: contain;
+}
+
 .caras li {
   display: grid;
   gap: 0.4rem;

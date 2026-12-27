@@ -4,7 +4,13 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ApiError, api, urlApi } from '../api/client'
 import { valoresIniciales } from '../api/campos'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
-import type { AvisoDePago, PaginaDeAlumno, SinEntrar, SolicitudDeAlumno } from '../api/types'
+import type {
+  AvisoDePago,
+  EstadoAlumno,
+  PaginaDeAlumno,
+  SinEntrar,
+  SolicitudDeAlumno,
+} from '../api/types'
 import { Campo } from '../components/administracion/Formulario'
 import AvisoBeca from '../components/AvisoBeca'
 import CampoDinamico from '../components/CampoDinamico'
@@ -234,6 +240,11 @@ interface MiPaginaProps {
   onSalir: (motivo?: string) => Promise<void>
 }
 
+const YA_NO: Partial<Record<EstadoAlumno, string>> = {
+  egresado: 'Ya egresaste',
+  baja: 'Estás de baja',
+}
+
 function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
   return (
     <main className="contenido medio">
@@ -246,6 +257,12 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
       <p>
         {datos.alumno.nombre}, matrícula {datos.alumno.matricula}
       </p>
+      {YA_NO[datos.alumno.estado] && (
+        <p className="ayuda">
+          {YA_NO[datos.alumno.estado]}, y tu cuenta sigue: aquí están tus documentos y tus pagos, y
+          lo que se ofrece a exalumnos.
+        </p>
+      )}
       {datos.debe.length > 0 && <Debe datos={datos} onCambio={onCambio} onSalir={onSalir} />}
       {datos.al_corriente && <p className="aviso">Vas al corriente: no debes nada.</p>}
       <Pedir datos={datos} onCambio={onCambio} onSalir={onSalir} />

@@ -29,7 +29,7 @@ const PEDIDA: SolicitudDeAlumno = {
   ficha: null,
 }
 const PAGINA: PaginaDeAlumno = {
-  alumno: { matricula: '25059812', nombre: 'ANA PEÑA RUIZ' },
+  alumno: { matricula: '25059812', nombre: 'ANA PEÑA RUIZ', estado: 'activo' },
   duracion: 9,
   tipos: [
     {

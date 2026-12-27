@@ -1,5 +1,6 @@
 """Serializadores de pagos."""
 
+from datetime import date
 from decimal import Decimal
 
 from django.utils import timezone
@@ -230,9 +231,9 @@ class FichaSerializer(serializers.ModelSerializer):
         model = Ficha
         fields = [
             "id", "referencia", "codigo", "tipo", "alumno", "tercero", "concepto",
-            "renglones", "monto", "creada",
-            "vence", "avisada", "folio_ticket", "rechazo", "situacion", "creada_por",
-            "pagos", "fotos", "documento", "revisada", "objecion",
+            "renglones", "monto", "creada", "vence", "avisada", "folio_ticket",
+            "fecha_ticket", "rechazo", "situacion", "creada_por", "pagos", "fotos",
+            "documento", "revisada", "objecion",
         ]  # fmt: skip
 
 
@@ -422,6 +423,12 @@ class FolioField(serializers.RegexField):
         return super().to_internal_value(data).replace(" ", "").upper()
 
 
+def _no_futura(fecha: date) -> None:
+    """Nadie paga mañana."""
+    if fecha > timezone.localdate():
+        raise serializers.ValidationError("La fecha no puede ser futura.")
+
+
 class AvisoSerializer(serializers.Serializer):
     """Si el alumno avisó que ya transfirió, y su clave de rastreo si la trae.
 
@@ -487,12 +494,13 @@ class AvisoAlumnoSerializer(serializers.Serializer):
 
     forma = serializers.ChoiceField(["spei", "ticket"])
     folio = FolioField()
+    fecha = serializers.DateField(validators=[_no_futura])
     fotos = serializers.ListField(child=FotoField(), required=False, max_length=2)
 
     def validate(self, datos):
         """Sin foto no se puede validar un ticket."""
         if datos.pop("forma") == "spei":
-            return {"folio": datos["folio"]}
+            return {"folio": datos["folio"], "fecha": datos["fecha"]}
         if not datos.get("fotos"):
             msg = "Hace falta para revisar tu ticket."
             raise serializers.ValidationError({"fotos": msg})
@@ -509,17 +517,27 @@ class ConfirmarSerializer(serializers.Serializer):
     """Lo que dice el ticket o el comprobante de la transferencia."""
 
     clave = FolioField()
-    fecha = serializers.DateField()
+    fecha = serializers.DateField(validators=[_no_futura])
     monto = serializers.DecimalField(
         max_digits=8, decimal_places=2, min_value=Decimal("0.01")
     )
     motivo = serializers.CharField(max_length=300, allow_blank=True, default="")
 
-    def validate_fecha(self, valor):
-        """Nadie paga mañana."""
-        if valor > timezone.localdate():
-            raise serializers.ValidationError("La fecha no puede ser futura.")
-        return valor
+
+class LoteSerializer(serializers.Serializer):
+    """Los pagos que se validan juntos; cada uno se revisa por separado."""
+
+    pagos = serializers.ListField(
+        child=serializers.DictField(), allow_empty=False, max_length=50
+    )
+
+
+class UnoDelLoteSerializer(serializers.Serializer):
+    """Se depositó justo lo de la ficha: si no, se valida abriéndola."""
+
+    ficha = serializers.PrimaryKeyRelatedField(queryset=Ficha.objects.all())
+    clave = FolioField()
+    fecha = serializers.DateField(validators=[_no_futura])
 
 
 class GuardarReciboSerializer(serializers.Serializer):

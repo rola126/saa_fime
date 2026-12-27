@@ -12,6 +12,7 @@ import AvisoBeca from '../components/AvisoBeca'
 import { Circuito } from '../components/Circuito'
 import Encabezado from '../components/Encabezado'
 import { MarcarTicket } from '../components/FotosTicket'
+import { comoCampo } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
@@ -316,6 +317,7 @@ interface FormAvisoProps {
 function FormAviso({ codigo, onAvisado }: FormAvisoProps) {
   const [forma, setForma] = useState<'' | 'spei' | 'ticket'>('')
   const [folio, setFolio] = useState('')
+  const [fecha, setFecha] = useState('')
   const [enfrente, setEnfrente] = useState('')
   const [atras, setAtras] = useState('')
   const [errores, setErrores] = useState(SIN_ERRORES)
@@ -374,7 +376,7 @@ function FormAviso({ codigo, onAvisado }: FormAvisoProps) {
           onSubmit={(e) => {
             e.preventDefault()
             const fotos = [enfrente, atras].filter(Boolean)
-            void enviar(conTicket ? { forma, folio, fotos } : { forma, folio })
+            void enviar({ forma, folio, fecha, ...(conTicket && { fotos }) })
           }}
         >
           {conTicket && <MarcarTicket id="marcar" />}
@@ -404,6 +406,15 @@ function FormAviso({ codigo, onAvisado }: FormAvisoProps) {
                 autoComplete="off"
                 spellCheck={false}
                 onChange={(e) => setFolio(e.target.value)}
+                required
+              />
+            </Campo>
+            <Campo etiqueta="¿Qué día pagaste?" error={errores.campos.fecha}>
+              <input
+                type="date"
+                value={fecha}
+                max={comoCampo()}
+                onChange={(e) => setFecha(e.target.value)}
                 required
               />
             </Campo>

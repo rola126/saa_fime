@@ -46,7 +46,8 @@ CUENTA = {
 }
 
 SEPARADOS = ("conciliado", "validado")
-SPEI = {"forma": "spei", "folio": "MBAN 01"}  # como lo manda el alumno
+# como lo manda el alumno
+SPEI = {"forma": "spei", "folio": "MBAN 01", "fecha": "2026-12-20"}
 
 
 class ReferenciaTest(SimpleTestCase):
@@ -255,7 +256,7 @@ class PagosTest(BaseDePagos):
         r = cliente.get("/api/pagos/alumnos/25059812/")
         self.assertEqual(
             r.data,
-            {"matricula": "25059812", "nombre": "Ana Peña Ruiz", "egresado": False},
+            {"matricula": "25059812", "nombre": "Ana Peña Ruiz", "tipo": "alumno"},
         )
         self.assertEqual(cliente.get("/api/pagos/alumnos/1/").status_code, 404)
 
@@ -363,7 +364,9 @@ class PagosTest(BaseDePagos):
         )
         self.assertNotIn("alumno", r.data)  # nada de su persona
         r = self.como_alumno(ficha, forma="spei")
-        self.assertEqual((r.status_code, list(r.data)), (400, ["folio"]))
+        self.assertEqual((r.status_code, list(r.data)), (400, ["folio", "fecha"]))
+        r = self.como_alumno(ficha, **{**SPEI, "fecha": "2999-01-01"})
+        self.assertEqual((r.status_code, list(r.data)), (400, ["fecha"]))
         r = self.como_alumno(ficha, **SPEI)
         self.assertEqual((r.status_code, r.data["situacion"]), (200, "por_rastrear"))
         self.assertEqual(self.buscar(q="mban01"), [ficha["referencia"]])
@@ -380,6 +383,7 @@ class PagosTest(BaseDePagos):
 
     def test_el_alumno_sube_su_ticket_con_su_folio(self):
         ficha, cara = self.ficha(), data_url(imagen())
+        dia = SPEI["fecha"]
         for datos, falta in (
             ({}, ["folio"]),
             ({"folio": "T 1"}, ["fotos"]),
@@ -388,14 +392,16 @@ class PagosTest(BaseDePagos):
             ({"folio": "T 1", "fotos": [cara] * 3}, ["fotos"]),
             ({"folio": "T 1", "fotos": [data_url(b"no es foto")]}, ["fotos"]),
         ):
-            r = self.como_alumno(ficha, forma="ticket", **datos)
+            r = self.como_alumno(ficha, forma="ticket", fecha=dia, **datos)
             self.assertEqual((r.status_code, sorted(r.data)), (400, falta), datos)
         self.assertEqual(FotoTicket.objects.count(), 0)
-        r = self.como_alumno(ficha, forma="ticket", folio="t 45", fotos=[cara, cara])
+        ticket = {"forma": "ticket", "folio": "t 45", "fecha": dia}
+        r = self.como_alumno(ficha, **ticket, fotos=[cara, cara])
         self.assertEqual((r.status_code, r.data["situacion"]), (200, "por_rastrear"))
         ruta = f"{RUTA}{ficha['id']}/"
         r = self.cliente(self.caja).get(ruta)
         self.assertEqual((r.data["folio_ticket"], len(r.data["fotos"])), ("T45", 2))
+        self.assertEqual(r.data["fecha_ticket"], dia)
         self.assertEqual(self.buscar(q="T45"), [ficha["referencia"]])
         self.avisar(ficha, False)  # si se equivocó, puede avisar de nuevo
         self.assertEqual(self.como_alumno(ficha, **SPEI).status_code, 200)
@@ -408,7 +414,7 @@ class PagosTest(BaseDePagos):
     def test_al_rechazar_el_alumno_lee_por_que_y_puede_avisar_otra_vez(self):
         ficha, cara = self.ficha(), data_url(imagen())
         self.assertEqual(self.rechazar(ficha).status_code, 400)  # no ha avisado
-        ticket = {"forma": "ticket", "folio": "T1", "fotos": [cara, cara]}
+        ticket = {**SPEI, "forma": "ticket", "folio": "T1", "fotos": [cara, cara]}
         self.como_alumno(ficha, **ticket)
         self.assertEqual(self.rechazar(ficha, usuario=self.sec).status_code, 403)
         self.assertEqual(list(self.rechazar(ficha, motivo=" ").data), ["motivo"])
@@ -551,6 +557,53 @@ class PagosTest(BaseDePagos):
         self.assertIn("ya estaba pagada", str(r.data["detail"]))
         evento = Evento.objects.get(accion="Validó un pago")
         self.assertEqual((evento.usuario, evento.objeto), ("caja", ficha["referencia"]))
+
+    def varios(self, *pagos, usuario=None):
+        ruta, hoy = f"{RUTA}varios/", timezone.localdate().isoformat()
+        pagos = [{"ficha": f["id"], "clave": c, "fecha": hoy} for f, c in pagos]
+        cliente = self.cliente(usuario or self.caja)
+        return cliente.post(ruta, {"pagos": pagos}, format="json")
+
+    def test_varios_se_validan_juntos_y_el_que_no_cuadra_no_detiene_a_los_demas(self):
+        una, otra = self.ficha(), self.ficha(matricula="25059813")
+        tarde, rara = self.ficha(), self.ficha(matricula="25059813")
+        Ficha.objects.filter(pk=tarde["id"]).update(
+            vence=timezone.now() - timedelta(days=2)
+        )
+        lote = [(una, "T 1"), (otra, "t1"), (tarde, "T2"), (rara, "<b>")]
+        self.assertEqual(self.varios(*lote, usuario=self.sec).status_code, 403)
+        r = self.varios(*lote)
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data["validadas"], [una["id"]])
+        campos = {ficha: list(error) for ficha, error in r.data["errores"].items()}
+        self.assertEqual(
+            campos,
+            {
+                str(otra["id"]): ["clave"],  # ese depósito ya se usó
+                str(tarde["id"]): ["motivo"],
+                str(rara["id"]): ["clave"],
+            },
+        )
+        pago = Pago.objects.get()
+        self.assertEqual(
+            (pago.ficha_id, pago.clave, pago.monto, pago.confirmado_por),
+            (una["id"], "T1", 80, self.caja),
+        )
+        evento = Evento.objects.get(accion="Validó un pago")
+        self.assertEqual(evento.objeto, una["referencia"])
+        self.assertIn("clave: T1", evento.detalle)
+        self.assertEqual(self.varios().status_code, 400)
+        r = self.varios((una, "T9"))
+        self.assertIn("ya estaba pagada", str(r.data["errores"]))
+
+    def test_por_validar_sale_primero_quien_aviso_primero(self):
+        fichas = [self.ficha(), self.ficha(matricula="25059813")]
+        for ficha in reversed(fichas):
+            self.como_alumno(ficha, **SPEI)
+        self.assertEqual(
+            self.buscar(estado="por_rastrear"),
+            [f["referencia"] for f in reversed(fichas)],
+        )
 
     def test_un_deposito_no_paga_dos_fichas(self):
         self.confirmar(self.ficha(), clave="Rastreo 12")
@@ -704,9 +757,9 @@ class PagosTest(BaseDePagos):
     def test_se_distingue_a_alumnos_exalumnos_y_externos(self):
         Alumno.objects.filter(pk=self.otro.pk).update(estado="egresado")
         sec = self.cliente(self.sec)
-        for matricula, egresado in (("25059812", False), ("25059813", True)):
+        for matricula, tipo in (("25059812", "alumno"), ("25059813", "exalumno")):
             r = sec.get(f"/api/pagos/alumnos/{matricula}/")
-            self.assertEqual(r.data["egresado"], egresado)
+            self.assertEqual(r.data["tipo"], tipo)
         alumno = self.ficha()
         curso = [{"concepto": self.curso.pk}]
         ex = self.ficha(matricula="25059813", tipo="exalumno", renglones=curso)
