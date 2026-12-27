@@ -4,6 +4,7 @@ Lo que no se puede hacer sale como ``ValidationError``, junto a su campo.
 """
 
 from datetime import date, datetime
+from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -29,6 +30,16 @@ from .models import (
 )
 
 YA_AUTORIZADA = ("autorizada", "pedida", "parcial", "recibida")
+# Lo que no cambia si un pago se reparte entre dos facturas.
+DEL_MISMO_PAGO = (
+    "fecha",
+    "medio",
+    "clave",
+    "motivo",
+    "pagado_por",
+    "registrado",
+    "salida",
+)
 
 
 def _proveedor(nombre: str) -> Tercero:
@@ -260,9 +271,36 @@ def cancelar(orden: Orden, usuario, motivo: str) -> None:
     if orden.vigentes:
         msg = "Ya tiene una factura guardada. Primero anúlala."
         raise ValidationError({"detail": msg})
+    if orden.pagado:
+        msg = "Ya tiene un pago registrado. Primero anúlalo."
+        raise ValidationError({"detail": msg})
     orden.cancelada, orden.cancelada_por = timezone.now(), usuario
     orden.motivo = motivo
     orden.save()
+
+
+def _ligar_lo_pagado(factura: Factura) -> None:
+    """Con lo que se pagó antes de que llegara; primero, lo del mismo monto."""
+    falta = factura.total
+    solos = Egreso.objects.select_for_update().filter(
+        orden=factura.orden, factura=None, anulado=None
+    )
+    for pago in sorted(solos, key=lambda p: (p.monto != falta, p.pk)):
+        if not falta:
+            return
+        sobra = pago.monto - falta
+        if sobra > HOLGURA:
+            # Lo demás espera otra factura. En el banco siguen siendo un solo pago.
+            Egreso.objects.create(
+                orden=pago.orden,
+                monto=sobra,
+                archivo=pago.archivo,
+                **{campo: getattr(pago, campo) for campo in DEL_MISMO_PAGO},
+            )
+            pago.monto = falta
+        pago.factura = factura
+        pago.save(update_fields=["monto", "factura"])
+        falta = max(falta - pago.monto, Decimal(0))
 
 
 @transaction.atomic
@@ -296,7 +334,7 @@ def facturar(orden: Orden, usuario, *, xml: cfdi.Cfdi, archivo: bytes) -> None:
             )
             raise PermissionDenied(msg)
         _comprobar_que_no_es_suya(orden, usuario)
-    Factura.objects.create(
+    factura = Factura.objects.create(
         orden=orden,
         folio=xml.folio,
         folio_fiscal=xml.folio_fiscal,
@@ -308,6 +346,7 @@ def facturar(orden: Orden, usuario, *, xml: cfdi.Cfdi, archivo: bytes) -> None:
         enlace_sat=xml.enlace_sat,
         guardada_por=usuario,
     )
+    _ligar_lo_pagado(factura)
 
 
 def _la_factura(orden: Orden, factura: int) -> Factura:
@@ -330,23 +369,31 @@ def verificar(orden: Orden, usuario, *, factura: int, archivo: bytes) -> None:
 
 
 @transaction.atomic
-def pagar(orden: Orden, usuario, *, factura: int, **datos) -> None:
-    """Anota lo que se le pagó al proveedor; no necesita otra autorización."""
+def pagar(orden: Orden, usuario, *, factura: int | None, **datos) -> None:
+    """Anota lo que se le pagó al proveedor; no necesita otra autorización.
+
+    Sin factura, es que se pagó antes de que la mandara: se liga al guardarla.
+    """
     orden = _apartar(orden, *YA_AUTORIZADA)
     _comprobar_dia(datos["fecha"], timezone.localdate(orden.autorizada), "autorizó")
-    pagada = _la_factura(orden, factura)
-    if datos["monto"] > pagada.saldo:
+    pagada = _la_factura(orden, factura) if factura else None
+    if pagada and datos["monto"] > pagada.saldo:
         msg = f"De esa factura faltan por pagar ${pagada.saldo:,.2f}."
         raise ValidationError({"monto": msg})
-    if pagada.pagos.filter(clave__iexact=datos["clave"], anulado=None).exists():
-        msg = "Ese pago ya está registrado en esta factura."
+    if not pagada and datos["monto"] > orden.por_facturar + HOLGURA:
+        falta = max(orden.por_facturar, Decimal(0))
+        msg = f"De lo autorizado, ${falta:,.2f} no tienen factura ni pago."
+        raise ValidationError({"monto": msg})
+    iguales = orden.pagos.filter(clave__iexact=datos["clave"], anulado=None)
+    if iguales.filter(factura=pagada).exists():
+        msg = "Ese pago ya está registrado."
         raise ValidationError({"clave": msg})
     llego = orden.valor_recibido
     van = orden.pagado + datos["monto"]
     if llego < orden.total and van > llego + HOLGURA and not datos["motivo"]:
         msg = f"Lo que ha llegado vale ${llego:,.2f}. Escribe por qué se paga antes."
         raise ValidationError({"motivo": msg})
-    Egreso.objects.create(factura=pagada, pagado_por=usuario, **datos)
+    Egreso.objects.create(orden=orden, factura=pagada, pagado_por=usuario, **datos)
     conciliacion.ligar({datos["fecha"]})
 
 
@@ -370,7 +417,7 @@ def complementar(
         # De dos pagos iguales, el de ese día.
         libres.sort(key=lambda p: (p.fecha != pagado.fecha, p.pk))
         suyos += ya[:1] or libres[:1]
-    if not any(p.factura.orden_id == orden.pk for p in suyos):
+    if not any(p.orden_id == orden.pk for p in suyos):
         msg = (
             "Ese complemento no es de un pago de esta orden: no coinciden la factura "
             "y el monto, o ese pago ya tiene el suyo."
@@ -396,19 +443,21 @@ def _anular(vigentes, usuario, motivo: str) -> None:
 
 @transaction.atomic
 def anular_factura(orden: Orden, usuario, *, id: int, motivo: str) -> None:  # noqa: A002
-    """Se guardó mal, o el proveedor la cambió por otra."""
+    """Se guardó mal, o el proveedor la cambió: lo ya pagado espera la otra."""
     orden = _apartar(orden, *YA_AUTORIZADA)
-    if any(f.pk == id and f.pagado for f in orden.vigentes):
-        msg = "Ya tiene pagos. Primero anúlalos."
+    pagos = orden.pagos.filter(factura=id, anulado=None)
+    if pagos.exclude(complemento=None).exists():
+        msg = "Un pago ya tiene su complemento de esa factura. Primero anula el pago."
         raise ValidationError({"detail": msg})
     _anular(orden.facturas.filter(pk=id), usuario, motivo)
+    pagos.update(factura=None)
 
 
 @transaction.atomic
 def anular_pago(orden: Orden, usuario, *, id: int, motivo: str) -> None:  # noqa: A002
     """Se anotó mal o el banco lo regresó; la factura vuelve a deberse."""
     orden = _apartar(orden, *YA_AUTORIZADA)
-    pago = Egreso.objects.select_for_update().filter(factura__orden=orden, pk=id)
+    pago = orden.pagos.select_for_update().filter(pk=id)
     if any(p.salida_id for p in pago):
         msg = "Ese pago ya se vio en el banco. Primero deshaz su conciliación."
         raise ValidationError({"detail": msg})

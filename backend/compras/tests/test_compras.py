@@ -158,12 +158,17 @@ class BaseDeCompras(TestCase):
         return self.subir(orden, "facturar", usuario, archivo, xml=subido)
 
     def pagar(self, orden, factura, usuario=None, **datos):
+        """Todo lo que falta de esa factura; o, sin ella, de la orden."""
+        de = (
+            {"factura": factura["id"], "monto": factura["saldo"]}
+            if factura
+            else {"monto": orden["total"], "motivo": "Pide anticipo"}
+        )
         datos = {
             "fecha": timezone.localdate().isoformat(),
-            "factura": factura["id"],
-            "monto": factura["saldo"],
             "medio": "transferencia",
             "clave": "RASTREO-1",
+            **de,
             **datos,
         }
         return self.subir(orden, "pagar", usuario, **datos)
@@ -983,8 +988,6 @@ class ComprasTest(BaseDeCompras):
         factura = self.facturar(orden).data["facturas"][0]
         pago = self.pagar(orden, factura).data["facturas"][0]["pagos"][0]
         una = {"id": factura["id"], "motivo": "Venía mal"}
-        r = self.mover(orden, "anular_factura", **una)
-        self.assertEqual((r.status_code, "pagos" in r.data["detail"]), (400, True))
         otro = {"id": pago["id"], "motivo": "La regresó el banco"}
         self.assertEqual(
             self.mover(orden, "anular_pago", self.jefa, **otro).status_code, 403
@@ -1001,6 +1004,78 @@ class ComprasTest(BaseDeCompras):
         # Anulada, su folio se puede volver a usar.
         self.assertEqual(self.facturar(orden).status_code, 200)
         self.assertEqual(self.buscar(estado="por_pagar"), [orden["folio"]])
+
+    def test_se_paga_antes_de_que_llegue_su_factura(self):
+        orden = self.autorizada()
+        r = self.pagar(orden, None, motivo="")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["motivo"]))
+        r = self.pagar(orden, None, monto="731.81")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["monto"]))
+        r = self.pagar(orden, None)
+        self.assertEqual((r.status_code, r.data["pagado"]), (200, "730.80"), r.data)
+        self.assertEqual(
+            (r.data["cuenta"], r.data["por_facturar"], r.data["facturas"]),
+            ("sin_factura", "0.00", []),
+        )
+        pago = r.data["pagos_sin_factura"][0]
+        ruta = f"{RUTA}{orden['id']}/pagos/{pago['id']}/"
+        self.assertEqual(self.cliente(self.jefa).get(ruta).content, PDF)
+        self.assertEqual(self.buscar(estado="sin_factura"), [orden["folio"]])
+        r = self.pagar(orden, None, clave="OTRA")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["monto"]))
+        r = self.mover(orden, "cancelar", self.jefa, motivo="Ya no")
+        self.assertEqual((r.status_code, "pago" in r.data["detail"]), (400, True))
+
+        r = self.facturar(orden)
+        self.assertEqual(
+            (r.data["cuenta"], r.data["pagos_sin_factura"]), ("pagada", [])
+        )
+        self.assertEqual(r.data["facturas"][0]["pagos"][0]["id"], pago["id"])
+        self.assertEqual(self.buscar(estado="sin_factura"), [])
+        self.assertEqual(self.buscar(estado="por_pagar"), [])
+
+    def test_lo_ya_pagado_se_reparte_entre_sus_facturas(self):
+        orden = self.recibida()
+        self.pagar(orden, None, monto="300", clave="A")
+        r = self.pagar(orden, None, monto="300", clave="a")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["clave"]))
+        self.pagar(orden, None, monto="430.80", clave="B")
+
+        def quedan(r):
+            """Las claves de lo ligado y lo que espera su factura."""
+            suyos = [[p["clave"] for p in f["pagos"]] for f in r.data["facturas"]]
+            solos = [(p["clave"], p["monto"]) for p in r.data["pagos_sin_factura"]]
+            return suyos, solos, r.data["pagado"]
+
+        # Primero el del mismo monto; de lo que sobra, lo demás espera.
+        r = self.facturar(orden, folio="F-1", total="430.80")
+        self.assertEqual(quedan(r), ([["B"]], [("A", "300.00")], "730.80"))
+        self.assertEqual(r.data["cuenta"], "sin_factura")
+        r = self.facturar(orden, folio="F-2", total="100")
+        self.assertEqual(quedan(r), ([["B"], ["A"]], [("A", "200.00")], "730.80"))
+        self.assertEqual(self.buscar(estado="pagada"), [])
+        r = self.facturar(orden, folio="F-3", total="199.50")  # por centavos no
+        self.assertEqual(quedan(r), ([["B"], ["A"], ["A"]], [], "730.80"))
+        self.assertEqual(self.buscar(estado="pagada"), [orden["folio"]])
+        archivos = {bytes(e.archivo) for e in Egreso.objects.all()}
+        self.assertEqual((Egreso.objects.count(), archivos), (3, {PDF}))
+
+    def test_si_cambian_la_factura_lo_pagado_espera_la_otra(self):
+        orden = self.con_pagos("PPD", ("A", "730.80"))
+        una = {"id": orden["facturas"][0]["id"], "motivo": "La cancelaron"}
+        r = self.mover(orden, "anular_factura", **una)
+        self.assertEqual((r.status_code, r.data["cuenta"]), (200, "sin_factura"))
+        self.assertEqual(r.data["pagos_sin_factura"][0]["clave"], "A")
+        r = self.facturar(orden, MetodoPago="PPD")
+        otra = r.data["facturas"][1]
+        self.assertEqual((r.data["cuenta"], otra["saldo"]), ("pagada", "0.00"))
+        hoy = timezone.localdate()
+        xml = un_complemento((otra["folio_fiscal"], "730.80", hoy))
+        self.assertEqual(self.complementar(orden, xml).status_code, 200)
+        r = self.mover(orden, "anular_factura", id=otra["id"], motivo="Otra vez")
+        self.assertEqual(
+            (r.status_code, "complemento" in r.data["detail"]), (400, True)
+        )
 
     def test_con_factura_ya_no_se_cancela(self):
         orden = self.autorizada()

@@ -134,6 +134,22 @@ class SalidasTest(BaseDeCompras):
             self.propuestas(), [(suyos[0], "proveedor"), (suyos[1], "monto")]
         )
 
+    def test_se_concilia_aunque_su_factura_llegue_despues(self):
+        orden = self.autorizada()
+        self.banco((0, "SPEI RASTREO-1 ACEROS", "730.80"))
+        self.assertEqual(self.pagar(orden, None).status_code, 200)
+
+        def conciliada():
+            """Qué dice el banco que se pagó."""
+            pago = self.cliente(self.conta).get(SALIDAS).data["results"][0]["pago"]
+            return pago["facturas"], pago["monto"]
+
+        self.assertEqual(conciliada(), ("por llegar", "730.80"))
+        self.facturar(orden, folio="F-1", total="500")
+        self.assertEqual(conciliada(), ("F-1, por llegar", "730.80"))
+        self.facturar(orden, folio="F-2", total="230.80")
+        self.assertEqual(conciliada(), ("F-1, F-2", "730.80"))
+
     def test_una_transferencia_que_paga_varias_facturas(self):
         una, otra = (self.pagada(clave="RASTREO-55") for _ in range(2))
         self.banco((0, "SPEI", "1461.60"))

@@ -770,6 +770,10 @@ export interface OrdenDeCompra {
   cancelada_por: string | null
   motivo: string
   facturas: FacturaDeCompra[]
+  /** Se pagaron antes de que llegara; al guardarla, se ligan. */
+  pagos_sin_factura: PagoAProveedor[]
+  /** Lo autorizado que no tiene factura ni se ha pagado sin ella. */
+  por_facturar: string
   /** En qué va su pago, que no siempre espera a que llegue todo. */
   cuenta: keyof typeof CUENTA_ORDEN
   /** Con IVA, sin contar lo anulado. */

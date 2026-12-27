@@ -24,7 +24,7 @@ const PORQUE: Record<SalidaLibre['porque'], string> = {
 const enTexto = (p: PagoEnBanco) =>
   `${p.proveedor}, factura ${p.facturas}: ${pesos(p.monto)}, pagado el ${soloDia(p.fecha)}`
 
-/** Lo que salió de la cuenta: cada salida es un pago, y cada pago lleva su factura. */
+/** Lo que salió de la cuenta: cada salida es un pago, y cada pago lleva su factura, aunque llegue después. */
 export default function Salidas({ periodo }: { periodo: Periodo }) {
   const consulta = consultaReporte(periodo.desde, periodo.hasta, '')
   const { datos, error, enCurso, recargar } = useDatos<SalidasDelBanco>(
@@ -85,7 +85,7 @@ export default function Salidas({ periodo }: { periodo: Periodo }) {
               cuantos={datos.conciliado.pagos}
               nombre={(s) => `${s.pago.proveedor}, factura ${s.pago.facturas}`}
               enlace={(s) => (compra ? `/compras/${s.pago.orden}` : null)}
-              deshecho={() => 'El pago sigue registrado en su factura.'}
+              deshecho={() => 'El pago sigue registrado en su orden.'}
               onCambio={recargar}
             />
           )}
@@ -93,7 +93,7 @@ export default function Salidas({ periodo }: { periodo: Periodo }) {
       )}
       <h2>Pagos que no han salido</h2>
       <p className="ayuda">
-        Se registraron en su factura, pero no están en los movimientos que se han subido.
+        Se registraron en su orden, pero no están en los movimientos que se han subido.
       </p>
       {datos.sin_banco.length === 0 ? (
         <p className="vacio">No hay ninguno en estas fechas.</p>

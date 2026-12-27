@@ -30,7 +30,9 @@ interface Props {
 
 type Haciendo =
   | { que: 'facturar' }
-  | { que: 'verificar' | 'pagar'; factura: FacturaDeCompra }
+  | { que: 'verificar'; factura: FacturaDeCompra }
+  // Sin factura: se paga antes de que la mande el proveedor.
+  | { que: 'pagar'; factura?: FacturaDeCompra }
   | { que: 'complementar'; pago: number }
   | { que: 'anular'; tipo: 'factura' | 'pago'; id: number }
 
@@ -68,6 +70,82 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
         onVolver={volver}
       />
     )
+
+  const pago = (p: PagoAProveedor) => (
+    <div key={p.id} role="group" aria-label={`Pago de ${pesos(p.monto)}`}>
+      <p>
+        Pago de {pesos(p.monto)}, {MEDIO_PAGO[p.medio].toLowerCase()} {p.clave}
+      </p>
+      <Anulado de={p} />
+      <p className="ayuda">
+        Del {soloDia(p.fecha)}. Lo registró {p.pagado_por}, {conHora(p.registrado)}
+      </p>
+      {!p.anulado && (
+        <p className="ayuda">
+          {p.en_banco
+            ? `Conciliado: salió del banco el ${soloDia(p.en_banco)}.`
+            : 'Sin conciliar: no se ha visto en el banco.'}
+        </p>
+      )}
+      {p.espera_complemento && (
+        <p>
+          <strong>Falta su complemento de pago.</strong> El proveedor lo manda al recibirlo.
+        </p>
+      )}
+      {p.motivo && <p className="ayuda">Se pagó antes de que llegara: {p.motivo}</p>}
+      <div className="acciones">
+        <button className="btn pequeno secundario" onClick={() => ver(`pagos/${p.id}`)}>
+          Ver el comprobante
+        </button>
+        {p.espera_complemento && paga && (
+          <button
+            className="btn pequeno"
+            onClick={() => setHaciendo({ que: 'complementar', pago: p.id })}
+          >
+            Guardar el complemento
+          </button>
+        )}
+        {p.complemento && (
+          <>
+            <button
+              className="btn pequeno secundario"
+              onClick={() => ver(`pagos/${p.id}/complemento`)}
+            >
+              Ver el complemento
+            </button>
+            <button
+              className="btn pequeno secundario"
+              onClick={() => bajarXml(`pagos/${p.id}/complemento`, `complemento-${p.id}`)}
+            >
+              Bajar su XML
+            </button>
+          </>
+        )}
+        {paga && !p.anulado && !p.en_banco && (
+          <button
+            className="btn pequeno secundario"
+            onClick={() => setHaciendo({ que: 'anular', tipo: 'pago', id: p.id })}
+          >
+            Anular el pago
+          </button>
+        )}
+      </div>
+      {haciendo?.que === 'complementar' && haciendo.pago === p.id && (
+        <FormXml
+          titulo="Guardar el complemento de pago"
+          ayuda="De ahí se sabe de qué factura es y cuánto se pagó."
+          guardar={async (datos) => {
+            await api.postForm(`${ruta}complementar/`, datos)
+            listo('Quedó guardado el complemento de pago.')
+          }}
+          onVolver={volver}
+        />
+      )}
+      {anular('pago', p.id)}
+    </div>
+  )
+  const solos = o.pagos_sin_factura
+  const porLlegar = solos.some((p) => !p.anulado)
 
   return (
     <section className="documento-pago" aria-labelledby="titulo-cuenta">
@@ -137,7 +215,7 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
                   {f.verificada ? 'Volver a verificar' : 'Verificar en el SAT'}
                 </button>
               )}
-              {paga && !f.anulado && f.pagos.every((p) => p.anulado) && (
+              {paga && !f.anulado && f.pagos.every((p) => p.anulado || !p.complemento) && (
                 <button
                   className="btn secundario"
                   onClick={() => setHaciendo({ que: 'anular', tipo: 'factura', id: f.id })}
@@ -157,7 +235,7 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
                 onVolver={volver}
               />
             )}
-            {haciendo?.que === 'pagar' && haciendo.factura.id === f.id && (
+            {haciendo?.que === 'pagar' && haciendo.factura?.id === f.id && (
               <FormPago
                 orden={o}
                 factura={f}
@@ -168,84 +246,20 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
                 onVolver={volver}
               />
             )}
-            {f.pagos.map((p) => (
-              <div key={p.id} role="group" aria-label={`Pago de ${pesos(p.monto)}`}>
-                <p>
-                  Pago de {pesos(p.monto)}, {MEDIO_PAGO[p.medio].toLowerCase()} {p.clave}
-                </p>
-                <Anulado de={p} />
-                <p className="ayuda">
-                  Del {soloDia(p.fecha)}. Lo registró {p.pagado_por}, {conHora(p.registrado)}
-                </p>
-                {!p.anulado && (
-                  <p className="ayuda">
-                    {p.en_banco
-                      ? `Conciliado: salió del banco el ${soloDia(p.en_banco)}.`
-                      : 'Sin conciliar: no se ha visto en el banco.'}
-                  </p>
-                )}
-                {p.espera_complemento && (
-                  <p>
-                    <strong>Falta su complemento de pago.</strong> El proveedor lo manda al
-                    recibirlo.
-                  </p>
-                )}
-                {p.motivo && <p className="ayuda">Se pagó antes de que llegara: {p.motivo}</p>}
-                <div className="acciones">
-                  <button className="btn pequeno secundario" onClick={() => ver(`pagos/${p.id}`)}>
-                    Ver el comprobante
-                  </button>
-                  {p.espera_complemento && paga && (
-                    <button
-                      className="btn pequeno"
-                      onClick={() => setHaciendo({ que: 'complementar', pago: p.id })}
-                    >
-                      Guardar el complemento
-                    </button>
-                  )}
-                  {p.complemento && (
-                    <>
-                      <button
-                        className="btn pequeno secundario"
-                        onClick={() => ver(`pagos/${p.id}/complemento`)}
-                      >
-                        Ver el complemento
-                      </button>
-                      <button
-                        className="btn pequeno secundario"
-                        onClick={() =>
-                          bajarXml(`pagos/${p.id}/complemento`, `complemento-${f.folio}`)
-                        }
-                      >
-                        Bajar su XML
-                      </button>
-                    </>
-                  )}
-                  {paga && !p.anulado && !p.en_banco && (
-                    <button
-                      className="btn pequeno secundario"
-                      onClick={() => setHaciendo({ que: 'anular', tipo: 'pago', id: p.id })}
-                    >
-                      Anular el pago
-                    </button>
-                  )}
-                </div>
-                {haciendo?.que === 'complementar' && haciendo.pago === p.id && (
-                  <FormXml
-                    titulo="Guardar el complemento de pago"
-                    ayuda="De ahí se sabe de qué factura es y cuánto se pagó."
-                    guardar={async (datos) => {
-                      await api.postForm(`${ruta}complementar/`, datos)
-                      listo('Quedó guardado el complemento de pago.')
-                    }}
-                    onVolver={volver}
-                  />
-                )}
-                {anular('pago', p.id)}
-              </div>
-            ))}
+            {f.pagos.map(pago)}
           </li>
         ))}
+        {solos.length > 0 && (
+          <li>
+            <strong>Pagado sin factura</strong>
+            {porLlegar && (
+              <p>
+                <strong>Falta su factura.</strong> Al guardarla se liga sola con lo pagado.
+              </p>
+            )}
+            {solos.map(pago)}
+          </li>
+        )}
       </ul>
       {error && (
         <p className="error" role="alert">
@@ -258,18 +272,36 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
           ayuda="De ahí se toman el folio, la fecha, el total y si es de contado."
           guardar={async (datos) => {
             const { facturas } = await api.postForm<OrdenDeCompra>(`${ruta}facturar/`, datos)
-            const { folio, total } = facturas[facturas.length - 1]
-            listo(`Quedó guardada la factura ${folio}, de ${pesos(total)}. Falta su pago.`)
+            const { folio, total, pagos } = facturas[facturas.length - 1]
+            const sigue = pagos.length ? 'Se ligó con lo que ya se pagó.' : 'Falta su pago.'
+            listo(`Quedó guardada la factura ${folio}, de ${pesos(total)}. ${sigue}`)
+          }}
+          onVolver={volver}
+        />
+      ) : haciendo?.que === 'pagar' && !haciendo.factura ? (
+        <FormPago
+          orden={o}
+          guardar={async (datos) => {
+            await api.postForm(`${ruta}pagar/`, datos)
+            listo('Quedó registrado el pago. Falta su factura.')
           }}
           onVolver={volver}
         />
       ) : (
-        <button
-          className={o.cuenta === 'sin_factura' ? 'btn' : 'btn secundario'}
-          onClick={() => setHaciendo({ que: 'facturar' })}
-        >
-          {o.cuenta === 'sin_factura' ? 'Guardar la factura' : 'Guardar otra factura'}
-        </button>
+        <div className="acciones">
+          <button
+            className={o.cuenta === 'sin_factura' ? 'btn' : 'btn secundario'}
+            onClick={() => setHaciendo({ que: 'facturar' })}
+          >
+            {o.facturas.some((f) => !f.anulado) ? 'Guardar otra factura' : 'Guardar la factura'}
+          </button>
+          {/* Un peso de holgura, como en el servidor. */}
+          {paga && Number(o.por_facturar) > 1 && (
+            <button className="btn secundario" onClick={() => setHaciendo({ que: 'pagar' })}>
+              Pagar antes de la factura
+            </button>
+          )}
+        </div>
       )}
     </section>
   )
@@ -431,10 +463,10 @@ function FormPago({
   factura,
   guardar,
   onVolver,
-}: FormProps & { factura: FacturaDeCompra }) {
+}: FormProps & { factura?: FacturaDeCompra }) {
   const [datos, setDatos] = useState({
     fecha: comoCampo(),
-    monto: factura.saldo,
+    monto: factura ? factura.saldo : o.por_facturar,
     medio: 'transferencia' as MedioPago,
     clave: '',
     motivo: '',
@@ -446,10 +478,19 @@ function FormPago({
   const seAdelanta = llego < Number(o.total) && Number(o.pagado) + Number(datos.monto) > llego + 1
   return (
     <Marco
-      titulo={`Registrar el pago de la factura ${factura.folio}`}
+      titulo={
+        factura
+          ? `Registrar el pago de la factura ${factura.folio}`
+          : 'Registrar un pago antes de la factura'
+      }
       boton="Registrar pago"
       guardar={async () =>
-        guardar(await comoFormulario({ ...datos, factura: String(factura.id) }, archivo))
+        guardar(
+          await comoFormulario(
+            factura ? { ...datos, factura: String(factura.id) } : datos,
+            archivo,
+          ),
+        )
       }
       onVolver={onVolver}
     >
@@ -533,7 +574,11 @@ function FormAnular({ tipo, guardar, onVolver }: FormAnularProps) {
       {(errores) => (
         <Campo
           etiqueta="¿Por qué se anula?"
-          ayuda="No se borra: queda anulado con tu motivo."
+          ayuda={
+            tipo === 'factura'
+              ? 'No se borra: queda anulada con tu motivo. Si ya se pagó algo, espera la otra factura.'
+              : 'No se borra: queda anulado con tu motivo.'
+          }
           error={errores.motivo}
         >
           <input

@@ -605,6 +605,9 @@ Llega apagado: se enciende en Módulos. Sirve para lo que se compra y para tener
 7. **Se registra el pago**, completo o en partes: día, cuánto, cómo (transferencia, cheque o tarjeta; de la cuenta no sale
    efectivo), su clave de rastreo o número y su comprobante. Nunca más de lo que falta de esa factura, ni el mismo pago dos veces.
    Si se paga más de lo que ha llegado, como un anticipo, hay que decir por qué. Una factura o un pago equivocado se **anula** con su motivo: no se borra.
+   **Si se paga antes de que manden la factura**, con «Pagar antes de la factura» se anota igual, hasta lo autorizado, y la orden sale en
+   «Sin factura» hasta que llegue. Al guardarla se liga sola con lo pagado (primero, lo del mismo monto); si se pagó más de lo que dice, lo demás
+   espera otra factura. Si se anula una factura ya pagada, porque el proveedor la cambió, su pago también espera la otra.
 8. **Si la factura es PPD, se guarda el complemento de cada pago**, que manda el proveedor cuando lo recibe, con su XML y su PDF. El
    sistema lo liga solo, por el folio fiscal de la factura y el monto; si es de varias facturas, las liga todas. Mientras no llega, la
    orden sale en «Sin complemento». Las de contado no lo piden.

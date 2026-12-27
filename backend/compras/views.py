@@ -264,6 +264,9 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
             "facturas__pagos__pagado_por",
             "facturas__pagos__anulado_por",
             "facturas__pagos__salida",
+            "pagos__pagado_por",
+            "pagos__anulado_por",
+            "pagos__salida",
         )
         if self.action != "list":
             return qs
@@ -369,7 +372,7 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
         parser_classes=[MultiPartParser],
     )
     def pagar(self, request, pk=None):
-        """Anota un pago de una de sus facturas, con su comprobante."""
+        """Anota un pago, con su comprobante; su factura puede llegar después."""
         datos = self._entrada(PagarSerializer)
         services.pagar(self.get_object(), request.user, **datos)
         return self._respuesta(pk)
@@ -431,11 +434,11 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
     @action(detail=True, methods=["get"], url_path=r"pagos/(?P<pago>\d+)")
     def comprobante(self, request, pk=None, pago=None):
         """El comprobante de un pago."""
-        encontrado = get_object_or_404(Egreso, pk=pago, factura__orden=pk)
+        encontrado = get_object_or_404(Egreso, pk=pago, orden=pk)
         return _archivo(bytes(encontrado.archivo), f"pago-{pago}")
 
     def _complemento(self, orden, pago) -> Complemento:
-        pagos = Egreso.objects.filter(pk=pago, factura__orden=orden)
+        pagos = Egreso.objects.filter(pk=pago, orden=orden)
         return get_object_or_404(Complemento, pagos__in=pagos)
 
     @action(detail=True, methods=["get"], url_path=r"pagos/(?P<pago>\d+)/complemento")
@@ -466,7 +469,7 @@ class SalidaViewSet(mixins.ListModelMixin, _AccionesDeCompra):
     def get_queryset(self):
         """Todas; en la lista, las conciliadas de ese periodo."""
         qs = Salida.objects.select_related("conciliado_por").prefetch_related(
-            "pagos__factura__orden__proveedor"
+            "pagos__orden__proveedor", "pagos__factura"
         )
         if self.action != "list":
             return qs
@@ -486,6 +489,6 @@ class SalidaViewSet(mixins.ListModelMixin, _AccionesDeCompra):
 
     @action(detail=True, methods=["post"])
     def deshacer(self, request, pk=None):
-        """No era ese; el pago sigue registrado en su factura."""
+        """No era ese; el pago sigue registrado en su orden."""
         conciliacion.deshacer(self.get_object())
         return self._respuesta(pk)

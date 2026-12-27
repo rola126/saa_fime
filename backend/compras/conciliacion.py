@@ -1,8 +1,9 @@
 """Conciliar lo que sale de la cuenta.
 
-De la cuenta solo salen pagos, y todo pago lleva su factura. Por eso una salida solo se
-concilia con un pago registrado en la factura de una orden; si no lo hay, eso es lo que
-falta. Como con los ingresos, el sistema propone y una persona confirma.
+De la cuenta solo salen pagos, y todo pago lleva su factura, aunque a veces llegue
+después. Por eso una salida solo se concilia con un pago registrado en una orden; si no
+lo hay, eso es lo que falta. Como con los ingresos, el sistema propone y una persona
+confirma.
 """
 
 from collections import Counter
@@ -23,7 +24,7 @@ def _libres():
     """Los pagos registrados que no se han visto en el banco."""
     return (
         Egreso.objects.filter(anulado=None, salida=None)
-        .select_related("factura__orden__proveedor")
+        .select_related("orden__proveedor", "factura")
         .order_by("-fecha", "pk")
     )
 
@@ -32,14 +33,16 @@ def juntar(egresos) -> list[dict]:
     """Los pagos como los ve el banco: una transferencia puede pagar varias facturas."""
     grupos: dict[tuple, list[Egreso]] = {}
     for e in egresos:
-        de = (e.factura.orden.proveedor_id, e.fecha, e.clave.upper())
+        de = (e.orden.proveedor_id, e.fecha, e.clave.upper())
         grupos.setdefault(de, []).append(e)
     return [
         {
             "id": suyos[0].pk,
-            "orden": suyos[0].factura.orden_id,
-            "proveedor": suyos[0].factura.orden.proveedor.nombre,
-            "facturas": ", ".join(e.factura.folio for e in suyos),
+            "orden": suyos[0].orden_id,
+            "proveedor": suyos[0].orden.proveedor.nombre,
+            "facturas": ", ".join(
+                e.factura.folio if e.factura else "por llegar" for e in suyos
+            ),
             "fecha": suyos[0].fecha,
             "monto": str(sum(e.monto for e in suyos)),
             "clave": suyos[0].clave,
@@ -96,7 +99,7 @@ def conciliar(salida: Salida, usuario, *, pago: Egreso) -> None:
 
 @transaction.atomic
 def deshacer(salida: Salida) -> None:
-    """Vuelve a quedar por conciliar; el pago sigue registrado en su factura."""
+    """Vuelve a quedar por conciliar; el pago sigue registrado en su orden."""
     Egreso.objects.filter(salida=salida).update(salida=None)
     Salida.objects.filter(pk=salida.pk).update(conciliado=None, conciliado_por=None)
 

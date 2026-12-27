@@ -901,7 +901,7 @@ describe('Conciliación', () => {
         name: 'Deshacer la conciliación de Aceros del Norte, factura F-88',
       }),
     )
-    await screen.findByText(/El pago sigue registrado en su factura/)
+    await screen.findByText(/El pago sigue registrado en su orden/)
   })
 
   it('sin el módulo de compras no se ofrece lo que salió', async () => {

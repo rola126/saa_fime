@@ -160,7 +160,7 @@ class EgresoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Egreso
-        exclude = ["factura", "archivo", "salida"]
+        exclude = ["orden", "factura", "archivo", "salida"]
 
 
 class FacturaSerializer(serializers.ModelSerializer):
@@ -206,6 +206,8 @@ class OrdenSerializer(serializers.ModelSerializer):
     pedida_por = serializers.StringRelatedField()
     recepciones = RecepcionSerializer(many=True)
     facturas = FacturaSerializer(many=True)
+    pagos_sin_factura = EgresoSerializer(many=True)
+    por_facturar = serializers.DecimalField(max_digits=18, decimal_places=2)
     cuenta = serializers.CharField()
     valor_recibido = serializers.DecimalField(max_digits=18, decimal_places=2)
     facturado = serializers.DecimalField(max_digits=18, decimal_places=2)
@@ -220,7 +222,7 @@ class OrdenSerializer(serializers.ModelSerializer):
             "creada_por", "autorizada", "autorizada_por", "pedida", "pedida_por",
             "medio", "pedido_proveedor", "recibida", "recepciones", "cancelada",
             "cancelada_por", "motivo", "facturas", "cuenta", "valor_recibido",
-            "facturado", "pagado",
+            "facturado", "pagado", "pagos_sin_factura", "por_facturar",
         ]  # fmt: skip
 
 
@@ -390,9 +392,9 @@ class ComplementarSerializer(serializers.Serializer):
 
 
 class PagarSerializer(serializers.Serializer):
-    """Cuánto se pagó de una factura, cómo y su comprobante."""
+    """Cuánto se pagó, cómo y su comprobante; sin factura, si todavía no llega."""
 
-    factura = serializers.IntegerField()
+    factura = serializers.IntegerField(default=None)
     fecha = serializers.DateField()
     monto = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=CENTAVO)
     medio = serializers.ChoiceField(Egreso.Medio)

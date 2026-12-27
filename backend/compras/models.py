@@ -41,6 +41,9 @@ class OrdenQuerySet(models.QuerySet):
             Sum("pagos__monto", filter=Q(pagos__anulado=None)), Decimal(0)
         )
         con_factura = Exists(facturas)
+        pago_solo = Exists(
+            Egreso.objects.filter(orden=OuterRef("pk"), factura=None, anulado=None)
+        )
         debe = Exists(facturas.annotate(van=pagado).filter(van__lt=F("total")))
         viva, llego = Q(cancelada=None), Q(recibida__isnull=False)
         sin_complemento = Egreso.objects.filter(
@@ -54,11 +57,11 @@ class OrdenQuerySet(models.QuerySet):
             "por_autorizar": [viva, Q(autorizada=None)],
             "por_pedir": [viva, Q(autorizada__isnull=False, pedida=None)],
             "por_recibir": [viva, Q(pedida__isnull=False, recibida=None)],
-            "sin_factura": [llego, ~con_factura],
+            "sin_factura": [pago_solo | (llego & ~con_factura)],
             "sin_vigencia": [Exists(facturas.filter(verificada=None))],
             "por_pagar": [debe],
             "sin_complemento": [Exists(sin_complemento)],
-            "pagada": [llego, con_factura, ~debe],
+            "pagada": [llego, con_factura, ~debe, ~pago_solo],
             "cancelada": [~viva],
         }
         return self.filter(*filtros.get(situacion, []))
@@ -169,13 +172,25 @@ class Orden(models.Model):
 
     @property
     def pagado(self) -> Decimal:
-        """Lo que ya se le pagó al proveedor."""
-        return sum((f.pagado for f in self.vigentes), Decimal("0.00"))
+        """Lo que ya se le pagó al proveedor, con factura o antes de tenerla."""
+        vigentes = (p.monto for p in self.pagos.all() if not p.anulado)
+        return sum(vigentes, Decimal("0.00"))
+
+    @property
+    def pagos_sin_factura(self) -> list["Egreso"]:
+        """Lo que se pagó antes de que llegara; al guardarla, se ligan."""
+        return [p for p in self.pagos.all() if not p.factura_id]
+
+    @property
+    def por_facturar(self) -> Decimal:
+        """Lo autorizado que no tiene factura ni se ha pagado sin ella."""
+        solos = (p.monto for p in self.pagos_sin_factura if not p.anulado)
+        return self.total - self.facturado - sum(solos, Decimal("0.00"))
 
     @property
     def cuenta(self) -> str:
         """En qué va su pago, que no siempre espera a que llegue todo."""
-        if not self.vigentes:
+        if not self.vigentes or any(not p.anulado for p in self.pagos_sin_factura):
             return "sin_factura"
         return "por_pagar" if self.pagado < self.facturado else "pagada"
 
@@ -466,7 +481,7 @@ class Complemento(models.Model):
 
 
 class Egreso(Evidencia):
-    """Lo que se le pagó a un proveedor de una factura, con su comprobante."""
+    """Lo que se le pagó a un proveedor, con su comprobante."""
 
     class Medio(models.TextChoices):
         """Cómo se pagó; en efectivo nunca: de la cuenta solo salen pagos."""
@@ -475,7 +490,11 @@ class Egreso(Evidencia):
         CHEQUE = "cheque", "Cheque"
         TARJETA = "tarjeta", "Tarjeta"
 
-    factura = models.ForeignKey(Factura, on_delete=models.PROTECT, related_name="pagos")
+    orden = models.ForeignKey(Orden, on_delete=models.PROTECT, related_name="pagos")
+    # Vacía mientras no llega: hay veces que se paga antes.
+    factura = models.ForeignKey(
+        Factura, on_delete=models.PROTECT, null=True, related_name="pagos"
+    )
     fecha = models.DateField()
     monto = models.DecimalField(max_digits=10, decimal_places=2)
     medio = models.CharField(max_length=13, choices=Medio.choices)
@@ -495,10 +514,11 @@ class Egreso(Evidencia):
         ordering = ["id"]
 
     def __str__(self):
-        return f"${self.monto:,.2f} de {self.factura}"
+        return f"${self.monto:,.2f} de {self.factura or self.orden}"
 
     @property
     def espera_complemento(self) -> bool:
         """En una factura de contado, nunca."""
-        falta = not self.anulado and not self.complemento_id
-        return falta and self.factura.metodo == "PPD"
+        if self.anulado or self.complemento_id or not self.factura:
+            return False
+        return self.factura.metodo == "PPD"

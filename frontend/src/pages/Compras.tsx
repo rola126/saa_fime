@@ -66,7 +66,7 @@ const COLOR: Record<SituacionOrden, string> = {
 const Situacion = ({ de: o }: { de: OrdenDeCompra }) => (
   <>
     <span className={`etiqueta ${COLOR[o.situacion]}`}>{SITUACION_ORDEN[o.situacion]}</span>{' '}
-    {(o.recibida || o.cuenta !== 'sin_factura') && (
+    {(o.recibida || o.cuenta !== 'sin_factura' || Number(o.pagado) > 0) && (
       <span className={`etiqueta ${o.cuenta === 'pagada' ? 'pagado' : 'pendiente'}`}>
         {CUENTA_ORDEN[o.cuenta]}
       </span>
@@ -169,14 +169,16 @@ function pasosDe(o: OrdenDeCompra): Paso[] {
       titulo: completa ? 'Recibida completa' : 'Cerrada: no llegó todo',
     })
   if (o.cuenta !== 'sin_factura') pasos.push({ contacto: 'cerrado', titulo: 'Facturada' })
+  else if (Number(o.pagado) > 0)
+    pasos.push({ contacto: 'abierto', titulo: 'Ya se pagó y falta su factura' })
   else if (o.recibida) pasos.push({ contacto: 'abierto', titulo: 'Falta su factura' })
   if (sinVigencia(o))
     pasos.push({ contacto: 'abierto', titulo: 'Falta el comprobante de vigencia de la factura' })
-  if (o.cuenta === 'por_pagar')
-    pasos.push({
-      contacto: 'abierto',
-      titulo: `Falta pagar ${pesos(Number(o.facturado) - Number(o.pagado))}`,
-    })
+  const debe = o.facturas.reduce(
+    (van, f) => van + (f.anulado ? 0 : Math.max(Number(f.saldo), 0)),
+    0,
+  )
+  if (debe > 0) pasos.push({ contacto: 'abierto', titulo: `Falta pagar ${pesos(debe)}` })
   if (sinComplemento(o))
     pasos.push({ contacto: 'abierto', titulo: 'Falta el complemento de pago del proveedor' })
   return [...pasos, { contacto: terminada(o) ? 'cerrado' : 'apagado', titulo: 'Recibida y pagada' }]
@@ -601,7 +603,8 @@ function Orden({ id, onCambio, onCerrar }: OrdenProps) {
     )
   const pendiente = o?.situacion === 'por_autorizar'
   const sinLlegar = o?.situacion === 'autorizada' || o?.situacion === 'pedida'
-  const cancelable = pendiente || (sinLlegar && autoriza && o.cuenta === 'sin_factura')
+  const cancelable =
+    pendiente || (sinLlegar && autoriza && o.cuenta === 'sin_factura' && Number(o.pagado) === 0)
   const suya =
     !perfil?.es_admin &&
     (o?.creada_por === perfil?.username ||

@@ -77,6 +77,8 @@ const ORDEN: OrdenDeCompra = {
   motivo: '',
   facturas: [],
   cuenta: 'sin_factura',
+  pagos_sin_factura: [],
+  por_facturar: '730.80',
   valor_recibido: '0.00',
   facturado: '0.00',
   pagado: '0.00',
@@ -136,6 +138,7 @@ const POR_PAGAR: OrdenDeCompra = {
   valor_recibido: '730.80',
   cuenta: 'por_pagar',
   facturado: '730.80',
+  por_facturar: '0.00',
   facturas: [FACTURA],
 }
 const PEDIDO = { id: 3, folio: 'SC-0003', motivo: 'Arreglar la banqueta', pidio: 'ana' }
@@ -687,8 +690,7 @@ describe('Factura y pago', () => {
     const enviadas = abrir('/compras/7', pagada)
     const lampara = (await screen.findByText('Recibida y pagada')).closest('li')
     expect(lampara).toHaveClass('cerrado')
-    for (const name of ['Registrar pago', 'Anular la factura'])
-      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Registrar pago' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Anular el pago' }))
     escribir('¿Por qué se anula?', 'Lo regresó el banco')
     fireEvent.click(screen.getByRole('button', { name: 'Anular' }))
@@ -704,6 +706,28 @@ describe('Factura y pago', () => {
     abrir('/compras/7', { ...POR_PAGAR, facturas: [{ ...FACTURA, saldo: '0.00', pagos }] })
     await screen.findByText('Conciliado: salió del banco el 27 dic 2026.')
     expect(screen.queryByRole('button', { name: 'Anular el pago' })).not.toBeInTheDocument()
+  })
+
+  it('se puede pagar antes de que llegue la factura', async () => {
+    autoriza = false
+    const sinFactura: OrdenDeCompra = { ...POR_PAGAR, cuenta: 'sin_factura', facturas: [] }
+    const enviadas = abrir('/compras/7', { ...sinFactura, facturado: '0', por_facturar: '730.80' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Pagar antes de la factura' }))
+    expect(screen.getByLabelText('Cuánto se pagó')).toHaveValue(730.8)
+    fireEvent.change(screen.getByLabelText('Clave de rastreo'), { target: { value: 'R-1' } })
+    elegir('El comprobante')
+    fireEvent.submit(screen.getByRole('form', { name: 'Registrar un pago antes de la factura' }))
+    await screen.findByText('Quedó registrado el pago. Falta su factura.')
+    expect(enviadas).toMatchObject([
+      { ruta: '/ordenes/7/pagar/', cuerpo: { monto: '730.80', clave: 'R-1' } },
+    ])
+    expect(enviadas[0].cuerpo).not.toHaveProperty('factura')
+    cleanup()
+    vi.restoreAllMocks()
+    abrir('/compras/7', { ...sinFactura, pagado: '730.80', pagos_sin_factura: [PAGO] })
+    await screen.findByText('Ya se pagó y falta su factura')
+    expect(screen.getByRole('group', { name: 'Pago de $730.80' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pagar antes de la factura' })).toBeNull()
   })
 
   it('cada factura lleva su comprobante de vigencia', async () => {
@@ -759,6 +783,7 @@ describe('Factura y pago', () => {
     abrir('/compras/7', orden({ complemento: 3 }))
     expect(await screen.findByRole('button', { name: 'Ver el complemento' })).toBeInTheDocument()
     expect(screen.queryByText('Falta su complemento de pago.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Anular la factura' })).not.toBeInTheDocument()
     expect(screen.getByText('Recibida y pagada').closest('li')).toHaveClass('cerrado')
   })
 
