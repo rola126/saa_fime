@@ -10,7 +10,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Pagos**: fichas de pago, validar que se pagaron, conciliarlas con el banco y carpeta de auditoría en ZIP.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos (con pestañas y manifest para celular).
 - **Productos y compras**: solicitudes de compra, órdenes, recepciones, facturas XML/PDF y pagos a proveedores.
-- **Materias y horarios**: las materias de cada plan, los grupos del semestre y quién da cada una (el horario, después).
+- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre y quién da cada una (el horario, después).
 - **Protección de datos**: el aviso de privacidad, quién lo leyó y lo que cada persona pide sobre sus datos.
 - **Laboratorios**: préstamos de herramienta y equipo de talleres, con bloqueo para no adeudo.
 - **Calendario y avisos**: calendario interno (incluyendo días inhábiles y vacaciones) y avisos oficiales segmentados.
@@ -755,6 +755,10 @@ Llega apagado: se enciende en Módulos. Quien entra (`usa_horarios`) lo ve; lo c
    materias, y donde hay optativas pregunta cuáles llevan. Después se elige quién da cada una y se guarda solo; también se le
    pueden cambiar las materias a un grupo.
 3. **Docentes**: qué da cada quien en el semestre y cuántas horas suma. Los docentes son los de Personas → Empleados.
+4. **Equivalentes**: la misma materia en los planes de varias carreras (`backend/horarios/equivalentes.py`). Propone las que se
+   llaman igual en otro plan en curso («FISICA 2» y «Física II»), y una persona dice cuáles son la misma; lo que dijo que no, no se
+   vuelve a preguntar. Las que no se llaman igual se juntan a mano. Las juntas comparten `Materia.equivalencia`, una de cada plan.
+   Al abrir un grupo, cada materia dice qué grupos de otra carrera la llevan ese semestre y con quién.
 
 Cambiar el plan no cambia los grupos ya abiertos. No se puede quitar una materia que ya lleva un grupo, ni un grupo con docentes. El horario (días, horas y salones) todavía no está.
 
@@ -854,6 +858,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/mantenimiento/equipos/{id}/baja/`, `…/alta/` | **Quien atiende mantenimiento**: darlo de baja con su `motivo` y volver a usarlo |
 | `GET/POST /api/horarios/materias/`, `PATCH/DELETE …/{id}/` | Las materias de un `plan`. Cambiarlas, como todo lo de este módulo, **quien arma horarios** |
 | `GET /api/horarios/materias/machote/`, `POST …/importar/` | El Excel vacío, y subirlo lleno (multipart: `plan` y `archivo`) |
+| `GET/POST /api/horarios/equivalentes/`, `POST …/materias/{id}/separar/` | Lo que falta de revisar (`por_revisar`) y lo confirmado (`juntas`); decir cuáles `materias` son la misma y cuáles de las `otras` no; y quitar una de su conjunto |
 | `GET /api/horarios/periodos/`, `GET …/docentes/` | Los semestres (`2027-1` es enero – junio) y, de un `periodo`, lo que da cada quien |
 | `GET/POST /api/horarios/grupos/`, `GET/DELETE …/{id}/` | Los grupos de un `periodo`; uno, con sus materias; y abrir los de una carrera: `periodo`, `plan` y `semestres` (`semestre`, `nombres`, `optativas`) |
 | `POST /api/horarios/grupos/{id}/asignar/`, `…/llevar/` | Quién da una `materia` (`docente`, o nada para quitarlo), y si el grupo la `lleva` |

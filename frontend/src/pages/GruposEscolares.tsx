@@ -236,6 +236,12 @@ function FormGrupos({ periodo, abiertos, onGuardado, onCancelar }: FormGruposPro
   )
 }
 
+/** Quién más lleva la misma ese semestre: podrían tomarla juntos. */
+const tambien = ({ tambien }: GrupoDetalle['clases'][number]) =>
+  tambien.length > 0
+    ? `. También la lleva ${tambien.map((g) => g.texto + (g.docente && ` con ${g.docente}`)).join('; ')}`
+    : ''
+
 interface FichaProps {
   id: string
   arma: boolean
@@ -315,7 +321,7 @@ function Ficha({ id, arma, onCambio, onQuitado, onCerrar }: FichaProps) {
                 <Campo
                   key={c.materia.id}
                   etiqueta={c.materia.nombre}
-                  ayuda={`${c.materia.clave}, ${c.materia.horas} h a la semana`}
+                  ayuda={`${c.materia.clave}, ${c.materia.horas} h a la semana${tambien(c)}`}
                 >
                   <select
                     value={c.docente ?? ''}
@@ -337,6 +343,7 @@ function Ficha({ id, arma, onCambio, onQuitado, onCerrar }: FichaProps) {
                   {c.docente
                     ? `${c.docente_nombre}, ${horas(c.docente) ?? '…'} h en total`
                     : 'Sin docente'}
+                  {tambien(c)}
                 </p>
               ),
             )}

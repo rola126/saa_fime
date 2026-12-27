@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Carrera, GrupoDetalle, Materia, Perfil } from '../api/types'
+import type { Carrera, Equivalentes as Datos, GrupoDetalle, Materia, Perfil } from '../api/types'
 import Avisos from '../components/administracion/Avisos'
 import Docentes from '../pages/Docentes'
+import Equivalentes from '../pages/Equivalentes'
 import GruposEscolares from '../pages/GruposEscolares'
 import Materias from '../pages/Materias'
 
@@ -56,13 +57,32 @@ const GRUPO: GrupoDetalle = {
   texto: 'IMTC 1.º A',
   materias: 1,
   con_docente: 0,
-  clases: [{ materia: MATERIA, docente: null, docente_nombre: '' }],
+  clases: [
+    {
+      materia: MATERIA,
+      docente: null,
+      docente_nombre: '',
+      tambien: [{ grupo: 9, texto: 'ISC 1.º A', docente: 'ANA PRUEBA' }],
+    },
+  ],
 }
 const CLASE = { grupo: 5, grupo_texto: 'IMTC 1.º A', materia: 'Matemáticas', horas: 5 }
 const DOCENTES = [
   { id: 1, nombre: 'ANA PRUEBA', horas: 5, clases: [CLASE] },
   { id: 2, nombre: 'BETO PRUEBA', horas: 0, clases: [] },
 ]
+
+const AQUI = { ...MATERIA, plan_texto: 'IMTC, plan A34' }
+const ALLA = {
+  ...MATERIA,
+  id: 30,
+  plan: 9,
+  clave: '966101',
+  horas: 4,
+  plan_texto: 'ISC, plan 966',
+}
+const FISICA = { ...ALLA, id: 31, nombre: 'Física I' }
+let equivalentes: Datos
 
 let pedidas: { ruta: string; metodo: string; cuerpo?: unknown }[]
 
@@ -79,6 +99,8 @@ function abrir(ruta: string) {
       )
     if (init?.method === 'POST' && url.endsWith('/grupos/'))
       return Promise.resolve(new Response(JSON.stringify([GRUPO, { ...GRUPO, id: 6 }])))
+    if (url.includes('equivalentes') || url.includes('separar'))
+      return Promise.resolve(new Response(JSON.stringify(equivalentes)))
     const datos = url.includes('periodos')
       ? SEMESTRES
       : url.includes('docentes')
@@ -101,6 +123,7 @@ function abrir(ruta: string) {
           <Route path="grupos/:id?" element={<GruposEscolares />} />
           <Route path="docentes" element={<Docentes />} />
           <Route path="materias" element={<Materias />} />
+          <Route path="equivalentes" element={<Equivalentes />} />
         </Routes>
       </MemoryRouter>
     </Avisos>,
@@ -110,6 +133,7 @@ const enviado = () => pedidas.find((p) => p.cuerpo)
 
 beforeEach(() => {
   perfil = permisos(true)
+  equivalentes = { por_revisar: [], juntas: [] }
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -200,4 +224,111 @@ it('las materias salen por semestre y el Excel mal dice en qué fila', async () 
   expect(await screen.findByText('Fila 3: falta el nombre.')).toBeInTheDocument()
   const formulario = enviado()?.cuerpo as FormData
   expect(formulario.get('plan')).toBe('7')
+})
+
+it('dice qué grupos de otra carrera llevan la misma materia', async () => {
+  abrir('/grupos/5')
+  expect(await screen.findByText(/También la lleva ISC 1\.º A con ANA PRUEBA/)).toBeInTheDocument()
+})
+
+it('propone las que se llaman igual: se confirma, o se desmarca la que no es', async () => {
+  const TERCERA = { ...ALLA, id: 32, plan: 10, plan_texto: 'IME, plan B12', horas: 5 }
+  equivalentes = {
+    por_revisar: [
+      {
+        nombre: 'Matemáticas',
+        materias: [AQUI, ALLA, TERCERA],
+        propuestas: [3, 30, 32],
+        confirmadas: [3, 32],
+      },
+    ],
+    juntas: [],
+  }
+  abrir('/equivalentes')
+  const propuesta = within(await screen.findByRole('region', { name: 'Matemáticas' }))
+  expect(propuesta.getByText('No tienen las mismas horas')).toBeInTheDocument()
+  fireEvent.click(propuesta.getByLabelText('ISC, plan 966'))
+  expect(propuesta.getAllByText(/Ya confirmada/)).toHaveLength(2)
+  expect(propuesta.queryByText('No tienen las mismas horas')).toBeNull()
+  equivalentes = { por_revisar: [], juntas: [[AQUI, TERCERA]] }
+  fireEvent.click(propuesta.getByRole('button', { name: 'Son la misma' }))
+  expect(await screen.findByRole('heading', { name: 'Ya confirmadas' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: /Por revisar/ })).toBeNull()
+  expect(enviado()).toMatchObject({
+    ruta: '/api/horarios/equivalentes/',
+    cuerpo: { materias: [3, 32], otras: [30] },
+  })
+})
+
+it('con una sola marcada no se confirma; si no son la misma, no se marca ninguna', async () => {
+  equivalentes = {
+    por_revisar: [
+      { nombre: 'Matemáticas', materias: [AQUI, ALLA], propuestas: [3], confirmadas: [] },
+    ],
+    juntas: [],
+  }
+  abrir('/equivalentes')
+  expect(await screen.findByRole('button', { name: 'Son la misma' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'No son la misma' }))
+  await screen.findByText('Ya no se pregunta por «Matemáticas».')
+  expect(enviado()?.cuerpo).toEqual({ materias: [], otras: [3, 30] })
+})
+
+it('las confirmadas se buscan y se quitan', async () => {
+  equivalentes = { por_revisar: [], juntas: [[AQUI, FISICA]] }
+  abrir('/equivalentes')
+  expect(await screen.findByText('Horas distintas')).toBeInTheDocument()
+  expect(screen.getByText(/ISC, plan 966: Física I/)).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Buscar equivalentes'), { target: { value: 'quimica' } })
+  expect(screen.getByText('Ninguna coincide.')).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Buscar equivalentes'), { target: { value: 'fisica' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Quitar la de ISC, plan 966' }))
+  await screen.findByText('Se quitó Física I de ISC, plan 966.')
+  expect(enviado()?.ruta).toBe('/api/horarios/materias/31/separar/')
+})
+
+it('junta a mano dos que no se llaman igual', async () => {
+  abrir('/equivalentes')
+  fireEvent.click(await screen.findByRole('button', { name: 'Juntar materias' }))
+  for (const [titulo, materia] of [
+    ['Una', '3'],
+    ['La otra', '4'],
+  ]) {
+    const lado = within(screen.getByRole('group', { name: titulo }))
+    await lado.findByRole('option', { name: 'IMTC, plan A34' })
+    fireEvent.change(lado.getByLabelText('Carrera y plan'), { target: { value: '7' } })
+    await lado.findByRole('option', { name: /^Robótica/ })
+    fireEvent.change(lado.getByLabelText('Materia'), { target: { value: materia } })
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Son la misma' }))
+  await screen.findByText('Quedaron juntas.')
+  expect(enviado()?.cuerpo).toEqual({ materias: [3, 4] })
+})
+
+it('en Materias avisa cuántas faltan de revisar y dice en qué otro plan está', async () => {
+  equivalentes = {
+    por_revisar: [{ nombre: 'Física I', materias: [FISICA], propuestas: [], confirmadas: [] }],
+    juntas: [[AQUI, ALLA]],
+  }
+  abrir('/materias')
+  expect(await screen.findByRole('link', { name: 'Di si es la misma' })).toHaveAttribute(
+    'href',
+    '/equivalentes',
+  )
+  await screen.findByRole('option', { name: 'IMTC, plan A34' })
+  fireEvent.change(screen.getByLabelText('Carrera y plan'), { target: { value: '7' } })
+  expect(await screen.findByText('También en ISC, plan 966')).toBeInTheDocument()
+})
+
+it('quien solo mira ve lo que falta de revisar, sin botones', async () => {
+  perfil = permisos(false)
+  equivalentes = {
+    por_revisar: [
+      { nombre: 'Matemáticas', materias: [AQUI, ALLA], propuestas: [3, 30], confirmadas: [] },
+    ],
+    juntas: [[AQUI, FISICA]],
+  }
+  abrir('/equivalentes')
+  expect(await screen.findByText(/IMTC, plan A34; ISC, plan 966/)).toBeInTheDocument()
+  expect(screen.queryByRole('button')).toBeNull()
 })

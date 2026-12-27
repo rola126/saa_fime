@@ -1888,6 +1888,10 @@ h3 {
   grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
 }
 
+.edicion .reparto {
+  row-gap: 0.6rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .panel,
   .panel-fondo,

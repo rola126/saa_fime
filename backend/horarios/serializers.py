@@ -6,6 +6,7 @@ from rest_framework import serializers
 from constancias.models import Empleado, PlanEstudios
 from constancias.periodos import SEMESTRE
 
+from .equivalentes import plan_en_texto
 from .models import HORAS_MAXIMAS, Clase, Grupo, Materia
 
 
@@ -58,7 +59,40 @@ class MateriaSerializer(serializers.ModelSerializer):
         if otra := otra.first():
             msg = f"Esa clave ya la tiene «{otra.nombre}»."
             raise serializers.ValidationError({"clave": msg})
+        if self.instance and self._de(attrs, "nombre") != self.instance.nombre:
+            attrs["revisada"] = False  # puede tener otras equivalentes
         return attrs
+
+
+class EquivalenteSerializer(MateriaSerializer):
+    """Una materia junto a las de otros planes."""
+
+    plan_texto = serializers.SerializerMethodField()
+
+    class Meta(MateriaSerializer.Meta):
+        fields = [*MateriaSerializer.Meta.fields, "plan_texto"]
+
+    def get_plan_texto(self, materia) -> str:
+        """«IMTC, plan A34»."""
+        return plan_en_texto(materia.plan)
+
+
+class RevisarSerializer(serializers.Serializer):
+    """Las que son la misma, y las otras que se vieron y no lo son."""
+
+    materias = serializers.PrimaryKeyRelatedField(
+        many=True, queryset=Materia.objects.all()
+    )
+    otras = serializers.PrimaryKeyRelatedField(
+        many=True, queryset=Materia.objects.all(), default=list
+    )
+
+    def validate_materias(self, materias):
+        """Ninguna, o dos o más."""
+        if len(set(materias)) == 1:
+            msg = "Elige al menos dos materias."
+            raise serializers.ValidationError(msg)
+        return materias
 
 
 class CargaSerializer(serializers.Serializer):

@@ -97,6 +97,7 @@ const AREAS: Area[] = [
       { a: '/grupos', texto: 'Grupos' },
       { a: '/docentes', texto: 'Docentes' },
       { a: '/materias', texto: 'Materias' },
+      { a: '/equivalentes', texto: 'Equivalentes' },
     ],
   },
   {

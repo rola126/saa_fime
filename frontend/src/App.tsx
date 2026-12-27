@@ -29,6 +29,7 @@ import Lista from './pages/Lista'
 import Insumos from './pages/Insumos'
 import Login from './pages/Login'
 import Docentes from './pages/Docentes'
+import Equivalentes from './pages/Equivalentes'
 import EntradasYSalidas from './pages/EntradasYSalidas'
 import Equipos from './pages/Equipos'
 import GruposEscolares from './pages/GruposEscolares'
@@ -86,6 +87,7 @@ export default function App() {
             <Route path="grupos/:id?" element={<GruposEscolares />} />
             <Route path="docentes" element={<Docentes />} />
             <Route path="materias" element={<Materias />} />
+            <Route path="equivalentes" element={<Equivalentes />} />
             <Route path="pagos/:id?" element={<Pagos />} />
             <Route path="adeudos/:matricula?" element={<Adeudos />} />
             <Route path="solicitudes/:id?" element={<Solicitudes />} />

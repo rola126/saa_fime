@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
-import type { CargaEmpleados, Carrera, Materia } from '../api/types'
+import type { CargaEmpleados, Carrera, Equivalentes, Materia } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import CargarExcel from '../components/CargarExcel'
@@ -22,6 +23,17 @@ export default function Materias() {
     plan ? `/horarios/materias/?plan=${plan}` : null,
     'No se pudieron cargar las materias.',
   )
+  const equivalentes = useDatos<Equivalentes>(
+    '/horarios/equivalentes/',
+    'No se pudieron cargar las materias equivalentes.',
+  )
+  const faltan = equivalentes.datos?.por_revisar.length ?? 0
+  /** En qué otros planes está, si ya se dijo que es la misma. */
+  const tambienEn = (m: Materia) =>
+    (equivalentes.datos?.juntas.find((c) => c.some((otra) => otra.id === m.id)) ?? [])
+      .filter((otra) => otra.id !== m.id)
+      .map((otra) => otra.plan_texto)
+      .join('; ')
   // Al cambiar de plan se conservan un momento las del anterior: no se muestran.
   const materias = datos?.filter((m) => String(m.plan) === plan) ?? []
   const semestres = [...new Set(materias.map((m) => m.semestre))]
@@ -30,6 +42,7 @@ export default function Materias() {
     setEditando(null)
     avisar(texto)
     recargar()
+    equivalentes.recargar()
   }
 
   return (
@@ -52,7 +65,15 @@ export default function Materias() {
           <ElegirPlan carreras={carreras.datos ?? []} valor={plan} onCambio={setPlan} />
         </label>
       </div>
-      {(error || carreras.error) && <p className="error">{error || carreras.error}</p>}
+      {(error || carreras.error || equivalentes.error) && (
+        <p className="error">{error || carreras.error || equivalentes.error}</p>
+      )}
+      {arma && faltan > 0 && (
+        <p className="aviso">
+          {faltan === 1 ? 'Una materia se llama' : `${faltan} materias se llaman`} igual en otro
+          plan. <Link to="/equivalentes">Di si {faltan === 1 ? 'es' : 'son'} la misma</Link>.
+        </p>
+      )}
       {arma && plan && (
         <CargarExcel<CargaEmpleados>
           key={plan}
@@ -98,6 +119,7 @@ export default function Materias() {
                     {m.clave}, HT {m.horas_teoria}, HP {m.horas_practica}
                     {m.optativa && ', optativa'}
                   </span>
+                  {tambienEn(m) && <span className="entero">También en {tambienEn(m)}</span>}
                 </li>
               ))}
             </ul>

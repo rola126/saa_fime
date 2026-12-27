@@ -423,8 +423,25 @@ export const GUIAS: Record<string, Guia> = {
       'Elige la carrera y el plan.',
       'Cárgalas desde Excel, con el formato de la Facultad o el machote, o una por una con «Agregar materia».',
       'Marca las optativas.',
+      'Si una materia se llama igual en otro plan, sale un aviso: ábrelo y di si es la misma.',
     ],
     saber: ['Cambiar el plan no cambia los grupos que ya se abrieron.'],
+  },
+  '/equivalentes': {
+    para: 'La misma materia en los planes de varias carreras, para saber qué grupos podrían tomarla juntos.',
+    pasos: [
+      'En «Por revisar» salen solas las que se llaman igual en otro plan. No importan los acentos, ni que una diga «II» y otra «2».',
+      'Deja marcadas las que de verdad son la misma y pulsa «Son la misma». Si ninguna lo es, «No son la misma»: no se vuelve a preguntar.',
+      'Si son la misma y no se llaman igual, usa «Juntar materias» y elige una de cada plan.',
+      'Si te equivocaste, búscala en «Ya confirmadas» y quítala. Si dijiste que no y sí eran, júntalas en «Juntar materias».',
+    ],
+    saber: [
+      'Avisa si no tienen las mismas horas a la semana, pero no lo impide.',
+      'Solo puede ir una materia de cada plan.',
+      'Al cargar un plan nuevo, o si una materia cambia de nombre, vuelve a preguntar por ella.',
+      'Al abrir un grupo, cada materia dice qué grupos de otra carrera la llevan ese semestre y con qué docente.',
+      'Todavía no junta los grupos en una clase: eso viene con el horario.',
+    ],
   },
   '/administracion/alumnos': {
     para: 'El padrón: quién es alumno, quién egresó y quién causó baja.',

@@ -24,7 +24,9 @@ COLUMNAS = (
     ("Semestre", "semestre", 12, "0"),
     ("Observaciones", "observaciones", 24, "General"),
 )
-_CAMPOS = ("nombre", "horas_teoria", "horas_practica", "semestre", "optativa")
+_CAMPOS = (
+    "nombre", "horas_teoria", "horas_practica", "semestre", "optativa", "revisada",
+)  # fmt: skip
 
 
 def _es_de_otro_plan(filas: list[list], plan: PlanEstudios) -> str:
@@ -104,6 +106,8 @@ def cargar(contenido: bytes, plan: PlanEstudios) -> dict[str, int]:
         cambios = {c: v for c, v in leidas[clave].items() if getattr(ya[clave], c) != v}
         for campo, valor in cambios.items():
             setattr(ya[clave], campo, valor)
+        if "nombre" in cambios:  # con otro nombre puede tener otras equivalentes
+            ya[clave].revisada = False
         if cambios:
             cambiadas.append(ya[clave])
     Materia.objects.bulk_create(nuevas)

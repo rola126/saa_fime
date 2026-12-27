@@ -88,6 +88,8 @@ ACCIONES = {
     ("materia-detail", "PATCH"): "Cambió una materia",
     ("materia-detail", "DELETE"): "Quitó una materia",
     ("materia-importar", "POST"): "Cargó las materias de un plan",
+    ("materia-separar", "POST"): "Quitó una materia de sus equivalentes",
+    ("equivalentes", "POST"): "Revisó materias equivalentes",
     ("grupo-escolar-list", "POST"): "Abrió grupos",
     ("grupo-escolar-detail", "DELETE"): "Quitó un grupo",
     ("grupo-escolar-asignar", "POST"): "Cambió quién da una materia",

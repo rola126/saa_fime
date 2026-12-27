@@ -16,15 +16,17 @@ from constancias.models import Empleado, permisos_de
 from constancias.pdf import texto_de
 from constancias.periodos import semestre_de, siguiente
 
-from . import materias
+from . import equivalentes, materias
 from .models import Clase, Grupo, Materia
 from .serializers import (
     AbrirSerializer,
     AsignarSerializer,
     CargaSerializer,
+    EquivalenteSerializer,
     GrupoSerializer,
     LlevarSerializer,
     MateriaSerializer,
+    RevisarSerializer,
 )
 
 
@@ -106,6 +108,45 @@ class MateriaViewSet(
             raise serializers.ValidationError({"archivo": error.errores}) from error
         return Response(resultado)
 
+    @action(detail=True, methods=["post"])
+    def separar(self, request, pk=None):
+        """No era la misma que las de otros planes."""
+        Materia.objects.filter(pk=self.get_object().pk).update(
+            equivalencia=None, revisada=True
+        )
+        return Response(_equivalentes())
+
+
+def _equivalentes() -> dict:
+    """Las que faltan de revisar y las que ya están juntas."""
+
+    def datos(suyas):
+        return EquivalenteSerializer(suyas, many=True).data
+
+    return {
+        "por_revisar": [
+            {**p, "materias": datos(p["materias"])} for p in equivalentes.por_revisar()
+        ],
+        "juntas": [datos(conjunto) for conjunto in equivalentes.juntas()],
+    }
+
+
+class EquivalentesView(APIView):
+    """La misma materia en varios planes: lo que se propone y lo ya confirmado."""
+
+    permission_classes = [ArmaHorarios]
+
+    def get(self, request):
+        """Lo que falta de revisar y lo ya confirmado."""
+        return Response(_equivalentes())
+
+    def post(self, request):
+        """Dice cuáles son la misma; sin ninguna, que las que se vieron no lo son."""
+        entrada = RevisarSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        equivalentes.revisar(**entrada.validated_data)
+        return Response(_equivalentes())
+
 
 class PeriodosView(APIView):
     """Los semestres que se pueden ver: los que tienen grupos, este y el que sigue."""
@@ -170,6 +211,7 @@ class GrupoViewSet(
         """El grupo con sus materias, cada una con su docente o sin él."""
         grupo = self.get_object()
         clases = grupo.clases.select_related("materia", "docente")
+        tambien = equivalentes.tambien(grupo)
         return Response(
             {
                 **self.get_serializer(grupo).data,
@@ -178,6 +220,7 @@ class GrupoViewSet(
                         "materia": MateriaSerializer(c.materia).data,
                         "docente": c.docente_id,
                         "docente_nombre": c.docente.nombre if c.docente else "",
+                        "tambien": tambien.get(c.materia.equivalencia, []),
                     }
                     for c in clases
                 ],

@@ -1547,6 +1547,25 @@ export interface Materia {
   optativa: boolean
 }
 
+/** Una materia junto a las de otros planes. */
+export interface Equivalente extends Materia {
+  plan_texto: string
+}
+
+export interface Equivalentes {
+  /** Las que se llaman igual en otro plan. */
+  por_revisar: {
+    nombre: string
+    materias: Equivalente[]
+    /** Las que salen marcadas. */
+    propuestas: number[]
+    /** Las que ya se había dicho que son la misma que otra. */
+    confirmadas: number[]
+  }[]
+  /** Las que ya se dijo que son la misma, por conjunto. */
+  juntas: Equivalente[][]
+}
+
 /** Un semestre escolar: «2027-1» es «Enero – junio 2027». */
 export interface Semestre {
   clave: string
@@ -1566,7 +1585,13 @@ export interface GrupoEscolar {
 }
 
 export interface GrupoDetalle extends GrupoEscolar {
-  clases: { materia: Materia; docente: number | null; docente_nombre: string }[]
+  clases: {
+    materia: Materia
+    docente: number | null
+    docente_nombre: string
+    /** Los grupos de otra carrera que llevan la misma ese semestre. */
+    tambien: { grupo: number; texto: string; docente: string }[]
+  }[]
 }
 
 export interface Docente {

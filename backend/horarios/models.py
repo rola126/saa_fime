@@ -23,12 +23,19 @@ class Materia(models.Model):
         "horas de práctica (HP)", default=0
     )
     optativa = models.BooleanField(default=False)
+    # La comparten las que son la misma en otros planes: una de cada plan.
+    equivalencia = models.UUIDField(null=True, db_index=True)
+    # Una persona ya vio las que se llaman igual en otro plan y dijo si son la misma.
+    revisada = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["semestre", "clave"]
         constraints = [
             models.UniqueConstraint(
                 fields=["plan", "clave"], name="materia_unica_por_plan"
+            ),
+            models.UniqueConstraint(
+                fields=["plan", "equivalencia"], name="una_equivalente_por_plan"
             ),
         ]
 
