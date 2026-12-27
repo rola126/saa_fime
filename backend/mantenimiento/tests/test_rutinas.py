@@ -61,7 +61,9 @@ class RutinasTest(_Base):
         for ruta in ("resumen", "personas"):
             r = self.cliente(self.docente).get(f"{RUTINAS}{ruta}/")
             self.assertEqual(r.status_code, 403)
-        r = self.cliente(self.docente).patch(f"{RUTINAS}{suya['id']}/", {"cada": 1})
+        r = self.cliente(self.docente).patch(
+            f"{RUTINAS}{suya['id']}/", {"cada": 1}, format="json"
+        )
         self.assertEqual(r.status_code, 403)
 
         self.assertEqual(self.lista(self.tecnico), ["Limpiar y revisar", "Extintores"])
@@ -89,7 +91,9 @@ class RutinasTest(_Base):
         rutina = self.programar()
         Rutina.objects.update(toca=ayer)
         cambio = {"toca": ayer, "titulo": "Otra"}
-        r = self.cliente(self.tecnico).patch(f"{RUTINAS}{rutina['id']}/", cambio)
+        r = self.cliente(self.tecnico).patch(
+            f"{RUTINAS}{rutina['id']}/", cambio, format="json"
+        )
         self.assertEqual(r.status_code, 200, r.data)
 
     def test_al_hacerla_se_programa_la_siguiente_una_sola_vez(self):
@@ -149,21 +153,21 @@ class RutinasTest(_Base):
         rutina = self.programar(equipo=self.torno.pk)
         uno, tecnico = f"{RUTINAS}{rutina['id']}/", self.cliente(self.tecnico)
         torno = f"{RUTA}equipos/{self.torno.pk}/"
-        tecnico.patch(torno, {"lugar": "Taller 2"})
+        tecnico.patch(torno, {"lugar": "Taller 2"}, format="json")
         self.assertEqual(Rutina.objects.get().lugar, "Taller 2")
-        tecnico.post(f"{torno}baja/", {"motivo": "Se vendió"})
+        tecnico.post(f"{torno}baja/", {"motivo": "Se vendió"}, format="json")
         self.assertEqual(self.lista(self.docente, estado="tocan"), [])
         self.assertEqual(len(self.lista(self.docente, estado="pausadas")), 1)
         self.assertEqual(self.hacer(rutina).status_code, 400)
         tecnico.post(f"{torno}alta/")
         self.assertEqual(len(self.lista(self.docente, estado="tocan")), 1)
 
-        tecnico.patch(uno, {"activa": False})
+        tecnico.patch(uno, {"activa": False}, format="json")
         self.assertEqual(self.lista(self.tecnico), [])
         self.assertEqual(self.hacer(rutina).status_code, 400)
         # Al volver a programarla, no sale atrasada por lo que estuvo pausada.
         Rutina.objects.update(toca=self.hoy - timedelta(days=60))
-        r = tecnico.patch(uno, {"activa": True})
+        r = tecnico.patch(uno, {"activa": True}, format="json")
         self.assertEqual(r.data["toca"], str(self.hoy))
 
     def test_el_resumen_dice_que_tanto_se_hacen_a_tiempo(self):

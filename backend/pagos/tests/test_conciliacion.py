@@ -118,9 +118,11 @@ class ConciliacionTest(BaseDePagos):
             format="json",
         )
 
-    def avisar(self, ficha, folio=""):
+    def avisar(self, ficha, **folio):
         r = self.cliente(self.sec).post(
-            f"{RUTA}{ficha['id']}/avisar/", {"avisada": True, "folio": folio}
+            f"{RUTA}{ficha['id']}/avisar/",
+            {"avisada": True, **folio},
+            format="json",
         )
         self.assertEqual(r.status_code, 200, r.data)
 
@@ -167,7 +169,7 @@ class ConciliacionTest(BaseDePagos):
 
     def test_propone_por_folio_y_al_confirmar_libera_y_guarda_la_evidencia(self):
         suya, otra = self.ficha(), self.ficha(matricula="25059813")
-        self.avisar(suya, "MBAN-0123")
+        self.avisar(suya, folio="MBAN-0123")
         self.avisar(otra)
         self.subir_banco((0, "SPEI RASTREO MBAN0123", "80"))
         self.assertEqual(self.propuestas(), [(suya["id"], "folio")])
@@ -221,7 +223,7 @@ class ConciliacionTest(BaseDePagos):
 
     def test_el_folio_cuenta_solo_si_viene_entero(self):
         ficha = self.ficha()
-        self.avisar(ficha, "10045")
+        self.avisar(ficha, folio="10045")
         for descripcion, porque in (
             ("REF 0010045", "folio"),
             ("REF:100-45 CAJA", "folio"),
@@ -342,10 +344,14 @@ class ConciliacionTest(BaseDePagos):
         conta = self.cliente(self.conta)
         for datos in ({}, {"concepto": " "}, {"concepto": "A", "ficha": 1}):
             with self.subTest(datos):
-                self.assertEqual(conta.post(ruta, datos).status_code, 400)
-        r = conta.post(ruta, {"concepto": "Apoyo de rectoría"})
+                self.assertEqual(
+                    conta.post(ruta, datos, format="json").status_code, 400
+                )
+        r = conta.post(ruta, {"concepto": "Apoyo de rectoría"}, format="json")
         self.assertEqual((r.status_code, r.data["ficha"]), (200, None))
-        self.assertEqual(conta.post(ruta, {"concepto": "Otra"}).status_code, 400)
+        self.assertEqual(
+            conta.post(ruta, {"concepto": "Otra"}, format="json").status_code, 400
+        )
 
         self.assertFalse(Pago.objects.exists())  # no se cobró nada a un alumno
         self.assertEqual(self.estado()["conciliado"]["total"], "5000.00")

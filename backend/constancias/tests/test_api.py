@@ -163,7 +163,7 @@ class ApiTest(TestCase):
             "estado_pago": "pendiente",
         }
         ruta = "/api/documentos/vista-previa/"
-        self.assertEqual(self.cliente().post(ruta, {}).status_code, 401)
+        self.assertEqual(self.cliente().post(ruta, {}, format="json").status_code, 401)
         letrero = patch.object(
             pdf, "_marca_de_muestra", wraps=pdf._marca_de_muestra
         ).start()
@@ -255,7 +255,9 @@ class ApiTest(TestCase):
         doc = Documento.objects.get()
         self.assertEqual(self.pdf(doc).status_code, 402)
         r = self.cliente(self.sec1).patch(
-            f"/api/documentos/{doc.folio}/", {"estado_pago": "pagado", "recibo": "R-7"}
+            f"/api/documentos/{doc.folio}/",
+            {"estado_pago": "pagado", "recibo": "R-7"},
+            format="json",
         )
         self.assertEqual(r.status_code, 200, r.data)
         self.assertTrue(r.data["pdf_disponible"])
@@ -268,7 +270,7 @@ class ApiTest(TestCase):
         doc = Documento.objects.get()
         self.assertEqual(self.pdf(doc).status_code, 200)
         self.cliente(self.sec1).patch(
-            f"/api/documentos/{doc.folio}/", {"estado_pago": "pendiente"}
+            f"/api/documentos/{doc.folio}/", {"estado_pago": "pendiente"}, format="json"
         )
         self.assertEqual(self.pdf(doc).status_code, 402)
 
@@ -605,7 +607,9 @@ class ApiTest(TestCase):
         self.emitir_sin_pago()
         folio = Documento.objects.get().folio
         r = self.cliente(self.sec1).patch(
-            f"/api/documentos/{folio}/", {"estado_pago": "pagado", "recibo": "R-1"}
+            f"/api/documentos/{folio}/",
+            {"estado_pago": "pagado", "recibo": "R-1"},
+            format="json",
         )
         self.assertEqual(r.status_code, 400)
         self.assertEqual(Documento.objects.get().estado_pago, "gratis")
@@ -614,7 +618,7 @@ class ApiTest(TestCase):
         self.emitir()
         folio = Documento.objects.get().folio
         r = self.cliente(self.sec1).patch(
-            f"/api/documentos/{folio}/", {"estado_pago": "gratis"}
+            f"/api/documentos/{folio}/", {"estado_pago": "gratis"}, format="json"
         )
         self.assertEqual(r.status_code, 400)
 

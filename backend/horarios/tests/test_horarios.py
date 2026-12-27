@@ -300,13 +300,13 @@ class GruposTest(_Base):
         pk = self.abierto()
         cliente = self.cliente(self.mira)
         for r in (
-            cliente.post(f"{RUTA}materias/", {}),
+            cliente.post(f"{RUTA}materias/", {}, format="json"),
             cliente.post(f"{RUTA}materias/importar/", {}),
-            cliente.patch(f"{RUTA}materias/{materia.pk}/", {}),
+            cliente.patch(f"{RUTA}materias/{materia.pk}/", {}, format="json"),
             cliente.delete(f"{RUTA}materias/{materia.pk}/"),
-            cliente.post(f"{RUTA}grupos/", {}),
+            cliente.post(f"{RUTA}grupos/", {}, format="json"),
             cliente.delete(f"{RUTA}grupos/{pk}/"),
-            cliente.post(f"{RUTA}grupos/{pk}/llevar/", {}),
+            cliente.post(f"{RUTA}grupos/{pk}/llevar/", {}, format="json"),
             self.asignar(pk, materia, self.ana, self.mira),
         ):
             self.assertEqual(r.status_code, 403)

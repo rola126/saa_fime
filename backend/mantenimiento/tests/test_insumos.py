@@ -100,7 +100,9 @@ class InsumosTest(_Base):
         cliente = self.cliente(self.sec)
         for ruta in ("", "resumen/", "inventario/", f"{cloro['id']}/"):
             self.assertEqual(cliente.get(f"{INSUMOS}{ruta}").status_code, 403)
-        r = cliente.post(f"{INSUMOS}{cloro['id']}/mover/", {"tipo": "salida"})
+        r = cliente.post(
+            f"{INSUMOS}{cloro['id']}/mover/", {"tipo": "salida"}, format="json"
+        )
         self.assertEqual(r.status_code, 403)
 
     def test_sale_solo_lo_que_hay_y_se_dice_para_que(self):
@@ -181,7 +183,9 @@ class InsumosTest(_Base):
         # Si ya no se usa, no se avisa.
         Movimiento.objects.all().delete()
         ruta = f"{INSUMOS}{cloro['id']}/"
-        self.cliente(self.tecnico).patch(ruta, {"activo": False, "nombre": "Otro"})
+        self.cliente(self.tecnico).patch(
+            ruta, {"activo": False, "nombre": "Otro"}, format="json"
+        )
         self.assertEqual(self.lista(estado="por_pedir"), [])
         self.assertEqual(self.lista(estado="sin_uso"), ["Cloro"])
 

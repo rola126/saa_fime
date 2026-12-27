@@ -1,4 +1,5 @@
 import io
+import zipfile
 from datetime import timedelta
 from pathlib import Path
 
@@ -125,6 +126,40 @@ class LecturaTest(SimpleTestCase):
         grande = b"\xd0\xcf\x11\xe0" + b"0" * padron.TAMANO_MAXIMO
         with self.assertRaisesMessage(padron.PadronInvalidoError, "demasiado grande"):
             padron.leer(grande)
+
+    def test_un_excel_chico_que_se_infla_no_se_acaba_la_memoria(self):
+        def con_hoja(hoja: bytes) -> bytes:
+            salida = io.BytesIO()
+            with (
+                zipfile.ZipFile(io.BytesIO(hacer_xlsx([fila(1)]))) as bueno,
+                zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as trampa,
+            ):
+                for parte in bueno.namelist():
+                    es_la_hoja = parte.endswith("sheet1.xml")
+                    trampa.writestr(parte, hoja if es_la_hoja else bueno.read(parte))
+            return salida.getvalue()
+
+        xml = (
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/'
+            'main"><sheetData>{}</sheetData></worksheet>'
+        )
+        for nombre, renglones in {
+            "pesa mucho al abrirlo": " " * padron.DESCOMPRIMIDO_MAXIMO,
+            "trae demasiadas celdas": "<row/>" * padron.ETIQUETAS_MAXIMO,
+            "se salta hasta un renglón lejano": '<row r="999999999"/>',
+            "cada renglón mide miles de columnas": '<row><c r="XFD1"/></row>' * 500,
+        }.items():
+            trampa = con_hoja(xml.format(renglones).encode())
+            self.assertLess(len(trampa), 50_000)
+            with (
+                self.subTest(nombre),
+                self.assertRaisesMessage(padron.PadronInvalidoError, "No se pudo leer"),
+            ):
+                padron.leer(trampa)
+
+    def test_un_grado_imposible_se_ignora(self):
+        leido = padron.leer(hacer_xlsx([fila(1, grado="inf")]))
+        self.assertIsNone(leido.filas[0].semestre)
 
     def test_filas_invalidas_y_repetidas_se_omiten_y_se_avisa(self):
         leido = padron.leer(

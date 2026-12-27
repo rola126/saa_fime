@@ -13,6 +13,8 @@ la lista: toda respuesta, venga de donde venga, pasa por él al salir.
 * ``IpRealMiddleware``: detrás de un proxy que deja la IP del visitante en otra cabecera
   (Railway: ``X-Real-IP``), la pone donde leen los límites de intentos.
 * ``SinNulosMiddleware``: una dirección con el carácter nulo se rechaza con 400.
+* ``ObjetoJSONParser``: a la API solo se le mandan objetos JSON con texto que se pueda
+  guardar; los archivos, solo donde se suben.
 * ``DominioAlumnosMiddleware``: separa la dirección de alumnos y externos de la del
   personal.
 * ``LimiteAccesoAdminMiddleware``: frena la fuerza bruta contra el formulario de
@@ -34,6 +36,8 @@ from django.http import (
     HttpResponseRedirect,
 )
 from django.http.request import split_domain_port
+from rest_framework.exceptions import ParseError
+from rest_framework.parsers import JSONParser
 from rest_framework.throttling import BaseThrottle
 
 POLITICA_CSP = "; ".join(
@@ -82,7 +86,7 @@ class CabecerasSeguridadMiddleware:
 class SinNulosMiddleware:
     """Postgres no admite el carácter nulo: buscarlo daría un error 500.
 
-    En los datos que se mandan (JSON) ya lo rechazan los serializadores.
+    Lo que se manda en JSON lo revisa ``ObjetoJSONParser``.
     """
 
     def __init__(self, get_response):
@@ -93,6 +97,39 @@ class SinNulosMiddleware:
         if "%00" in request.META.get("QUERY_STRING", "") or "\0" in request.path_info:
             return HttpResponseBadRequest("Dirección no válida.")
         return self.get_response(request)
+
+
+NIVELES_MAXIMO = 10  # una dentro de otra; lo que manda el sistema no pasa de 4
+
+
+def _revisar(dato, nivel: int = 0) -> None:
+    """``ValueError`` si trae un nulo, medio emoji o demasiadas listas anidadas."""
+    if nivel > NIVELES_MAXIMO:
+        raise ValueError
+    if isinstance(dato, str):
+        if "\0" in dato:
+            raise ValueError
+        dato.encode()
+    elif isinstance(dato, dict):
+        _revisar([*dato, *dato.values()], nivel)
+    elif isinstance(dato, list):
+        for uno in dato:
+            _revisar(uno, nivel + 1)
+
+
+class ObjetoJSONParser(JSONParser):
+    """Rechaza con 400 lo que daría un error 500, a veces con el cambio ya hecho."""
+
+    def parse(self, stream, media_type=None, parser_context=None) -> dict:
+        """El objeto que se mandó."""
+        try:
+            datos = super().parse(stream, media_type, parser_context)
+            _revisar(datos)
+        except (ValueError, RecursionError) as error:
+            raise ParseError from error
+        if not isinstance(datos, dict):
+            raise ParseError
+        return datos
 
 
 class DominioAlumnosMiddleware:

@@ -11,6 +11,7 @@ documentos ya emitidos dependen de él.
 import io
 import re
 import unicodedata
+import zipfile
 from collections import Counter
 from collections.abc import Collection
 from dataclasses import dataclass, field
@@ -26,6 +27,10 @@ from .models import Alumno, CargaPadron, Documento
 from .pdf import caracteres_no_imprimibles
 
 TAMANO_MAXIMO = 5 * 1024 * 1024
+# Un Excel va comprimido: uno de pocos KB puede ser una trampa que se acabe la memoria.
+DESCOMPRIMIDO_MAXIMO = 20 * 1024 * 1024
+ETIQUETAS_MAXIMO = 500_000  # lo que tarda en leerse; uno de 1,200 alumnos trae 41 mil
+CELDAS_MAXIMO = 2_000_000
 ETIQUETA_ESTATUS = {"AR": "Regular", "AI": "Irregular", "NI": "Nuevo ingreso"}
 LARGO_NOMBRE_SOSPECHOSO = 40  # la exportación parece cortar los nombres en 40
 EJEMPLOS = 15  # cuántos alumnos se muestran de cada grupo en la vista previa
@@ -121,20 +126,35 @@ def _texto(celda) -> str:
     return " ".join(str(celda).split())
 
 
+def _juntar(filas) -> list[list]:
+    juntas, celdas = [], 0
+    for fila in filas:
+        celdas += len(fila) + 1
+        if celdas > CELDAS_MAXIMO:
+            raise ValueError
+        juntas.append(list(fila))
+    return juntas
+
+
 def _filas_crudas(contenido: bytes) -> list[list]:
     """Filas de la primera hoja, de un ``.xls`` o un ``.xlsx`` (se ve por su firma)."""
     try:
         if contenido.startswith(_FIRMA_XLS):
-            hoja = xlrd.open_workbook(file_contents=contenido).sheet_by_index(0)
-            return [hoja.row_values(i) for i in range(hoja.nrows)]
+            libro = xlrd.open_workbook(file_contents=contenido, ragged_rows=True)
+            hoja = libro.sheet_by_index(0)
+            return _juntar(hoja.row_values(i) for i in range(hoja.nrows))
         if contenido.startswith(_FIRMA_XLSX):
+            with zipfile.ZipFile(io.BytesIO(contenido)) as partes:
+                if sum(p.file_size for p in partes.infolist()) > DESCOMPRIMIDO_MAXIMO:
+                    raise ValueError
+                etiquetas = sum(partes.read(p).count(b"<") for p in partes.namelist())
+            if etiquetas > ETIQUETAS_MAXIMO:
+                raise ValueError
             libro = openpyxl.load_workbook(
                 io.BytesIO(contenido), read_only=True, data_only=True
             )
             try:
-                return [
-                    list(f) for f in libro.worksheets[0].iter_rows(values_only=True)
-                ]
+                return _juntar(libro.worksheets[0].iter_rows(values_only=True))
             finally:
                 libro.close()
     except Exception as error:  # noqa: BLE001 - los lectores lanzan de todo
@@ -231,7 +251,7 @@ def leer(contenido: bytes) -> Padron:
             cortos += 1
         try:
             grado = int(float(dato(fila, "semestre")))
-        except ValueError:
+        except (ValueError, OverflowError):
             grado = None
         padron.filas.append(
             FilaPadron(

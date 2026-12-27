@@ -112,14 +112,8 @@ def _filas(contenido: bytes) -> list[list]:
     if len(contenido) > TAMANO_MAXIMO:
         raise MachoteInvalidoError(["El archivo es demasiado grande (máximo 5 MB)."])
     try:
-        libro = openpyxl.load_workbook(
-            io.BytesIO(contenido), read_only=True, data_only=True
-        )
-        try:
-            return [list(f) for f in libro.worksheets[0].iter_rows(values_only=True)]
-        finally:
-            libro.close()
-    except Exception as error:  # noqa: BLE001 - el lector lanza de todo
+        return _filas_crudas(contenido)
+    except PadronInvalidoError as error:
         msg = "No se pudo leer el archivo: sube el machote en Excel (.xlsx)."
         raise MachoteInvalidoError([msg]) from error
 

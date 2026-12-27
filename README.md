@@ -1027,7 +1027,20 @@ reglas de seguridad de Python, Django, React, Docker y contraseñas; *Gitleaks* 
 y *npm audit*; y 55 ataques contra el servidor de pruebas: direcciones y cabeceras trucadas para saltarse un módulo, subirse
 permisos, sesiones falsificadas o alteradas y datos inválidos. Se corrigió que una cuenta creada sin indicar permisos naciera
 con casi todos. Queda un aviso sin corrección publicada, CVE-2026-137940 de *pillow*: está en `ImageMath`, que el sistema no
-usa. Falta repetir la prueba en modo producción cuando se instale.
+usa.
+
+**Revisión del 27 de diciembre de 2026** (en modo producción, con todos los módulos encendidos y una base aparte de datos
+inventados). Se recorrieron las 264 rutas sin sesión, con sesiones falsas, con una cuenta sin permisos, con otra que solo entra y con
+la de un alumno; se probaron contraseñas y códigos a la fuerza cambiando de IP, direcciones y cabeceras trucadas, lo de otros, precios
+y permisos que no tocan, archivos con trampa, lo mismo hecho varias veces a la vez y unas 3,700 peticiones con datos imposibles. Nadie vio ni cambió
+lo que no le tocaba. Se corrigió:
+
+- Un cambio mandado junto con datos ilegibles se hacía **sin quedar en la bitácora**. Ahora siempre se anota.
+- Un Excel de 200 KB hecho con trampa se inflaba hasta tardar medio minuto y llenar la memoria. Ahora se mide antes de abrirlo.
+- Unas veinte peticiones con datos imposibles daban un error del servidor. La API ya solo acepta objetos JSON con texto que se pueda guardar
+  (`ObjetoJSONParser`), y archivos solo donde se suben.
+
+Falta repetirla sobre el servidor de verdad cuando se instale: ahí también se prueban Caddy, el cortafuegos y el certificado.
 
 **Defensas que trae:**
 
@@ -1048,8 +1061,9 @@ usa. Falta repetir la prueba en modo producción cuando se instale.
   inicio de sesión por minuto: 10 por usuario y 20 por IP (la facultad sale a internet con una sola), y 10 y 10 en
   el formulario de `/admin/login/`;
   `X-Forwarded-For` se ignora salvo que declares `NUM_PROXIES`.
-- La única subida de archivos es la foto: se valida, se recodifica a JPEG (sin metadatos ni código) y se rechazan
-  archivos que no sean imagen, enormes o "bombas" de descompresión. No se ejecuta nada con datos del usuario.
+- Archivos: las fotos se validan y se recodifican a JPEG (sin metadatos ni código); los Excel, el XML y los PDF, solo donde se
+  suben y con su permiso. Se rechaza lo que no es lo que dice ser, lo enorme y las "bombas" de descompresión. No se ejecuta nada con
+  datos del usuario.
 - El texto del alumno se escapa en el PDF, que no hace conexiones salientes.
 - Cabeceras: `X-Frame-Options: DENY`, `Content-Security-Policy` (solo scripts propios; `DJANGO_CSP=0` la apaga si
   estorbara en algún navegador), `nosniff` y HSTS opcional (`DJANGO_HSTS_SECONDS`).

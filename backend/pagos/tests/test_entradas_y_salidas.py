@@ -160,5 +160,5 @@ class EntradasYSalidasTest(BaseDePagos):
             self.assertEqual(self.cliente(usuario).get(RUTA).status_code, 403)
         self.assertEqual(self.cliente(self.admin).get(RUTA).status_code, 200)
         suyo = self.cliente(self.secretario)
-        self.assertEqual(suyo.post(RUTA, {}).status_code, 405)
+        self.assertEqual(suyo.post(RUTA, {}, format="json").status_code, 405)
         self.assertEqual(suyo.get(CONCILIACION).status_code, 403)

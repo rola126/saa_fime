@@ -176,8 +176,8 @@ NOMBRES = ("folio", "referencia", "codigo", "username", "nombre", "etiqueta", "c
 
 
 def _recortar(texto: str, largo: int) -> str:
-    # Postgres no guarda NUL en un texto.
-    texto = texto.replace("\x00", "")
+    # Postgres no guarda NUL ni medio emoji en un texto.
+    texto = texto.replace("\x00", "").encode(errors="replace").decode()
     return texto if len(texto) <= largo else texto[: largo - 1] + "…"
 
 
@@ -250,6 +250,14 @@ def _detalle(enviado) -> str:
     )
 
 
+def _lo_enviado(api) -> str:
+    """Nunca falla: el cambio ya se hizo y tiene que quedar anotado."""
+    try:
+        return _detalle(api.data)
+    except Exception:  # noqa: BLE001 - lo que manda un atacante puede fallar de todo
+        return "(no se pudo leer lo que se mandó)"
+
+
 class BitacoraMiddleware:
     """Anota cada cambio aceptado (respuesta 2xx de la API, 302 del panel)."""
 
@@ -285,7 +293,7 @@ class BitacoraMiddleware:
             if seguro:
                 detalle = request.GET.urlencode()
             else:
-                detalle = "" if crea or api is None else _detalle(api.data)
+                detalle = "" if crea or api is None else _lo_enviado(api)
             objeto = _objeto(ruta.kwargs, getattr(respuesta, "data", None))
             anotar(request.user.get_username(), accion, objeto, detalle, request)
         return respuesta

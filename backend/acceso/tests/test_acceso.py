@@ -89,7 +89,9 @@ class EntradaTest(ConUsuarios):
         tokens = self.entrar(codigo=codigo_de(self.sec)).data
         self.sec.set_password("otra")
         self.sec.save()
-        r = self.api.post("/api/auth/refresh/", {"refresh": tokens["refresh"]})
+        r = self.api.post(
+            "/api/auth/refresh/", {"refresh": tokens["refresh"]}, format="json"
+        )
         for token in (tokens["access"], r.data.get("access")):
             self.api.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
             self.assertEqual(self.api.get("/api/auth/yo/").status_code, 401)
@@ -166,7 +168,9 @@ class BitacoraTest(ConUsuarios):
 
     def test_no_anota_lo_que_se_rechazo_ni_las_consultas(self):
         self.como(self.admin).get("/api/gestion/usuarios/")
-        self.api.patch(f"/api/gestion/usuarios/{self.sec.pk}/", {"password": "a"})
+        self.api.patch(
+            f"/api/gestion/usuarios/{self.sec.pk}/", {"password": "a"}, format="json"
+        )
         self.assertFalse(Evento.objects.exists())
 
     def test_anota_quien_vio_los_datos_de_alguien_una_vez_por_hora(self):
@@ -220,7 +224,22 @@ class BitacoraTest(ConUsuarios):
         self.assertEqual(self.api.get(ruta, {"q": "zz"}).data["count"], 0)
         self.assertEqual(self.api.delete(ruta).status_code, 405)
 
+    def test_un_cambio_con_algo_ilegible_tambien_se_anota(self):
+        """Mandar basura junto con el cambio no sirve para que no quede anotado."""
+        ruta = f"/api/gestion/usuarios/{self.sec.pk}/quitar-codigo/"
+        for tipo, basura in (
+            ("application/json", b"{mal"),
+            ("application/json", b'{"x": "\\ud800"}'),
+            ("text/xml", b"<a/>"),
+        ):
+            Evento.objects.all().delete()
+            r = self.como(self.admin).generic("POST", ruta, basura, content_type=tipo)
+            self.assertLess(r.status_code, 300, basura)
+            self.assertEqual(Evento.objects.get().accion, "Quitó la app de códigos")
+
     def test_sin_ip_tambien_se_anota(self):
         datos = {"username": "sec1", "password": "mala"}
-        self.assertEqual(self.api.post(LOGIN, datos, REMOTE_ADDR="").status_code, 401)
+        self.assertEqual(
+            self.api.post(LOGIN, datos, format="json", REMOTE_ADDR="").status_code, 401
+        )
         self.assertIsNone(Evento.objects.get().ip)

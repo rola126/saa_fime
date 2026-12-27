@@ -728,8 +728,11 @@ class PeriodoSerializer(serializers.Serializer):
     hasta = serializers.DateField(required=False)
 
     def validate(self, attrs):
-        """El periodo no puede ir al revés."""
+        """El periodo no puede ir al revés ni ser de hace siglos."""
         desde, hasta = attrs.get("desde"), attrs.get("hasta")
+        for campo in attrs.keys() & {"desde", "hasta"}:
+            if not 2000 <= attrs[campo].year <= 2100:  # noqa: PLR2004
+                raise serializers.ValidationError({campo: "Revisa el año."})
         if desde and hasta and desde > hasta:
             raise serializers.ValidationError(
                 {"hasta": "La fecha final es anterior a la inicial."}

@@ -202,6 +202,7 @@ class ResumenTest(ReportesBase):
             {"desde": "ayer"},
             {"hasta": "2026-13-45"},
             {"desde": "2026-02-01", "hasta": "2026-01-01"},
+            {"desde": "0001-01-01", "hasta": "9999-12-31"},
             {"tipo": "9999"},
             {"tipo": "abc"},
         ]

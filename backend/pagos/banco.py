@@ -157,7 +157,8 @@ def leer(contenido: bytes) -> tuple[list[Movimiento], list[Movimiento], list[int
         if not abonos and not cargos:
             msg = "El archivo no trae ningún movimiento."
             if sin_fecha:
-                mal = _texto(filas[sin_fecha[0] - 1][col_fecha])
+                fila = dict(enumerate(filas[sin_fecha[0] - 1]))
+                mal = _texto(fila.get(col_fecha))
                 msg = f"No entiendo las fechas del archivo: «{mal[:40]}»."
             raise ArchivoInvalidoError(msg)
         return abonos, cargos, sin_fecha

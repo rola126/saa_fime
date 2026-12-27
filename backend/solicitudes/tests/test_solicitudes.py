@@ -534,10 +534,14 @@ class PedirTest(Base):
         self.pedir(ana)
         ruta = f"{RUTA}{Solicitud.objects.get().pk}/rechazar/"
         sec = self.cliente(self.sec)
-        self.assertEqual(sec.post(ruta, {"motivo": " "}).status_code, 400)
-        r = sec.post(ruta, {"motivo": "Falta tu credencial."})
+        self.assertEqual(
+            sec.post(ruta, {"motivo": " "}, format="json").status_code, 400
+        )
+        r = sec.post(ruta, {"motivo": "Falta tu credencial."}, format="json")
         self.assertEqual((r.status_code, r.data["situacion"]), (200, "rechazada"))
-        self.assertEqual(sec.post(ruta, {"motivo": "Otra vez"}).status_code, 400)
+        self.assertEqual(
+            sec.post(ruta, {"motivo": "Otra vez"}, format="json").status_code, 400
+        )
         [suya] = ana.get(PORTAL).data["solicitudes"]
         self.assertEqual(suya["rechazo"], "Falta tu credencial.")
         self.assertEqual(self.pedir(ana).status_code, 200)

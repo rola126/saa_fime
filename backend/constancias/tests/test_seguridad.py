@@ -473,3 +473,23 @@ class SinNulosTest(TestCase):
         # «%2500» es el texto «%00», no un nulo
         r = cliente.get("/api/documentos/?q=%2500")
         self.assertEqual(r.status_code, 200)
+
+    def test_lo_que_no_es_un_objeto_que_se_pueda_guardar_da_400_y_no_500(self):
+        cache.clear()
+        cliente = APIClient()
+        for malo in (
+            b'{"username": "\\u0000", "password": "x"}',
+            b'{"username": "\\ud800", "password": "x"}',
+            b'{"username": ' + b"[" * 200 + b"]" * 200 + b"}",
+            b"[" * 100_000,
+            b"[]",
+            b"null",
+            b'"x"',
+        ):
+            r = cliente.generic("POST", LOGIN, malo, content_type="application/json")
+            self.assertEqual(r.status_code, 400, malo[:40])
+
+    def test_fuera_de_donde_se_suben_archivos_solo_se_acepta_json(self):
+        datos = {"username": "sec", "password": CLAVE}
+        r = APIClient().post(LOGIN, datos, format="multipart")
+        self.assertEqual(r.status_code, 415)

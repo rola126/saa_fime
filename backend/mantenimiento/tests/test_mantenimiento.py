@@ -223,7 +223,9 @@ class EquipoTest(_Base):
         lugares = Equipo.objects.values_list("lugar", flat=True).distinct().order_by()
         self.assertEqual(list(lugares), ["Taller de máquinas"])
         solo = f"{self.EQUIPOS}{self.equipo('Prensa', 'soldadura')}/"
-        r = self.cliente(self.tecnico).patch(solo, {"lugar": "Soldadura"})
+        r = self.cliente(self.tecnico).patch(
+            solo, {"lugar": "Soldadura"}, format="json"
+        )
         self.assertEqual(r.data["lugar"], "Soldadura")
 
     def test_busca_y_resume_por_taller(self):

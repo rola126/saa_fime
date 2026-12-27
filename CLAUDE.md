@@ -105,8 +105,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   que cada alumno pide sobre sus datos (verlos, corregirlos, borrarlos) con su día límite, todo lo suyo en un Excel, y en la bitácora
   quién vio los datos de alguien. **Antes de encenderlo**, la Unidad de Transparencia debe revisar el texto, que es una propuesta, y los
   plazos. Falta acordar cuánto se guarda cada cosa y cifrar los respaldos que salgan de la computadora.
-- **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
-  PDF con una clave (HMAC).
+- **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir ahí la prueba de ataques (la hecha con `DEBUG` apagado, el
+  27 de diciembre de 2026, está en `README.md`, «Seguridad»); sellar los PDF con una clave (HMAC).
 
 ## Lo que pidió la persona
 

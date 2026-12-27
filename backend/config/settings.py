@@ -208,6 +208,7 @@ if FRONTEND_DIST or STATIC_ROOT.exists():
         MIDDLEWARE.index("django.middleware.security.SecurityMiddleware") + 1,
         "whitenoise.middleware.WhiteNoiseMiddleware",
     )
+WHITENOISE_ALLOW_ALL_ORIGINS = False  # otras páginas no los necesitan
 if FRONTEND_DIST:
     WHITENOISE_ROOT = FRONTEND_DIST  # /, /assets/..., /favicon.svg
     WHITENOISE_INDEX_FILE = True
@@ -246,6 +247,8 @@ REST_FRAMEWORK = {
     },
     "NUM_PROXIES": NUM_PROXIES,
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    # Un archivo, solo donde se sube: ahí la vista pide MultiPartParser.
+    "DEFAULT_PARSER_CLASSES": ["constancias.seguridad.ObjetoJSONParser"],
 }
 
 SIMPLE_JWT = {

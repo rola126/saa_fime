@@ -180,7 +180,9 @@ class PagosTest(BaseDePagos):
             self.assertEqual(cliente.get(ruta).status_code, 200)
             r = cliente.post(ruta, nuevo, format="json")
             self.assertEqual(r.status_code, codigo)
-            r = cliente.patch(f"{ruta}{self.concepto.pk}/", {"precio": "90"})
+            r = cliente.patch(
+                f"{ruta}{self.concepto.pk}/", {"precio": "90"}, format="json"
+            )
             self.assertEqual(r.status_code, 403 if codigo == 403 else 200)
 
     def test_el_secretario_administrativo_pone_los_precios_con_su_permiso(self):
@@ -204,14 +206,18 @@ class PagosTest(BaseDePagos):
         ficha = self.ficha()
         self.assertEqual(self.confirmar(ficha, usuario=self.sec).status_code, 403)
         producto = f"/api/compras/productos/{self.concepto.pk}/"
-        self.assertEqual(cliente.patch(producto, {"precio": "1"}).status_code, 403)
+        self.assertEqual(
+            cliente.patch(producto, {"precio": "1"}, format="json").status_code, 403
+        )
 
     def test_la_clave_de_un_concepto_es_unica_y_no_se_cambia(self):
         cliente, ruta = self.cliente(self.admin), "/api/pagos/conceptos/"
         for clave in (0, 5, 100):
-            r = cliente.post(ruta, {"clave": clave, "nombre": "X", "precio": "1"})
+            r = cliente.post(
+                ruta, {"clave": clave, "nombre": "X", "precio": "1"}, format="json"
+            )
             self.assertEqual(list(r.data), ["clave"], clave)
-        r = cliente.patch(f"{ruta}{self.concepto.pk}/", {"clave": 7})
+        r = cliente.patch(f"{ruta}{self.concepto.pk}/", {"clave": 7}, format="json")
         self.assertEqual(r.status_code, 400)
 
     # --- hacer la ficha -----------------------------------------------------

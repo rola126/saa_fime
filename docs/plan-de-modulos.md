@@ -10,7 +10,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 
 | Orden | Cuándo | Qué | Por qué ahí |
 |---|---|---|---|
-| **1** | Antes de los pagos de enero | **Prueba de ataques** como si ya estuviera instalado, y un **respaldo cifrado** fuera de la computadora | En enero hay pagos de verdad |
+| **1** | Antes de los pagos de enero | La **prueba de ataques** ya se hizo (`README.md`, «Seguridad»). Falta un **respaldo cifrado** fuera de la computadora: espera a que la persona diga quién guarda la clave y en dónde va la copia | En enero hay pagos de verdad |
 | **2** | Enero – febrero de 2027 | **Adeudos y Pagos** en la prueba: corregir lo que salga, leer un archivo real de Banorte, y los depósitos sin identificar | Es lo más urgente de la persona |
 | **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B) | Son chicos, y responden a lo que se quejan los alumnos: infraestructura y burocracia |
 | **4** | Marzo – mayo de 2027 | **Materias y horarios**, pasos 2 a 4 (sección 4) | Pilotos desde mayo, para agosto |
