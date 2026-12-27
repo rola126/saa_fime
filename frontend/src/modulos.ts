@@ -126,6 +126,16 @@ const AREAS: Area[] = [
     enlaces: [{ a: '/capacitacion', texto: 'Capacitación' }],
   },
   {
+    clave: 'atencion',
+    nombre: 'Atención',
+    enlaces: [{ a: '/atencion', texto: 'Atención' }],
+  },
+  {
+    clave: 'tablero',
+    nombre: 'Tablero',
+    enlaces: [{ a: '/tablero', texto: 'Tablero' }],
+  },
+  {
     clave: 'personas',
     nombre: 'Personas',
     base: true,
@@ -177,6 +187,8 @@ export const NINGUNO: Permisos = {
   usa_laboratorios: false,
   usa_comunicacion: false,
   usa_capacitacion: false,
+  usa_atencion: false,
+  usa_tablero: false,
   todos_los_documentos: false,
   documentos: [],
   puede_cancelar: false,
@@ -198,6 +210,7 @@ export const NINGUNO: Permisos = {
   maneja_laboratorios: false,
   publica_comunicacion: false,
   maneja_capacitacion: false,
+  atiende_atencion: false,
   quitados: [],
   documentos_quitados: [],
 }

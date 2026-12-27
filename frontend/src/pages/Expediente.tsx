@@ -76,6 +76,15 @@ export interface ExpedienteDatos {
     fecha_limite: string
     estado: string
   }[]
+  atencion?: {
+    id: number
+    folio: string
+    tipo: string
+    categoria: string
+    asunto: string
+    estado: string
+    creado: string
+  }[]
 }
 
 const SITUACION_SOL: Record<string, string> = {
@@ -93,7 +102,14 @@ const ESTADO_PRESTAMO: Record<string, string> = {
   resuelto: 'Resuelto',
 }
 
-type Pestana = 'resumen' | 'pagos' | 'documentos' | 'solicitudes' | 'laboratorios'
+const ESTADO_ATENCION: Record<string, string> = {
+  abierta: 'Abierta',
+  en_atencion: 'En atención',
+  respondida: 'Respondida',
+  cerrada: 'Cerrada',
+}
+
+type Pestana = 'resumen' | 'pagos' | 'documentos' | 'solicitudes' | 'laboratorios' | 'atencion'
 
 /** Vista 360° de un alumno: reúne solo la información de los módulos permitidos. */
 export default function Expediente() {
@@ -120,6 +136,9 @@ export default function Expediente() {
       : []),
     ...(datos.prestamos
       ? [{ id: 'laboratorios' as const, etiqueta: `Laboratorios (${datos.prestamos.length})` }]
+      : []),
+    ...(datos.atencion
+      ? [{ id: 'atencion' as const, etiqueta: `Atención (${datos.atencion.length})` }]
       : []),
   ]
   const emite = usa(perfil, 'tramites') && perfil?.permisos?.emite !== false
@@ -235,6 +254,12 @@ export default function Expediente() {
                   }
                 </strong>
                 <span>materiales pendientes en laboratorio</span>
+              </div>
+            )}
+            {datos.atencion && (
+              <div className="cifra">
+                <strong>{datos.atencion.filter((c) => c.estado !== 'cerrada').length}</strong>
+                <span>casos de atención abiertos</span>
               </div>
             )}
           </div>
@@ -398,6 +423,26 @@ export default function Expediente() {
                 ))}
               </tbody>
             </table>
+          )}
+        </div>
+      )}
+
+      {pestana === 'atencion' && datos.atencion && (
+        <div role="tabpanel" aria-label="Atención">
+          {datos.atencion.length === 0 ? (
+            <p className="vacio">Sin casos de atención registrados.</p>
+          ) : (
+            <ul className="derivaciones">
+              {datos.atencion.map((c) => (
+                <li key={c.id}>
+                  <Link to={`/atencion?caso=${c.id}`}>
+                    {c.folio} · {c.asunto}
+                  </Link>
+                  <span>{conHora(c.creado)}</span>
+                  <span className="entero">{ESTADO_ATENCION[c.estado] ?? c.estado}</span>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       )}

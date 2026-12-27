@@ -25,7 +25,7 @@ from .models import (
 )
 from .permissions import EsAdministrador
 
-_MODULOS_ALUMNO = ("tramites", "pagos", "solicitudes", "laboratorios")
+_MODULOS_ALUMNO = ("tramites", "pagos", "solicitudes", "laboratorios", "atencion")
 _MAX_GRUPO = 5
 
 
@@ -175,6 +175,32 @@ def _buscar_mantenimiento(q: str, usuario, permisos) -> list[dict]:
     return resultados
 
 
+def _buscar_atencion(q: str) -> list[dict]:
+    from atencion.models import Caso
+
+    filtro = (
+        busca_nombre("asunto", q)
+        | busca_nombre("alumno__nombre", q)
+        | Q(alumno__matricula__icontains=q)
+    )
+    if (num := _numero_de_folio(q, "AT")) is not None:
+        filtro |= Q(pk=num)
+    casos = (
+        Caso.objects.select_related("alumno")
+        .filter(filtro)
+        .order_by("-creado")[:_MAX_GRUPO]
+    )
+    return [
+        {
+            "grupo": "Atención",
+            "titulo": f"{c.folio} · {c.asunto}",
+            "detalle": f"{c.alumno.nombre} · {c.get_estado_display()}",
+            "ruta": f"/atencion?caso={c.id}",
+        }
+        for c in casos
+    ]
+
+
 class BuscarView(APIView):
     """Buscador universal: solo consulta módulos encendidos y permitidos."""
 
@@ -205,6 +231,8 @@ class BuscarView(APIView):
             resultados.extend(_buscar_compras(q))
         if "mantenimiento" in activos:
             resultados.extend(_buscar_mantenimiento(q, request.user, permisos))
+        if "atencion" in activos:
+            resultados.extend(_buscar_atencion(q))
         return Response({"resultados": resultados})
 
 
@@ -242,6 +270,8 @@ class ExpedienteAlumnoView(APIView):
             respuesta["solicitudes"] = self._solicitudes(alumno)
         if "laboratorios" in activos:
             respuesta["prestamos"] = self._prestamos(alumno)
+        if "atencion" in activos:
+            respuesta["atencion"] = self._atencion(alumno)
         return Response(respuesta)
 
     @staticmethod
@@ -373,6 +403,24 @@ class ExpedienteAlumnoView(APIView):
                 "estado": p.estado,
             }
             for p in qs
+        ]
+
+    @staticmethod
+    def _atencion(alumno: Alumno) -> list[dict]:
+        from atencion.models import Caso
+
+        qs = Caso.objects.filter(alumno=alumno).order_by("-creado")[:20]
+        return [
+            {
+                "id": c.id,
+                "folio": c.folio,
+                "tipo": c.tipo,
+                "categoria": c.categoria,
+                "asunto": c.asunto,
+                "estado": c.estado,
+                "creado": c.creado,
+            }
+            for c in qs
         ]
 
 

@@ -116,6 +116,8 @@ INSTALLED_APPS = [
     "laboratorios",
     "comunicacion",
     "capacitacion",
+    "atencion",
+    "tablero",
     "acceso",
 ]
 
@@ -325,6 +327,9 @@ CUENTA = {
 # Sincronización hacia la web de la FIME (vacío = desactivada).
 FIME_SYNC_URL = os.environ.get("FIME_SYNC_URL", "")
 FIME_SYNC_SECRET = os.environ.get("FIME_SYNC_SECRET", "")
+
+# Clave secreta opcional para sellar los documentos emitidos con HMAC-SHA256.
+SELLO_CLAVE = os.environ.get("SELLO_CLAVE", "")
 
 # Envío del documento por correo (opcional). Sin EMAIL_HOST el envío queda apagado y
 # la pantalla no lo ofrece. Los datos del servidor de correo van en .env, no en el

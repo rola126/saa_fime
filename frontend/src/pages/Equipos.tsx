@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
+import { abrirArchivo, mensajeDePdf } from '../api/pdf'
 import type { Equipo, EquipoDetalle, Pagina, TallerResumen } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
@@ -373,9 +374,23 @@ function Ficha({ id, atiende, onGuardado, onCerrar }: FichaProps) {
           )}
           <div className="acciones">
             {!e.baja && (
-              <Link className="btn" to="/mantenimiento/nueva" state={{ equipo: e }}>
-                Reportar una falla
-              </Link>
+              <>
+                <Link className="btn" to="/mantenimiento/nueva" state={{ equipo: e }}>
+                  Reportar una falla
+                </Link>
+                <button
+                  type="button"
+                  className="btn secundario"
+                  onClick={() => {
+                    setAviso('')
+                    void abrirArchivo(`/mantenimiento/equipos/${e.id}/qr/`).catch((err) =>
+                      setAviso(mensajeDePdf(err)),
+                    )
+                  }}
+                >
+                  QR para reportar
+                </button>
+              </>
             )}
             {atiende && !e.baja && (
               <>

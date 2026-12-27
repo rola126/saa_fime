@@ -174,8 +174,20 @@ class Solicitud(models.Model):
         max_length=10, choices=Estado.choices, default=Estado.NUEVA
     )
     reportada_por = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
     )
+    reportada_por_alumno = models.ForeignKey(
+        "constancias.Alumno",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="fallas_reportadas",
+    )
+    alumno_nombre = models.CharField(max_length=200, blank=True)
     fecha = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -189,6 +201,34 @@ class Solicitud(models.Model):
     def folio(self) -> str:
         """Número con el que se le nombra: ``M-0001``."""
         return f"M-{self.pk:04d}"
+
+
+class SinFoto(models.Manager):
+    """Pospone los bytes de la fotografía hasta que alguien la abra."""
+
+    def get_queryset(self):
+        """Lista sin cargar ``imagen``."""
+        return super().get_queryset().defer("imagen")
+
+
+class FotoFalla(models.Model):
+    """Fotografía opcional que adjunta un alumno al reportar una falla."""
+
+    MAXIMO = 3
+
+    solicitud = models.ForeignKey(
+        Solicitud, on_delete=models.CASCADE, related_name="fotos"
+    )
+    imagen = models.BinaryField(editable=False)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    objects = SinFoto()
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"Foto {self.pk} de {self.solicitud_id}"
 
 
 class Avance(models.Model):

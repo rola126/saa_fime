@@ -14,6 +14,7 @@ from django.core.management.base import BaseCommand
 from django.core.management.color import no_style
 from django.db import connection, transaction
 
+from atencion.models import Caso, RespuestaCaso
 from compras.models import Complemento, Egreso, Factura, Orden, Requisicion, Salida
 from constancias.models import (
     Alumno,
@@ -60,6 +61,8 @@ BORRAR = (
     (ArchivoPdf, "archivos PDF emitidos"),
     (Documento, "documentos"),
     (Prestamo, "préstamos de laboratorios"),
+    (RespuestaCaso, "respuestas de atención"),
+    (Caso, "casos de atención"),
     (Alumno, "alumnos"),
     (Clase, "materias con docente"),
     (Grupo, "grupos del semestre"),

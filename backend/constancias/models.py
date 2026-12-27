@@ -510,6 +510,11 @@ class PermisosBase(models.Model):
     # Capacitación y certificaciones del personal; administrar y exportar Excel.
     usa_capacitacion = models.BooleanField(default=False)
     maneja_capacitacion = models.BooleanField(default=False)
+    # Atención: dudas, quejas y sugerencias con folio; atender y responder.
+    usa_atencion = models.BooleanField(default=False)
+    atiende_atencion = models.BooleanField(default=False)
+    # Tablero de la dirección: indicadores consolidados e informe ejecutivo PDF.
+    usa_tablero = models.BooleanField(default=False)
 
     class Meta:
         abstract = True
@@ -664,6 +669,8 @@ class Documento(models.Model):
     )
     # SHA-256 de la fotografía con que se emitió; vacío si el documento no lleva foto.
     huella_foto = models.CharField(max_length=64, blank=True, editable=False)
+    # Sello HMAC-SHA256 con SELLO_CLAVE; vacío si no estaba configurada al emitir.
+    sello_hmac = models.CharField(max_length=64, blank=True, editable=False)
     cancelado = models.BooleanField(default=False)
     motivo_cancelacion = models.CharField(max_length=200, blank=True)
     cancelado_por = models.ForeignKey(

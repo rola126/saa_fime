@@ -42,11 +42,13 @@ import Proveedores from './pages/Proveedores'
 import Requisiciones from './pages/Requisiciones'
 import Servicios from './pages/Servicios'
 import Solicitudes from './pages/Solicitudes'
+import Atencion from './pages/Atencion'
 import AvisosOficiales from './pages/AvisosOficiales'
 import Calendario from './pages/Calendario'
 import Capacitacion from './pages/Capacitacion'
 import Laboratorios from './pages/Laboratorios'
 import MaterialesLaboratorio from './pages/MaterialesLaboratorio'
+import Tablero from './pages/Tablero'
 import Verificar from './pages/Verificar'
 
 export default function App() {
@@ -75,6 +77,8 @@ export default function App() {
             <Route path="calendario" element={<Calendario />} />
             <Route path="avisos" element={<AvisosOficiales />} />
             <Route path="capacitacion" element={<Capacitacion />} />
+            <Route path="atencion" element={<Atencion />} />
+            <Route path="tablero" element={<Tablero />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="rutinas/:id?" element={<Rutinas />} />
             <Route path="equipos/:id?" element={<Equipos />} />

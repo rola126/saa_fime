@@ -1,9 +1,11 @@
 """API de mantenimiento (prefijo ``/api/mantenimiento/``)."""
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q, Sum
 from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
@@ -15,8 +17,8 @@ from constancias import empleados, padron
 from constancias.gestion import busca_nombre
 from constancias.models import permisos_de
 
-from . import excel, insumos, rutinas
-from .models import Avance, Equipo, Insumo, Movimiento, Rutina, Solicitud
+from . import excel, hojas, insumos, rutinas
+from .models import Avance, Equipo, FotoFalla, Insumo, Movimiento, Rutina, Solicitud
 from .serializers import (
     AtenderSerializer,
     BajaSerializer,
@@ -74,7 +76,9 @@ class SolicitudViewSet(_DeMantenimiento):
 
     def get_queryset(self):
         """Las que puede ver; las abiertas, urgentes y más viejas primero."""
-        qs = Solicitud.objects.select_related("reportada_por", "equipo")
+        qs = Solicitud.objects.select_related(
+            "reportada_por", "reportada_por_alumno", "equipo"
+        ).prefetch_related("fotos")
         if not permisos_de(self.request.user).mantenimiento:
             qs = qs.filter(reportada_por=self.request.user)
         if self.action != "list":
@@ -115,6 +119,15 @@ class SolicitudViewSet(_DeMantenimiento):
             solicitud.save(update_fields=["estado", "responsable"])
         return Response(self.get_serializer(self.get_object()).data)
 
+    @action(detail=True, url_path=r"fotos/(?P<foto_id>\d+)")
+    def foto(self, request, pk=None, foto_id=None):
+        """Entrega una fotografía adjunta a una falla visible para quien pregunta."""
+        solicitud = self.get_object()
+        registro = get_object_or_404(FotoFalla, pk=foto_id, solicitud=solicitud)
+        respuesta = HttpResponse(bytes(registro.imagen), content_type="image/jpeg")
+        respuesta["Cache-Control"] = "private, no-store"
+        return respuesta
+
 
 class EquipoViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
     """Quien entra lo consulta para reportar una falla; quien atiende lo lleva."""
@@ -123,8 +136,8 @@ class EquipoViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_permissions(self):
-        """Consultar no necesita permiso aparte."""
-        leer = self.action in ("list", "retrieve")
+        """Consultar y bajar QR no necesita permiso aparte."""
+        leer = self.action in ("list", "retrieve", "qr")
         return [IsAuthenticated() if leer else AtiendeMantenimiento()]
 
     def get_serializer_class(self):
@@ -245,6 +258,19 @@ class EquipoViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
         except empleados.MachoteInvalidoError as error:
             raise serializers.ValidationError({"archivo": error.errores}) from error
 
+    @action(detail=True, methods=["get"])
+    def qr(self, request, pk=None):
+        """Descarga el cartel imprimible con QR para reportar fallas del equipo."""
+        equipo = self.get_object()
+        url_portal = request.build_absolute_uri(f"{settings.DIRECCION_ALUMNOS}/alumnos")
+        respuesta = HttpResponse(
+            hojas.generar_qr_equipo(equipo, url_portal), content_type="application/pdf"
+        )
+        respuesta["Content-Disposition"] = (
+            f'inline; filename="qr-equipo-{equipo.pk}.pdf"'
+        )
+        return respuesta
+
 
 class RutinaViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
     """Quien atiende las programa y las ve todas; los demás, las que les tocan."""
@@ -253,9 +279,19 @@ class RutinaViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_permissions(self):
-        """Hacer la suya no necesita permiso aparte."""
-        suyo = self.action in ("list", "retrieve", "hacer")
+        """Hacer la suya o bajar su hoja no necesita permiso aparte."""
+        suyo = self.action in ("list", "retrieve", "hacer", "hoja")
         return [IsAuthenticated() if suyo else AtiendeMantenimiento()]
+
+    @action(detail=True, methods=["get"])
+    def hoja(self, request, pk=None):
+        """Descarga la hoja imprimible de revisión preventiva (TPM)."""
+        rutina = self.get_object()
+        respuesta = HttpResponse(
+            hojas.generar_hoja_rutina(rutina), content_type="application/pdf"
+        )
+        respuesta["Content-Disposition"] = f'inline; filename="rutina-{rutina.pk}.pdf"'
+        return respuesta
 
     def get_serializer_class(self):
         """La lista no carga el historial."""

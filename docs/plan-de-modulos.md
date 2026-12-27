@@ -10,11 +10,11 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 
 | Orden | Cuándo | Qué | Por qué ahí |
 |---|---|---|---|
-| **1** | Antes de los pagos de enero | La **prueba de ataques** ya se hizo (`README.md`, «Seguridad») y el **cifrado de respaldos** ya está implementado (`RESPALDO_CLAVE_CIFRADO`): falta que la persona diga quién guarda la clave y en dónde va la copia | En enero hay pagos de verdad |
+| **1** | Antes de los pagos de enero | La **prueba de ataques** ya se hizo (`README.md`, «Seguridad»), el **cifrado de respaldos** (`RESPALDO_CLAVE_CIFRADO`) y el **sello HMAC** (`SELLO_CLAVE`) ya están implementados: falta que la persona diga quién guarda las claves y adónde va la copia | En enero hay pagos de verdad |
 | **2** | Enero – febrero de 2027 | **Adeudos y Pagos** en la prueba: corregir lo que salga, leer un archivo real de Banorte, y los depósitos sin identificar | Es lo más urgente de la persona |
-| **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B) | Son chicos, y responden a lo que se quejan los alumnos: infraestructura y burocracia |
+| **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B): **hechos**, llegan apagados; falta probarlos con la Facultad | Responden a infraestructura y burocracia |
 | **4** | Marzo – mayo de 2027 | **Materias y horarios**, pasos 2 a 4 (sección 4) | Pilotos desde mayo, para agosto |
-| **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C) | Ya hay un semestre de datos reales que enseñar |
+| **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C): **hecho**, llega apagado; falta visto bueno con datos reales | Muestra el comparativo del semestre |
 | **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5) y **Extracurriculares** (sección 2) | Docentes sale del horario ya publicado |
 | **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E) con Contabilidad (sección 9) | Traen ingresos y dicen en qué se gastan |
 | **8** | Después | **Acreditación**, **Reservas**, **Oficios y acuerdos** (propuestas F, G y H) y **Badges** (sección 8) | Aprovechan todo lo anterior |
@@ -28,17 +28,19 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 
 | Módulo | Qué hace hoy | Qué le falta |
 |---|---|---|
-| **La base** | Usuarios, grupos, permisos, bitácora, entrada en dos pasos, respaldo diario (opcional cifrado AES-256), manual, alumnos, empleados, cuentas docentes masivas, buscador universal (`Ctrl+K`), expediente 360° del alumno y lista de arranque en Inicio | Copia cifrada fuera de la computadora y custodia de la clave |
-| **Trámites** | Constancias y otros documentos con QR, reportes, vacaciones | Sellar los PDF con una clave |
+| **La base** | Usuarios, grupos, permisos, bitácora, entrada en dos pasos, respaldo diario (opcional cifrado AES-256), manual, alumnos, empleados, cuentas docentes masivas, buscador universal (`Ctrl+K`), expediente 360° del alumno y lista de arranque en Inicio | Copia cifrada fuera de la computadora y custodia de las claves |
+| **Trámites** | Constancias y otros documentos con QR, sello HMAC opcional (`SELLO_CLAVE`), reportes, vacaciones | Definir `SELLO_CLAVE` en producción y custodiarla |
 | **Pagos** (sección 1) | Adeudos por ciclo, fichas, avisar el pago (copiar CLABE/monto en un toque), visor de tickets con zoom y rotación, validar varios con filtros y rechazo en línea, aviso rápido por WhatsApp, conciliar, corte de caja, estado de cuenta, entradas y salidas, y carpeta de auditoría en ZIP | Depósitos sin identificar; cargar solas las quintas, cuando haya de dónde tomarlas |
-| **Solicitudes** (sección 6) | La página de los alumnos (pestañas para celular y manifest PWA) y la de los externos | Avisar por correo; que un externo también pida ahí |
-| **Mantenimiento** (sección 3) | Fallas, limpieza, rutinas (TPM, respetan recesos del calendario), equipo de talleres e insumos, ambos con carga desde Excel | Que los alumnos reporten (propuesta A) |
+| **Solicitudes** (sección 6) | La página de los alumnos (pestañas para celular, manifest PWA, reportes de fallas con QR y buzón de Atención) y la de los externos | Avisar por correo; que un externo también pida ahí |
+| **Mantenimiento** (sección 3) | Fallas (incluye reportes de alumnos con foto y QR del equipo), limpieza, rutinas (TPM con hoja PDF imprimible, respetan recesos del calendario), equipo de talleres e insumos, ambos con carga desde Excel | Pruebas en uso real |
 | **Compras** (sección 10) | Pedir, autorizar, ordenar, recibir, factura y pago al proveedor | Comisiones del banco; revisar el RFC de las facturas |
 | **Materias** (sección 4) | Materias de cada plan, grupos y quién da cada una | Pasos 2 a 5: equivalentes, salones, horario y encuesta |
-| **Privacidad** (sección 11) | Aviso, peticiones de cada alumno (incluye Excel con préstamos de laboratorio) y quién vio sus datos | Que lo revise la Unidad de Transparencia; plazos para borrar |
+| **Privacidad** (sección 11) | Aviso, peticiones de cada alumno (incluye Excel con préstamos de laboratorio, reportes de fallas y casos de Atención) y quién vio sus datos | Que lo revise la Unidad de Transparencia; plazos para borrar |
 | **Laboratorios** (sección 12) | Catálogo prestable, préstamos/devoluciones a alumnos o empleados, daño → falla automática en Mantenimiento y bloqueo para constancia de no adeudo | Pruebas en uso real (llega apagado) |
 | **Calendario y avisos** (sección 13) | Fechas internas (festivos/vacaciones descuentan días hábiles y pausan atraso de rutinas) y avisos oficiales segmentados por público, carrera y semestre | Pruebas en uso real (llega apagado) |
 | **Capacitación** (sección 14) | Cursos, certificaciones, PRODEP/SNI y seguridad del personal, constancias PDF, alertas a 60 días y Excel para acreditaciones | Pruebas en uso real (llega apagado) |
+| **Atención** (sección 15) | Buzón de dudas, quejas y sugerencias con folio `AT-XXXX`, SLA de 5 días hábiles, hilo de respuestas y canalización de denuncias de acoso/violencia a la UAdeC | Pruebas en uso real (llega apagado) |
+| **Tablero** (sección 16) | BI consolidado de los módulos encendidos con comparativo contra periodo previo e informe ejecutivo en PDF | Pruebas en uso real (llega apagado) |
 
 ## Lo que falta y ya se acordó
 
@@ -55,21 +57,19 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 
 ## Lo que se propone
 
-Son propuestas del 27 de diciembre de 2026: **ninguna se hace hasta que la persona la elija**. Van de la que más se nota con menos trabajo
-a la que puede esperar.
+Las propuestas **A, B y C ya se implementaron** (27 de diciembre de 2026) con permisos apagados y falta el visto bueno de la Facultad.
+Las propuestas **D a H siguen pendientes**: ninguna se hace hasta que la persona la elija.
 
-**A. Reportar con QR** (chico, dentro de Mantenimiento). Un QR pegado en cada salón y equipo: el alumno lo escanea, toma una foto y dice qué
-falla, y después ve en su página cuándo quedó. Hoy solo reporta el personal. Se aprovechan la lista de fallas, el equipo, las fotos y la
-cuenta del alumno. *Por decidir:* si se puede reportar sin cuenta (conviene que no, para evitar bromas).
+**A. Reportar con QR — *Hecho*** (dentro de Mantenimiento). Cada equipo tiene su cartel QR imprimible (`/api/mantenimiento/equipos/<id>/qr/`)
+que lleva al alumno con sesión iniciada a `/alumnos?reportar_equipo=<id>`, prellena el formulario, acepta foto opcional (limpia EXIF) y
+muestra el seguimiento en su página. Además cada rutina TPM tiene su **«Hoja para taller»** imprimible (`/api/mantenimiento/rutinas/<id>/hoja/`).
 
-**B. Atención: dudas, quejas y sugerencias** (chico; en Dolibarr, *Tickets*). El alumno escribe desde su página, recibe un folio y ve quién lo
-atiende y qué le contestaron; se mide cuánto tardan. Hoy el sistema no tiene dónde dejarlo. Después podría dar **citas para ventanilla**.
-*Por decidir:* quién contesta cada tema y en cuántos días. Las denuncias por acoso o violencia **no** van aquí: se manda a la instancia de la
-Universidad.
+**B. Atención: dudas, quejas y sugerencias — *Hecho*** (sección 15, módulo apagado `atencion`). El alumno escribe desde su página,
+recibe un folio `AT-XXXX`, ve las respuestas y sigue el hilo; el personal asigna responsable, responde, cierra y mide días promedio y vencidos.
+Las denuncias por acoso, violencia o discriminación **no** se atienden ahí: aparece un aviso explícito enviándolas a la Defensoría / Protocolo de la UAdeC.
 
-**C. Tablero de la dirección** (mediano; el BI que pidió). Una sola pantalla, y su hoja en PDF para el informe: cuánto tarda una
-constancia, cuántas fallas se arreglaron y en cuántos días, cuánto se cobró y se debe, cuánto se invirtió en cada taller, y cómo iba
-antes contra cómo va hoy. Los datos ya se guardan; falta juntarlos. *Por decidir:* las cinco o seis cifras que más le importan.
+**C. Tablero de la dirección — *Hecho*** (sección 16, módulo apagado `tablero`). Una sola pantalla (`/tablero`) e informe ejecutivo en PDF
+(`/api/tablero/informe.pdf`) con métricas de los módulos encendidos y comparativo contra el periodo previo equivalente.
 
 **D. Vinculación y servicios a la industria** (mediano; el CRM que pidió; en Dolibarr, *Terceros* y *Propuestas comerciales*). Las empresas y
 personas interesadas, con quién se habló y qué sigue; una **cotización** que al aceptarse se vuelve ficha de pago; y los convenios con su
@@ -547,6 +547,29 @@ y borrar, y si pide un documento de seguridad del sistema.
 - **Permisos:** `usa_capacitacion` (consultar registros, resumen y constancias) y `maneja_capacitacion` (capturar, editar, borrar, subir/quitar PDF y descargar el Excel).
 
 **Por confirmar:** qué tipos de certificación pide cada carrera para su acreditación y quién resguarda las constancias actuales.
+
+## 15. Atención a alumnos
+
+**Hecho (27 de diciembre de 2026), falta su visto bueno** (módulo «Atención», apagado; `backend/atencion/`, `/atencion` y pestaña «Atención» en `/alumnos`).
+
+- **Buzón con folio (`AT-XXXX`)**: los alumnos abren dudas, quejas o sugerencias (máximo 5 abiertas por alumno) eligiendo tipo (`duda`, `queja`, `sugerencia`) y tema (`tramites`, `pagos`, `horarios`, `infraestructura`, `becas`, `otro`).
+- **Hilo bidireccional y plazo**: SLA interno de 5 días hábiles (`habiles_despues`, respetando recesos si «Calendario y avisos» está encendido). Al responder el personal pasa a `respondida` y registra `respondido`; si el alumno replica, vuelve a `en_atencion`.
+- **Canalización institucional**: aviso visible tanto en `/alumnos` como en `/atencion` indicando que las denuncias por acoso, violencia o discriminación **no** se atienden por este medio y deben canalizarse a la Defensoría / Protocolo de la UAdeC.
+- **Integraciones**: buscador universal (`AT-`), expediente 360° del alumno, KPI de abiertos/vencidos en Inicio, hoja «Atención» en el Excel ARCO (`privacidad/expediente.py`) y limpieza en `vaciar_documentos` (borra respuestas y casos antes de `Alumno`).
+- **Permisos:** `usa_atencion` (consultar bandeja, resumen y responsables) y `atiende_atencion` (asignar responsable, responder y cerrar).
+
+**Por confirmar:** quién atiende cada tema, si el plazo de 5 días hábiles se ajusta, y si más adelante se agrega agenda de citas para ventanilla.
+
+## 16. Tablero de la dirección
+
+**Hecho (27 de diciembre de 2026), falta su visto bueno** (módulo «Tablero», apagado; `backend/tablero/`, `/tablero`).
+
+- **Resumen consolidado (`GET /api/tablero/resumen/`)**: agrupa solo los módulos encendidos (`tramites`, `pagos`, `mantenimiento`, `compras`, `laboratorios`, `atencion`, `capacitacion`) y compara contra el periodo previo de la misma duración.
+- **Mantenimiento y talleres**: incluye desglose de reportes e inversión registrada por taller/lugar y porcentaje de cumplimiento de rutinas TPM en los últimos 30 días.
+- **Informe ejecutivo PDF (`GET /api/tablero/informe.pdf`)**: hoja membretada lista para junta o archivo, con `Cache-Control: private, no-store`.
+- **Permisos:** `usa_tablero` (ver el tablero y descargar el informe en PDF).
+
+**Por confirmar:** si Dirección desea destacar 5 o 6 indicadores fijos al principio o programar envío mensual del informe.
 
 ## Cuándo está terminado un módulo
 

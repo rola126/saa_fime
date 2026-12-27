@@ -1,16 +1,27 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, api, urlApi } from '../api/client'
 import { valoresIniciales } from '../api/campos'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
+import { MENSAJE_FOTO_ILEGIBLE, TICKET_LADO_MAX, reducirFoto } from '../api/foto'
+import {
+  CATEGORIA_FALLA,
+  ESTADO_FALLA,
+  ETIQUETA_CATEGORIA_ATENCION,
+  ETIQUETA_ESTADO_ATENCION,
+  ETIQUETA_TIPO_ATENCION,
+} from '../api/types'
 import type {
   AvisoDePago,
   AvisoDePrivacidad,
+  CategoriaAtencion,
   EstadoAlumno,
+  MiCasoAtencion,
   PaginaDeAlumno,
   SinEntrar,
   SolicitudDeAlumno,
+  TipoAtencion,
 } from '../api/types'
 import { Campo } from '../components/administracion/Formulario'
 import AvisoBeca from '../components/AvisoBeca'
@@ -295,7 +306,7 @@ const YA_NO: Partial<Record<EstadoAlumno, string>> = {
   baja: 'Estás de baja',
 }
 
-type PestanaAlumno = 'pagar' | 'tramites' | 'avisos' | 'datos'
+type PestanaAlumno = 'pagar' | 'tramites' | 'avisos' | 'atencion' | 'datos'
 
 const ESTADO_PRESTAMO_ALUMNO: Record<string, string> = {
   prestado: 'En préstamo',
@@ -306,14 +317,24 @@ const ESTADO_PRESTAMO_ALUMNO: Record<string, string> = {
 }
 
 function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
+  const [params] = useSearchParams()
+  const rawEquipo = params.get('reportar_equipo') ?? ''
+  const reportarEquipoId = /^\d+$/.test(rawEquipo) ? rawEquipo : ''
   const tienePorPagar = datos.debe.length > 0 || datos.fichas.length > 0
-  const [pestana, setPestana] = useState<PestanaAlumno>(tienePorPagar ? 'pagar' : 'tramites')
+  const conMantenimiento = Boolean(datos.mantenimiento_activo)
+  const [pestana, setPestana] = useState<PestanaAlumno>(
+    reportarEquipoId && conMantenimiento ? 'avisos' : tienePorPagar ? 'pagar' : 'tramites',
+  )
   const conteoPagar = datos.debe.length + datos.fichas.length
   const avisos = datos.avisos ?? []
   const eventos = datos.eventos ?? []
   const prestamos = datos.prestamos ?? []
+  const reportes = datos.reportes ?? []
   const importantes = avisos.filter((a) => a.prioridad === 'importante')
-  const conExtra = avisos.length > 0 || eventos.length > 0 || prestamos.length > 0
+  const conExtra =
+    avisos.length > 0 || eventos.length > 0 || prestamos.length > 0 || conMantenimiento
+  const conAtencion = datos.atencion !== null && datos.atencion !== undefined
+  const casos = datos.atencion?.casos ?? []
   const pestanas: { id: PestanaAlumno; etiqueta: string }[] = [
     { id: 'pagar', etiqueta: conteoPagar ? `Por pagar (${conteoPagar})` : 'Por pagar' },
     {
@@ -323,6 +344,14 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
         : 'Mis trámites',
     },
     ...(conExtra ? [{ id: 'avisos' as const, etiqueta: 'Avisos y talleres' }] : []),
+    ...(conAtencion
+      ? [
+          {
+            id: 'atencion' as const,
+            etiqueta: casos.length ? `Atención (${casos.length})` : 'Atención',
+          },
+        ]
+      : []),
     ...(datos.privacidad ? [{ id: 'datos' as const, etiqueta: 'Mis datos' }] : []),
   ]
   const actual = pestanas.some((p) => p.id === pestana) ? pestana : pestanas[0].id
@@ -428,6 +457,14 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
       )}
       {actual === 'avisos' && conExtra && (
         <div role="tabpanel" aria-label="Avisos y talleres">
+          {conMantenimiento && (
+            <ReportarFallaAlumno
+              equipoInicialId={reportarEquipoId}
+              reportes={reportes}
+              onCambio={onCambio}
+              onSalir={onSalir}
+            />
+          )}
           {avisos.length > 0 && (
             <section>
               <h2>Avisos vigentes</h2>
@@ -483,12 +520,372 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
           )}
         </div>
       )}
+      {actual === 'atencion' && conAtencion && (
+        <div role="tabpanel" aria-label="Atención">
+          <AtencionAlumno casos={casos} onCambio={onCambio} onSalir={onSalir} />
+        </div>
+      )}
       {actual === 'datos' && datos.privacidad && (
         <div role="tabpanel" aria-label="Mis datos">
           <TusDatos suyos={datos.privacidad} onCambio={onCambio} onSalir={onSalir} />
         </div>
       )}
     </main>
+  )
+}
+
+interface ReporteProps {
+  equipoInicialId: string
+  reportes: NonNullable<PaginaDeAlumno['reportes']>
+  onCambio: Guardar
+  onSalir: (motivo?: string) => Promise<void>
+}
+
+function ReportarFallaAlumno({ equipoInicialId, reportes, onCambio, onSalir }: ReporteProps) {
+  const [equipo, setEquipo] = useState<{
+    id: number
+    nombre: string
+    lugar: string
+    numero: string
+  } | null>(null)
+  const [titulo, setTitulo] = useState('')
+  const [lugar, setLugar] = useState('')
+  const [categoria, setCategoria] = useState('otro')
+  const [detalle, setDetalle] = useState('')
+  const [foto, setFoto] = useState('')
+  const [errorFoto, setErrorFoto] = useState('')
+  const [error, setError] = useState('')
+  const [listo, setListo] = useState(false)
+  const [enviando, setEnviando] = useState(false)
+
+  useEffect(() => {
+    if (!equipoInicialId) return
+    let vigente = true
+    api
+      .publico<{ id: number; nombre: string; lugar: string; numero: string }>(
+        `/portal/equipo/${equipoInicialId}/`,
+      )
+      .then((info) => {
+        if (!vigente) return
+        setEquipo(info)
+        setLugar((prev) => prev || info.lugar)
+        setCategoria('laboratorio')
+      })
+      .catch(() => {
+        if (vigente) setEquipo(null)
+      })
+    return () => {
+      vigente = false
+    }
+  }, [equipoInicialId])
+
+  async function elegirFoto(archivo: File | undefined) {
+    setErrorFoto('')
+    if (!archivo) {
+      setFoto('')
+      return
+    }
+    try {
+      setFoto(await reducirFoto(archivo, TICKET_LADO_MAX))
+    } catch {
+      setFoto('')
+      setErrorFoto(MENSAJE_FOTO_ILEGIBLE)
+    }
+  }
+
+  async function enviar(e: FormEvent) {
+    e.preventDefault()
+    setEnviando(true)
+    setError('')
+    setListo(false)
+    try {
+      const nuevos = await api.publico<PaginaDeAlumno>('/portal/reportar-falla/', {
+        titulo: titulo.trim(),
+        lugar: lugar.trim(),
+        categoria,
+        detalle: detalle.trim(),
+        equipo: equipo?.id ?? null,
+        foto: foto || undefined,
+      })
+      onCambio(nuevos)
+      setTitulo('')
+      setDetalle('')
+      setFoto('')
+      if (!equipo) setLugar('')
+      setListo(true)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401)
+        return void onSalir('Tu sesión terminó. Vuelve a entrar para continuar.')
+      setError(primerMensaje(err))
+    }
+    setEnviando(false)
+  }
+
+  return (
+    <section>
+      <h2>Reportar una falla</h2>
+      <p className="ayuda">
+        Avísanos si algo no sirve en un salón, taller o laboratorio. Puedes adjuntar una foto
+        opcional.
+      </p>
+      {equipo && (
+        <p className="aviso" role="status">
+          Equipo escaneado: <strong>{equipo.nombre}</strong>
+          {equipo.numero ? ` (${equipo.numero})` : ''} · {equipo.lugar}
+        </p>
+      )}
+      <form className="formulario" onSubmit={(e) => void enviar(e)}>
+        <Campo etiqueta="¿Qué falla?">
+          <input
+            value={titulo}
+            onChange={(e) => setTitulo(e.target.value)}
+            maxLength={120}
+            placeholder="Ej. El proyector no enciende"
+            required
+          />
+        </Campo>
+        <Campo etiqueta="¿Dónde está?">
+          <input
+            value={lugar}
+            onChange={(e) => setLugar(e.target.value)}
+            maxLength={120}
+            placeholder="Ej. Taller de máquinas, Edificio A"
+            required
+          />
+        </Campo>
+        <Campo etiqueta="Tipo de falla">
+          <select value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+            {Object.entries(CATEGORIA_FALLA)
+              .filter(([clave]) => clave !== 'limpieza')
+              .map(([clave, texto]) => (
+                <option key={clave} value={clave}>
+                  {texto}
+                </option>
+              ))}
+          </select>
+        </Campo>
+        <Campo etiqueta="Detalles (opcional)">
+          <textarea
+            rows={3}
+            value={detalle}
+            onChange={(e) => setDetalle(e.target.value)}
+            maxLength={2000}
+          />
+        </Campo>
+        <Campo etiqueta="Foto (opcional)" error={errorFoto}>
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(e) => void elegirFoto(e.target.files?.[0])}
+          />
+        </Campo>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {listo && (
+          <p className="aviso" role="status">
+            Gracias, tu reporte ya quedó registrado para mantenimiento.
+          </p>
+        )}
+        <button className="btn" disabled={enviando}>
+          {enviando ? 'Enviando…' : 'Enviar reporte'}
+        </button>
+      </form>
+      {reportes.length > 0 && (
+        <>
+          <h3>Mis reportes de fallas</h3>
+          <ul className="derivaciones">
+            {reportes.map((r) => (
+              <li key={r.id}>
+                <strong>
+                  {r.folio} · {r.titulo}
+                </strong>
+                <span>{ESTADO_FALLA[r.estado] ?? r.estado}</span>
+                <span className="entero">
+                  {[r.equipo_nombre, r.lugar, soloDia(r.fecha)].filter(Boolean).join(' · ')}
+                  {r.ultimo_avance ? ` — ${r.ultimo_avance}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  )
+}
+
+interface AtencionAlumnoProps {
+  casos: MiCasoAtencion[]
+  onCambio: Guardar
+  onSalir: (motivo?: string) => Promise<void>
+}
+
+function AtencionAlumno({ casos, onCambio, onSalir }: AtencionAlumnoProps) {
+  const [tipo, setTipo] = useState<TipoAtencion>('duda')
+  const [categoria, setCategoria] = useState<CategoriaAtencion>('tramites')
+  const [asunto, setAsunto] = useState('')
+  const [mensaje, setMensaje] = useState('')
+  const [error, setError] = useState('')
+  const [listo, setListo] = useState(false)
+  const [enviando, setEnviando] = useState(false)
+  const [respuestas, setRespuestas] = useState<Record<number, string>>({})
+  const [enviandoId, setEnviandoId] = useState<number | null>(null)
+
+  async function abrirCaso(e: FormEvent) {
+    e.preventDefault()
+    setEnviando(true)
+    setError('')
+    setListo(false)
+    try {
+      const nuevos = await api.publico<PaginaDeAlumno>('/atencion/mis-casos/', {
+        tipo,
+        categoria,
+        asunto: asunto.trim(),
+        mensaje: mensaje.trim(),
+      })
+      onCambio(nuevos)
+      setAsunto('')
+      setMensaje('')
+      setListo(true)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401)
+        return void onSalir('Tu sesión terminó. Vuelve a entrar para continuar.')
+      setError(primerMensaje(err))
+    }
+    setEnviando(false)
+  }
+
+  async function responder(casoId: number) {
+    const texto = (respuestas[casoId] ?? '').trim()
+    if (!texto) return
+    setEnviandoId(casoId)
+    setError('')
+    try {
+      const nuevos = await api.publico<PaginaDeAlumno>(`/atencion/mis-casos/${casoId}/responder/`, {
+        mensaje: texto,
+      })
+      onCambio(nuevos)
+      setRespuestas((prev) => ({ ...prev, [casoId]: '' }))
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401)
+        return void onSalir('Tu sesión terminó. Vuelve a entrar para continuar.')
+      setError(primerMensaje(err))
+    }
+    setEnviandoId(null)
+  }
+
+  return (
+    <section>
+      <h2>Dudas, quejas y sugerencias</h2>
+      <p className="aviso alerta" role="note">
+        Las denuncias por acoso, violencia o discriminación no se atienden por este medio: acude
+        directamente a la Defensoría / Protocolo de la UAdeC.
+      </p>
+      <form className="formulario" onSubmit={(e) => void abrirCaso(e)}>
+        <Campo etiqueta="Tipo">
+          <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoAtencion)}>
+            {Object.entries(ETIQUETA_TIPO_ATENCION).map(([clave, texto]) => (
+              <option key={clave} value={clave}>
+                {texto}
+              </option>
+            ))}
+          </select>
+        </Campo>
+        <Campo etiqueta="Tema">
+          <select
+            value={categoria}
+            onChange={(e) => setCategoria(e.target.value as CategoriaAtencion)}
+          >
+            {Object.entries(ETIQUETA_CATEGORIA_ATENCION).map(([clave, texto]) => (
+              <option key={clave} value={clave}>
+                {texto}
+              </option>
+            ))}
+          </select>
+        </Campo>
+        <Campo etiqueta="Asunto">
+          <input
+            value={asunto}
+            onChange={(e) => setAsunto(e.target.value)}
+            maxLength={160}
+            required
+          />
+        </Campo>
+        <Campo etiqueta="Mensaje">
+          <textarea
+            rows={4}
+            value={mensaje}
+            onChange={(e) => setMensaje(e.target.value)}
+            maxLength={2000}
+            required
+          />
+        </Campo>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {listo && (
+          <p className="aviso" role="status">
+            Recibimos tu mensaje. Aquí mismo verás la respuesta con su folio.
+          </p>
+        )}
+        <button className="btn" disabled={enviando}>
+          {enviando ? 'Enviando…' : 'Enviar mensaje'}
+        </button>
+      </form>
+      {casos.length > 0 && (
+        <>
+          <h3>Mis casos</h3>
+          {casos.map((c) => (
+            <article key={c.id} className="aviso-oficial">
+              <h3>
+                {c.folio} · {c.asunto}
+              </h3>
+              <p className="ayuda">
+                {ETIQUETA_TIPO_ATENCION[c.tipo]} · {ETIQUETA_CATEGORIA_ATENCION[c.categoria]} ·{' '}
+                {ETIQUETA_ESTADO_ATENCION[c.estado]} · Límite: {soloDia(c.limite)}
+              </p>
+              <p className="texto-libre">{c.mensaje}</p>
+              {c.respuestas.length > 0 && (
+                <ul className="lista">
+                  {c.respuestas.map((r) => (
+                    <li key={r.id}>
+                      <strong>{r.autor}</strong> <span className="ayuda">{soloDia(r.creado)}</span>
+                      <p className="texto-libre">{r.mensaje}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {c.estado !== 'cerrada' && (
+                <div className="edicion-campos">
+                  <Campo etiqueta="Escribir seguimiento">
+                    <textarea
+                      rows={2}
+                      maxLength={2000}
+                      value={respuestas[c.id] ?? ''}
+                      onChange={(e) =>
+                        setRespuestas((prev) => ({ ...prev, [c.id]: e.target.value }))
+                      }
+                    />
+                  </Campo>
+                  <button
+                    type="button"
+                    className="btn secundario"
+                    disabled={enviandoId === c.id || !(respuestas[c.id] ?? '').trim()}
+                    onClick={() => void responder(c.id)}
+                  >
+                    {enviandoId === c.id ? 'Enviando…' : 'Responder'}
+                  </button>
+                </div>
+              )}
+            </article>
+          ))}
+        </>
+      )}
+    </section>
   )
 }
 

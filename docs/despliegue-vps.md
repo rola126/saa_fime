@@ -88,6 +88,7 @@ En `.env` pon:
 - `DOMINIO_ALUMNOS=alumnos.fimemonclova.edu.mx`: la dirección de alumnos y externos, distinta de `DOMINIO` y también apuntada
   a este servidor (paso 1). Ahí no existe la entrada del personal. Sin ella, todo va en `DOMINIO`.
 - `POSTGRES_PASSWORD=` otra cadena larga, solo letras y números (es la clave de la base).
+- `SELLO_CLAVE=` *(opcional, recomendado antes de emitir documentos oficiales)* otra cadena aleatoria larga para sellar con HMAC-SHA256 los datos y el PDF de cada documento emitido. Guárdala en tu gestor de contraseñas: si se pierde o se cambia, los documentos emitidos con la clave anterior aparecerán como alterados al verificarse.
 
 De `DOMINIO` salen solos el certificado, los hosts permitidos y la dirección del QR. Los textos del PDF y el
 correo son opcionales (ver los comentarios de `.env.example`).

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
+import { abrirArchivo, mensajeDePdf } from '../api/pdf'
 import { CADA, CATEGORIA_FALLA } from '../api/types'
 import type { Equipo, Pagina, Rutina, RutinaDetalle, RutinasPorLugar } from '../api/types'
 import { useDatos } from '../api/useDatos'
@@ -482,16 +483,30 @@ function Ficha({ id, atiende, onGuardado, onCerrar }: FichaProps) {
               {aviso}
             </p>
           )}
-          {atiende && (
-            <div className="acciones">
-              <button className="btn secundario" onClick={() => setEditando(true)}>
-                Editar
-              </button>
-              <button className="btn secundario" onClick={() => void programar(r, !r.activa)}>
-                {r.activa ? 'Pausar' : 'Volver a programarla'}
-              </button>
-            </div>
-          )}
+          <div className="acciones">
+            <button
+              type="button"
+              className="btn secundario"
+              onClick={() => {
+                setAviso('')
+                void abrirArchivo(`/mantenimiento/rutinas/${r.id}/hoja/`).catch((err) =>
+                  setAviso(mensajeDePdf(err)),
+                )
+              }}
+            >
+              Hoja para taller
+            </button>
+            {atiende && (
+              <>
+                <button className="btn secundario" onClick={() => setEditando(true)}>
+                  Editar
+                </button>
+                <button className="btn secundario" onClick={() => void programar(r, !r.activa)}>
+                  {r.activa ? 'Pausar' : 'Volver a programarla'}
+                </button>
+              </>
+            )}
+          </div>
         </>
       )}
     </Panel>

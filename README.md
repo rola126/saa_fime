@@ -15,12 +15,14 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Laboratorios**: préstamos de herramienta y equipo de talleres, con bloqueo para no adeudo.
 - **Calendario y avisos**: calendario interno (incluyendo días inhábiles y vacaciones) y avisos oficiales segmentados.
 - **Capacitación**: cursos, certificaciones, PRODEP/SNI y constancias PDF del personal.
+- **Atención**: dudas, quejas y sugerencias con folio `AT-XXXX` y seguimiento (acoso y violencia se canalizan a la UAdeC).
+- **Tablero**: indicadores ejecutivos consolidados con comparativo vs. periodo previo e informe en PDF.
 
 **Personas** (padrón de estudiantes y empleados) y **Configuración** (módulos, usuarios, grupos de permisos y bitácora) son
 la base y no se apagan.
 
 **Inicio** junta lo pendiente de los módulos de cada quien: documentos sin pagar, fallas abiertas, solicitudes en línea,
-fichas por pagar, compras por autorizar, lista de arranque, préstamos vencidos, capacitaciones por vencer y avisos vigentes.
+fichas por pagar, compras por autorizar, lista de arranque, préstamos vencidos, capacitaciones por vencer, casos de atención y avisos vigentes.
 El buscador universal (`Ctrl+K`) y el expediente 360° del alumno (`/expediente/<matrícula>`) solo muestran módulos encendidos y permitidos.
 
 **Manual** (`/manual`, arriba a la derecha) dice qué hace cada sección y cómo se usa. A cada quien le salen solo las suyas; al
@@ -32,8 +34,8 @@ qué orden está en [docs/plan-de-modulos.md](docs/plan-de-modulos.md): **ahí s
 
 ```
 backend/    API REST (Django + Django REST Framework + JWT)
-  constancias/     Trámites, personas, configuración, buscador y expediente 360°
-  mantenimiento/   Fallas, limpieza, rutinas, equipo de los talleres e insumos (con Excel)
+  constancias/     Trámites (con sello HMAC opcional SELLO_CLAVE), personas, configuración, buscador y expediente 360°
+  mantenimiento/   Fallas (también QR/fotos de alumnos), limpieza, rutinas (hoja PDF), equipo e insumos (Excel)
   pagos/           Fichas de pago, validarlas, conciliarlas, precios y carpeta de auditoría ZIP
   solicitudes/     La página de los alumnos y lo que piden en ella
   compras/         Órdenes de compra, proveedores y el catálogo completo
@@ -42,6 +44,8 @@ backend/    API REST (Django + Django REST Framework + JWT)
   laboratorios/    Material prestable y préstamos de talleres y laboratorios
   comunicacion/    Calendario interno (días inhábiles) y avisos oficiales segmentados
   capacitacion/    Cursos, certificaciones, PRODEP/SNI y constancias PDF del personal
+  atencion/        Dudas, quejas y sugerencias con folio AT-XXXX y SLA de respuesta
+  tablero/         BI consolidado de módulos encendidos e informe ejecutivo en PDF
   acceso/          Entrada en dos pasos, bitácora y módulos
 frontend/   SPA responsiva (React + TypeScript + Vite)
 Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker

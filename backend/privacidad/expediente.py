@@ -7,9 +7,11 @@ from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 
+from atencion.models import Caso
 from constancias.models import Alumno, Documento
 from constancias.reportes import _agregar, _encabezado
 from laboratorios.models import Prestamo
+from mantenimiento.models import Solicitud as Falla
 from pagos.models import Adeudo, Ficha, FotoTicket, Pago
 from solicitudes.models import Cuenta, Solicitud
 
@@ -109,6 +111,37 @@ def _hojas(alumno: Alumno) -> dict:
                 for p in Prestamo.objects.filter(**suyo)
                 .select_related("material")
                 .order_by("fecha_prestamo")
+            ],
+        ),
+        "Reportes de fallas": (
+            ("Fecha", "Folio", "Qué falla", "Lugar", "Estado", "Detalle"),
+            [
+                (
+                    _dia(f.fecha),
+                    f.folio,
+                    f.titulo,
+                    f.lugar,
+                    f.get_estado_display(),
+                    f.detalle,
+                )
+                for f in Falla.objects.filter(reportada_por_alumno=alumno).order_by(
+                    "fecha"
+                )
+            ],
+        ),
+        "Atención": (
+            ("Fecha", "Folio", "Tipo", "Categoría", "Asunto", "Estado", "Mensaje"),
+            [
+                (
+                    _dia(c.creado),
+                    c.folio,
+                    c.get_tipo_display(),
+                    c.get_categoria_display(),
+                    c.asunto,
+                    c.get_estado_display(),
+                    c.mensaje,
+                )
+                for c in Caso.objects.filter(**suyo).order_by("creado")
             ],
         ),
         "Privacidad": (

@@ -30,5 +30,15 @@ urlpatterns = [
         views.PortalDocumentoView.as_view(),
         name="portal-documento",
     ),
+    path(
+        "portal/equipo/<int:pk>/",
+        views.EquipoPortalView.as_view(),
+        name="portal-equipo",
+    ),
+    path(
+        "portal/reportar-falla/",
+        views.ReportarFallaPortalView.as_view(),
+        name="portal-reportar-falla",
+    ),
     *router.urls,
 ]

@@ -1,0 +1,191 @@
+"""Informe ejecutivo en PDF para Dirección."""
+
+from reportlab.lib.units import cm
+from reportlab.platypus import Paragraph, Spacer
+
+from constancias.pdf import escape
+from pagos.ficha import (
+    DERECHA,
+    ETIQUETA,
+    ETIQUETA_DERECHA,
+    SUBTITULO,
+    TEXTO,
+    TITULO,
+    hoja_membretada,
+    tabla_de_renglones,
+)
+
+
+def _tabla(filas_datos: list[tuple[str, str, str]]) -> list:
+    filas = [
+        [
+            Paragraph("Indicador", ETIQUETA),
+            Paragraph("Periodo", ETIQUETA_DERECHA),
+            Paragraph("Referencia / previo", ETIQUETA_DERECHA),
+        ]
+    ]
+    for nombre, actual, ref in filas_datos:
+        filas.append(
+            [
+                Paragraph(escape(nombre), TEXTO),
+                Paragraph(escape(actual), DERECHA),
+                Paragraph(escape(ref), DERECHA),
+            ]
+        )
+    return [tabla_de_renglones(filas, [None, 3.8 * cm, 4.4 * cm]), Spacer(1, 8)]
+
+
+def _dias(valor) -> str:
+    return f"{valor} días" if valor is not None else "—"
+
+
+def generar_informe(datos: dict) -> bytes:
+    """Construye el PDF ejecutivo con tablas comparativas de módulos encendidos."""
+    contenido = [
+        Paragraph("Informe ejecutivo — Sistema FIME", TITULO),
+        Paragraph(
+            f"Periodo analizado: <b>{escape(datos['desde'])}</b> al "
+            f"<b>{escape(datos['hasta'])}</b>  "
+            f"(previo: {escape(datos['anterior_desde'])} al "
+            f"{escape(datos['anterior_hasta'])})",
+            ETIQUETA,
+        ),
+        Spacer(1, 10),
+    ]
+    sec = datos["secciones"]
+    if t := sec.get("tramites"):
+        contenido.append(Paragraph("Trámites y constancias", SUBTITULO))
+        contenido += _tabla(
+            [
+                (
+                    "Documentos emitidos",
+                    str(t["emitidos"]),
+                    str(t["emitidos_anterior"]),
+                ),
+                ("Pendientes de pago (hoy)", str(t["pendientes_pago"]), "—"),
+                (
+                    "Solicitudes en línea atendidas",
+                    str(t["solicitudes_atendidas"]),
+                    "—",
+                ),
+                (
+                    "Tiempo promedio de atención",
+                    _dias(t["dias_promedio_solicitud"]),
+                    "—",
+                ),
+            ]
+        )
+    if p := sec.get("pagos"):
+        contenido.append(Paragraph("Pagos y adeudos", SUBTITULO))
+        contenido += _tabla(
+            [
+                (
+                    "Cobrado (validado)",
+                    f"${p['cobrado_validado']}",
+                    f"${p['cobrado_anterior']}",
+                ),
+                ("Conciliado con el banco", f"${p['conciliado']}", "—"),
+                (
+                    "Adeudos pendientes (hoy)",
+                    f"${p['adeudos_pendientes_monto']}",
+                    f"{p['alumnos_con_adeudo']} alumno(s)",
+                ),
+            ]
+        )
+    if m := sec.get("mantenimiento"):
+        contenido.append(Paragraph("Mantenimiento y talleres", SUBTITULO))
+        tpm = (
+            f"{m['cumplimiento_tpm_pct']}%"
+            if m["cumplimiento_tpm_pct"] is not None
+            else "—"
+        )
+        contenido += _tabla(
+            [
+                (
+                    "Fallas / limpiezas reportadas",
+                    str(m["reportadas"]),
+                    str(m["reportadas_anterior"]),
+                ),
+                ("Terminadas en el periodo", str(m["terminadas"]), "—"),
+                (
+                    "Tiempo promedio de solución",
+                    _dias(m["dias_promedio_resolucion"]),
+                    "—",
+                ),
+                ("Inversión registrada en fallas", f"${m['gastado_periodo']}", "—"),
+                ("Cumplimiento rutinas TPM (30 días)", tpm, "—"),
+            ]
+        )
+        if m["por_taller"]:
+            filas = [
+                [
+                    Paragraph("Taller / lugar", ETIQUETA),
+                    Paragraph("Reportes", ETIQUETA_DERECHA),
+                    Paragraph("Inversión", ETIQUETA_DERECHA),
+                ]
+            ]
+            for item in m["por_taller"]:
+                filas.append(
+                    [
+                        Paragraph(escape(item["lugar"]), TEXTO),
+                        Paragraph(str(item["fallas"]), DERECHA),
+                        Paragraph(f"${item['gastado']}", DERECHA),
+                    ]
+                )
+            contenido += [
+                tabla_de_renglones(filas, [None, 2.8 * cm, 3.6 * cm]),
+                Spacer(1, 8),
+            ]
+    if c := sec.get("compras"):
+        contenido.append(Paragraph("Compras", SUBTITULO))
+        contenido += _tabla(
+            [
+                ("Órdenes autorizadas", str(c["ordenes_autorizadas"]), "—"),
+                ("Ejercido (pagos)", f"${c['ejercido']}", f"${c['ejercido_anterior']}"),
+            ]
+        )
+    if lab := sec.get("laboratorios"):
+        contenido.append(Paragraph("Laboratorios y talleres", SUBTITULO))
+        contenido += _tabla(
+            [
+                ("Préstamos del periodo", str(lab["prestamos_periodo"]), "—"),
+                (
+                    "En préstamo / vencidos (hoy)",
+                    str(lab["en_prestamo"]),
+                    f"{lab['vencidos']} vencido(s)",
+                ),
+                ("Incidencias abiertas", str(lab["incidencias"]), "—"),
+            ]
+        )
+    if at := sec.get("atencion"):
+        contenido.append(Paragraph("Atención a alumnos", SUBTITULO))
+        contenido += _tabla(
+            [
+                ("Casos recibidos", str(at["recibidos"]), "—"),
+                ("Atendidos / cerrados", str(at["atendidos"]), "—"),
+                ("Abiertos (hoy)", str(at["abiertos"]), "—"),
+                (
+                    "Tiempo promedio de primera respuesta",
+                    _dias(at["dias_promedio_respuesta"]),
+                    "—",
+                ),
+            ]
+        )
+    if cap := sec.get("capacitacion"):
+        contenido.append(Paragraph("Capacitación docente y personal", SUBTITULO))
+        contenido += _tabla(
+            [
+                ("Registros en el periodo", str(cap["registros_periodo"]), "—"),
+                ("Horas registradas", str(cap["horas_periodo"]), "—"),
+                (
+                    "Constancias vencidas / por vencer",
+                    str(cap["vencidas"]),
+                    f"{cap['por_vencer']} por vencer",
+                ),
+            ]
+        )
+    if not sec:
+        contenido.append(
+            Paragraph("No hay módulos operativos encendidos en este momento.", TEXTO)
+        )
+    return hoja_membretada("Informe ejecutivo FIME", contenido)

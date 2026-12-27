@@ -64,7 +64,9 @@ class AvanceSerializer(_ConCosto):
 class SolicitudSerializer(serializers.ModelSerializer):
     """Lo que se captura al reportar y lo que sale en la lista."""
 
-    reportada_por = _Persona()
+    reportada_por = serializers.SerializerMethodField()
+    alumno_matricula = serializers.SerializerMethodField()
+    fotos = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
     equipo = serializers.PrimaryKeyRelatedField(
         queryset=Equipo.objects.filter(baja=None), required=False, allow_null=True
     )
@@ -76,10 +78,24 @@ class SolicitudSerializer(serializers.ModelSerializer):
         model = Solicitud
         fields = [
             "id", "folio", "titulo", "lugar", "categoria", "urgente", "detalle",
-            "responsable", "estado", "reportada_por", "fecha", "equipo",
-            "equipo_nombre",
+            "responsable", "estado", "reportada_por", "alumno_matricula", "fotos",
+            "fecha", "equipo", "equipo_nombre",
         ]  # fmt: skip
         read_only_fields = ["responsable", "estado"]
+
+    def get_reportada_por(self, obj) -> str:
+        """Nombre del trabajador o del alumno que reportó la falla."""
+        if obj.reportada_por_id:
+            return obj.reportada_por.get_full_name() or obj.reportada_por.get_username()
+        if obj.alumno_nombre:
+            return f"Alumno: {obj.alumno_nombre}"
+        return "Alumno"
+
+    def get_alumno_matricula(self, obj) -> str:
+        """Matrícula para enlazar al expediente si fue un alumno."""
+        if obj.reportada_por_alumno_id:
+            return obj.reportada_por_alumno.matricula
+        return ""
 
 
 class SolicitudDetalleSerializer(SolicitudSerializer):

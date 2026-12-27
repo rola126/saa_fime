@@ -6,8 +6,11 @@ un código corresponde a algo que él emitió y sigue intacto.
 """
 
 import hashlib
+import hmac
 import json
 from datetime import UTC
+
+from django.conf import settings
 
 
 def sha256(contenido: bytes) -> str:
@@ -38,3 +41,20 @@ def sellar_datos(doc):
 def datos_integros(doc) -> bool:
     """Indica si los datos guardados siguen siendo los de la emisión."""
     return sha256(payload_canonico(doc)) == doc.huella
+
+
+def hmac_documento(doc) -> str:
+    """Sello HMAC-SHA256 con ``SELLO_CLAVE``; vacío si no está configurada."""
+    clave = getattr(settings, "SELLO_CLAVE", "")
+    if not clave:
+        return ""
+    mensaje = f"{doc.huella}|{doc.huella_pdf}|{doc.huella_foto}".encode()
+    return hmac.new(clave.encode(), mensaje, hashlib.sha256).hexdigest()
+
+
+def sello_integro(doc) -> bool:
+    """Comprueba el sello HMAC si el documento fue sellado (compatible con previos)."""
+    if not doc.sello_hmac:
+        return True
+    esperado = hmac_documento(doc)
+    return bool(esperado) and hmac.compare_digest(esperado, doc.sello_hmac)

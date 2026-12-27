@@ -10,6 +10,7 @@ import { useAuth } from '../auth/AuthContext'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
 import type { Contacto, Paso } from '../components/Circuito'
 import EstadoFallaBadge from '../components/EstadoFallaBadge'
+import { Cara } from '../components/FotosTicket'
 import Paginacion from '../components/Paginacion'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, Casilla, MarcoDeFormulario } from '../components/administracion/Formulario'
@@ -346,10 +347,31 @@ function Ficha({ id, atiende, onGuardado, onCerrar }: FichaProps) {
             <dd>{f.lugar}</dd>
             <dt>Tipo</dt>
             <dd>{CATEGORIA_FALLA[f.categoria]}</dd>
+            <dt>Reportó</dt>
+            <dd>
+              {f.alumno_matricula ? (
+                <Link to={`/expediente/${encodeURIComponent(f.alumno_matricula)}`}>
+                  {f.reportada_por}
+                </Link>
+              ) : (
+                f.reportada_por
+              )}
+            </dd>
             <dt>La atiende</dt>
             <dd>{f.responsable || 'Sin responsable'}</dd>
           </dl>
           {f.detalle && <p className="texto-libre">{f.detalle}</p>}
+          {f.fotos && f.fotos.length > 0 && (
+            <div className="caras-ticket">
+              {f.fotos.map((fid, i) => (
+                <Cara
+                  key={fid}
+                  ruta={`/mantenimiento/${f.id}/fotos/${fid}/`}
+                  nombre={`Foto ${i + 1} de la falla ${f.folio}`}
+                />
+              ))}
+            </div>
+          )}
           <Circuito pasos={pasosDe(f)} />
           {atiende && <FormAtender falla={f} onGuardado={onGuardado} />}
         </>

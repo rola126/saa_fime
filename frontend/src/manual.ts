@@ -89,6 +89,7 @@ export const GUIAS: Record<string, Guia> = {
     pasos: [
       '«Reportar una falla»: qué es, dónde y si es urgente.',
       '«Pedir limpieza»: qué hay que limpiar, dónde y, si importa, para cuándo.',
+      'Los alumnos también pueden reportar fallas desde su página (con foto opcional o escaneando el QR del equipo); en el detalle aparece el enlace a su expediente.',
       'Quien reporta o pide ve en qué va lo suyo. Quien atiende ve lo de todos, y puede ver solo la limpieza o solo las fallas.',
       'Quien atiende la abre y registra cada avance, con su costo si lo hubo.',
       'Para terminarla o descartarla hay que escribir qué se hizo o por qué.',
@@ -103,6 +104,7 @@ export const GUIAS: Record<string, Guia> = {
     pasos: [
       '«Programar una rutina»: qué se hace, dónde, qué se revisa, cada cuánto y quién. «Empezar con» trae cinco ya escritas: aula, taller (5S), máquina, clima y extintores.',
       'Para la de una máquina, ábrela en «Equipo y talleres» y usa «Programar una rutina».',
+      '«Hoja para taller» descarga la lista de revisión en PDF para imprimir y pegar en el área.',
       'A quien le toca le sale en su Inicio. La abre y marca cada punto: bien o mal.',
       'De lo que está mal escribe qué tiene, y queda reportado en «Fallas y limpieza» sin hacer nada más.',
       '«Quedó hecha» programa la siguiente.',
@@ -118,6 +120,7 @@ export const GUIAS: Record<string, Guia> = {
     para: 'Qué equipo hay en cada taller, si sirve y cuánto ha costado repararlo.',
     pasos: [
       'Agrega el equipo con su taller, o súbelo en lote con «Cargar desde Excel» usando el machote.',
+      '«QR para reportar» genera el cartel imprimible con código QR para pegar en la máquina; al escanearlo, el alumno abre el reporte ya lleno.',
       'Si algo falla, ábrelo y usa «Reportar una falla».',
       'Sale «Por reparar» mientras tenga una falla abierta: no se marca aparte.',
       'Si ya no se usa, «Dar de baja» con su motivo.',
@@ -310,6 +313,31 @@ export const GUIAS: Record<string, Guia> = {
       'Las certificaciones vencidas o que vencen en los próximos 60 días se avisan en Inicio y en los filtros de arriba.',
     ],
   },
+  '/atencion': {
+    para: 'Atender dudas, quejas y sugerencias de los alumnos con folio y plazo de respuesta.',
+    pasos: [
+      'Filtra por abiertos, vencidos, respondidos, cerrados o por tema, o busca por asunto, nombre o matrícula.',
+      'Abre un caso (folio AT-XXXX) para asignar a quien lo atiende, responder en el hilo y cerrarlo al concluir.',
+      'Desde la ficha puedes ir directo al expediente del alumno.',
+    ],
+    saber: [
+      'El plazo interno de respuesta es de 5 días hábiles; si pasa sin primera respuesta ni cierre, aparece marcado como vencido.',
+      'Las denuncias por acoso, violencia o discriminación no se atienden por este medio: deben canalizarse a la Defensoría o al Protocolo de la UAdeC.',
+      'Solo quien tiene el permiso «Atender» puede asignar, responder y cerrar; los demás usuarios del módulo solo consultan.',
+    ],
+  },
+  '/tablero': {
+    para: 'Una sola pantalla ejecutiva con indicadores de los módulos encendidos y comparativo contra el periodo anterior.',
+    pasos: [
+      'Elige las fechas o usa los atajos: Este mes, Mes anterior, Este semestre o Este año.',
+      'Cada indicador muestra el periodo actual y, cuando aplica, la diferencia frente al periodo previo de la misma duración.',
+      'Usa «Descargar informe ejecutivo (PDF)» para bajar el resumen listo para junta o archivo.',
+    ],
+    saber: [
+      'Solo incluye información de los módulos que estén encendidos.',
+      'En Mantenimiento muestra también el desglose de reportes e inversión por taller y el cumplimiento de rutinas TPM.',
+    ],
+  },
   '/requisiciones': {
     para: 'Pedir lo que tu área necesita y saber en qué va.',
     pasos: [
@@ -465,7 +493,8 @@ export const AFUERA: (Guia & { a: string; titulo: string })[] = [
       'La primera vez crea su contraseña con el código que le da su secretaria.',
       'En la pestaña «Por pagar» ve lo que debe: elige qué va a pagar y hace su ficha.',
       'En «Mis trámites» pide su constancia, abre su ficha y la descarga ahí mismo cuando se valida su pago.',
-      'Si están encendidos, en «Avisos y talleres» consulta avisos oficiales, fechas próximas y el material de laboratorio que tiene prestado.',
+      'Si están encendidos, en «Avisos y talleres» consulta avisos oficiales, fechas próximas, el material de laboratorio prestado y puede reportar fallas (con foto opcional o escaneando el QR del equipo).',
+      'En «Atención» (si está encendido) envía dudas, quejas o sugerencias con folio AT-XXXX y sigue la respuesta; acoso, violencia o discriminación se canalizan a la Defensoría / Protocolo de la UAdeC.',
       'En «Mis datos» descarga todo lo que hay de él o pide que se corrija o se borre algo.',
       'Para una beca acude con su secretaria y lleva la convocatoria.',
     ],
@@ -565,9 +594,14 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
     permisos: 'Capacitación: entrar y administrar.',
   },
   {
+    quien: 'Atención a alumnos',
+    hace: 'Asigna, responde y cierra dudas, quejas y sugerencias con folio AT-XXXX y vigila que no se venzan.',
+    permisos: 'Atención: entrar y atender.',
+  },
+  {
     quien: 'Dirección',
-    hace: 'Ve todo, condona adeudos, enciende módulos y da los permisos.',
-    permisos: 'Administrador.',
+    hace: 'Ve todo (incluido el Tablero ejecutivo y su informe PDF), condona adeudos, enciende módulos y da los permisos.',
+    permisos: 'Administrador (o Tablero: entrar, para consulta ejecutiva).',
   },
 ]
 

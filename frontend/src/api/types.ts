@@ -163,6 +163,8 @@ export interface Perfil {
     maneja_laboratorios?: boolean
     publica_comunicacion?: boolean
     maneja_capacitacion?: boolean
+    atiende_atencion?: boolean
+    usa_tablero?: boolean
   }
 }
 
@@ -178,6 +180,8 @@ export interface Permisos {
   usa_laboratorios: boolean
   usa_comunicacion: boolean
   usa_capacitacion: boolean
+  usa_atencion: boolean
+  usa_tablero: boolean
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -217,6 +221,8 @@ export interface Permisos {
   publica_comunicacion: boolean
   /** Registrar capacitaciones, constancias PDF y descargar Excel. */
   maneja_capacitacion: boolean
+  /** Asignar, responder y cerrar casos de atención a alumnos. */
+  atiende_atencion: boolean
   /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
   quitados?: Interruptor[]
   documentos_quitados?: number[]
@@ -587,6 +593,8 @@ export interface Falla {
   responsable: string
   estado: EstadoFalla
   reportada_por: string
+  alumno_matricula?: string
+  fotos?: number[]
   fecha: string
   equipo: number | null
   equipo_nombre: string | null
@@ -1465,6 +1473,22 @@ export interface PaginaDeAlumno {
     inicio: string
     fin: string
   }[]
+  /** Mantenimiento encendido: permite reportar fallas y ver los propios reportes. */
+  mantenimiento_activo?: boolean
+  reportes?: {
+    id: number
+    folio: string
+    titulo: string
+    lugar: string
+    equipo_nombre: string
+    estado: EstadoFalla
+    fecha: string
+    ultimo_avance: string
+  }[]
+  /** Buzón de dudas, quejas y sugerencias cuando Atención está encendido. */
+  atencion?: {
+    casos: MiCasoAtencion[]
+  } | null
 }
 
 /** Su página antes de entrar. */
@@ -1652,4 +1676,140 @@ export interface ResumenCapacitacion {
   horas_anio: number
   empleados_anio: number
   por_tipo: Record<string, number>
+}
+
+export type TipoAtencion = 'duda' | 'queja' | 'sugerencia'
+
+export const ETIQUETA_TIPO_ATENCION: Record<TipoAtencion, string> = {
+  duda: 'Duda',
+  queja: 'Queja',
+  sugerencia: 'Sugerencia',
+}
+
+export type CategoriaAtencion =
+  'tramites' | 'pagos' | 'horarios' | 'infraestructura' | 'becas' | 'otro'
+
+export const ETIQUETA_CATEGORIA_ATENCION: Record<CategoriaAtencion, string> = {
+  tramites: 'Trámites y constancias',
+  pagos: 'Pagos y adeudos',
+  horarios: 'Materias y horarios',
+  infraestructura: 'Salones y talleres',
+  becas: 'Becas',
+  otro: 'Otro',
+}
+
+export type EstadoAtencion = 'abierta' | 'en_atencion' | 'respondida' | 'cerrada'
+
+export const ETIQUETA_ESTADO_ATENCION: Record<EstadoAtencion, string> = {
+  abierta: 'Abierta',
+  en_atencion: 'En atención',
+  respondida: 'Respondida',
+  cerrada: 'Cerrada',
+}
+
+export interface RespuestaAtencion {
+  id: number
+  de_alumno: boolean
+  autor: string
+  mensaje: string
+  creado: string
+}
+
+export interface MiCasoAtencion {
+  id: number
+  folio: string
+  tipo: TipoAtencion
+  categoria: CategoriaAtencion
+  asunto: string
+  mensaje: string
+  estado: EstadoAtencion
+  limite: string
+  creado: string
+  respuestas: RespuestaAtencion[]
+}
+
+export interface CasoAtencion {
+  id: number
+  folio: string
+  alumno_matricula: string
+  alumno_nombre: string
+  tipo: TipoAtencion
+  categoria: CategoriaAtencion
+  asunto: string
+  mensaje: string
+  estado: EstadoAtencion
+  asignado_a: number | null
+  asignado_nombre: string
+  limite: string
+  vencido: boolean
+  creado: string
+  respondido: string | null
+  cerrado: string | null
+}
+
+export interface CasoAtencionDetalle extends CasoAtencion {
+  respuestas: RespuestaAtencion[]
+}
+
+export interface ResumenAtencion {
+  abiertos: number
+  vencidos: number
+  respondidos: number
+  dias_promedio: number | null
+  por_categoria: Record<string, number>
+}
+
+export interface TableroResumen {
+  desde: string
+  hasta: string
+  anterior_desde: string
+  anterior_hasta: string
+  secciones: {
+    tramites?: {
+      emitidos: number
+      emitidos_anterior: number
+      pendientes_pago: number
+      solicitudes_atendidas: number
+      dias_promedio_solicitud: number | null
+    }
+    pagos?: {
+      cobrado_validado: string
+      cobrado_anterior: string
+      conciliado: string
+      adeudos_pendientes_monto: string
+      alumnos_con_adeudo: number
+    }
+    mantenimiento?: {
+      reportadas: number
+      reportadas_anterior: number
+      terminadas: number
+      dias_promedio_resolucion: number | null
+      gastado_periodo: string
+      por_taller: { lugar: string; fallas: number; gastado: string }[]
+      cumplimiento_tpm_pct: number | null
+    }
+    compras?: {
+      ordenes_autorizadas: number
+      ejercido: string
+      ejercido_anterior: string
+    }
+    laboratorios?: {
+      prestamos_periodo: number
+      en_prestamo: number
+      vencidos: number
+      incidencias: number
+    }
+    atencion?: {
+      recibidos: number
+      atendidos: number
+      abiertos: number
+      dias_promedio_respuesta: number | null
+    }
+    capacitacion?: {
+      registros_periodo: number
+      horas_periodo: number
+      vencidas: number
+      por_vencer: number
+    }
+  }
 }

@@ -153,6 +153,10 @@ ACCIONES = {
     ("capacitacion-constancia", "POST"): "Subió la constancia de una capacitación",
     ("capacitacion-constancia", "DELETE"): "Quitó la constancia de una capacitación",
     ("capacitacion-excel", "GET"): "Descargó el Excel de capacitación",
+    ("atencion-caso-atender", "POST"): "Asignó o actualizó un caso de atención",
+    ("atencion-caso-responder", "POST"): "Respondió un caso de atención",
+    ("atencion-caso-cerrar", "POST"): "Cerró un caso de atención",
+    ("tablero-informe", "GET"): "Descargó el informe ejecutivo en PDF",
     ("admin:login", "POST"): "Entró al panel avanzado",
 }
 # No cambian nada, o ya se anotan aparte (la entrada, varios pagos, las hojas).
@@ -173,6 +177,9 @@ SIN_ANOTAR = {
     "portal-contrasena",
     "portal-salir",
     "solicitud-alumno-hojas",
+    "atencion-mis-casos",
+    "atencion-responder-mio",
+    "portal-reportar-falla",
 }
 # Sacan muchos datos de una vez.
 LECTURAS = {
@@ -182,6 +189,7 @@ LECTURAS = {
     "ficha-machote",
     "pagos-auditoria",
     "capacitacion-excel",
+    "tablero-informe",
 }
 # Abren los datos de una persona: queda quién los vio.
 # shortcut: las listas y las búsquedas también traen nombres y no se anotan; hacerlo si
@@ -199,6 +207,7 @@ CONSULTAS = {
     "documento-pdf": "Abrió el PDF de un documento",
     "solicitud-alumno-detail": "Vio lo que pidió un alumno en línea",
     "peticion-detail": "Vio una petición sobre datos personales",
+    "atencion-caso-detail": "Vio un caso de atención",
 }
 OCULTOS = {"password", "csrfmiddlewaretoken", "foto"}  # una foto son miles de letras
 NOMBRES = ("folio", "referencia", "codigo", "username", "nombre", "etiqueta", "cargo")

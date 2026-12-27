@@ -14,6 +14,7 @@ import type {
   PortadaComunicacion,
   Requisicion,
   ResumenAlumnos,
+  ResumenAtencion,
   ResumenCapacitacion,
   ResumenLaboratorios,
   ResumenReporte,
@@ -187,6 +188,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const atencion = useDatos<ResumenAtencion>(
+    usa(perfil, 'atencion') ? '/atencion/casos/resumen/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const respaldo = respaldos.datos?.results[0]?.fecha
   const sinRespaldo = respaldo ? diasDesde(respaldo) : 0
   const error = [
@@ -206,6 +212,7 @@ export default function Inicio() {
     labs,
     cap,
     agenda,
+    atencion,
   ].find((d) => d.error)?.error
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
 
@@ -428,6 +435,21 @@ export default function Inicio() {
             texto="Certificaciones por revisar"
             nota={`${cap.datos.vencidas} vencida(s), ${cap.datos.por_vencer} por vencer`}
             atencion
+          />
+        )}
+        {atencion.datos && (
+          <Ramal
+            a="/atencion"
+            valor={atencion.datos.abiertos}
+            texto="Casos de atención"
+            nota={
+              atencion.datos.vencidos > 0
+                ? `${atencion.datos.vencidos} vencido(s)`
+                : atencion.datos.abiertos > 0
+                  ? 'Dentro de plazo'
+                  : 'Ninguno abierto'
+            }
+            atencion={atencion.datos.vencidos > 0}
           />
         )}
       </ul>

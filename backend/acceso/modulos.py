@@ -229,6 +229,36 @@ MODULOS = (
             ),
         ),
     ),
+    Modulo(
+        clave="atencion",
+        nombre="Atención",
+        descripcion=("Dudas, quejas y sugerencias de alumnos con folio y seguimiento."),
+        rutas=("/api/atencion",),
+        permisos=(
+            (
+                "usa_atencion",
+                "Entrar: consultar dudas, quejas y sugerencias y sus tiempos",
+            ),
+            (
+                "atiende_atencion",
+                "Atender: asignar, responder y cerrar casos de alumnos",
+            ),
+        ),
+    ),
+    Modulo(
+        clave="tablero",
+        nombre="Tablero",
+        descripcion=(
+            "Indicadores consolidados para la dirección e informe ejecutivo en PDF."
+        ),
+        rutas=("/api/tablero",),
+        permisos=(
+            (
+                "usa_tablero",
+                "Entrar: ver el tablero ejecutivo y descargar el informe en PDF",
+            ),
+        ),
+    ),
 )
 
 

@@ -161,6 +161,8 @@ class PortalView(APIView):
                 ).data,
                 "prestamos": PortalView._prestamos(alumno),
                 **PortalView._comunicacion(alumno),
+                **PortalView._mantenimiento(alumno),
+                "atencion": PortalView._atencion(alumno),
             }
         )
 
@@ -235,6 +237,168 @@ class PortalView(APIView):
                 for e in eventos
             ],
         }
+
+    @staticmethod
+    def _mantenimiento(alumno) -> dict:
+        if "mantenimiento" not in encendidos():
+            return {"mantenimiento_activo": False, "reportes": []}
+        from mantenimiento.models import Solicitud as Falla
+
+        qs = (
+            Falla.objects.filter(reportada_por_alumno=alumno)
+            .select_related("equipo")
+            .prefetch_related("avances")
+            .order_by("-fecha", "-id")[:RECIENTES]
+        )
+        reportes = []
+        for f in qs:
+            ultimo = list(f.avances.all())[-1] if f.avances.all() else None
+            reportes.append(
+                {
+                    "id": f.id,
+                    "folio": f.folio,
+                    "titulo": f.titulo,
+                    "lugar": f.lugar,
+                    "equipo_nombre": f.equipo.nombre if f.equipo_id else "",
+                    "estado": f.estado,
+                    "fecha": f.fecha,
+                    "ultimo_avance": ultimo.nota if ultimo else "",
+                }
+            )
+        return {"mantenimiento_activo": True, "reportes": reportes}
+
+    @staticmethod
+    def _atencion(alumno) -> dict | None:
+        if "atencion" not in encendidos():
+            return None
+        from atencion.models import Caso
+
+        qs = (
+            Caso.objects.filter(alumno=alumno)
+            .prefetch_related("respuestas__autor_personal")
+            .order_by("-creado", "-id")[:RECIENTES]
+        )
+        return {
+            "casos": [
+                {
+                    "id": c.id,
+                    "folio": c.folio,
+                    "tipo": c.tipo,
+                    "categoria": c.categoria,
+                    "asunto": c.asunto,
+                    "mensaje": c.mensaje,
+                    "estado": c.estado,
+                    "limite": c.limite,
+                    "creado": c.creado,
+                    "respuestas": [
+                        {
+                            "id": r.id,
+                            "de_alumno": r.de_alumno,
+                            "autor": (
+                                "Tú"
+                                if r.de_alumno
+                                else (
+                                    r.autor_personal.get_full_name()
+                                    or r.autor_personal.get_username()
+                                    if r.autor_personal_id
+                                    else "Facultad"
+                                )
+                            ),
+                            "mensaje": r.mensaje,
+                            "creado": r.creado,
+                        }
+                        for r in c.respuestas.all()
+                    ],
+                }
+                for c in qs
+            ]
+        }
+
+
+class EquipoPortalView(PortalView):
+    """Datos mínimos de un equipo activo al escanear su QR desde /alumnos."""
+
+    def get(self, request, pk: int):
+        """404 si Mantenimiento está apagado o el equipo ya está de baja."""
+        if "mantenimiento" not in encendidos():
+            raise NotFound
+        from mantenimiento.models import Equipo
+
+        equipo = get_object_or_404(Equipo, pk=pk, baja=None)
+        return Response(
+            {
+                "id": equipo.id,
+                "nombre": equipo.nombre,
+                "lugar": equipo.lugar,
+                "numero": equipo.numero,
+            }
+        )
+
+
+class ReportarFallaPortalView(PortalView):
+    """Permite al alumno reportar una falla con foto opcional desde su página."""
+
+    MAX_ABIERTOS = 5
+
+    def post(self, request):
+        """Crea la falla (máximo 5 abiertas por alumno) y devuelve su página al día."""
+        if "mantenimiento" not in encendidos():
+            raise NotFound
+        from constancias import foto as fotografia
+        from mantenimiento.models import Equipo, FotoFalla
+        from mantenimiento.models import Solicitud as Falla
+
+        alumno = request.user.alumno
+        abiertas = Falla.objects.filter(
+            reportada_por_alumno=alumno, estado__in=Falla.ABIERTAS
+        ).count()
+        if abiertas >= self.MAX_ABIERTOS:
+            msg = (
+                f"Ya tienes {self.MAX_ABIERTOS} reportes abiertos. "
+                "Espera a que se atienda alguno para enviar otro."
+            )
+            return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
+        titulo = " ".join(str(request.data.get("titulo", "")).split())[:120]
+        lugar = " ".join(str(request.data.get("lugar", "")).split())[:120]
+        detalle = str(request.data.get("detalle", "")).strip()[:2000]
+        categoria = str(request.data.get("categoria", Falla.Categoria.OTRO)).strip()
+        if categoria not in dict(Falla.Categoria.choices):
+            categoria = Falla.Categoria.OTRO
+        equipo_id = request.data.get("equipo")
+        equipo = None
+        if equipo_id not in (None, ""):
+            if not str(equipo_id).isdigit():
+                return Response(
+                    {"equipo": ["Equipo inválido."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            equipo = get_object_or_404(Equipo, pk=int(equipo_id), baja=None)
+            lugar = lugar or equipo.lugar
+        if not titulo or not lugar:
+            return Response(
+                {"detail": "Escribe qué falla y en qué salón o taller está."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        foto_bytes = None
+        if foto_cruda := request.data.get("foto"):
+            try:
+                foto_bytes = fotografia.ticket(str(foto_cruda))
+            except fotografia.FotoInvalidaError as error:
+                return Response(
+                    {"foto": [str(error)]}, status=status.HTTP_400_BAD_REQUEST
+                )
+        falla = Falla.objects.create(
+            titulo=titulo,
+            lugar=lugar,
+            equipo=equipo,
+            categoria=categoria,
+            detalle=detalle,
+            reportada_por_alumno=alumno,
+            alumno_nombre=f"{alumno.nombre} ({alumno.matricula})"[:200],
+        )
+        if foto_bytes:
+            FotoFalla.objects.create(solicitud=falla, imagen=foto_bytes)
+        return self.datos(request.user)
 
 
 class PortalInicioView(PortalView):

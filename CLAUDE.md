@@ -122,8 +122,13 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
        hábiles y evitan atrasos en rutinas TPM) y avisos oficiales segmentados por público, carrera y semestre.
     3. **Capacitación** (`backend/capacitacion/`, `/capacitacion`): cursos, certificaciones, PRODEP/SNI y seguridad del personal,
        constancias PDF, alertas a 60 días y exportación a Excel para acreditaciones.
+- **Segunda tanda: sello HMAC, reportes con QR y módulos Atención y Tablero (27 de diciembre de 2026, falta su visto bueno):**
+  - **Sello HMAC de constancias (`SELLO_CLAVE`):** `backend/constancias/integridad.py` sella datos y PDF con HMAC-SHA256 al emitir (`pdf_de`) y lo valida en `estado_de()`. Si `SELLO_CLAVE` está vacía, sigue validando documentos previos solo con SHA-256.
+  - **Reportes con QR y hoja TPM (dentro de Mantenimiento):** `GET /api/mantenimiento/equipos/<id>/qr/` genera cartel imprimible con QR hacia `/alumnos?reportar_equipo=<id>`; `POST /api/portal/reportar-falla/` recibe fallas de alumnos (máx. 5 abiertas, foto opcional sin EXIF); `GET /api/mantenimiento/rutinas/<id>/hoja/` imprime checklist TPM para taller.
+  - **Atención (`backend/atencion/`, `/atencion`, llega apagado):** dudas, quejas y sugerencias con folio `AT-XXXX`, SLA de 5 días hábiles, hilo bidireccional, integración en buscador, expediente 360°, Excel ARCO y `vaciar_documentos`. Aviso visible canalizando acoso/violencia/discriminación a la Defensoría / Protocolo de la UAdeC.
+  - **Tablero (`backend/tablero/`, `/tablero`, llega apagado):** resumen ejecutivo consolidado de los módulos encendidos con comparativo contra periodo previo equivalente e informe ejecutivo en PDF (`/api/tablero/informe.pdf`).
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir ahí la prueba de ataques (la hecha con `DEBUG` apagado, el
-  27 de diciembre de 2026, está en `README.md`, «Seguridad»); sellar los PDF con una clave (HMAC).
+  27 de diciembre de 2026, está en `README.md`, «Seguridad»); definir `SELLO_CLAVE` y `RESPALDO_CLAVE_CIFRADO` en producción y custodiar ambas claves.
 
 ## Lo que pidió la persona
 

@@ -1,9 +1,15 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { abrirArchivo } from '../api/pdf'
 import type { Perfil, RutinaDetalle } from '../api/types'
 import Avisos from '../components/administracion/Avisos'
 import Rutinas from '../pages/Rutinas'
+
+vi.mock('../api/pdf', async () => {
+  const real = await vi.importActual<typeof import('../api/pdf')>('../api/pdf')
+  return { ...real, abrirArchivo: vi.fn().mockResolvedValue(undefined) }
+})
 
 let perfil: Partial<Perfil>
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ perfil }) }))
@@ -135,4 +141,9 @@ it('se programa a partir de una propuesta y se le encarga a alguien', async () =
     ruta: '/api/mantenimiento/rutinas/',
     cuerpo: { lugar: 'Laboratorio 1', categoria: 'laboratorio', cada: '7', quien: '3' },
   })
+})
+it('descarga la hoja imprimible de revisión TPM', async () => {
+  abrir('/rutinas/4')
+  fireEvent.click(await screen.findByRole('button', { name: 'Hoja para taller' }))
+  expect(abrirArchivo).toHaveBeenCalledWith('/mantenimiento/rutinas/4/hoja/')
 })

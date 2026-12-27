@@ -245,4 +245,108 @@ describe('La página de los alumnos', () => {
     abrir([{ detail: 'Cerrada' }, 404])
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('cerrada por ahora'))
   })
+
+  it('al entrar con ?reportar_equipo=7 precarga el equipo y envía el reporte', async () => {
+    const enviadas: { ruta: string; cuerpo: unknown }[] = []
+    const conMant: PaginaDeAlumno = { ...PAGINA, mantenimiento_activo: true, reportes: [] }
+    vi.spyOn(globalThis, 'fetch').mockImplementation((entrada, init) => {
+      const url = String(entrada)
+      if (init?.method === 'POST') {
+        enviadas.push({ ruta: url, cuerpo: JSON.parse(init.body as string) })
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              ...conMant,
+              reportes: [
+                {
+                  id: 1,
+                  folio: 'M-0010',
+                  titulo: 'No gira el husillo',
+                  lugar: 'Taller de máquinas',
+                  equipo_nombre: 'Torno paralelo',
+                  estado: 'nueva',
+                  fecha: '2026-12-27T15:00:00Z',
+                  ultimo_avance: '',
+                },
+              ],
+            }),
+          ),
+        )
+      }
+      if (url.includes('/portal/equipo/7/')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: 7,
+              nombre: 'Torno paralelo',
+              lugar: 'Taller de máquinas',
+              numero: 'UA-100',
+            }),
+          ),
+        )
+      }
+      return Promise.resolve(new Response(JSON.stringify(conMant)))
+    })
+    render(
+      <MemoryRouter initialEntries={['/alumnos?reportar_equipo=7']}>
+        <Routes>
+          <Route path="/alumnos" element={<Alumno />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText(/Torno paralelo/)).toBeInTheDocument()
+    expect(screen.getByLabelText('¿Dónde está?')).toHaveValue('Taller de máquinas')
+    escribir('¿Qué falla?', 'No gira el husillo')
+    oprimir('Enviar reporte')
+    expect(await screen.findByText('M-0010 · No gira el husillo')).toBeInTheDocument()
+    expect(enviadas[0]).toMatchObject({
+      ruta: '/api/portal/reportar-falla/',
+      cuerpo: {
+        titulo: 'No gira el husillo',
+        lugar: 'Taller de máquinas',
+        categoria: 'laboratorio',
+        equipo: 7,
+      },
+    })
+  })
+
+  it('muestra aviso de la UAdeC y envía casos en la pestaña Atención', async () => {
+    const conAtencion: PaginaDeAlumno = { ...PAGINA, atencion: { casos: [] } }
+    const conCaso: PaginaDeAlumno = {
+      ...PAGINA,
+      atencion: {
+        casos: [
+          {
+            id: 4,
+            folio: 'AT-0004',
+            tipo: 'duda',
+            categoria: 'tramites',
+            asunto: 'Duda de constancia',
+            mensaje: '¿Cuándo sale?',
+            estado: 'abierta',
+            limite: '2027-01-05',
+            creado: '2026-12-27T15:00:00Z',
+            respuestas: [],
+          },
+        ],
+      },
+    }
+    const enviadas = abrir([conAtencion], [conCaso])
+    fireEvent.click(await screen.findByRole('tab', { name: 'Atención' }))
+    expect(await screen.findByText(/Defensoría \/ Protocolo de la UAdeC/)).toBeInTheDocument()
+    escribir('Asunto', 'Duda de constancia')
+    escribir('Mensaje', '¿Cuándo sale?')
+    oprimir('Enviar mensaje')
+    expect(await screen.findByText('AT-0004 · Duda de constancia')).toBeInTheDocument()
+    expect(enviadas[0]).toMatchObject({
+      ruta: '/api/atencion/mis-casos/',
+      cuerpo: {
+        tipo: 'duda',
+        categoria: 'tramites',
+        asunto: 'Duda de constancia',
+        mensaje: '¿Cuándo sale?',
+      },
+    })
+  })
 })

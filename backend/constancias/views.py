@@ -84,6 +84,8 @@ class PerfilView(APIView):
                     "maneja_laboratorios": perfil.maneja_laboratorios,
                     "publica_comunicacion": perfil.publica_comunicacion,
                     "maneja_capacitacion": perfil.maneja_capacitacion,
+                    "atiende_atencion": perfil.atiende_atencion,
+                    "usa_tablero": perfil.usa_tablero,
                 },
                 "correo_configurado": settings.CORREO_ACTIVO,
                 "correo_dominio": settings.CORREO_DOMINIO,

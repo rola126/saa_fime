@@ -1,10 +1,16 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { abrirArchivo } from '../api/pdf'
 import type { EquipoDetalle, Perfil } from '../api/types'
 import Avisos from '../components/administracion/Avisos'
 import Equipos from '../pages/Equipos'
 import Mantenimiento from '../pages/Mantenimiento'
+
+vi.mock('../api/pdf', async () => {
+  const real = await vi.importActual<typeof import('../api/pdf')>('../api/pdf')
+  return { ...real, abrirArchivo: vi.fn().mockResolvedValue(undefined) }
+})
 
 let perfil: Partial<Perfil>
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ perfil }) }))
@@ -114,4 +120,9 @@ it('para darlo de baja hay que decir por qué', async () => {
     ruta: '/api/mantenimiento/equipos/7/baja/',
     cuerpo: { motivo: 'Sale más caro repararlo' },
   })
+})
+it('descarga el cartel QR imprimible del equipo', async () => {
+  abrir('/equipos/7')
+  fireEvent.click(await screen.findByRole('button', { name: 'QR para reportar' }))
+  expect(abrirArchivo).toHaveBeenCalledWith('/mantenimiento/equipos/7/qr/')
 })

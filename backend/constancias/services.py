@@ -198,7 +198,8 @@ def pdf_de(documento: Documento) -> bytes:
     contenido = generar_pdf(documento)
     ArchivoPdf.objects.create(documento=documento, contenido=contenido)
     documento.huella_pdf = integridad.sha256(contenido)
-    documento.save(update_fields=["huella_pdf"])
+    documento.sello_hmac = integridad.hmac_documento(documento)
+    documento.save(update_fields=["huella_pdf", "sello_hmac"])
     return contenido
 
 
@@ -265,6 +266,8 @@ def estado_de(documento: Documento) -> str:
         foto = FotoDocumento.objects.filter(documento=documento).first()
         if not foto or integridad.sha256(bytes(foto.imagen)) != documento.huella_foto:
             return "alterado"
+    if not integridad.sello_integro(documento):
+        return "alterado"
     return "cancelado" if documento.cancelado else "vigente"
 
 
