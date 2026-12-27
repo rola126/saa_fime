@@ -74,7 +74,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   y su PDF; los datos salen del XML, que también dice si es de
   contado o se paga después; en estas, cada pago espera el complemento del proveedor), le pone su comprobante de vigencia del SAT, que le piden, y registra su pago, con su comprobante. **De la cuenta no sale efectivo, solo pagos, y todo lo que sale lleva
   factura; lo que entra, no** (regla de la persona); a veces se paga antes de que llegue la factura, y entonces queda «Sin factura» hasta guardarla: en Conciliación, «Lo que salió» se liga con esos pagos, y lo que no tiene
-  uno se queda por conciliar. Falta que diga qué hacer con las comisiones que cobra el banco. **Sigue:** la pantalla del secretario.
+  uno se queda por conciliar. Falta que diga qué hacer con las comisiones que cobra el banco. Hecha también la
+  pantalla del secretario, «Entradas y salidas» (dentro de Pagos, `/entradas-y-salidas`, permiso `ve_cuentas`): qué falta autorizar, qué
+  entró, qué salió y qué no cuadra; solo se consulta.
   Un solo catálogo de lo que se vende y lo que se compra (el mismo de Pagos), proveedores y órdenes de compra con los pasos de
   Dolibarr (por autorizar → autorizada → pedida → recibida), con su hoja en PDF, los números de parte (el nuestro y el del proveedor) y la recepción confirmada
   producto por producto, aunque llegue en partes, con fotos de evidencia, opcionales, si fue un servicio (no siempre hay

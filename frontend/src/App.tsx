@@ -27,6 +27,7 @@ import Inicio from './pages/Inicio'
 import Lista from './pages/Lista'
 import Login from './pages/Login'
 import Docentes from './pages/Docentes'
+import EntradasYSalidas from './pages/EntradasYSalidas'
 import Equipos from './pages/Equipos'
 import GruposEscolares from './pages/GruposEscolares'
 import Mantenimiento from './pages/Mantenimiento'
@@ -74,6 +75,7 @@ export default function App() {
             <Route path="proveedores" element={<Proveedores />} />
             <Route path="conciliacion" element={<Conciliacion />} />
             <Route path="corte" element={<Corte />} />
+            <Route path="entradas-y-salidas" element={<EntradasYSalidas />} />
             <Route path="pagos/alumno/:matricula" element={<HistorialPagos />} />
             <Route path="pagos/cliente/:tercero" element={<HistorialPagos />} />
             <Route path="administracion">

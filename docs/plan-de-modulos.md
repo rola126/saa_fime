@@ -147,7 +147,7 @@ planeó al principio; donde dice «recibo» u «orden» es la ficha.
 **Permisos:** `usa_pagos` (hacer fichas), `confirma_pagos` (caja: validar, anular y ver el corte), `concilia_pagos`
 (contabilidad: cotejar con el banco y ver el corte), `carga_adeudos` (cargar y quitar lo que deben los alumnos; condonar es
 solo del administrador), `pone_plazo` y `pone_precios` (el secretario administrativo: los días para pagar la cuota, y los
-conceptos con sus precios; van aparte). Caja y contabilidad van separados para que quien recibe el dinero no sea quien lo
+conceptos con sus precios; van aparte) y `ve_cuentas` (también suyo: ver qué entró, qué salió y qué no cuadra). Caja y contabilidad van separados para que quien recibe el dinero no sea quien lo
 coteja; lo conciliado, caja no lo anula.
 
 **Reglas que ya están decididas** (en `docs/requisitos.md` del portal):
@@ -353,7 +353,9 @@ su comprobante de vigencia del SAT**, porque se lo piden (lo dijo ese día): lo 
 de que manden la factura** (también lo dijo ese día): el pago se registra en la orden, se puede conciliar, y queda pendiente su factura, que al llegar se liga sola. Por lo mismo, lo facturado no pasa de lo autorizado sin quien autoriza, y pagar
 antes de que llegue lleva su motivo. La factura y el pago no se borran: se anulan.
 
-**Conciliar con el banco esos pagos**, hecho (sección 9). **Lo que sigue:** la pantalla del secretario: qué falta autorizar, qué entró, qué salió y qué no cuadra.
+**Conciliar con el banco esos pagos**, hecho (sección 9). **La pantalla del secretario**, hecha: «Entradas y salidas», dentro de Pagos
+(`backend/pagos/entradas_y_salidas.py`): qué falta autorizar, qué entró, qué salió y qué no cuadra. Solo se consulta y lleva su permiso aparte
+(`ve_cuentas`): quien autoriza no valida ni concilia, y no ve qué alumno pagó en esos totales.
 
 **Se dejó fuera, por ahora:** preguntarle al SAT sin una persona, comprobar que el papel que se sube sea de esa factura, el comprobante de vigencia de los complementos de pago, los días de crédito, registrar de una vez un pago que cubre varias facturas (se anota en cada una con la misma clave), existencias (sección 3), comprar una misma cosa pedida en dos órdenes, cambiar una solicitud ya enviada (se
 cierra y se hace otra) y avisarle por correo a quien pidió.

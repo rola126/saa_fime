@@ -735,11 +735,14 @@ describe('Fichas de pago', () => {
     ])
     const precios = { permisos: { ...NADA, pone_precios: true } } as unknown as Partial<Perfil>
     expect(enlaces(precios)).toEqual(['Fichas de pago', 'Adeudos', 'Conceptos y precios'])
+    const cuentas = { permisos: { ...NADA, ve_cuentas: true } } as unknown as Partial<Perfil>
+    expect(enlaces(cuentas)).toEqual(['Fichas de pago', 'Adeudos', 'Entradas y salidas'])
     expect(enlaces({ es_admin: true })).toEqual([
       'Fichas de pago',
       'Adeudos',
       'Conciliación',
       'Corte de caja',
+      'Entradas y salidas',
       'Conceptos y precios',
     ])
   })

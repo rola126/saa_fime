@@ -595,6 +595,11 @@ El **corte de caja** (`/corte`) es de quien valida y de quien concilia: cuánto 
 con lo conciliado en una columna y lo solo validado en otra. Va por la fecha del depósito, para compararlo con el estado de
 cuenta, y no cuenta lo anulado ni lo marcado a mano en Trámites.
 
+**Entradas y salidas** (`/entradas-y-salidas`) es del secretario administrativo, con su permiso (`ve_cuentas`), y solo se consulta: las
+compras que esperan su autorización, cuánto entró al banco y de qué, cuánto salió y a quién, y lo que no cuadra, de cualquier fecha:
+depósitos y salidas por conciliar, pagos que ya debían verse en el banco, y los que siguen sin recibo, factura, vigencia o complemento. Un
+pago «ya debía verse» si es de un día anterior al último que se subió, porque ese puede venir a medias. No dice qué alumno pagó.
+
 Una ficha no se paga dos veces y un depósito no paga dos fichas. Una validación equivocada se **anula** con su motivo: no se
 borra, y el depósito queda libre para la ficha correcta. Quien solo hace fichas no puede validarlas. Para que la ficha se
 imprima deben estar los datos de la cuenta en `.env` (`CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE`).
@@ -843,6 +848,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/pagos/depositos/` | **Quien valida pagos**: los ya conciliados entre `desde` y `hasta` (`page`) |
 | `POST /api/pagos/depositos/{id}/conciliar/`, `…/deshacer/` | **Quien valida pagos**: de qué `ficha` es ese ingreso (y `motivo` si no cuadra) o, si no tiene ficha, `concepto`: qué fue. Si la ficha no estaba validada, la valida. Deshacer no quita la validación |
 | `GET /api/pagos/corte/` | **Quien valida pagos**: lo cobrado entre `desde` y `hasta` (días de depósito, inclusivos; opcionales): `conciliado` y `validado` aparte, igual en `por_concepto`, en `por_tipo` y en `por_mes` con sus `dias` |
+| `GET /api/pagos/entradas-y-salidas/` | **Quien ve las cuentas** (`ve_cuentas`): lo que dice el banco entre `desde` y `hasta` (opcionales): `entro` por concepto y `salio` por proveedor, cada uno con lo que falta `por_conciliar`; y `no_cuadra`, de cualquier fecha. Con Compras apagado, `salio` va vacío |
 | `GET /api/pagos/terceros/` | Los clientes sin matrícula ya registrados (`q`; los primeros 10) |
 | `GET /api/pagos/alumnos/{matricula}/pagos/`, `GET /api/pagos/terceros/{id}/pagos/` | Su historial: `pagos` validados (cada uno dice si ya está `conciliado`), `total` y `a_mano` (lo marcado «Pagado» en Trámites sin ficha, que no trae monto) |
 | `GET /api/portal/` | **Del alumno**, con su cookie y no con el token: sus `solicitudes`, sus `fichas` y los `tipos` que puede pedir. Sin entrar, solo si puede recibir su código por `correo` |

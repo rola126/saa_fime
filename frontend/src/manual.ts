@@ -159,6 +159,19 @@ export const GUIAS: Record<string, Guia> = {
     ],
     saber: ['Cuenta la fecha del depósito, no la del día en que se validó.'],
   },
+  '/entradas-y-salidas': {
+    para: 'Para el secretario administrativo: qué falta autorizar, qué entró, qué salió y qué no cuadra.',
+    pasos: [
+      'Arriba están las compras que esperan autorización. Abre una para revisarla y autorizarla.',
+      'Elige las fechas: dice cuánto entró al banco y de qué, y cuánto salió y a quién.',
+      '«Lo que no cuadra» dice qué está pendiente, desde cuándo y quién lo arregla. Si puedes abrirlo, su nombre lleva a la lista.',
+    ],
+    saber: [
+      'Aquí no se cambia nada: conciliar lo hace contabilidad, y validar, caja.',
+      'Entró y salió es lo que dice el banco. Mientras contabilidad no suba los movimientos, no aparece.',
+      'No dice qué alumno pagó, solo de qué fue.',
+    ],
+  },
   '/administracion/conceptos': {
     para: 'Lo que se cobra, cuánto cuesta y a quién.',
     pasos: [
@@ -417,8 +430,9 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
   },
   {
     quien: 'Secretario administrativo',
-    hace: 'Autoriza las compras, pone los precios y los días para pagar la cuota.',
-    permisos: 'Compras: entrar y autorizar. Pagos: entrar, plazo y precios.',
+    hace: 'Autoriza las compras, revisa qué entró, qué salió y qué no cuadra, y pone los precios y los días para pagar la cuota.',
+    permisos:
+      'Compras: entrar y autorizar. Pagos: entrar, plazo, precios, y ver qué entró y qué salió.',
   },
   {
     quien: 'Dirección',

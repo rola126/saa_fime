@@ -24,7 +24,7 @@ from constancias.serializers import PeriodoSerializer
 from constancias.services import pdf_de
 from privacidad import services as privacidad
 
-from . import adeudos, banco, conciliacion, pagados, services
+from . import adeudos, banco, conciliacion, entradas_y_salidas, pagados, services
 from .ficha import SIN_CUENTA, cuenta_configurada, generar_ficha
 from .models import (
     Concepto,
@@ -85,6 +85,19 @@ class ConfirmaPagos(IsAuthenticated):
         return (
             super().has_permission(request, view)
             and permisos_de(request.user).confirma_pagos
+        )
+
+
+class VeCuentas(IsAuthenticated):
+    """El administrador, o el secretario administrativo con su permiso."""
+
+    message = "No tienes permiso para ver lo que entra y sale de la cuenta."
+
+    def has_permission(self, request, view) -> bool:
+        """Lo deciden los permisos del usuario."""
+        return (
+            super().has_permission(request, view)
+            and permisos_de(request.user).ve_cuentas
         )
 
 
@@ -457,6 +470,20 @@ class HistorialView(APIView):
                 ).data,
             }
         )
+
+
+class EntradasYSalidasView(APIView):
+    """Qué entró y qué salió de la cuenta, y qué no cuadra. Solo se consulta."""
+
+    permission_classes = [VeCuentas]
+
+    def get(self, request):
+        """Lo del periodo; lo que no cuadra, de cualquier fecha."""
+        entrada = PeriodoSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        compras = "compras" in encendidos()
+        datos = entradas_y_salidas.estado(**entrada.validated_data, compras=compras)
+        return Response(datos)
 
 
 class CorteView(APIView):

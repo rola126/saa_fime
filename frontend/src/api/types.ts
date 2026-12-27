@@ -156,6 +156,7 @@ export interface Perfil {
     carga_adeudos?: boolean
     pone_plazo?: boolean
     pone_precios?: boolean
+    ve_cuentas?: boolean
     maneja_compras?: boolean
     autoriza_compras?: boolean
     arma_horarios?: boolean
@@ -196,6 +197,8 @@ export interface Permisos {
   pone_plazo: boolean
   /** Agregar conceptos y cambiar sus precios. */
   pone_precios: boolean
+  /** Ver qué entró y salió de la cuenta y qué no cuadra, sin cambiar nada. */
+  ve_cuentas: boolean
   /** Hacer las órdenes de compra; pedir lo que hace falta va con entrar. */
   maneja_compras: boolean
   /** Autorizar órdenes de compra, y cancelar las ya autorizadas. */
@@ -1080,6 +1083,36 @@ export interface CorteDePagos extends Separado {
   /** Alumnos, exalumnos y externos. */
   por_tipo: (Separado & { id: TipoPersona; nombre: string })[]
   por_mes: (Separado & { mes: string; dias: (Separado & { fecha: string })[] })[]
+}
+
+/** Los movimientos del banco de un periodo, repartidos en lo que ya se sabe y lo que falta. */
+export interface LadoDeLaCuenta extends Cobrado {
+  por_conciliar: Cobrado
+  /** Por concepto, si entró; por proveedor, si salió. */
+  de_que: { nombre: string; total: string }[]
+}
+
+type Pendiente = Cobrado & { desde: string | null }
+/** De las órdenes solo se sabe cuántas son. */
+type PendienteDeOrden = { pagos: number; total?: undefined; desde?: undefined }
+
+/** Lo que ve el secretario administrativo; sin el módulo de Compras, solo lo que entró. */
+export interface EntradasYSalidas {
+  /** El último día que se ha subido del banco. */
+  ultimo: string | null
+  entro: LadoDeLaCuenta
+  salio: LadoDeLaCuenta | null
+  /** De cualquier fecha. */
+  no_cuadra: {
+    depositos: Pendiente
+    validados: Pendiente
+    sin_recibo: Pendiente
+    salidas?: Pendiente
+    pagados?: Pendiente
+    sin_factura?: PendienteDeOrden
+    sin_vigencia?: PendienteDeOrden
+    sin_complemento?: PendienteDeOrden
+  }
 }
 
 /** Lo que se elige al decir de quién es un depósito. */

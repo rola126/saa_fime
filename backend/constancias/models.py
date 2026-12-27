@@ -493,6 +493,8 @@ class PermisosBase(models.Model):
     pone_plazo = models.BooleanField(default=False)
     # También suyo, y aparte: qué se cobra y cuánto cuesta.
     pone_precios = models.BooleanField(default=False)
+    # Lo que entra y sale de la cuenta y lo que no cuadra, sin poder cambiar nada.
+    ve_cuentas = models.BooleanField(default=False)
     # Hacer las órdenes; pedir lo que hace falta va con entrar.
     maneja_compras = models.BooleanField(default=False)
     # Aparte de hacer órdenes: quien pide no debería ser quien autoriza.

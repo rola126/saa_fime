@@ -14,6 +14,7 @@ from .views import (
     ConciliacionView,
     CorteView,
     DepositoViewSet,
+    EntradasYSalidasView,
     FichaViewSet,
     HistorialView,
     TercerosView,
@@ -38,6 +39,11 @@ urlpatterns = [
         "terceros/<int:tercero>/pagos/", HistorialView.as_view(), name="pagos-historial"
     ),
     path("conciliacion/", ConciliacionView.as_view(), name="pagos-conciliacion"),
+    path(
+        "entradas-y-salidas/",
+        EntradasYSalidasView.as_view(),
+        name="pagos-entradas-y-salidas",
+    ),
     path("corte/", CorteView.as_view(), name="pagos-corte"),
     path("avisos/<str:codigo>/", AvisoView.as_view(), name="pagos-aviso"),
     path("avisos/<str:codigo>/revision/", AvisoRevisionView.as_view()),

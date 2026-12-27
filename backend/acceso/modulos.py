@@ -109,6 +109,11 @@ MODULOS = (
                 "pone_precios",
                 "Secretario administrativo: agregar conceptos y cambiar sus precios",
             ),
+            (
+                "ve_cuentas",
+                "Secretario administrativo: ver qué entró y salió de la cuenta y qué "
+                "no cuadra",
+            ),
         ),
     ),
     Modulo(
