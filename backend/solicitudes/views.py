@@ -28,7 +28,7 @@ from constancias.services import pdf_de
 from constancias.throttles import LoginPorUsuarioThrottle
 from pagos import adeudos, estado_de_cuenta
 from pagos.models import Adeudo, CuentaRevisada, Ficha, Pago, TipoPersona, perfil_de
-from pagos.serializers import ElegidosSerializer
+from pagos.serializers import CarreraSerializer, ElegidosSerializer
 from pagos.services import fin_de
 from privacidad import services as privacidad
 from privacidad.models import Peticion
@@ -43,7 +43,6 @@ from .serializers import (
     DarCodigoSerializer,
     EntradaSerializer,
     FichaDeAlumnoSerializer,
-    HojasSerializer,
     MatriculaSerializer,
     PedirSerializer,
     RechazarSerializer,
@@ -399,7 +398,7 @@ class SolicitudViewSet(
                 )
                 .order_by("carrera")
             )
-        entrada = HojasSerializer(data=request.data)
+        entrada = CarreraSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         carrera = entrada.validated_data["carrera"]
         alumnos = activos.filter(faltan, carrera=carrera)

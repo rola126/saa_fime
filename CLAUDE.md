@@ -28,7 +28,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   precios los ponen el administrador y, con su permiso aparte, el secretario administrativo en «Conceptos y precios», que propone los que faltan; son fijos hasta que la Universidad avisa que subieron. La cuota se paga
   siempre completa; lo demás, en **parcialidades** si se marca en su concepto: como en Dolibarr, se registran pagos hasta cubrir lo que
   debe cada persona, y se descuenta lo que de verdad depositó. Falta que diga si también los externos. Ya lo probó y pidió seguir mejorándolo: un examen se
-  carga de una vez a los de una lista de matrículas, la ficha de la cuota sirve todo su plazo, no 72 horas, y caja valida
+  carga de una vez a los de una lista de matrículas, las fichas de la cuota se **imprimen juntas por
+  carrera**, para repartirlas, y sirven todo su plazo, no 72 horas, y caja valida
   **varios pagos juntos**, comparando cada uno con su ticket (el alumno dice al avisar qué día pagó). Hecho también el **estado de cuenta** en PDF, la **constancia de no adeudo** (se vende, solo a
   egresados que no deben nada) y la de **estudios parciales** (solo a quien causó baja): ya aprobó sus textos; falta que las encienda y ponga
   sus precios. Y **bajas y reingresos**: al subir el padrón, Adeudos avisa a quién falta cobrárselo y deja la lista puesta; no se cobra solo. **Lo demás espera a que esto quede.**

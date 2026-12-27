@@ -2,6 +2,8 @@
 
 import io
 
+from django.conf import settings
+from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.http import HttpResponse
 from django.utils import timezone
@@ -14,6 +16,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import SAFE_METHODS, IsAuthenticated
 from rest_framework.response import Response
 
+from acceso.bitacora import anotar
 from constancias import empleados
 from constancias.gestion import busca_nombre
 from constancias.models import Alumno, permisos_de
@@ -23,13 +26,16 @@ from constancias.permissions import EsAdministrador
 from constancias.reportes import _agregar, _encabezado
 
 from . import adeudos, estado_de_cuenta
-from .models import Adeudo, Concepto
+from .ficha import SIN_CUENTA, cuenta_configurada
+from .models import Adeudo
+from .papelitos import hojas_de_fichas
 from .serializers import (
     AdeudoSerializer,
     AVariosSerializer,
     CobroSerializer,
     CuentaSerializer,
     ElegidosSerializer,
+    FichasSerializer,
     MatriculasSerializer,
     NuevoAdeudoSerializer,
     PlazoSerializer,
@@ -295,8 +301,34 @@ class AdeudoViewSet(viewsets.GenericViewSet):
         entrada = PlazoSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         dias = entrada.validated_data["dias"]
-        Concepto.objects.filter(cada_ciclo=True).update(dias_para_pagar=dias)
+        adeudos.poner_plazo(dias)
         return Response({"nombre": f"{dias} días"})
+
+    @action(detail=False, methods=["get", "post"])
+    def fichas(self, request):
+        """Las de la cuota de una carrera, para repartirlas; antes, cuántas faltan."""
+        if request.method == "GET":
+            return Response(adeudos.fichas_por_carrera())
+        entrada = FichasSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        carrera = entrada.validated_data["carrera"]
+        if not cuenta_configurada():
+            raise ValidationError({"carrera": SIN_CUENTA})
+        # Si la hoja no se puede hacer, no queda ninguna ficha hecha.
+        with transaction.atomic():
+            fichas = adeudos.fichas_de_la_cuota(request.user, **entrada.validated_data)
+            if not fichas:
+                msg = "En esa carrera ya no falta ninguna."
+                raise ValidationError({"carrera": msg})
+            pagina = request.build_absolute_uri(f"{settings.DIRECCION_ALUMNOS}/avisar")
+            hoja = hojas_de_fichas(carrera, fichas, pagina)
+        quien = request.user.get_username()
+        detalle = f"fichas: {len(fichas)}"
+        anotar(quien, "Sacó las fichas de la cuota", carrera, detalle, request)
+        respuesta = HttpResponse(hoja, content_type="application/pdf")
+        respuesta["Content-Disposition"] = 'inline; filename="fichas.pdf"'
+        respuesta["Cache-Control"] = "private, no-store"
+        return respuesta
 
     @action(detail=False, methods=["post"], url_path="ya-no-son-alumnos")
     def ya_no_son_alumnos(self, request):

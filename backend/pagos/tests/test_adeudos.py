@@ -10,6 +10,7 @@ from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
+from django.test import override_settings
 from django.utils import timezone
 
 from acceso.models import Evento
@@ -23,10 +24,12 @@ from constancias.models import (
     TipoDocumento,
 )
 from constancias.periodos import leer_semestre, semestre_de
+from pagos import adeudos
 from pagos.estado_de_cuenta import generar_estado
 from pagos.models import Adeudo, Concepto, CuentaRevisada, Ficha
+from pagos.papelitos import hojas_de_fichas
 
-from .test_pagos import BaseDePagos
+from .test_pagos import CUENTA, BaseDePagos
 
 CUENTAS = "/api/pagos/cuentas/"
 ADEUDOS = "/api/pagos/adeudos/"
@@ -321,6 +324,110 @@ class AdeudosTest(BaseDePagos):
             r = self.hacer_ficha(matricula=matricula)
             vence = Ficha.objects.get(pk=r.data["id"]).vence
             self.assertEqual(timezone.localdate(vence), dia)
+
+    def fichas(self, usuario=None, **datos):
+        """Saca las de una carrera; dice de quién es cada una."""
+        dadas = []
+        with mock.patch(
+            "pagos.views_adeudos.hojas_de_fichas",
+            side_effect=lambda *a: dadas.append(a) or hojas_de_fichas(*a),
+        ):
+            r = self.poner(f"{ADEUDOS}fichas/", usuario, **datos)
+        if r.status_code != 200:
+            return r.status_code
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        self.assertEqual(r["Cache-Control"], "private, no-store")
+        [(_, fichas, pagina)] = dadas
+        self.assertTrue(pagina.endswith("/avisar"))
+        return [f.alumno.matricula for f in fichas]
+
+    def test_las_fichas_de_una_carrera_se_sacan_juntas(self):
+        Alumno.objects.filter(pk__in=[self.alumno.pk, self.otro.pk]).update(
+            carrera="IME & <IMTC>"
+        )
+        for matricula, carrera, estado in (
+            ("25059814", "ISC", "activo"),
+            ("25059815", "IME & <IMTC>", "baja"),
+        ):
+            Alumno.objects.create(
+                matricula=matricula, nombre="OTRA", carrera=carrera, estado=estado
+            )
+        ciclo = semestre_de(timezone.localdate())
+        self.a_todos(semestre=ciclo)
+        self.cargar("25059815", semestre=ciclo)
+        self.cargar("25059814", concepto=self.quinta, semestre=ciclo)
+        ruta = f"{ADEUDOS}fichas/"
+
+        def cuantas():
+            datos = self.cliente(self.sec).get(ruta).data
+            return [(c["carrera"], c["faltan"], c["con_ficha"]) for c in datos]
+
+        # sin plazo vencerían a los tres días: todavía no
+        self.assertEqual(cuantas(), [])
+        self.assertEqual(self.fichas(carrera="ISC"), 400)
+        self.dias(10)
+        self.assertEqual(cuantas(), [("IME & <IMTC>", 2, 0), ("ISC", 1, 0)])
+        self.assertEqual(self.fichas(self.sec, carrera="ISC"), 403)
+        with override_settings(CUENTA={**CUENTA, "clabe": ""}):
+            self.assertEqual(self.fichas(carrera="ISC"), 400)
+        self.assertFalse(Ficha.objects.exists())
+
+        suya = self.hacer_ficha().data["id"]  # Ana ya tiene la suya
+        self.assertEqual(self.fichas(carrera="IME & <IMTC>"), ["25059813"])
+        evento = Evento.objects.first()
+        self.assertEqual(
+            (evento.accion, evento.objeto, evento.detalle),
+            ("Sacó las fichas de la cuota", "IME & <IMTC>", "fichas: 1"),
+        )
+        self.assertEqual(cuantas(), [("IME & <IMTC>", 2, 2), ("ISC", 1, 0)])
+        limite = timezone.localdate() + timedelta(days=10)
+        for ficha in Ficha.objects.all():
+            self.assertEqual(timezone.localdate(ficha.vence), limite)
+            self.assertEqual(ficha.monto, 400)
+        # otra vez: a nadie se le hace otra; si se piden todas, salen las mismas
+        self.assertEqual(self.fichas(carrera="IME & <IMTC>"), 400)
+        todas = self.fichas(carrera="IME & <IMTC>", todas=True)
+        self.assertEqual(todas, ["25059812", "25059813"])
+        self.assertEqual(Ficha.objects.count(), 2)
+        # quien ya avisó que pagó no necesita otra hoja
+        Ficha.objects.filter(pk=suya).update(avisada=timezone.now())
+        self.assertEqual(cuantas(), [("IME & <IMTC>", 1, 1), ("ISC", 1, 0)])
+
+    def test_en_una_hoja_caben_ocho_fichas(self):
+        ciclo = semestre_de(timezone.localdate())
+        carrera = "INGENIERÍA MECATRÓNICA"
+        for n in range(8):
+            Alumno.objects.create(
+                matricula=f"2600000{n}", nombre="MARÍA FERNANDA DE LA GARZA GONZÁLEZ",
+                carrera=carrera, semestre=1, estado=Alumno.Estado.ACTIVO,
+            )  # fmt: skip
+        self.a_todos(semestre=ciclo)
+        self.dias(10)
+        fichas = adeudos.fichas_de_la_cuota(self.escolar, carrera, todas=False)
+        pagina = "https://alumnos.fime-ficticia.edu.mx/avisar"
+        hoja = hojas_de_fichas(carrera, fichas, pagina)
+        self.assertEqual(hoja.count(b"/Type /Page\n"), 1)
+
+    def test_si_se_dan_mas_dias_la_ficha_que_ya_tienen_tambien_dura_mas(self):
+        ciclo = semestre_de(timezone.localdate())
+        self.a_todos(semestre=ciclo)
+        self.cargar("25059813", concepto=self.quinta, semestre=ciclo)
+        self.dias(10)
+        sola, con_quinta = (
+            self.hacer_ficha(matricula=m).data["id"] for m in ("25059812", "25059813")
+        )
+
+        def dias_que_quedan(ficha):
+            vence = Ficha.objects.get(pk=ficha).vence
+            return (timezone.localdate(vence) - timezone.localdate()).days
+
+        self.dias(20)
+        self.assertEqual([*map(dias_que_quedan, (sola, con_quinta))], [20, 20])
+        self.dias(5)  # con menos, la hoja que ya se entregó vale lo que dice
+        self.assertEqual(dias_que_quedan(sola), 20)
+        Ficha.objects.update(vence=timezone.now() - timedelta(days=2))
+        self.dias(30)  # la vencida vuelve a servir, si solo cobra la cuota
+        self.assertEqual([*map(dias_que_quedan, (sola, con_quinta))], [30, -2])
 
     def test_si_la_cuota_sube_lo_que_ya_se_debia_vale_igual(self):
         self.a_todos()

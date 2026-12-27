@@ -10,10 +10,12 @@ import type { Adeudo, Concepto, Cuenta, CuentaDetalle, Pagina, ResumenAdeudos } 
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import CargarExcel from '../components/CargarExcel'
+import HojasPorCarrera from '../components/HojasPorCarrera'
+import type { DeCarrera } from '../components/HojasPorCarrera'
 import Paginacion from '../components/Paginacion'
 import QueSePaga from '../components/QueSePaga'
 import { useAvisar } from '../components/administracion/contextoAvisos'
-import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
+import { Campo, Casilla, MarcoDeFormulario } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
 import { ponePrecios } from '../modulos'
 import { soloDia } from '../utils/fecha'
@@ -52,7 +54,9 @@ export default function Adeudos() {
   const [cobro, setCobro] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [pagina, setPagina] = useState(1)
-  const [abierto, setAbierto] = useState<'varios' | 'revisar' | 'quitar' | 'plazo' | null>(null)
+  const [abierto, setAbierto] = useState<
+    'varios' | 'fichas' | 'revisar' | 'quitar' | 'plazo' | null
+  >(null)
   const [sinCobrar, setSinCobrar] = useState<(typeof CAMBIOS)[number] | null>(null)
   const [propuesta, setPropuesta] = useState({ concepto: '', matriculas: '' })
   const carga = perfil?.es_admin || perfil?.permisos?.carga_adeudos === true
@@ -156,6 +160,13 @@ export default function Adeudos() {
           ) : (
             'Lo pone el secretario administrativo.'
           )}
+        </p>
+      )}
+      {carga && r?.cuota && r.cuota.dias_para_pagar !== null && (
+        <p>
+          <button className="btn secundario" onClick={() => setAbierto('fichas')}>
+            Imprimir las fichas de una carrera
+          </button>
         </p>
       )}
       {carga && r && r.ya_no_son_alumnos > 0 && (
@@ -332,6 +343,9 @@ export default function Adeudos() {
           }}
           onCancelar={() => setAbierto(null)}
         />
+      )}
+      {abierto === 'fichas' && r?.cuota && (
+        <FichasPorCarrera cuota={r.cuota.nombre} onCerrar={() => setAbierto(null)} />
       )}
       {abierto === 'plazo' && r?.cuota && (
         <PonerPlazo
@@ -606,6 +620,52 @@ function CobrarAVarios({
 const enAlumnos = (n: number) => (n === 1 ? '1 alumno' : `${n} alumnos`)
 const enDias = (n: number) => (n === 1 ? '1 día' : `${n} días`)
 
+interface CarreraConFichas extends DeCarrera {
+  /** De los que no han pagado, los que ya tienen su ficha. */
+  con_ficha: number
+}
+
+/** La ficha de la cuota de todos los de una carrera, para repartirlas. */
+function FichasPorCarrera({ cuota, onCerrar }: { cuota: string; onCerrar: () => void }) {
+  const [todas, setTodas] = useState(false)
+  const cuantos = (c: CarreraConFichas) => c.faltan - (todas ? 0 : c.con_ficha)
+  return (
+    <HojasPorCarrera<CarreraConFichas>
+      titulo="Fichas de una carrera"
+      ruta="/pagos/adeudos/fichas/"
+      boton="Hacer las fichas"
+      opcion={(c) =>
+        `${c.carrera}: ${c.faltan - c.con_ficha} sin ficha, ${c.con_ficha} ya la tienen`
+      }
+      cuantos={cuantos}
+      cuerpo={{ todas }}
+      sobre={(c) => (
+        <>
+          {c.con_ficha > 0 && (
+            <Casilla
+              etiqueta="Imprimir también las de quien ya la tiene: sale la misma"
+              marcada={todas}
+              onCambio={setTodas}
+            />
+          )}
+          <p className="aviso" role="status">
+            {cuantos(c) > 0
+              ? `Van a salir ${cuantos(c) === 1 ? '1 ficha' : `${cuantos(c)} fichas`}, ocho por hoja.`
+              : 'Todos los que faltan de pagar ya tienen su ficha.'}
+          </p>
+        </>
+      )}
+      nadie="Nadie tiene la cuota por pagar dentro de su plazo. Si ya se acabó, dales más días."
+      onCerrar={onCerrar}
+    >
+      <p>
+        Una por alumno para pagar «{cuota}», con la cuenta, su último día y cómo avisar que ya pagó.
+        Salen por semestre, para recortarlas y repartirlas.
+      </p>
+    </HojasPorCarrera>
+  )
+}
+
 function PonerPlazo({ dias, onHecho, onCancelar }: EnVarios & { dias: number | null }) {
   const [valor, setValor] = useState(String(dias ?? ''))
   const [errores, setErrores] = useState(SIN_ERRORES)
@@ -633,7 +693,7 @@ function PonerPlazo({ dias, onHecho, onCancelar }: EnVarios & { dias: number | n
     >
       <Campo
         etiqueta="Días para pagarla"
-        ayuda="Se cuentan desde que se le carga a cada quien, con sábados y domingos. Vale también para la que ya se les cargó: si los subes, les das más tiempo. Lo que deben de ciclos pasados no tiene plazo."
+        ayuda="Se cuentan desde que se le carga a cada quien, con sábados y domingos. Vale también para la que ya se les cargó: si los subes, les das más tiempo y las fichas que ya tienen siguen sirviendo. Lo que deben de ciclos pasados no tiene plazo."
         error={errores.campos.dias}
       >
         <input

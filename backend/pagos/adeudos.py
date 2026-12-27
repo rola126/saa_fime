@@ -486,6 +486,64 @@ def hacer_ficha(
     return ficha
 
 
+def cuotas_en_plazo() -> list[Adeudo]:
+    """Las de los activos que se pueden pagar a tiempo y nadie ha avisado que pagó."""
+    hoy = timezone.localdate()
+    cuotas = (
+        Adeudo.objects.por_cobrar()
+        .filter(
+            concepto__cada_ciclo=True,
+            semestre__gte=semestre_de(hoy),
+            alumno__estado=Alumno.Estado.ACTIVO,
+        )
+        .select_related("alumno", "concepto")
+        .prefetch_related("renglones__ficha__pagos")
+        .order_by("alumno__semestre", "alumno__nombre", "pk")
+    )
+    return [a for a in cuotas if a.limite and a.limite >= hoy and _sin_pagar(a)]
+
+
+def fichas_por_carrera() -> list[dict]:
+    """Cuántos faltan de pagar su cuota en cada una, y cuántos ya tienen su ficha."""
+    cuantos = defaultdict(lambda: [0, 0])
+    for a in cuotas_en_plazo():
+        cuantos[a.alumno.carrera][0] += 1
+        cuantos[a.alumno.carrera][1] += a.ficha is not None
+    return [
+        {"carrera": carrera, "faltan": faltan, "con_ficha": con_ficha}
+        for carrera, (faltan, con_ficha) in sorted(cuantos.items())
+    ]
+
+
+@transaction.atomic
+def fichas_de_la_cuota(usuario, carrera: str, *, todas: bool) -> list[Ficha]:
+    """Se la hace a quien no la tiene; con ``todas``, también da la que ya tenían."""
+    return [
+        a.ficha or hacer_ficha(a.alumno, [a.pk], usuario)
+        for a in cuotas_en_plazo()
+        if a.alumno.carrera == carrera and (todas or not a.ficha)
+    ]
+
+
+@transaction.atomic
+def poner_plazo(dias: int) -> None:
+    """Vale también para la cuota ya cargada y, si son más días, para su ficha."""
+    Concepto.objects.filter(cada_ciclo=True).update(dias_para_pagar=dias)
+    duran_mas = []
+    for a in cuotas_en_plazo():
+        # La que ya venció vuelve a servir: es la hoja que el alumno tiene en la mano.
+        vencidas = (
+            r.ficha
+            for r in reversed(a.renglones.all())
+            if r.ficha.situacion == "vencida" and r.ficha.monto == a.monto
+        )
+        ficha = a.ficha or next(vencidas, None)
+        if ficha and ficha.vence < fin_de(a.limite):
+            ficha.vence = fin_de(a.limite)
+            duran_mas.append(ficha)
+    Ficha.objects.bulk_update(duran_mas, ["vence"])
+
+
 def revisar(usuario, alumnos) -> int:
     """Lo que debían de antes ya está cargado: los que no tienen nada, no debían."""
     faltan = alumnos.filter(cuenta_revisada=None)

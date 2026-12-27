@@ -351,6 +351,18 @@ class PlazoSerializer(serializers.Serializer):
     dias = serializers.IntegerField(min_value=0, max_value=180)
 
 
+class CarreraSerializer(serializers.Serializer):
+    """De qué carrera se sacan las hojas."""
+
+    carrera = serializers.CharField(max_length=200)
+
+
+class FichasSerializer(CarreraSerializer):
+    """Y si salen también las de quien ya tiene la suya."""
+
+    todas = serializers.BooleanField(default=False)
+
+
 class QuitarSerializer(serializers.Serializer):
     """Por qué no lo debía."""
 

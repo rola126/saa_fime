@@ -546,6 +546,10 @@ La **cuota interna** es el concepto marcado «Todos la pagan cada ciclo»:
 - **Tienen unos días para pagarla**, desde que se le carga a cada quien. Los pone el secretario administrativo en Adeudos (permiso
   `pone_plazo`) y puede cambiarlos cuando quiera: vale también para la ya cargada. Mientras nadie los ponga, la del ciclo en curso no
   estorba; la de ciclos pasados, siempre. El alumno ve en su página hasta qué día puede pagarla, y su ficha sirve todo ese plazo.
+  Si se dan más días, también dura más la ficha que ya tiene, aunque hubiera vencido.
+- **Las fichas de toda una carrera**, para no hacerlas de una en una: «Imprimir las fichas de una carrera» da un PDF con la de cada
+  alumno que falta de pagar, por semestre y ocho por hoja, con la cuenta, su último día y el código para avisar. Sale cuando ya hay
+  plazo. A nadie se le hace otra: quien ya tiene la suya no sale, a menos que se pida, y entonces es la misma.
 - **Pasado el plazo no se les da otro servicio** hasta que caja valide el pago, igual que con una constancia: ni un documento en Trámites, ni una ficha suelta, ni pedir en su página. Pagar lo
   que deben sí pueden, y también lo que ya se les había hecho. Con el módulo de Pagos apagado no estorba.
 - Si al actualizar el padrón alguien deja de estar activo, Adeudos avisa y con un botón se les quita la cuota del ciclo que ya no
@@ -828,6 +832,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/pagos/adeudos/`, `POST …/{id}/cancelar/` | **Quien carga adeudos**: `matricula`, `concepto`, `semestre` (`2027-1`), `detalle` y `monto` opcional; quitarlo, con su `motivo` (uno de tres) |
 | `POST /api/pagos/adeudos/{id}/condonar/` | **Solo admin**: se le perdona, con `motivo` |
 | `POST /api/pagos/adeudos/plazo/` | **Quien pone el plazo** (el secretario administrativo): los `dias` para pagar la cuota, de 0 a 180 |
+| `GET/POST /api/pagos/adeudos/fichas/` | **Quien carga adeudos** (verlo, todos): por carrera, cuántos faltan de pagar la cuota en su plazo y cuántos ya tienen ficha; con POST (`carrera`, y `todas` para reimprimir), el PDF para repartirlas |
 | `POST /api/pagos/adeudos/ya-no-son-alumnos/` | **Quien carga adeudos**: quita la cuota del ciclo que ya no van a cursar los que el padrón no tiene activos |
 | `POST /api/pagos/adeudos/no-les-toca/{baja\|reingreso}/` | **Quien carga adeudos**: a esos alumnos (`matriculas`) no se les cobra la baja o el reingreso, y ya no se avisa |
 | `GET/POST /api/pagos/adeudos/a-todos/` | **Quien carga adeudos** (verlo, todos): a cuántos activos les falta ese `concepto` de ese `semestre`; con POST, se les carga |

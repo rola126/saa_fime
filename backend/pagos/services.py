@@ -75,7 +75,10 @@ def crear_ficha(
             nombre__iexact=cliente, defaults={"nombre": cliente}
         )
     elif not re.fullmatch(r"[0-9]{1,8}", alumno.matricula):
-        msg = "El número de ficha solo admite matrículas de hasta 8 números."
+        msg = (
+            f"La matrícula {alumno.matricula} no cabe en el número de ficha: solo "
+            "admite hasta 8 números."
+        )
         raise ValidationError({"matricula": msg})
     # Dos peticiones de la misma persona esperan su turno para contar y numerar.
     quien = alumno or tercero

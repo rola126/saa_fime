@@ -120,21 +120,26 @@ function abrir(ruta = '/adeudos', error?: { en: string; datos: object }) {
       ? conceptos
       : url.includes('resumen')
         ? resumen
-        : url.includes('vista-previa')
-          ? { alumnos: [{ matricula: '25059813', nombre: 'LUIS GIL' }], ya_estaban: 1 }
-          : url.includes('a-varios')
-            ? { nombre: 'Quinta oportunidad, enero – junio 2027, Física', nuevos: 1 }
-            : url.includes('a-todos')
-              ? url.includes('revisar')
-                ? { revisados: 2 }
-                : { nombre: 'Cuota interna, enero – junio 2027', nuevos: 1150 }
-              : url.includes('ya-no-son')
-                ? { quitados: 3 }
-                : url.endsWith('/ficha/')
-                  ? { id: 31, referencia: '270125059812015' }
-                  : url.includes('/cuentas/?')
-                    ? { count: 1, results: [ANA] }
-                    : cuenta
+        : url.includes('/fichas/')
+          ? [
+              { carrera: 'IMTC', faltan: 290, con_ficha: 290 },
+              { carrera: 'ISC', faltan: 12, con_ficha: 0 },
+            ]
+          : url.includes('vista-previa')
+            ? { alumnos: [{ matricula: '25059813', nombre: 'LUIS GIL' }], ya_estaban: 1 }
+            : url.includes('a-varios')
+              ? { nombre: 'Quinta oportunidad, enero – junio 2027, Física', nuevos: 1 }
+              : url.includes('a-todos')
+                ? url.includes('revisar')
+                  ? { revisados: 2 }
+                  : { nombre: 'Cuota interna, enero – junio 2027', nuevos: 1150 }
+                : url.includes('ya-no-son')
+                  ? { quitados: 3 }
+                  : url.endsWith('/ficha/')
+                    ? { id: 31, referencia: '270125059812015' }
+                    : url.includes('/cuentas/?')
+                      ? { count: 1, results: [ANA] }
+                      : cuenta
     return Promise.resolve(new Response(JSON.stringify(datos)))
   })
   render(
@@ -169,6 +174,38 @@ it('abre con los que deben; al buscar busca entre todos, y un cobro dice quién 
   await waitFor(() => expect(lista()).toContain('estado=&cobro=&q=luis'))
   fireEvent.click(screen.getByRole('button', { name: 'Cuota interna, enero – junio 2027' }))
   await waitFor(() => expect(lista()).toContain('estado=&cobro=2027-1%2C1&q='))
+})
+
+it('imprime las fichas de una carrera; las que ya tienen, solo si se piden', async () => {
+  vi.spyOn(window, 'open').mockReturnValue(null)
+  const crear = vi.fn(() => '#hoja')
+  Object.assign(URL, { createObjectURL: crear, revokeObjectURL: vi.fn() })
+  const boton = 'Imprimir las fichas de una carrera'
+  abrir()
+  await screen.findByText('ANA PEÑA RUIZ')
+  // sin plazo vencerían a los tres días
+  expect(screen.queryByRole('button', { name: boton })).toBeNull()
+  cleanup()
+  resumen = { ...RESUMEN, cuota: { nombre: 'Cuota interna', dias_para_pagar: 15 } }
+  abrir()
+  fireEvent.click(await screen.findByRole('button', { name: boton }))
+  const carrera = await screen.findByLabelText('Carrera')
+  const hacer = screen.getByRole('button', { name: 'Hacer las fichas' })
+  expect(hacer).toBeDisabled()
+  fireEvent.change(carrera, { target: { value: 'ISC' } })
+  expect(screen.getByText('Van a salir 12 fichas, ocho por hoja.')).toBeInTheDocument()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  fireEvent.change(carrera, { target: { value: 'IMTC' } })
+  expect(screen.getByText('Todos los que faltan de pagar ya tienen su ficha.')).toBeInTheDocument()
+  expect(hacer).toBeDisabled()
+  fireEvent.click(screen.getByRole('checkbox'))
+  expect(screen.getByText('Van a salir 290 fichas, ocho por hoja.')).toBeInTheDocument()
+  fireEvent.click(hacer)
+  await waitFor(() => expect(crear).toHaveBeenCalled())
+  expect(enviado()).toMatchObject({
+    ruta: '/adeudos/fichas/',
+    cuerpo: { carrera: 'IMTC', todas: true },
+  })
 })
 
 it('la cuota se carga a todos, después de ver a cuántos y cuánto suma', async () => {

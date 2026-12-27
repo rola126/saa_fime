@@ -25,7 +25,7 @@ from constancias.services import pdf_de
 from privacidad import services as privacidad
 
 from . import adeudos, banco, conciliacion, services
-from .ficha import cuenta_configurada, generar_ficha
+from .ficha import SIN_CUENTA, cuenta_configurada, generar_ficha
 from .models import (
     Concepto,
     Deposito,
@@ -121,7 +121,7 @@ def _hoja(ficha: Ficha, request) -> HttpResponse:
     if ficha.situacion != "por_pagar":
         motivo = "Ya no se paga con ella: venció, está pagada o ya se avisó su pago."
     elif not cuenta_configurada():
-        motivo = "Faltan los datos de la cuenta de banco. Avísale al administrador."
+        motivo = SIN_CUENTA
     if motivo:
         return Response({"detail": motivo}, status=status.HTTP_409_CONFLICT)
     respuesta = HttpResponse(

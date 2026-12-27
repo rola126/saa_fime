@@ -199,12 +199,6 @@ class DarCodigoSerializer(serializers.Serializer):
     )
 
 
-class HojasSerializer(serializers.Serializer):
-    """De qué carrera se sacan las hojas."""
-
-    carrera = serializers.CharField(max_length=200)
-
-
 def captura_de(solicitud: Solicitud) -> dict:
     """Lo que ya se sabe, en la forma en que lo recibe «Nuevo documento»."""
     alumno = solicitud.alumno

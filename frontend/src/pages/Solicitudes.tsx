@@ -3,10 +3,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
-import { abrirArchivo } from '../api/pdf'
 import type { Pagina, SolicitudEnLinea } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
+import HojasPorCarrera from '../components/HojasPorCarrera'
+import type { DeCarrera } from '../components/HojasPorCarrera'
 import Paginacion from '../components/Paginacion'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo } from '../components/administracion/Formulario'
@@ -242,41 +243,32 @@ function Rechazar({
   )
 }
 
-interface CarreraConCodigos {
-  carrera: string
+interface CarreraConCodigos extends DeCarrera {
   alumnos: number
-  /** Los que no han creado su contraseña. */
-  faltan: number
-  /** De esos, los que ya tienen un código que todavía sirve. */
+  /** De los que faltan por crear su contraseña, los que ya tienen un código que sirve. */
   con_codigo: number
 }
 
 /** Un papelito por alumno, para repartirlos sin que vayan a ventanilla. */
 function HojasDeCodigos({ onCerrar }: { onCerrar: () => void }) {
-  const {
-    datos: carreras,
-    error,
-    recargar,
-  } = useDatos<CarreraConCodigos[]>('/solicitudes/codigos/hojas/', 'No se pudo cargar la lista.')
-  const [carrera, setCarrera] = useState('')
-  const [falla, setFalla] = useState('')
-  const [enviando, setEnviando] = useState(false)
-  const elegida = carreras?.find((c) => c.carrera === carrera)
-
-  async function sacar() {
-    setEnviando(true)
-    setFalla('')
-    try {
-      await abrirArchivo('/solicitudes/codigos/hojas/', { carrera })
-      recargar()
-    } catch (e) {
-      setFalla(primerMensaje(e))
-    }
-    setEnviando(false)
-  }
-
   return (
-    <Panel titulo="Hojas de códigos" onCerrar={onCerrar}>
+    <HojasPorCarrera<CarreraConCodigos>
+      titulo="Hojas de códigos"
+      ruta="/solicitudes/codigos/hojas/"
+      boton="Sacar las hojas"
+      opcion={(c) => `${c.carrera}: faltan ${c.faltan} de ${c.alumnos}`}
+      cuantos={(c) => c.faltan}
+      sobre={(c) =>
+        c.con_codigo > 0 && (
+          <p className="aviso alerta" role="status">
+            Ya hay {c.con_codigo} con un código que todavía sirve. Si vuelves a sacar las hojas, ese
+            deja de servir y hay que darles el nuevo.
+          </p>
+        )
+      }
+      nadie="No hay alumnos activos en el padrón."
+      onCerrar={onCerrar}
+    >
       <p>
         Un papelito por alumno, con el código para crear su contraseña. Salen por semestre, solo de
         quien no la ha creado, y sirven 15 días.
@@ -285,40 +277,7 @@ function HojasDeCodigos({ onCerrar }: { onCerrar: () => void }) {
         Entrega a cada quien el suyo: con ese código se entra a su cuenta. Si guardas el archivo,
         bórralo al terminar de imprimir.
       </p>
-      {error && <p className="error">{error}</p>}
-      {carreras && (
-        <form
-          className="edicion"
-          aria-label="Hojas de códigos"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void sacar()
-          }}
-        >
-          <Campo etiqueta="Carrera" error={falla}>
-            <select value={carrera} onChange={(e) => setCarrera(e.target.value)} required>
-              <option value="">Elige una</option>
-              {carreras.map((c) => (
-                <option key={c.carrera} value={c.carrera} disabled={c.faltan === 0}>
-                  {c.carrera}: faltan {c.faltan} de {c.alumnos}
-                </option>
-              ))}
-            </select>
-          </Campo>
-          {!!elegida?.con_codigo && (
-            <p className="aviso alerta" role="status">
-              Ya hay {elegida.con_codigo} con un código que todavía sirve. Si vuelves a sacar las
-              hojas, ese deja de servir y hay que darles el nuevo.
-            </p>
-          )}
-          <div className="acciones">
-            <button className="btn" disabled={enviando || !elegida?.faltan}>
-              {enviando ? 'Un momento…' : 'Sacar las hojas'}
-            </button>
-          </div>
-        </form>
-      )}
-    </Panel>
+    </HojasPorCarrera>
   )
 }
 

@@ -118,6 +118,7 @@ export const GUIAS: Record<string, Guia> = {
     para: 'Lo que debe cada alumno de cada ciclo, y cobrárselo.',
     pasos: [
       'La cuota interna se carga sola a todos los activos al empezar enero y agosto.',
+      '«Imprimir las fichas de una carrera» saca de una vez la ficha de la cuota de cada alumno, ocho por hoja y por semestre, para recortarlas y repartirlas.',
       '«Cobrar a varios» carga lo mismo a todos o a los de una lista de matrículas, como una quinta oportunidad. Antes de guardar dice a quiénes y cuánto suma.',
       'Para uno solo, búscalo, abre su cuenta y usa «Cargarle algo».',
       'Si alguien causó baja o reingresó y no se le ha cobrado, sale un aviso. «Cobrar la baja» ya trae la lista puesta; «No le toca» quita el aviso.',
@@ -126,7 +127,8 @@ export const GUIAS: Record<string, Guia> = {
     ],
     saber: [
       'Lo que deben de antes se carga a mano o desde Excel. Al terminar, «Ya cargué a todos los que deben» pone a los demás al corriente.',
-      'Pasado el plazo, a quien deba la cuota no se le da otro servicio. Los días los pone el secretario administrativo aquí mismo.',
+      'Pasado el plazo, a quien deba la cuota no se le da otro servicio. Los días los pone el secretario administrativo aquí mismo. Si da más, las fichas que ya se repartieron siguen sirviendo.',
+      'Si llegan alumnos nuevos, vuelve a imprimir: solo salen los que no tienen ficha.',
       'Quitar es para lo que no debía. Condonar, perdonar lo que sí debe, solo lo hace el administrador.',
       'Si un precio sube, lo que ya se debía vale igual.',
     ],
@@ -435,7 +437,7 @@ export const PARA_EMPEZAR: { que: string; a: string; donde: string }[] = [
     donde: 'Conceptos y precios',
   },
   {
-    que: 'Pon los días para pagar la cuota y carga lo que deben de antes.',
+    que: 'Pon los días para pagar la cuota y carga lo que deben de antes. Ya que se cargó la del ciclo, imprime las fichas por carrera.',
     a: '/adeudos',
     donde: 'Adeudos',
   },

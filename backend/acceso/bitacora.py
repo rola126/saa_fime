@@ -134,6 +134,7 @@ SIN_ANOTAR = {
     "gestion-tipo-vista-previa-pdf",
     "gestion-alumno-padron-vista-previa",
     "adeudo-a-varios-vista-previa",
+    "adeudo-fichas",
     "admin:logout",
     "ficha-varios",
     "portal-codigo",

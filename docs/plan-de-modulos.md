@@ -85,6 +85,9 @@ qué semestre cursó y cuándo fue su última inscripción. Los activos tienen l
 **Bajas y reingresos** (27 de diciembre de 2026): el padrón ya dice quién se fue y quién volvió. Adeudos avisa a quién falta cobrárselo
 y deja la lista y el precio puestos; una persona la revisa y la carga.
 
+**Fichas por carrera** (27 de diciembre de 2026): la cuota se carga sola, pero hacer 1,200 fichas de una en una era la fila de
+enero. Salen juntas en papelitos (`backend/pagos/papelitos.py`, la misma hoja que los códigos), sin repetir la de quien ya la tiene.
+
 **Por confirmar:** si a los externos, que no tienen matrícula, también se les permite pagar en parcialidades, y si hay recargo
 por pagar tarde (hoy no).
 

@@ -50,6 +50,9 @@ SUBTITULO = ParagraphStyle(
 )
 
 
+SIN_CUENTA = "Faltan los datos de la cuenta de banco. Avísale al administrador."
+
+
 def clabe_valida(clabe: str) -> bool:
     """18 dígitos y el último, de control, correcto."""
     if not re.fullmatch(r"[0-9]{18}", clabe):
@@ -66,10 +69,16 @@ def cuenta_configurada() -> bool:
     return all(settings.CUENTA.values()) and clabe_valida(settings.CUENTA["clabe"])
 
 
+def qr_de(texto: str, lado: float) -> Image:
+    """El cuadro para escanear, para ponerlo en una hoja."""
+    imagen = io.BytesIO()
+    imagen_qr(texto).save(imagen, "PNG")
+    return Image(imagen, lado, lado)
+
+
 def _aviso(ficha: Ficha, pagina: str) -> Table:
     """El QR para avisar que ya se pagó, y cómo hacerlo sin él."""
-    qr = io.BytesIO()
-    imagen_qr(f"{pagina}/{ficha.codigo}").save(qr, "PNG")
+    qr = qr_de(f"{pagina}/{ficha.codigo}", 3 * cm)
     texto = [
         Paragraph("Cuando ya hayas pagado, avísanos", SUBTITULO),
         Paragraph(
@@ -82,7 +91,7 @@ def _aviso(ficha: Ficha, pagina: str) -> Table:
             TEXTO,
         ),
     ]
-    tabla = Table([[Image(qr, 3 * cm, 3 * cm), texto]], colWidths=[3.6 * cm, None])
+    tabla = Table([[qr, texto]], colWidths=[3.6 * cm, None])
     tabla.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
     return tabla
 
