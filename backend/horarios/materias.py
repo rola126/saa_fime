@@ -3,6 +3,8 @@
 Sirve el machote de aquí y también el «Formato de plan de estudios» que ya usa la
 Facultad: los títulos se buscan por su nombre, porque arriba traen datos de la carrera.
 Subirlo agrega las nuevas y actualiza las que ya están (por su clave); no borra ninguna.
+Las optativas se dicen en «Observaciones», que ese formato ya trae: el Excel las marca,
+pero no las desmarca, porque lo normal es que esa columna venga vacía.
 """
 
 from django.db import transaction
@@ -25,7 +27,9 @@ COLUMNAS = (
     ("HT", "horas_teoria", 8, "0"),
     ("HP", "horas_practica", 8, "0"),
     ("Semestre", "semestre", 12, "0"),
+    ("Observaciones", "observaciones", 24, "General"),
 )
+_CAMPOS = ("nombre", "horas_teoria", "horas_practica", "semestre", "optativa")
 _ENCABEZADO_EN = 30  # antes vienen los datos de la carrera
 
 
@@ -37,11 +41,15 @@ def _filas(contenido: bytes) -> tuple[list[list], int, dict[str, int]]:
         msg = "No se pudo leer el archivo: súbelo en Excel (.xlsx o .xls)."
         raise MachoteInvalidoError([msg]) from error
     buscados = {_sin_acentos(titulo): campo for titulo, campo, *_ in COLUMNAS}
+    opcional = {_sin_acentos("Observaciones")}
     for numero, fila in enumerate(filas[:_ENCABEZADO_EN]):
         titulos = [_sin_acentos(_texto(c)) for c in fila]
-        if all(b in titulos for b in buscados):
-            return filas, numero, {c: titulos.index(b) for b, c in buscados.items()}
-    titulos = ", ".join(titulo for titulo, *_ in COLUMNAS)
+        if all(b in titulos for b in buscados.keys() - opcional):
+            columnas = {
+                c: titulos.index(b) for b, c in buscados.items() if b in titulos
+            }
+            return filas, numero, columnas
+    titulos = ", ".join(titulo for titulo, *_ in COLUMNAS[:-1])
     msg = f"No encontré los títulos de las columnas: {titulos}. Usa el machote."
     raise MachoteInvalidoError([msg])
 
@@ -76,7 +84,7 @@ def _leer(contenido: bytes, plan: PlanEstudios) -> dict[str, dict]:
     leidas, errores = {}, []
     for numero, fila in enumerate(filas[titulos + 1 :], start=titulos + 2):
         crudo = {c: fila[i] if i < len(fila) else None for c, i in columnas.items()}
-        if not any(_texto(v) for v in crudo.values()):
+        if not any(_texto(v) for c, v in crudo.items() if c != "observaciones"):
             continue
         clave, nombre = _texto(crudo["clave"]).upper(), _texto(crudo["nombre"])
         teoria = _entero(crudo["horas_teoria"], 0, HORAS_MAXIMAS)
@@ -101,6 +109,8 @@ def _leer(contenido: bytes, plan: PlanEstudios) -> dict[str, dict]:
             "horas_practica": practica,
             "semestre": semestre,
         }
+        if _sin_acentos(_texto(crudo.get("observaciones"))).startswith("OPTATIVA"):
+            leidas[clave]["optativa"] = True
     if errores:
         raise MachoteInvalidoError(recortar(errores))
     if not leidas:
@@ -124,7 +134,7 @@ def cargar(contenido: bytes, plan: PlanEstudios) -> dict[str, int]:
         if cambios:
             cambiadas.append(ya[clave])
     Materia.objects.bulk_create(nuevas)
-    Materia.objects.bulk_update(cambiadas, [c for _, c, *_ in COLUMNAS[1:]])
+    Materia.objects.bulk_update(cambiadas, _CAMPOS)
     return {
         "nuevos": len(nuevas),
         "actualizados": len(cambiadas),

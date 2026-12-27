@@ -1148,6 +1148,7 @@ export interface Materia {
   horas_practica: number
   /** A la semana, de teoría y de práctica. */
   horas: number
+  optativa: boolean
 }
 
 /** Un semestre escolar: «2027-1» es «Enero – junio 2027». */

@@ -3,14 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
-import type { Carrera, Docente, GrupoDetalle, GrupoEscolar } from '../api/types'
+import type { Carrera, Docente, GrupoDetalle, GrupoEscolar, Materia } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useSemestre } from '../api/useSemestre'
 import { useAuth } from '../auth/AuthContext'
 import ElegirPlan from '../components/ElegirPlan'
 import ElegirSemestre from '../components/ElegirSemestre'
 import { useAvisar } from '../components/administracion/contextoAvisos'
-import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
+import { Campo, Casilla, MarcoDeFormulario } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
 
 /** Los grupos del semestre y quién da cada materia; `/grupos/nuevo` y `/grupos/:id`. */
@@ -38,7 +38,7 @@ export default function GruposEscolares() {
         <h1>Grupos</h1>
         {arma && (
           <Link className="btn" to="/grupos/nuevo">
-            Abrir un grupo
+            Abrir grupos
           </Link>
         )}
       </div>
@@ -72,12 +72,17 @@ export default function GruposEscolares() {
         <p className="vacio">Todavía no hay grupos abiertos en este semestre.</p>
       )}
       {id === 'nuevo' && arma && semestre.periodo && (
-        <FormGrupo
+        <FormGrupos
           periodo={semestre.periodo}
-          onGuardado={(g) => {
-            avisar(`Se abrió ${g.texto}.`)
+          abiertos={datos ?? []}
+          onGuardado={(nuevos) => {
+            avisar(
+              nuevos.length === 1
+                ? `Se abrió ${nuevos[0].texto}.`
+                : `Se abrieron ${nuevos.length} grupos.`,
+            )
             actualizar()
-            void navegar(`/grupos/${g.id}`)
+            void navegar(nuevos.length === 1 ? `/grupos/${nuevos[0].id}` : '/grupos')
           }}
           onCancelar={cerrar}
         />
@@ -100,72 +105,133 @@ export default function GruposEscolares() {
   )
 }
 
-interface FormGrupoProps {
+interface FormGruposProps {
   periodo: string
-  onGuardado: (grupo: GrupoEscolar) => void
+  abiertos: GrupoEscolar[]
+  onGuardado: (grupos: Pick<GrupoEscolar, 'id' | 'texto'>[]) => void
   onCancelar: () => void
 }
 
-function FormGrupo({ periodo, onGuardado, onCancelar }: FormGrupoProps) {
-  const [datos, setDatos] = useState({ plan: '', semestre: '', nombre: '' })
+/** «A, B» son dos grupos. */
+const separar = (texto = '') =>
+  texto
+    .split(',')
+    .map((n) => n.trim())
+    .filter(Boolean)
+
+/** Los grupos de toda la carrera: cuáles hay en cada semestre y qué optativas llevan. */
+function FormGrupos({ periodo, abiertos, onGuardado, onCancelar }: FormGruposProps) {
+  const [plan, setPlan] = useState('')
+  const [nombres, setNombres] = useState<Record<number, string>>({})
+  const [optativas, setOptativas] = useState<number[]>([])
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
   const [guardando, setGuardando] = useState(false)
-  const { datos: carreras, error } = useDatos<Carrera[]>(
-    '/carreras/',
-    'No se pudieron cargar las carreras.',
+  const carreras = useDatos<Carrera[]>('/carreras/', 'No se pudieron cargar las carreras.')
+  const materias = useDatos<Materia[]>(
+    plan ? `/horarios/materias/?plan=${plan}` : null,
+    'No se pudieron cargar las materias.',
   )
-  const poner = (cambio: Partial<typeof datos>) => setDatos({ ...datos, ...cambio })
-  const plan = carreras?.flatMap((c) => c.planes).find((p) => String(p.id) === datos.plan)
+  // Al cambiar de plan se conservan un momento las del anterior: no se muestran.
+  const suyas = materias.datos?.filter((m) => String(m.plan) === plan) ?? []
+  const semestres = [...new Set(suyas.map((m) => m.semestre))]
+  const porAbrir = semestres.filter((s) => separar(nombres[s]).length > 0)
 
   async function guardar() {
+    if (porAbrir.length === 0) {
+      setErrores({ general: 'Escribe qué grupos hay en algún semestre.', campos: {} })
+      return
+    }
     setGuardando(true)
     try {
-      onGuardado(await api.post<GrupoEscolar>('/horarios/grupos/', { ...datos, periodo }))
+      const cuerpo = {
+        periodo,
+        plan,
+        semestres: porAbrir.map((s) => ({
+          semestre: s,
+          nombres: separar(nombres[s]),
+          optativas: suyas
+            .filter((m) => m.semestre === s && optativas.includes(m.id))
+            .map((m) => m.id),
+        })),
+      }
+      onGuardado(await api.post('/horarios/grupos/', cuerpo))
     } catch (e) {
-      setErrores(erroresDeFormulario(e))
+      const nuevos = erroresDeFormulario(e)
+      setErrores({ ...nuevos, general: nuevos.general || nuevos.campos.semestres })
       setGuardando(false)
     }
   }
 
   return (
     <MarcoDeFormulario
-      titulo="Abrir un grupo"
+      titulo="Abrir grupos"
       onSubmit={() => void guardar()}
       onCancelar={onCancelar}
       guardando={guardando}
-      general={errores.general || error}
+      general={errores.general || carreras.error || materias.error}
     >
       <Campo etiqueta="Carrera y plan" error={errores.campos.plan}>
         <ElegirPlan
-          carreras={carreras ?? []}
-          valor={datos.plan}
-          onCambio={(p) => poner({ plan: p, semestre: '' })}
+          carreras={carreras.datos ?? []}
+          valor={plan}
+          onCambio={(p) => {
+            setPlan(p)
+            setNombres({})
+            setOptativas([])
+          }}
         />
       </Campo>
-      <Campo etiqueta="Semestre" error={errores.campos.semestre}>
-        <select
-          value={datos.semestre}
-          onChange={(e) => poner({ semestre: e.target.value })}
-          disabled={!plan}
-          required
-        >
-          <option value="">Elige un semestre</option>
-          {Array.from({ length: plan?.duracion_semestres ?? 0 }, (_, i) => (
-            <option key={i} value={i + 1}>
-              {i + 1}.º
-            </option>
-          ))}
-        </select>
-      </Campo>
-      <Campo etiqueta="Grupo" error={errores.campos.nombre}>
-        <input
-          value={datos.nombre}
-          maxLength={20}
-          placeholder="Ej. A"
-          onChange={(e) => poner({ nombre: e.target.value })}
-          required
-        />
-      </Campo>
+      {semestres.length > 0 && (
+        <p className="ayuda">
+          Escribe los grupos que hay en cada semestre, separados por comas. Cada uno se abre ya con
+          sus materias.
+        </p>
+      )}
+      {plan && materias.datos && suyas.length === 0 && (
+        <p className="ayuda">
+          Este plan todavía no tiene materias: <Link to="/materias">cárgalas primero</Link>.
+        </p>
+      )}
+      {semestres.map((s) => {
+        const deEste = suyas.filter((m) => m.semestre === s)
+        const aElegir = deEste.filter((m) => m.optativa)
+        const fijas = deEste.length - aElegir.length
+        const ya = abiertos
+          .filter((g) => String(g.plan) === plan && g.semestre === s)
+          .map((g) => g.nombre)
+        return (
+          <div key={s} className="edicion-campos">
+            <Campo
+              etiqueta={`${s}.º semestre`}
+              ayuda={`${fijas} ${fijas === 1 ? 'materia' : 'materias'}${
+                ya.length ? `. Ya abiertos: ${ya.join(', ')}` : ''
+              }`}
+            >
+              <input
+                value={nombres[s] ?? ''}
+                placeholder="Ej. A, B"
+                autoComplete="off"
+                onChange={(e) => setNombres({ ...nombres, [s]: e.target.value })}
+              />
+            </Campo>
+            {porAbrir.includes(s) && aElegir.length > 0 && (
+              <div className="sangria" role="group" aria-label={`Optativas de ${s}.º semestre`}>
+                <strong>¿Qué optativas llevan?</strong>
+                {aElegir.map((m) => (
+                  <Casilla
+                    key={m.id}
+                    etiqueta={`${m.nombre} (${m.horas} h)`}
+                    marcada={optativas.includes(m.id)}
+                    onCambio={(si) =>
+                      setOptativas(si ? [...optativas, m.id] : optativas.filter((o) => o !== m.id))
+                    }
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
     </MarcoDeFormulario>
   )
 }
@@ -211,6 +277,14 @@ function Ficha({ id, arma, onCambio, onQuitado, onCerrar }: FichaProps) {
       const nuevo = await api.post<GrupoDetalle>(`/horarios/grupos/${id}/asignar/`, cuerpo)
       modificar(() => nuevo)
       docentes.recargar()
+      onCambio()
+    })
+
+  const llevar = (materia: number, lleva: boolean) =>
+    hacer(async () => {
+      const ruta = `/horarios/grupos/${id}/llevar/`
+      const nuevo = await api.post<GrupoDetalle>(ruta, { materia, lleva })
+      modificar(() => nuevo)
       onCambio()
     })
 
@@ -272,6 +346,7 @@ function Ficha({ id, arma, onCambio, onQuitado, onCerrar }: FichaProps) {
               No hay a quién elegir: el administrador carga a los docentes en Personas, Empleados.
             </p>
           )}
+          {arma && <CambiarMaterias grupo={g} guardando={guardando} onLlevar={llevar} />}
           {arma && g.con_docente === 0 && (
             <div className="acciones">
               <button
@@ -286,5 +361,44 @@ function Ficha({ id, arma, onCambio, onQuitado, onCerrar }: FichaProps) {
         </>
       )}
     </Panel>
+  )
+}
+
+interface CambiarMateriasProps {
+  grupo: GrupoDetalle
+  guardando: boolean
+  onLlevar: (materia: number, lleva: boolean) => Promise<void>
+}
+
+/** Las de su semestre y las optativas de su plan; se quita la que nadie da todavía. */
+function CambiarMaterias({ grupo, guardando, onLlevar }: CambiarMateriasProps) {
+  const [abierto, setAbierto] = useState(false)
+  const { datos, error } = useDatos<Materia[]>(
+    abierto ? `/horarios/materias/?plan=${grupo.plan}` : null,
+    'No se pudieron cargar las materias.',
+  )
+  const clase = (m: Materia) => grupo.clases.find((c) => c.materia.id === m.id)
+  const opciones = datos?.filter((m) => m.semestre === grupo.semestre || m.optativa || clase(m))
+  return (
+    <details onToggle={(e) => setAbierto(e.currentTarget.open)}>
+      <summary>Cambiar las materias que lleva</summary>
+      <p className="ayuda">Se guarda solo. Para quitar una que ya tiene docente, déjala sin él.</p>
+      {error && <p className="error">{error}</p>}
+      {opciones?.map((m) => (
+        <Casilla
+          key={m.id}
+          etiqueta={m.nombre}
+          ayuda={[
+            m.optativa && 'Optativa',
+            m.semestre !== grupo.semestre && `De ${m.semestre}.º semestre`,
+          ]
+            .filter(Boolean)
+            .join('. ')}
+          marcada={Boolean(clase(m))}
+          deshabilitada={guardando || Boolean(clase(m)?.docente)}
+          onCambio={(si) => void onLlevar(m.id, si)}
+        />
+      ))}
+    </details>
   )
 }

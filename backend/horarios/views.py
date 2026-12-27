@@ -1,10 +1,10 @@
 """API de materias y horarios (prefijo ``/api/horarios/``)."""
 
-from django.db.models import Count, F, OuterRef, ProtectedError, Q, Subquery
-from django.db.models.functions import Coalesce
+from django.db import transaction
+from django.db.models import Count, ProtectedError
 from django.http import HttpResponse
 from django.utils import timezone
-from rest_framework import mixins, serializers, viewsets
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import SAFE_METHODS, IsAuthenticated
@@ -17,9 +17,11 @@ from constancias.models import Empleado, permisos_de
 from . import materias
 from .models import Clase, Grupo, Materia, semestre_de, siguiente, texto_de
 from .serializers import (
+    AbrirSerializer,
     AsignarSerializer,
     CargaSerializer,
     GrupoSerializer,
+    LlevarSerializer,
     MateriaSerializer,
 )
 
@@ -65,7 +67,7 @@ class MateriaViewSet(
     pagination_class = None
     lookup_value_regex = r"\d+"
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
-    en_uso = "Ya tiene docente en un grupo: no se puede quitar."
+    en_uso = "Ya la lleva un grupo: no se puede quitar."
 
     def get_queryset(self):
         """En la lista, las del plan que se pide."""
@@ -124,11 +126,10 @@ class PeriodosView(APIView):
 class GrupoViewSet(
     _SeQuitaSiNoSeUsa,
     mixins.ListModelMixin,
-    mixins.CreateModelMixin,
     mixins.RetrieveModelMixin,
     viewsets.GenericViewSet,
 ):
-    """Los grupos de un semestre y quién da cada materia."""
+    """Los grupos de un semestre, las materias que llevan y quién da cada una."""
 
     permission_classes = [ArmaHorarios]
     serializer_class = GrupoSerializer
@@ -138,71 +139,79 @@ class GrupoViewSet(
 
     def get_queryset(self):
         """Cada uno con cuántas materias lleva y cuántas ya tienen docente."""
-        suyas = (
-            Materia.objects.filter(plan=OuterRef("plan"), semestre=OuterRef("semestre"))
-            .order_by()
-            .values("plan")
-            .annotate(n=Count("pk"))
-            .values("n")
-        )
         qs = (
             Grupo.objects.select_related("plan__carrera")
-            .annotate(
-                materias=Coalesce(Subquery(suyas), 0),
-                con_docente=Count(
-                    "clases", filter=Q(clases__materia__semestre=F("semestre"))
-                ),
-            )
+            .annotate(materias=Count("clases"), con_docente=Count("clases__docente"))
             .order_by(*Grupo._meta.ordering)
         )
         if self.action != "list":
             return qs
         return qs.filter(periodo=self.request.query_params.get("periodo", ""))
 
+    def create(self, request):
+        """Abre los grupos de una carrera; devuelve cuáles fueron."""
+        entrada = AbrirSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        grupos = entrada.save()
+        return Response(
+            [{"id": g.pk, "texto": str(g)} for g in grupos],
+            status=status.HTTP_201_CREATED,
+        )
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        """Con sus materias, si nadie las da todavía."""
+        instance.clases.filter(docente=None).delete()
+        super().perform_destroy(instance)
+
     def retrieve(self, request, pk=None):
         """El grupo con sus materias, cada una con su docente o sin él."""
         grupo = self.get_object()
-        clases = {
-            c.materia_id: c for c in grupo.clases.select_related("materia", "docente")
-        }
-        lleva = Materia.objects.filter(plan=grupo.plan, semestre=grupo.semestre)
-        # Si a una materia le cambian el semestre, quien ya la da la sigue dando.
-        todas = {m.pk: m for m in [*lleva, *(c.materia for c in clases.values())]}
+        clases = grupo.clases.select_related("materia", "docente")
         return Response(
             {
                 **self.get_serializer(grupo).data,
                 "clases": [
                     {
-                        "materia": MateriaSerializer(m).data,
-                        "docente": clases[pk].docente_id if pk in clases else None,
-                        "docente_nombre": (
-                            clases[pk].docente.nombre if pk in clases else ""
-                        ),
+                        "materia": MateriaSerializer(c.materia).data,
+                        "docente": c.docente_id,
+                        "docente_nombre": c.docente.nombre if c.docente else "",
                     }
-                    for pk, m in todas.items()
+                    for c in clases
                 ],
             }
         )
 
     @action(detail=True, methods=["post"])
     def asignar(self, request, pk=None):
-        """Pone o quita a quien da una materia."""
-        grupo = self.get_object()
+        """Pone o quita a quien da una de sus materias."""
         entrada = AsignarSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
-        materia, docente = (entrada.validated_data[c] for c in ("materia", "docente"))
-        if docente is None:
-            grupo.clases.filter(materia=materia).delete()
-        elif (materia.plan_id, materia.semestre) != (
-            grupo.plan_id,
-            grupo.semestre,
-        ) and not grupo.clases.filter(materia=materia).exists():
-            msg = "Esa materia no es de este grupo."
+        clases = self.get_object().clases.filter(
+            materia=entrada.validated_data["materia"]
+        )
+        if not clases.update(docente=entrada.validated_data["docente"]):
+            msg = "El grupo no lleva esa materia."
+            raise serializers.ValidationError({"materia": msg})
+        return self.retrieve(request, pk)
+
+    @action(detail=True, methods=["post"])
+    def llevar(self, request, pk=None):
+        """Agrega o quita una materia: una optativa, o una que no se va a dar."""
+        grupo = self.get_object()
+        entrada = LlevarSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        materia = entrada.validated_data["materia"]
+        if not entrada.validated_data["lleva"]:
+            grupo.clases.filter(materia=materia, docente=None).delete()
+            if grupo.clases.filter(materia=materia).exists():
+                msg = "Primero quítale a su docente."
+                raise serializers.ValidationError({"materia": msg})
+        elif materia.plan_id != grupo.plan_id:
+            msg = "Esa materia es de otro plan."
             raise serializers.ValidationError({"materia": msg})
         else:
-            Clase.objects.update_or_create(
-                grupo=grupo, materia=materia, defaults={"docente": docente}
-            )
+            Clase.objects.get_or_create(grupo=grupo, materia=materia)
         return self.retrieve(request, pk)
 
 
@@ -214,7 +223,10 @@ class DocentesView(APIView):
     def get(self, request):
         """Todos los empleados: el padrón no dice quiénes son docentes."""
         clases = (
-            Clase.objects.filter(grupo__periodo=request.query_params.get("periodo", ""))
+            Clase.objects.filter(
+                docente__isnull=False,
+                grupo__periodo=request.query_params.get("periodo", ""),
+            )
             .select_related("materia", "grupo__plan__carrera")
             .order_by(*(f"grupo__{c}" for c in Grupo._meta.ordering), "materia__clave")
         )

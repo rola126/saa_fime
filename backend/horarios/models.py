@@ -8,6 +8,7 @@ from django.db import models
 from constancias.models import Empleado, PlanEstudios
 from constancias.periodos import ULTIMO_MES_ENERO_JUNIO
 
+PERIODO = r"^20\d{2}-[12]$"
 HORAS_MAXIMAS = 20  # a la semana, de teoría o de práctica
 
 
@@ -41,6 +42,7 @@ class Materia(models.Model):
     horas_practica = models.PositiveSmallIntegerField(
         "horas de práctica (HP)", default=0
     )
+    optativa = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["semestre", "clave"]
@@ -60,11 +62,9 @@ class Materia(models.Model):
 
 
 class Grupo(models.Model):
-    """Un grupo de un semestre: lleva las materias de ese semestre de su plan."""
+    """Un grupo de un semestre; las materias que lleva son sus clases."""
 
-    periodo = models.CharField(
-        max_length=6, validators=[RegexValidator(r"^20\d{2}-[12]$")]
-    )
+    periodo = models.CharField(max_length=6, validators=[RegexValidator(PERIODO)])
     plan = models.ForeignKey(PlanEstudios, on_delete=models.PROTECT, related_name="+")
     semestre = models.PositiveSmallIntegerField()
     nombre = models.CharField(max_length=20)
@@ -84,17 +84,22 @@ class Grupo(models.Model):
 
 
 class Clase(models.Model):
-    """Quién da una materia en un grupo. Mientras nadie la dé, no existe."""
+    """Una materia que lleva un grupo, y quién la da; vacío, nadie todavía."""
 
     grupo = models.ForeignKey(Grupo, on_delete=models.PROTECT, related_name="clases")
     materia = models.ForeignKey(
         Materia, on_delete=models.PROTECT, related_name="clases"
     )
     docente = models.ForeignKey(
-        Empleado, on_delete=models.PROTECT, related_name="clases"
+        Empleado,
+        on_delete=models.PROTECT,
+        related_name="clases",
+        null=True,
+        blank=True,
     )
 
     class Meta:
+        ordering = ["materia__optativa", "materia__semestre", "materia__clave"]
         constraints = [
             models.UniqueConstraint(
                 fields=["grupo", "materia"], name="un_docente_por_materia_y_grupo"

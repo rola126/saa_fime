@@ -636,12 +636,14 @@ Llega apagado: se enciende en Módulos. Quien entra (`usa_horarios`) lo ve; lo c
 
 1. **Materias**: se elige un plan y se cargan desde Excel o a mano, con su clave, sus horas a la semana (HT de teoría, HP de
    práctica) y su semestre. Sirve el «Formato de plan de estudios» de la Facultad o el machote. La que ya está se actualiza por
-   su clave; si un renglón está mal no se carga ninguno, y no deja subir el de otro plan.
-2. **Grupos**: se abre un grupo (semestre escolar, plan, semestre y nombre) y ya trae sus materias. Se elige quién da cada una y se
-   guarda solo.
+   su clave; si un renglón está mal no se carga ninguno, y no deja subir el de otro plan. Las optativas se marcan a mano o
+   escribiendo «Optativa» en la columna Observaciones.
+2. **Grupos**: se elige la carrera y se escribe qué grupos hay en cada semestre («A, B»). Se abren todos de una vez, con sus
+   materias, y donde hay optativas pregunta cuáles llevan. Después se elige quién da cada una y se guarda solo; también se le
+   pueden cambiar las materias a un grupo.
 3. **Docentes**: qué da cada quien en el semestre y cuántas horas suma. Los docentes son los de Personas → Empleados.
 
-Una materia con docente o un grupo con docentes no se pueden quitar. El horario (días, horas y salones) todavía no está.
+Cambiar el plan no cambia los grupos ya abiertos. No se puede quitar una materia que ya lleva un grupo, ni un grupo con docentes. El horario (días, horas y salones) todavía no está.
 
 ### Padrón de estudiantes (pestaña Alumnos)
 
@@ -701,7 +703,8 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/horarios/materias/`, `PATCH/DELETE …/{id}/` | Las materias de un `plan`. Cambiarlas, como todo lo de este módulo, **quien arma horarios** |
 | `GET /api/horarios/materias/machote/`, `POST …/importar/` | El Excel vacío, y subirlo lleno (multipart: `plan` y `archivo`) |
 | `GET /api/horarios/periodos/`, `GET …/docentes/` | Los semestres (`2027-1` es enero – junio) y, de un `periodo`, lo que da cada quien |
-| `GET/POST /api/horarios/grupos/`, `GET/DELETE …/{id}/`, `POST …/{id}/asignar/` | Los grupos de un `periodo`; uno, con sus materias; y quién da una `materia`: `docente`, o nada para quitarlo |
+| `GET/POST /api/horarios/grupos/`, `GET/DELETE …/{id}/` | Los grupos de un `periodo`; uno, con sus materias; y abrir los de una carrera: `periodo`, `plan` y `semestres` (`semestre`, `nombres`, `optativas`) |
+| `POST /api/horarios/grupos/{id}/asignar/`, `…/llevar/` | Quién da una `materia` (`docente`, o nada para quitarlo), y si el grupo la `lleva` |
 | `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`, `tipo`, `documento`: su código), hacer (`tipo`: `alumno`, `exalumno` o `externo`; `matricula` o, sin ella, `cliente`: su nombre; `renglones`: cada `concepto` con su `cantidad`; y, si ya está hecho, `documento`), ver e imprimir |
 | `POST /api/pagos/fichas/{id}/avisar/` | `avisada`: el alumno dice que ya transfirió (o se quita el aviso), y `folio`: su clave de rastreo si la trae |
 | `GET/POST /api/pagos/avisos/{codigo}/` | **Sin sesión**, con el código de la ficha: en qué va, y avisar: `forma` (`spei` o `ticket`), `folio` (el del ticket o la clave de rastreo) y, con ticket, `fotos` (1 o 2). Una sola vez |

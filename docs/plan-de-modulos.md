@@ -175,23 +175,33 @@ La persona pidió no solo pasar aquí `sistema-horarios`, sino mejorarlo.
 
 | Paso | Qué | Estado |
 |---|---|---|
-| 1 | Las materias de cada plan (a mano o desde su Excel), los grupos del semestre y quién da cada materia, con las horas de cada docente | Hecho; falta el visto bueno |
-| 2 | Salones, y el horario a mano sin que choquen docente, salón ni grupo | Pendiente |
-| 3 | Que el sistema lo arme solo, corregirlo a mano y publicarlo, con su hoja por grupo, docente y salón | Pendiente |
+| 1 | Las materias de cada plan (a mano o desde su Excel), los grupos de una carrera, que se abren ya con sus materias y preguntan por las optativas, y quién da cada una, con las horas de cada docente | Hecho; falta el visto bueno |
+| 2 | Materias equivalentes: el sistema propone las que se llaman igual en otro plan y una persona lo confirma | Pendiente |
+| 3 | Salones, y el horario a mano sin que choquen docente, salón ni grupo | Pendiente |
+| 4 | Que el sistema lo arme solo, corregirlo a mano y publicarlo, con su hoja por grupo, docente y salón | Pendiente |
+| 5 | En la página de los alumnos, las materias que no se abrieron: una encuesta de quién las llevaría, y solicitarlas como intrasemestral | Pendiente |
 
-**Qué cambia respecto al otro:** allá se capturaba cada materia de cada grupo; aquí el grupo ya trae las de su semestre. Los
-docentes son los de Empleados: no hay otra lista. El Excel es el mismo «Formato de plan de estudios».
+El 2 y el 5 los pidió la persona el 26 de diciembre de 2026, «para un futuro o tener en cuenta». Las equivalentes van antes que los
+salones porque dicen qué grupos de distintas carreras podrían tomar juntos una clase. Una **intrasemestral** es una materia que no se
+ofertó y que el alumno solicita porque no se abrió. Qué se oferta ya se sabe: es lo que llevan los grupos abiertos.
+
+**Las materias a ofertar deben estar cargadas desde un principio** (lo pidió ese día). No se encontraron publicadas: falta que mande el
+Excel de cada plan, para dejarlas ya puestas, o que las suba en Materias.
+
+**Qué cambia respecto al otro:** allá se capturaba cada materia de cada grupo; aquí los grupos de una carrera se abren juntos y
+ya traen las de su semestre. Los docentes son los de Empleados: no hay otra lista. El Excel es el mismo «Formato de plan de estudios».
 
 **Notas técnicas:** el generador (`backend/app/services/optimizer.py`, con OR-Tools) ya cuida las horas de cada materia, que
 las reparta en varios días, que no choquen docente, salón ni grupo, y la disponibilidad. Se toman sus reglas, pero decide a la vez
 día, hora y salón de todo: conviene decidir primero día y hora, y luego el salón, para que no tarde tanto. No debe bloquear a los
 demás usuarios.
 
-**Límites:** un grupo lleva todas las materias de su semestre, así que las optativas salen completas. Una materia común a varias
-carreras se captura en cada plan. Los grupos se abren uno por uno; cuando haya un semestre completo convendrá copiarlo.
+**Límites:** una materia común a varias carreras se captura en cada plan. Al abrir, pregunta por las optativas de ese semestre; las
+de otro semestre se agregan después, en el grupo.
 
 **Por confirmar:** horas máximas de un docente (a la semana y por día), turnos, qué materias van en laboratorio, si se juntan
-grupos de varias carreras en una clase, y cómo se manejan las optativas.
+grupos de varias carreras en una clase; y de las intrasemestrales, quién las autoriza, si se cobran, si piden un mínimo de alumnos y si
+la Universidad ya tiene un trámite para eso.
 
 ## 5. Docentes
 

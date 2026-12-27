@@ -8,10 +8,12 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from constancias.models import Carrera, Empleado, Permisos, PlanEstudios
-from horarios.models import Clase, Grupo, Materia, semestre_de, siguiente, texto_de
+from horarios.models import Grupo, Materia, semestre_de, siguiente, texto_de
 
 RUTA = "/api/horarios/"
-TITULOS = ["Clave de materia", "Nombre de la materia", "HT", "HP", "Semestre"]
+TITULOS = [
+    "Clave de materia", "Nombre de la materia", "HT", "HP", "Semestre", "Observaciones",
+]  # fmt: skip
 PERIODO = "2027-1"
 
 
@@ -48,14 +50,20 @@ class _Base(TestCase):
             semestre=semestre,
             horas_teoria=ht,
             horas_practica=hp,
+            optativa=extra.get("optativa", False),
         )
 
     def poner(self, ruta, usuario=None, **datos):
         return self.cliente(usuario).post(RUTA + ruta, datos, format="json")
 
-    def abrir(self, nombre="A", semestre=1, plan=None, periodo=PERIODO):
-        datos = {"plan": (plan or self.plan).pk, "semestre": semestre}
-        return self.poner("grupos/", nombre=nombre, periodo=periodo, **datos)
+    def abrir(self, *nombres, semestre=1, periodo=PERIODO, optativas=()):
+        de = {"semestre": semestre, "nombres": nombres or ["A"]}
+        semestres = [{**de, "optativas": [m.pk for m in optativas]}]
+        datos = {"plan": self.plan.pk, "periodo": periodo, "semestres": semestres}
+        return self.poner("grupos/", **datos)
+
+    def abierto(self, *nombres, **datos):
+        return self.abrir(*nombres, **datos).data[0]["id"]
 
 
 class MateriasTest(_Base):
@@ -80,7 +88,7 @@ class MateriasTest(_Base):
             ["Clave de la carrera", "A34"],
             ["Nombre de la carrera", "Ingeniería Mecatrónica"],
             ["Materias del plan de estudios"],
-            [*TITULOS, "Horas totales", "Observaciones"],
+            [*TITULOS[:5], "Horas totales", "Observaciones"],
             ["a34101", "Matemáticas", 3, 2, 1, 5, "Ejemplo"],
             [None, None, None, None, None, 0],  # vacío: su total no cuenta
             ["A34201", "Física", 4, None, 2, 4],
@@ -96,6 +104,15 @@ class MateriasTest(_Base):
         self.assertEqual(r.data, {"nuevos": 0, "actualizados": 1, "sin_cambios": 1})
         self.assertEqual(self.lista()[0]["nombre"], "Matemáticas I")
         self.assertEqual(self.lista(self.otro), [])
+
+    def test_el_excel_marca_las_optativas_y_no_las_desmarca(self):
+        self.materia("A2", optativa=True)
+        filas = [TITULOS, ["A1", "Robótica", 3, 0, 8, "optativa 1"]]
+        filas.append(["A2", "Visión", 3, 0, 8, None])
+        self.assertEqual(self.subir(filas).status_code, 200)
+        self.assertEqual([m["optativa"] for m in self.lista()], [True, True])
+        r = self.subir([f[:5] for f in filas])  # sin esa columna también sirve
+        self.assertEqual((r.status_code, r.data["sin_cambios"]), (200, 2), r.data)
 
     def test_no_deja_subir_el_de_otro_plan(self):
         formato = [["Clave de la carrera", "A34"], TITULOS, ["X1", "Algo", 3, 0, 1]]
@@ -167,26 +184,66 @@ class GruposTest(_Base):
         r = self.cliente(self.mira).get(f"{RUTA}docentes/?periodo={periodo}")
         return {d["nombre"]: d for d in r.data}
 
-    def test_el_grupo_lleva_las_materias_de_su_semestre(self):
+    def lleva(self, pk):
+        return [c["materia"]["clave"] for c in self.ver(pk)["clases"]]
+
+    def llevar(self, pk, materia, lleva):
+        return self.poner(f"grupos/{pk}/llevar/", materia=materia.pk, lleva=lleva)
+
+    def test_se_abren_los_de_una_carrera_con_las_materias_de_su_semestre(self):
         uno, dos = self.materia("A1"), self.materia("A2", ht=4, hp=0)
         self.materia("A3", semestre=2)
         self.materia("B1", plan=self.otro)
-        r = self.abrir()
-        self.assertEqual((r.status_code, r.data["texto"]), (201, "IMTC 1.º A"), r.data)
-        pk = r.data["id"]
-        grupo = self.ver(pk)
-        self.assertEqual([c["materia"]["clave"] for c in grupo["clases"]], ["A1", "A2"])
+        semestres = [
+            {"semestre": 1, "nombres": ["a", " B "]},
+            {"semestre": 2, "nombres": ["A"]},
+        ]
+        datos = {"plan": self.plan.pk, "periodo": PERIODO, "semestres": semestres}
+        r = self.poner("grupos/", **datos)
+        self.assertEqual(r.status_code, 201, r.data)
+        textos = [g["texto"] for g in r.data]
+        self.assertEqual(textos, ["IMTC 1.º A", "IMTC 1.º B", "IMTC 2.º A"])
+        pk = r.data[0]["id"]
+        self.assertEqual(self.lleva(pk), ["A1", "A2"])
+        self.assertEqual(self.lleva(r.data[2]["id"]), ["A3"])
         r = self.asignar(pk, uno, self.ana)
         self.assertEqual((r.status_code, r.data["con_docente"]), (200, 1), r.data)
         self.asignar(pk, dos, self.ana)
         lista = self.cliente().get(f"{RUTA}grupos/?periodo={PERIODO}").data
-        self.assertEqual([(g["materias"], g["con_docente"]) for g in lista], [(2, 2)])
+        self.assertEqual(
+            [(g["materias"], g["con_docente"]) for g in lista], [(2, 2), (2, 0), (1, 0)]
+        )
         self.assertEqual(self.cliente().get(f"{RUTA}grupos/").data, [])
+
+    def test_solo_lleva_las_optativas_que_se_eligen(self):
+        self.materia("A1", semestre=8)
+        si = self.materia("A2", semestre=8, optativa=True)
+        no = self.materia("A3", semestre=8, optativa=True)
+        ajena = self.materia("A4", semestre=9, optativa=True)
+        r = self.abrir(semestre=8, optativas=[si, ajena])
+        self.assertEqual((r.status_code, list(r.data)), (400, ["semestres"]))
+        pk = self.abierto(semestre=8, optativas=[si])
+        self.assertEqual(self.lleva(pk), ["A1", "A2"])
+        # después se corrige: entra una y sale la otra, si nadie la da
+        self.llevar(pk, no, True)
+        self.asignar(pk, si, self.ana)
+        r = self.llevar(pk, si, False)
+        self.assertEqual((r.status_code, list(r.data)), (400, ["materia"]))
+        self.asignar(pk, si, None)
+        self.assertEqual(self.llevar(pk, si, False).status_code, 200)
+        self.assertEqual(self.lleva(pk), ["A1", "A3"])
+        de_otro = self.materia("B1", plan=self.otro)
+        self.assertEqual(self.llevar(pk, de_otro, True).status_code, 400)
+
+    def test_un_semestre_de_puras_optativas_pide_elegir_alguna(self):
+        optativa = self.materia("A1", semestre=9, optativa=True)
+        self.assertEqual(self.abrir(semestre=9).status_code, 400)
+        self.assertEqual(self.abrir(semestre=9, optativas=[optativa]).status_code, 201)
 
     def test_las_horas_de_cada_docente_son_las_del_semestre(self):
         materia = self.materia("A1")  # 5 horas
-        uno, dos = self.abrir("a").data["id"], self.abrir("B").data["id"]
-        antes = self.abrir("A", periodo="2026-2").data["id"]
+        uno, dos = (g["id"] for g in self.abrir("a", "B").data)
+        antes = self.abierto(periodo="2026-2")
         for pk in (uno, dos, antes):
             self.asignar(pk, materia, self.ana)
         self.assertEqual(self.docentes()["ANA PRUEBA"]["horas"], 10)
@@ -195,59 +252,50 @@ class GruposTest(_Base):
         self.asignar(uno, materia, None)
         docentes = self.docentes()
         self.assertEqual(docentes["ANA PRUEBA"]["horas"], 0)
+        clase = {"grupo": dos, "grupo_texto": "IMTC 1.º B"}
         self.assertEqual(
             docentes["BETO PRUEBA"]["clases"],
-            [
-                {
-                    "grupo": dos,
-                    "grupo_texto": "IMTC 1.º B",
-                    "materia": "Materia A1",
-                    "horas": 5,
-                }
-            ],
+            [{**clase, "materia": "Materia A1", "horas": 5}],
         )
 
-    def test_no_se_abre_repetido_ni_sin_materias(self):
+    def test_si_un_grupo_esta_mal_no_se_abre_ninguno(self):
         self.materia("A1")
-        self.assertEqual(self.abrir("A").status_code, 201)
-        for campo, r in (
-            ("nombre", self.abrir(" a ")),
-            ("semestre", self.abrir(semestre=2)),
-            ("semestre", self.abrir(semestre=10)),
-            ("periodo", self.abrir("B", periodo="2027-3")),
+        self.abrir("A")
+        for r in (
+            self.abrir("B", " a "),
+            self.abrir("B", "b"),
+            self.abrir(semestre=2),
+            self.abrir("B", periodo="2027-3"),
+            self.abrir("B", ""),
         ):
-            with self.subTest(campo):
-                self.assertEqual((r.status_code, list(r.data)), (400, [campo]))
+            self.assertEqual(r.status_code, 400)
+        self.assertEqual(Grupo.objects.count(), 1)
 
-    def test_solo_da_materias_de_su_grupo(self):
+    def test_solo_se_asignan_las_materias_que_lleva(self):
         self.materia("A1")
-        ajena = self.materia("B1", plan=self.otro)
-        pk = self.abrir().data["id"]
-        r = self.asignar(pk, ajena, self.ana)
+        ajena = self.materia("A2", semestre=2)
+        r = self.asignar(self.abierto(), ajena, self.ana)
         self.assertEqual((r.status_code, list(r.data)), (400, ["materia"]))
-        self.assertFalse(Clase.objects.exists())
 
     def test_se_corrige_una_equivocacion_pero_no_se_borra_lo_que_se_usa(self):
         materia = self.materia("A1")
-        pk = self.abrir().data["id"]
+        pk = self.abierto()
         self.asignar(pk, materia, self.ana)
         grupo, suya = f"{RUTA}grupos/{pk}/", f"{RUTA}materias/{materia.pk}/"
         for ruta in (grupo, suya):
             self.assertEqual(self.cliente().delete(ruta).status_code, 400)
-        # si le cambian el semestre, quien ya la da la sigue dando
+        # cambiar el plan no les quita materias a los grupos ya abiertos
         self.cliente().patch(suya, {"semestre": 2}, format="json")
         self.assertEqual(self.ver(pk)["clases"][0]["docente_nombre"], "ANA PRUEBA")
-        r = self.asignar(pk, materia, self.beto)
-        self.assertEqual((r.data["materias"], r.data["con_docente"]), (0, 0))
-        self.assertEqual(r.data["clases"][0]["docente_nombre"], "BETO PRUEBA")
         self.asignar(pk, materia, None)
+        self.assertEqual(self.cliente().delete(suya).status_code, 400)
         for ruta in (grupo, suya):
             self.assertEqual(self.cliente().delete(ruta).status_code, 204)
         self.assertFalse(Grupo.objects.exists() or Materia.objects.exists())
 
     def test_quien_solo_entra_lo_ve_y_no_lo_cambia(self):
         materia = self.materia("A1")
-        pk = self.abrir().data["id"]
+        pk = self.abierto()
         cliente = self.cliente(self.mira)
         for r in (
             cliente.post(f"{RUTA}materias/", {}),
@@ -256,6 +304,7 @@ class GruposTest(_Base):
             cliente.delete(f"{RUTA}materias/{materia.pk}/"),
             cliente.post(f"{RUTA}grupos/", {}),
             cliente.delete(f"{RUTA}grupos/{pk}/"),
+            cliente.post(f"{RUTA}grupos/{pk}/llevar/", {}),
             self.asignar(pk, materia, self.ana, self.mira),
         ):
             self.assertEqual(r.status_code, 403)

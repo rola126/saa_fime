@@ -37,6 +37,15 @@ const MATERIA: Materia = {
   horas_teoria: 3,
   horas_practica: 2,
   horas: 5,
+  optativa: false,
+}
+const OPTATIVA: Materia = {
+  ...MATERIA,
+  id: 4,
+  clave: 'A34102',
+  nombre: 'Robótica',
+  horas: 3,
+  optativa: true,
 }
 const GRUPO: GrupoDetalle = {
   id: 5,
@@ -68,16 +77,18 @@ function abrir(ruta: string) {
       return Promise.resolve(
         new Response(JSON.stringify({ archivo: ['Fila 3: falta el nombre.'] }), { status: 400 }),
       )
+    if (init?.method === 'POST' && url.endsWith('/grupos/'))
+      return Promise.resolve(new Response(JSON.stringify([GRUPO, { ...GRUPO, id: 6 }])))
     const datos = url.includes('periodos')
       ? SEMESTRES
       : url.includes('docentes')
         ? DOCENTES
-        : url.includes('asignar')
+        : url.includes('asignar') || url.includes('llevar')
           ? { ...GRUPO, con_docente: 1, clases: [{ ...GRUPO.clases[0], docente: 2 }] }
           : url.includes('carreras')
             ? CARRERAS
             : url.includes('materias')
-              ? [MATERIA]
+              ? [MATERIA, OPTATIVA]
               : url.includes('periodo=')
                 ? [GRUPO]
                 : GRUPO
@@ -124,18 +135,41 @@ it('al elegir quién da la materia se guarda solo', async () => {
   )
 })
 
-it('abre un grupo del semestre que se está viendo, solo de planes en curso', async () => {
+it('abre los grupos de una carrera y pregunta por las optativas', async () => {
   abrir('/grupos/nuevo')
   await screen.findByRole('option', { name: 'IMTC, plan A34' })
   expect(screen.queryByRole('option', { name: 'IMTC, plan 957' })).not.toBeInTheDocument()
   const panel = within(screen.getByRole('dialog'))
   fireEvent.change(panel.getByLabelText('Carrera y plan'), { target: { value: '7' } })
-  expect(panel.getAllByRole('option', { name: /º$/ })).toHaveLength(9)
-  fireEvent.change(panel.getByLabelText('Semestre'), { target: { value: '1' } })
-  fireEvent.change(panel.getByLabelText('Grupo'), { target: { value: 'A' } })
+  const grupos = await panel.findByLabelText('1.º semestre')
+  expect(panel.getByText('1 materia. Ya abiertos: A')).toBeInTheDocument()
+  expect(panel.queryByLabelText('Robótica (3 h)')).not.toBeInTheDocument()
   fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
-  await screen.findByText('Se abrió IMTC 1.º A.')
-  expect(enviado()?.cuerpo).toEqual({ plan: '7', semestre: '1', nombre: 'A', periodo: '2026-2' })
+  expect(panel.getByText('Escribe qué grupos hay en algún semestre.')).toBeInTheDocument()
+  fireEvent.change(grupos, { target: { value: 'B, C,' } })
+  fireEvent.click(panel.getByLabelText('Robótica (3 h)'))
+  fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
+  await screen.findByText('Se abrieron 2 grupos.')
+  expect(enviado()?.cuerpo).toEqual({
+    plan: '7',
+    periodo: '2026-2',
+    semestres: [{ semestre: 1, nombres: ['B', 'C'], optativas: [4] }],
+  })
+})
+
+it('después se le puede agregar una optativa al grupo', async () => {
+  abrir('/grupos/5')
+  fireEvent.click(await screen.findByText('Cambiar las materias que lleva'))
+  const optativa = await screen.findByLabelText('Robótica')
+  expect(screen.getByRole('checkbox', { name: 'Matemáticas' })).toBeChecked()
+  expect(optativa).not.toBeChecked()
+  fireEvent.click(optativa)
+  await waitFor(() =>
+    expect(enviado()).toMatchObject({
+      ruta: '/api/horarios/grupos/5/llevar/',
+      cuerpo: { materia: 4, lleva: true },
+    }),
+  )
 })
 
 it('quien solo entra lo ve sin poder cambiarlo', async () => {
@@ -143,7 +177,7 @@ it('quien solo entra lo ve sin poder cambiarlo', async () => {
   abrir('/grupos/5')
   expect(await screen.findByText(/Sin docente/)).toBeInTheDocument()
   expect(screen.queryByLabelText('Matemáticas')).not.toBeInTheDocument()
-  for (const texto of ['Abrir un grupo', 'Quitar el grupo'])
+  for (const texto of ['Abrir grupos', 'Quitar el grupo', 'Cambiar las materias que lleva'])
     expect(screen.queryByText(texto)).not.toBeInTheDocument()
 })
 

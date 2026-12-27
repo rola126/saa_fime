@@ -9,7 +9,7 @@ import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import ElegirPlan from '../components/ElegirPlan'
 import { useAvisar } from '../components/administracion/contextoAvisos'
-import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
+import { Campo, Casilla, MarcoDeFormulario } from '../components/administracion/Formulario'
 
 /** Las materias de cada plan por semestre, a mano o desde Excel. */
 export default function Materias() {
@@ -57,10 +57,16 @@ export default function Materias() {
       {arma && plan && <Cargar key={plan} plan={plan} onCargado={guardado} />}
       {semestres.map((s) => {
         const suyas = materias.filter((m) => m.semestre === s)
+        const fijas = suyas.filter((m) => !m.optativa)
+        const optativas = suyas.length - fijas.length
         return (
           <section key={s} aria-label={`Semestre ${s}`}>
             <h2>
-              {s}.º semestre <small>{suyas.reduce((n, m) => n + m.horas, 0)} h</small>
+              {s}.º semestre{' '}
+              <small>
+                {fijas.reduce((n, m) => n + m.horas, 0)} h
+                {optativas > 0 && ` y ${optativas} ${optativas === 1 ? 'optativa' : 'optativas'}`}
+              </small>
             </h2>
             <ul className="derivaciones">
               {suyas.map((m) => (
@@ -75,6 +81,7 @@ export default function Materias() {
                   <span>{m.horas} h</span>
                   <span className="entero">
                     {m.clave}, HT {m.horas_teoria}, HP {m.horas_practica}
+                    {m.optativa && ', optativa'}
                   </span>
                 </li>
               ))}
@@ -139,7 +146,8 @@ function Cargar({ plan, onCargado }: { plan: string; onCargado: (aviso: string) 
       <summary>Cargar desde Excel</summary>
       <p className="ayuda">
         Sirve el «Formato de plan de estudios» de la Facultad o este machote: una materia por
-        renglón. La que ya está se actualiza por su clave; ninguna se borra.
+        renglón. En las optativas, escribe «Optativa» en la columna Observaciones. La que ya está se
+        actualiza por su clave; ninguna se borra.
       </p>
       <form className="herramientas" onSubmit={(e) => void cargar(e)}>
         <label>
@@ -187,6 +195,7 @@ function FormMateria({ plan, materia, onGuardado, onCancelar }: FormMateriaProps
     horas_teoria: String(materia?.horas_teoria ?? ''),
     horas_practica: String(materia?.horas_practica ?? '0'),
   })
+  const [optativa, setOptativa] = useState(materia?.optativa ?? false)
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
   const [guardando, setGuardando] = useState(false)
   const poner = (campo: keyof typeof datos, valor: string) => setDatos({ ...datos, [campo]: valor })
@@ -222,8 +231,8 @@ function FormMateria({ plan, materia, onGuardado, onCancelar }: FormMateriaProps
         void hacer(
           () =>
             materia
-              ? api.patch(`/horarios/materias/${materia.id}/`, datos)
-              : api.post('/horarios/materias/', { ...datos, plan }),
+              ? api.patch(`/horarios/materias/${materia.id}/`, { ...datos, optativa })
+              : api.post('/horarios/materias/', { ...datos, optativa, plan }),
           `Se guardó «${datos.nombre.trim()}».`,
         )
       }
@@ -251,6 +260,12 @@ function FormMateria({ plan, materia, onGuardado, onCancelar }: FormMateriaProps
       {numero('semestre', 'Semestre')}
       {numero('horas_teoria', 'Horas de teoría a la semana (HT)')}
       {numero('horas_practica', 'Horas de práctica a la semana (HP)')}
+      <Casilla
+        etiqueta="Es optativa"
+        ayuda="Al abrir un grupo se pregunta si la lleva."
+        marcada={optativa}
+        onCambio={setOptativa}
+      />
       {materia && (
         <button
           type="button"
