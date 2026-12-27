@@ -681,7 +681,6 @@ export const MEDIO_PAGO = {
   transferencia: 'Transferencia',
   cheque: 'Cheque',
   tarjeta: 'Tarjeta',
-  efectivo: 'Efectivo',
 } as const
 export type MedioPago = keyof typeof MEDIO_PAGO
 

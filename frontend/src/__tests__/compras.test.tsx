@@ -650,9 +650,10 @@ describe('Factura y pago', () => {
     })
     fireEvent.click(await screen.findByRole('button', { name: 'Registrar pago' }))
     escribir('Cuánto se pagó', '300')
-    escribir('Clave de rastreo', 'R-1')
-    escribir('Cómo se pagó', 'efectivo')
-    expect(screen.queryByLabelText('Clave de rastreo')).not.toBeInTheDocument()
+    // De la cuenta solo salen pagos: nunca efectivo.
+    expect(screen.queryByRole('option', { name: 'Efectivo' })).not.toBeInTheDocument()
+    escribir('Cómo se pagó', 'cheque')
+    escribir('Número de cheque', '101')
     escribir('¿Por qué se paga antes de que llegue?', 'Pide anticipo')
     elegir('El comprobante')
     const forma = screen.getByRole('form', { name: 'Registrar el pago de la factura F-88' })
@@ -664,8 +665,8 @@ describe('Factura y pago', () => {
         cuerpo: {
           factura: '5',
           monto: '300',
-          medio: 'efectivo',
-          clave: '',
+          medio: 'cheque',
+          clave: '101',
           motivo: 'Pide anticipo',
         },
       },

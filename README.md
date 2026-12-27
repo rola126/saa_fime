@@ -590,9 +590,9 @@ Llega apagado: se enciende en Módulos. Sirve para lo que se compra y para tener
 6. **Se guarda la factura del proveedor**: folio, fecha, total y su PDF (hasta 7 MB) o una foto del celular, que se reduce sola.
    La misma factura no entra dos veces, ni en otra orden. Si pasa de lo autorizado por más de un peso, la guarda quien autoriza.
    La orden enseña juntos lo autorizado, lo que vale lo que llegó, lo facturado y lo pagado.
-7. **Se registra el pago**, completo o en partes: día, cuánto, cómo (transferencia, cheque, tarjeta o efectivo), su clave de rastreo o
-   número y su comprobante. Nunca más de lo que falta de esa factura, ni el mismo pago dos veces. Si se paga más de lo que ha llegado, como un anticipo, hay que
-   decir por qué. Una factura o un pago equivocado se **anula** con su motivo: no se borra.
+7. **Se registra el pago**, completo o en partes: día, cuánto, cómo (transferencia, cheque o tarjeta; de la cuenta no sale
+   efectivo), su clave de rastreo o número y su comprobante. Nunca más de lo que falta de esa factura, ni el mismo pago dos veces.
+   Si se paga más de lo que ha llegado, como un anticipo, hay que decir por qué. Una factura o un pago equivocado se **anula** con su motivo: no se borra.
 8. **Si ya no se va a comprar**, la orden se cancela con su motivo, siempre que no haya llegado nada ni tenga factura; lo ya autorizado solo lo cancela
    quien autoriza. Lo que venía de una solicitud vuelve a quedar por atender.
 

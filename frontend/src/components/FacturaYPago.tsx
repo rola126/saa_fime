@@ -11,12 +11,11 @@ import { comoCampo, conHora, soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 import { Campo } from './administracion/Formulario'
 
-/** Lo que identifica el pago según cómo se hizo; en efectivo, nada. */
+/** Lo que identifica el pago en el banco, según cómo se hizo. */
 const CLAVE: Record<MedioPago, string> = {
   transferencia: 'Clave de rastreo',
   cheque: 'Número de cheque',
   tarjeta: 'Número de autorización',
-  efectivo: '',
 }
 // Con «image/*» el celular ofrece la cámara.
 const ARCHIVOS = 'application/pdf,image/*'
@@ -340,18 +339,16 @@ function FormPago({
               ))}
             </select>
           </Campo>
-          {CLAVE[datos.medio] && (
-            <Campo etiqueta={CLAVE[datos.medio]} error={errores.clave}>
-              <input
-                value={datos.clave}
-                maxLength={40}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(e) => poner({ clave: e.target.value })}
-                required
-              />
-            </Campo>
-          )}
+          <Campo etiqueta={CLAVE[datos.medio]} error={errores.clave}>
+            <input
+              value={datos.clave}
+              maxLength={40}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => poner({ clave: e.target.value })}
+              required
+            />
+          </Campo>
           {seAdelanta && (
             <Campo
               etiqueta="¿Por qué se paga antes de que llegue?"

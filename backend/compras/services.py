@@ -313,11 +313,7 @@ def pagar(orden: Orden, usuario, *, factura: int, **datos) -> None:
     if datos["monto"] > pagada.saldo:
         msg = f"De esa factura faltan por pagar ${pagada.saldo:,.2f}."
         raise ValidationError({"monto": msg})
-    if datos["medio"] != Egreso.Medio.EFECTIVO and not datos["clave"]:
-        msg = "Escríbela: con ella se encuentra el pago en el banco."
-        raise ValidationError({"clave": msg})
-    iguales = pagada.pagos.filter(clave__iexact=datos["clave"], anulado=None)
-    if datos["clave"] and iguales.exists():
+    if pagada.pagos.filter(clave__iexact=datos["clave"], anulado=None).exists():
         msg = "Ese pago ya está registrado en esta factura."
         raise ValidationError({"clave": msg})
     llego = orden.valor_recibido

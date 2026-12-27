@@ -418,18 +418,17 @@ class Egreso(Evidencia):
     """Lo que se le pagó a un proveedor de una factura, con su comprobante."""
 
     class Medio(models.TextChoices):
-        """Cómo se pagó."""
+        """Cómo se pagó; en efectivo nunca: de la cuenta solo salen pagos."""
 
         TRANSFERENCIA = "transferencia", "Transferencia"
         CHEQUE = "cheque", "Cheque"
         TARJETA = "tarjeta", "Tarjeta"
-        EFECTIVO = "efectivo", "Efectivo"
 
     factura = models.ForeignKey(Factura, on_delete=models.PROTECT, related_name="pagos")
     fecha = models.DateField()
     monto = models.DecimalField(max_digits=10, decimal_places=2)
     medio = models.CharField(max_length=13, choices=Medio.choices)
-    clave = models.CharField("rastreo o número de cheque", max_length=40, blank=True)
+    clave = models.CharField("rastreo o número de cheque", max_length=40)
     motivo = models.CharField("por qué se pagó antes", max_length=300, blank=True)
     pagado_por = models.ForeignKey(**USUARIO)
     registrado = models.DateTimeField(default=timezone.now)

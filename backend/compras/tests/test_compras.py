@@ -695,12 +695,16 @@ class ComprasTest(TestCase):
         self.assertEqual((otra_vez.status_code, list(otra_vez.data)), (400, ["clave"]))
         de_mas = self.pagar(orden, factura, monto="30.81")
         self.assertEqual((de_mas.status_code, list(de_mas.data)), (400, ["monto"]))
+        # De la cuenta no sale efectivo, y todo pago lleva con qué encontrarlo.
+        for campo, valor in (("medio", "efectivo"), ("clave", "")):
+            r = self.pagar(orden, factura, monto="30.80", **{campo: valor})
+            self.assertEqual((r.status_code, list(r.data)), (400, [campo]))
         r = self.pagar(
             orden,
             factura,
             monto="30.80",
-            medio="efectivo",
-            clave="",
+            medio="cheque",
+            clave="101",
             archivo=una_foto(),
         )
         self.assertEqual((r.data["cuenta"], r.data["pagado"]), ("pagada", "730.80"))

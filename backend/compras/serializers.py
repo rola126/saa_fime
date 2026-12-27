@@ -358,7 +358,7 @@ class PagarSerializer(serializers.Serializer):
     fecha = serializers.DateField()
     monto = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=CENTAVO)
     medio = serializers.ChoiceField(Egreso.Medio)
-    clave = _Texto(max_length=40, allow_blank=True, default="")
+    clave = _Texto(max_length=40)  # con ella se encuentra en el banco
     motivo = _Texto(max_length=300, allow_blank=True, default="")
     archivo = EvidenciaField()
 

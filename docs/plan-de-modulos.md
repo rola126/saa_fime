@@ -216,8 +216,10 @@ para comprobarla, como los documentos con QR.
 Lo pidió la persona el 26 de diciembre de 2026: aquí se van a **conciliar los ingresos y los egresos** de la cuenta, como en el
 banco de Dolibarr: cada movimiento que aparece en la cuenta se liga con lo que es.
 
-- La conciliación de Pagos ya resuelve los ingresos. Para los egresos hay que leer también la columna de retiros
+- La conciliación de Pagos ya resuelve los ingresos. Para los egresos hay que leer también la columna de lo que sale
   (`backend/pagos/banco.py`) y tener con qué ligarlos: el gasto, su **proveedor** y su comprobante.
+- Regla de la persona (26 de diciembre de 2026): **de la cuenta no sale efectivo, solo pagos, y todo lo que sale lleva su factura**;
+  lo que entra, no. Por eso al pagarle a un proveedor no se puede elegir efectivo.
 - Los proveedores ya están en la misma lista que los clientes, y lo que se compra, en órdenes autorizadas (sección 10): un
   egreso se puede ligar con su orden.
 
@@ -263,7 +265,7 @@ de compra.
 se pide y se paga**; al pagar no hay otra autorización. Por lo mismo, lo facturado no pasa de lo autorizado sin quien autoriza, y pagar
 antes de que llegue lleva su motivo. La factura y el pago no se borran: se anulan.
 
-**Lo que sigue, en este orden:** 1) conciliar los retiros del banco con estos pagos (`compras.Egreso`, sección 9); 2) la pantalla del
+**Lo que sigue, en este orden:** 1) conciliar con el banco estos pagos (`compras.Egreso`, sección 9); 2) la pantalla del
 secretario: qué falta autorizar, qué entró, qué salió y qué no cuadra.
 
 **Se dejó fuera, por ahora:** leer el XML de la factura, los días de crédito, un pago que cubra varias facturas, existencias (sección 3), comprar una misma cosa pedida en dos órdenes, cambiar una solicitud ya enviada (se
