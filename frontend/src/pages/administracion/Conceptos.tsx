@@ -21,6 +21,7 @@ const FILTROS = [
 /** Lo que debe un alumno: se propone hasta que tenga precio. */
 const PARA_ADEUDOS = [
   { palabra: 'cuota', nombre: 'Cuota interna', cada_ciclo: true },
+  { palabra: 'extraordinario', nombre: 'Examen extraordinario' },
   { palabra: 'quinta', nombre: 'Quinta oportunidad' },
   { palabra: 'especial', nombre: 'Examen especial' },
   { palabra: 'reingreso', nombre: 'Reingreso' },

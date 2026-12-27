@@ -506,13 +506,13 @@ cuenta: primero **valida lo que otra persona le cargó** («Sí, está bien» o 
 paga y avisa. Lo que dice que está mal sale en «Por aclarar». Esa respuesta no da nada por pagado, ni impide pagar en
 ventanilla.
 
-**Adeudos** (`/adeudos`) es lo que debe cada alumno de cada ciclo: cuota interna, quinta oportunidad, examen especial, reingreso,
-baja. Una ficha vence; lo que se debe, no. Se cobra por **ciclo** (enero – junio 2027) y no por el semestre en que va cada quien:
+**Adeudos** (`/adeudos`) es lo que debe cada alumno de cada ciclo: cuota interna, extraordinario, quinta oportunidad, examen especial,
+reingreso, baja. Una ficha vence; lo que se debe, no. Se cobra por **ciclo** (enero – junio 2027) y no por el semestre en que va cada quien:
 a quien repite o lleva más semestres que su plan también le toca, una vez por ciclo.
 
 1. En **Conceptos y precios** el administrador o el secretario administrativo (permiso `pone_precios`) pone cuánto cuesta
-   cada uno, y lo cambia cuando haga falta. Ahí se proponen los que faltan (cuota interna, quinta oportunidad, examen
-   especial, reingreso y baja) y solo escribe el precio; para otro, se marca «Se carga en la cuenta del alumno». Eso ya no se
+   cada uno, y lo cambia cuando haga falta. Ahí se proponen los que faltan (cuota interna, extraordinario, quinta
+   oportunidad, examen especial, reingreso y baja) y solo escribe el precio; para otro, se marca «Se carga en la cuenta del alumno». Eso ya no se
    cobra con una ficha suelta, para no cobrarlo dos veces. Ahí mismo se dice si **se puede pagar en parcialidades**; la cuota
    interna, nunca: siempre se paga completa.
 2. Se carga de tres maneras: a **todos los activos** de una vez (antes de guardar dice a cuántos y cuánto

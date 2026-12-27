@@ -965,6 +965,7 @@ describe('Conceptos y precios', () => {
   it('propone lo que falta para los adeudos: solo se escribe el precio', async () => {
     const enviadas = abrir('/conceptos')
     fireEvent.click(await screen.findByRole('button', { name: 'Quinta oportunidad' }))
+    expect(screen.getByRole('button', { name: 'Examen extraordinario' })).toBeInTheDocument()
     // la cuota ya está: no se propone otra vez
     expect(screen.queryByRole('button', { name: 'Cuota interna' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Nuevo concepto' })).toBeInTheDocument()

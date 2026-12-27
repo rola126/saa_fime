@@ -71,7 +71,8 @@ por ciclo y no por semestre, porque hay quien repite. Y el sistema guarda qué c
 dan unos días para pagarla antes de que estorbe: los pone el **secretario administrativo**. Se valida igual que una constancia.
 
 Los precios los ponen y los cambian el administrador y el secretario administrativo en «Conceptos y precios», que propone los
-que faltan; un precio nuevo no mueve lo que ya se debía.
+que faltan; un precio nuevo no mueve lo que ya se debía. Son **fijos** casi siempre (un extraordinario, un reingreso…): solo cambian
+cuando la Universidad avisa que subieron. Entonces se cambia una vez ahí y vale para lo que se cargue desde ese momento.
 
 **Parcialidades** (lo definió ese día): la cuota interna siempre se paga completa; lo demás, según el producto o servicio, se
 marca en «Conceptos y precios». Como en Dolibarr, se registran pagos hasta cubrir lo que debe cada persona. Hoy es para quien

@@ -21,7 +21,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   Excel. La cuota la pagan todos: se carga sola al empezar enero y agosto, se le quita a quien ya no es alumno o pide su baja, **solo el
   administrador la condona**, y si no la pagan en los días que pone el **secretario administrativo** no se les da otro servicio. Un Excel dice qué ciclos ha pagado cada quien. La secretaria le hace su ficha, o el alumno
   en su página; al validarla queda pagado solo. Quien no debe va «al corriente», pero solo si ya se revisó lo de antes. Los
-  precios los ponen el administrador y, con su permiso aparte, el secretario administrativo en «Conceptos y precios», que propone los que faltan. La cuota se paga
+  precios los ponen el administrador y, con su permiso aparte, el secretario administrativo en «Conceptos y precios», que propone los que faltan; son fijos hasta que la Universidad avisa que subieron. La cuota se paga
   siempre completa; lo demás, en **parcialidades** si se marca en su concepto: como en Dolibarr, se registran pagos hasta cubrir lo que
   debe cada persona, y se descuenta lo que de verdad depositó. Falta que diga si también los externos. **Lo demás espera a que esto quede.**
 - El módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1), por pasos. Hecho el 1; lo probó y pidió seguir

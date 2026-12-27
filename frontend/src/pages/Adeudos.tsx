@@ -104,8 +104,8 @@ export default function Adeudos() {
       </p>
       {cobrables?.length === 0 && (
         <p className="aviso alerta">
-          Falta decir qué se cobra así (cuota interna, quinta oportunidad, examen especial,
-          reingreso, baja…) y cuánto cuesta.{' '}
+          Falta decir qué se cobra así (cuota interna, extraordinario, quinta oportunidad, examen
+          especial, reingreso, baja…) y cuánto cuesta.{' '}
           {perfil && ponePrecios(perfil) ? (
             <>
               Ponles precio en <Link to="/administracion/conceptos">Conceptos y precios</Link>.
