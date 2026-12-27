@@ -741,14 +741,16 @@ describe('Conciliación', () => {
       if (metodo === 'GET') return [estado]
       estado = ESTADO
       const dias = { desde: '2026-12-20', hasta: '2026-12-24' }
-      return [{ nuevos: 3, repetidos: 1, ...dias, sin_fecha: [9] }]
+      return [{ nuevos: 3, salidas: 2, repetidos: 1, ...dias, sin_fecha: [9] }]
     })
     await screen.findByText('Todavía no se sube ningún movimiento del banco.')
     fireEvent.change(screen.getByLabelText('Movimientos del banco'), {
       target: { files: [new File(['x'], 'dic.csv')] },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Subir movimientos' }))
-    expect(await screen.findByText('Depósitos agregados: 3. Ya estaban: 1.')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Depósitos agregados: 3. Pagos que salieron: 2. Ya estaban: 1.'),
+    ).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('no se guardaron: 9.')
     expect(await screen.findByText('$155.00')).toBeInTheDocument()
     expect(pedidas.at(-1)).toBe('/pagos/conciliacion/?desde=2026-12-20&hasta=2026-12-24')
@@ -821,6 +823,92 @@ describe('Conciliación', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Deshacer la conciliación de Ana Peña' }))
     await screen.findByText(/La ficha sigue validada/)
     expect(pedidas).toContain('POST /pagos/depositos/7/deshacer/')
+  })
+
+  it('lo que salió solo se concilia con un pago registrado; si no lo hay, falta su factura', async () => {
+    perfil = {
+      modulos: ['pagos', 'compras'],
+      permisos: { ...CONTA.permisos, maneja_compras: true },
+    }
+    const PAGO = {
+      id: 4,
+      orden: 7,
+      proveedor: 'Aceros del Norte',
+      facturas: 'F-88',
+      fecha: '2026-12-20',
+      monto: '730.80',
+      clave: 'R-1',
+    }
+    const salida = (id: number, monto: string, propuesta: number | null, porque: string) => {
+      return { id, monto, propuesta, porque, fecha: '2026-12-22', descripcion: `SPEI ${id}` }
+    }
+    const salidas = {
+      ultimo: '2026-12-22',
+      banco: { pagos: 4, total: '1880.80' },
+      conciliado: { pagos: 1, total: '50.00' },
+      falta: { pagos: 3, total: '1830.80' },
+      por_conciliar: [
+        salida(1, '730.80', 4, 'proveedor'),
+        salida(2, '600.00', null, 'varias'),
+        salida(3, '500.00', null, ''),
+      ],
+      pagos: [
+        PAGO,
+        { ...PAGO, id: 5, facturas: 'F-90', monto: '600.00' },
+        { ...PAGO, id: 6, facturas: 'F-91', monto: '600.00' },
+      ],
+      sin_banco: [{ ...PAGO, id: 9, orden: 8, proveedor: 'Papelería', monto: '90.00' }],
+    }
+    const hecha = { ...salida(9, '50.00', null, ''), pago: PAGO, conciliado_por: 'conta' }
+    const enviadas = abrir('/conciliacion', FICHA, (metodo, ruta) =>
+      ruta.startsWith('/compras/salidas/?')
+        ? [{ count: 1, results: [hecha] }]
+        : ruta.startsWith('/compras/') && metodo === 'GET'
+          ? [salidas]
+          : [ESTADO],
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Lo que salió' }))
+    await screen.findByText('$1,830.80')
+    expect(screen.queryByText('$155.00')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Papelería' })).toHaveAttribute('href', '/compras/8')
+
+    const [propuesta, varias, sinFactura] = ['$730.80', '$600.00', '$500.00'].map(fila)
+    expect(sinFactura.getByText('Falta su factura.')).toBeInTheDocument()
+    expect(sinFactura.queryByRole('button')).not.toBeInTheDocument()
+    expect(sinFactura.getByRole('link')).toHaveAttribute('href', '/compras')
+    fireEvent.click(varias.getByRole('button', { name: 'Elegir cuál es' }))
+    // Solo se ofrecen los de ese monto.
+    expect(varias.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Elige el pago',
+      'Aceros del Norte, factura F-90: $600.00, pagado el 20 dic 2026',
+      'Aceros del Norte, factura F-91: $600.00, pagado el 20 dic 2026',
+    ])
+    escribir('Pago registrado', '6')
+    fireEvent.click(varias.getByRole('button', { name: 'Conciliar' }))
+    await screen.findByText('Quedó conciliado.')
+    fireEvent.click(propuesta.getByRole('button', { name: 'Sí, es ese' }))
+    await waitFor(() => expect(enviadas).toHaveLength(2))
+    expect(enviadas).toEqual([
+      { ruta: '/compras/salidas/2/conciliar/', cuerpo: { pago: 6 } },
+      { ruta: '/compras/salidas/1/conciliar/', cuerpo: { pago: 4 } },
+    ])
+
+    const hechas = screen.getByText('Ver lo ya conciliado').closest('details')!
+    hechas.open = true
+    fireEvent(hechas, new Event('toggle'))
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Deshacer la conciliación de Aceros del Norte, factura F-88',
+      }),
+    )
+    await screen.findByText(/El pago sigue registrado en su factura/)
+  })
+
+  it('sin el módulo de compras no se ofrece lo que salió', async () => {
+    perfil = CONTA
+    abrir('/conciliacion', FICHA, () => [ESTADO])
+    await screen.findByText('$155.00')
+    expect(screen.queryByRole('button', { name: 'Lo que salió' })).not.toBeInTheDocument()
   })
 
   it('la ficha distingue lo validado de lo conciliado, con el renglón del banco', async () => {

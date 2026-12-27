@@ -7,6 +7,7 @@ from constancias.serializers import _imprimible
 from pagos.models import Tercero
 from pagos.serializers import FotoField
 
+from .conciliacion import juntar
 from .models import (
     CENTAVO,
     Egreso,
@@ -18,6 +19,7 @@ from .models import (
     Renglon,
     Requerido,
     Requisicion,
+    Salida,
 )
 
 
@@ -152,10 +154,11 @@ class EgresoSerializer(serializers.ModelSerializer):
 
     pagado_por = serializers.StringRelatedField()
     anulado_por = serializers.StringRelatedField()
+    en_banco = serializers.DateField(source="salida.fecha", default=None)
 
     class Meta:
         model = Egreso
-        exclude = ["factura", "archivo"]
+        exclude = ["factura", "archivo", "salida"]
 
 
 class FacturaSerializer(serializers.ModelSerializer):
@@ -367,3 +370,24 @@ class AnularSerializer(CancelarSerializer):
     """Cuál se anula, y por qué."""
 
     id = serializers.IntegerField()
+
+
+class ConciliarSerializer(serializers.Serializer):
+    """Con qué pago; si con él se pagaron varias facturas, basta uno."""
+
+    pago = serializers.PrimaryKeyRelatedField(queryset=Egreso.objects.all())
+
+
+class SalidaSerializer(serializers.ModelSerializer):
+    """Lo que salió de la cuenta y, si ya se concilió, a quién se le pagó."""
+
+    conciliado_por = serializers.StringRelatedField()
+    pago = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Salida
+        fields = ["id", "fecha", "monto", "descripcion", "pago", "conciliado_por"]
+
+    def get_pago(self, salida) -> dict | None:
+        """Como lo ve el banco: uno solo, aunque pague varias facturas."""
+        return next(iter(juntar(salida.pagos.all())), None)

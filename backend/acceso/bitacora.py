@@ -53,6 +53,8 @@ ACCIONES = {
     ("orden-anular-factura", "POST"): "Anuló la factura de un proveedor",
     ("orden-pagar", "POST"): "Registró un pago a un proveedor",
     ("orden-anular-pago", "POST"): "Anuló un pago a un proveedor",
+    ("salida-conciliar", "POST"): "Concilió un pago a un proveedor",
+    ("salida-deshacer", "POST"): "Deshizo la conciliación de un pago a un proveedor",
     ("proveedor-list", "POST"): "Registró un proveedor",
     ("proveedor-detail", "PATCH"): "Cambió un proveedor",
     ("producto-list", "POST"): "Creó un producto o servicio",

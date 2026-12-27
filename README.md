@@ -508,13 +508,20 @@ en Trámites sale aparte, sin monto, y cada quien ve ahí los mismos documentos 
 La **conciliación** (`/conciliacion`) es de contabilidad (`concilia_pagos`), un permiso aparte del de caja: quien recibe el dinero no
 es quien lo coteja con el banco. Lo ya conciliado, caja no lo puede anular: antes lo deshace quien concilia. Se bajan del banco los movimientos en Excel (`.csv`, `.xlsx`,
 `.xls`) o texto y se suben ahí; el PDF no sirve. Busca las columnas por su título: una que empiece con «Fecha» y una de
-depósitos, abonos o créditos. Guarda solo los ingresos, nunca los retiros ni el saldo, y el mismo periodo se puede subir
-muchas veces sin repetirlos. De cada ingreso **propone** de quién es, por el folio o la clave que dio el alumno, su número de
+depósitos, abonos o créditos; si trae una de cargos o retiros, también guarda lo que salió. El saldo no se guarda, y el mismo
+periodo se puede subir muchas veces sin repetir nada. De cada ingreso **propone** de quién es, por el folio o la clave que dio el alumno, su número de
 ficha, su matrícula, su nombre o, si no hay otro igual, el día y el monto; si le queda a varios, no escoge. La persona lo
 concilia con un clic; si la ficha no estaba validada, también queda validada. Si el ingreso no tiene ficha, escribe qué fue.
 Lo ya validado se concilia solo cuando coinciden día, monto y folio. Lo que sigue solo validado sale en una lista aparte, y una
 conciliación equivocada se puede deshacer: la ficha sigue validada. Cada pago guarda como evidencia el renglón del banco, el
 archivo, quién lo subió y quién lo concilió.
+
+**Lo que salió** se ve ahí mismo, con el módulo de Compras encendido. De la cuenta no sale efectivo: solo pagos, y cada uno lleva
+su factura. Por eso una salida solo se concilia con un pago registrado en la factura de una orden, del mismo monto; si no lo hay,
+dice «Falta su factura» y se queda por conciliar. El pago se propone por su clave o número, por el nombre del proveedor o, si no hay
+otro igual, por el monto; si coinciden el día, el monto y la clave, se concilia solo. Si con una transferencia se pagaron varias
+facturas del mismo proveedor, cada una lleva su pago con la misma clave y se concilian juntos. Aparte salen los pagos registrados que
+no han salido del banco. Un pago ya conciliado no se anula: antes se deshace.
 
 El **corte de caja** (`/corte`) es de quien valida y de quien concilia: cuánto se cobró en un periodo, por concepto, por quién pagó, y por mes con sus días,
 con lo conciliado en una columna y lo solo validado en otra. Va por la fecha del depósito, para compararlo con el estado de
@@ -691,6 +698,8 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/compras/ordenes/{id}/fotos/{foto}/` | Una de las fotos de una entrega |
 | `POST /api/compras/ordenes/{id}/facturar/`, `GET …/facturas/{factura}/` | Guardar la factura del proveedor (multipart: `folio`, `fecha`, `total`, `archivo`) y abrir su archivo |
 | `POST /api/compras/ordenes/{id}/pagar/`, `GET …/pagos/{pago}/` | **Quien compra**: registrar un pago (multipart: `factura`, `fecha`, `monto`, `medio`, `clave`, `motivo`, `archivo`); y abrir su comprobante |
+| `GET /api/compras/salidas/`, `GET …/estado/` | **Quien concilia pagos**: lo que salió del banco y ya se concilió en un periodo (`desde`, `hasta`, `page`); y cómo va: qué falta, qué se propone y qué pagos no han salido |
+| `POST /api/compras/salidas/{id}/conciliar/`, `…/deshacer/` | **Quien concilia pagos**: con qué `pago` registrado, del mismo monto; o deshacerlo |
 | `POST /api/compras/ordenes/{id}/anular_factura/`, `…/anular_pago/` | **Quien compra**: anular con `id` y `motivo` |
 | `POST /api/compras/ordenes/{id}/deshacer/` | **Quien autoriza compras**: quita la última recepción, si se anotó mal |
 | `GET/POST /api/compras/proveedores/`, `PATCH …/{id}/` | A quién se le compra (`q`, `page`). Si ya tiene órdenes autorizadas, lo cambia quien autoriza |

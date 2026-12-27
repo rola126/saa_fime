@@ -216,15 +216,14 @@ para comprobarla, como los documentos con QR.
 Lo pidió la persona el 26 de diciembre de 2026: aquí se van a **conciliar los ingresos y los egresos** de la cuenta, como en el
 banco de Dolibarr: cada movimiento que aparece en la cuenta se liga con lo que es.
 
-- La conciliación de Pagos ya resuelve los ingresos. Para los egresos hay que leer también la columna de lo que sale
-  (`backend/pagos/banco.py`) y tener con qué ligarlos: el gasto, su **proveedor** y su comprobante.
+- La conciliación de Pagos resuelve los ingresos y, desde el 26 de diciembre de 2026, también lo que sale
+  (`backend/compras/conciliacion.py`): cada salida se liga con el pago de la factura de un proveedor.
 - Regla de la persona (26 de diciembre de 2026): **de la cuenta no sale efectivo, solo pagos, y todo lo que sale lleva su factura**;
-  lo que entra, no. Por eso al pagarle a un proveedor no se puede elegir efectivo.
-- Los proveedores ya están en la misma lista que los clientes, y lo que se compra, en órdenes autorizadas (sección 10): un
-  egreso se puede ligar con su orden.
+  lo que entra, no. Por eso al pagarle a un proveedor no se puede elegir efectivo, y una salida sin pago registrado se queda por conciliar:
+  dice «Falta su factura».
 
-**Por confirmar:** qué lugar le toca entre los módulos, qué gastos se registran, qué comprobante lleva cada uno y quién los
-autoriza.
+**Por confirmar:** qué lugar le toca entre los módulos, qué gastos se registran además de las compras y
+quién los autoriza; y qué se hace con las **comisiones que cobra el banco**: hoy se quedan por conciliar, hasta que tengan su orden y su factura.
 
 ## 10. Productos y compras
 
@@ -265,10 +264,9 @@ de compra.
 se pide y se paga**; al pagar no hay otra autorización. Por lo mismo, lo facturado no pasa de lo autorizado sin quien autoriza, y pagar
 antes de que llegue lleva su motivo. La factura y el pago no se borran: se anulan.
 
-**Lo que sigue, en este orden:** 1) conciliar con el banco estos pagos (`compras.Egreso`, sección 9); 2) la pantalla del
-secretario: qué falta autorizar, qué entró, qué salió y qué no cuadra.
+**Conciliar con el banco esos pagos**, hecho (sección 9). **Lo que sigue:** la pantalla del secretario: qué falta autorizar, qué entró, qué salió y qué no cuadra.
 
-**Se dejó fuera, por ahora:** leer el XML de la factura, los días de crédito, un pago que cubra varias facturas, existencias (sección 3), comprar una misma cosa pedida en dos órdenes, cambiar una solicitud ya enviada (se
+**Se dejó fuera, por ahora:** leer el XML de la factura, los días de crédito, registrar de una vez un pago que cubre varias facturas (se anota en cada una con la misma clave), existencias (sección 3), comprar una misma cosa pedida en dos órdenes, cambiar una solicitud ya enviada (se
 cierra y se hace otra) y avisarle por correo a quien pidió.
 
 **Por confirmar:** si también se guarda el XML de la factura; si la Universidad pide su propio formato o folio; si hay cosas con IVA y sin IVA en una misma orden.

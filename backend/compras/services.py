@@ -14,6 +14,7 @@ from rest_framework.serializers import ValidationError
 from constancias.models import permisos_de
 from pagos.models import Concepto, Tercero
 
+from . import conciliacion
 from .models import (
     HOLGURA,
     Egreso,
@@ -322,6 +323,7 @@ def pagar(orden: Orden, usuario, *, factura: int, **datos) -> None:
         msg = f"Lo que ha llegado vale ${llego:,.2f}. Escribe por qué se paga antes."
         raise ValidationError({"motivo": msg})
     Egreso.objects.create(factura=pagada, pagado_por=usuario, **datos)
+    conciliacion.ligar({datos["fecha"]})
 
 
 def _anular(vigentes, usuario, motivo: str) -> None:
@@ -347,4 +349,8 @@ def anular_factura(orden: Orden, usuario, *, id: int, motivo: str) -> None:  # n
 def anular_pago(orden: Orden, usuario, *, id: int, motivo: str) -> None:  # noqa: A002
     """Se anotó mal o el banco lo regresó; la factura vuelve a deberse."""
     orden = _apartar(orden, *YA_AUTORIZADA)
-    _anular(Egreso.objects.filter(factura__orden=orden, pk=id), usuario, motivo)
+    pago = Egreso.objects.select_for_update().filter(factura__orden=orden, pk=id)
+    if any(p.salida_id for p in pago):
+        msg = "Ese pago ya se vio en el banco. Primero deshaz su conciliación."
+        raise ValidationError({"detail": msg})
+    _anular(pago, usuario, motivo)

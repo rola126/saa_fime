@@ -34,7 +34,9 @@ def una_foto() -> bytes:
 CEMENTO = {"nombre": "Cemento gris", "unidad": "bulto", "cantidad": "3", "costo": "210"}
 
 
-class ComprasTest(TestCase):
+class BaseDeCompras(TestCase):
+    """Personas, y lo que se hace con una orden."""
+
     @classmethod
     def setUpTestData(cls):
         cls.admin = User.objects.create_user("admin", password="x", is_staff=True)
@@ -132,6 +134,8 @@ class ComprasTest(TestCase):
         r = self.cliente(self.pide).get(RUTA, params)
         return [o["folio"] for o in r.data["results"]]
 
+
+class ComprasTest(BaseDeCompras):
     def test_se_pide_se_autoriza_y_se_recibe(self):
         tornillo = {"nombre": "Tornillo", "cantidad": "2.5", "costo": "0.33"}
         r = self.orden("  Aceros  del Norte ", [CEMENTO, tornillo], notas="Urge")

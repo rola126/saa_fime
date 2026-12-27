@@ -702,6 +702,8 @@ export interface PagoAProveedor extends Evidencia {
   motivo: string
   pagado_por: string
   registrado: string
+  /** El día que salió de la cuenta, si ya se concilió. */
+  en_banco: string | null
 }
 
 export interface FacturaDeCompra extends Evidencia {
@@ -919,23 +921,23 @@ export interface FichaCorta {
   clave: string
 }
 
-/** Un ingreso del banco que falta conciliar. */
-export interface DepositoLibre {
+/** Un movimiento de la cuenta, como lo escribió el banco. */
+export interface RenglonDelBanco {
   id: number
   fecha: string
   monto: string
   descripcion: string
+}
+
+/** Un ingreso del banco que falta conciliar. */
+export interface DepositoLibre extends RenglonDelBanco {
   /** La ficha que parece ser la suya. */
   propuesta: number | null
   porque: 'folio' | 'referencia' | 'matricula' | 'nombre' | 'validado' | 'monto' | 'varias' | ''
 }
 
 /** Un ingreso ya conciliado: de qué ficha es o, si no tiene, qué fue. */
-export interface DepositoConciliado {
-  id: number
-  fecha: string
-  monto: string
-  descripcion: string
+export interface DepositoConciliado extends RenglonDelBanco {
   ficha: number | null
   alumno: string
   concepto: string
@@ -957,9 +959,46 @@ export interface Conciliacion {
   sin_conciliar: FichaCorta[]
 }
 
+/** Un pago a un proveedor como lo ve el banco: con uno se pueden pagar varias facturas. */
+export interface PagoEnBanco {
+  id: number
+  orden: number
+  proveedor: string
+  facturas: string
+  fecha: string
+  monto: string
+  clave: string
+}
+
+/** Lo que salió de la cuenta y falta conciliar. */
+export interface SalidaLibre extends RenglonDelBanco {
+  /** El pago que parece ser. */
+  propuesta: number | null
+  porque: 'clave' | 'proveedor' | 'monto' | 'varias' | ''
+}
+
+export interface SalidaConciliada extends RenglonDelBanco {
+  pago: PagoEnBanco
+  conciliado_por: string | null
+}
+
+/** Lo que salió de la cuenta en un periodo y los pagos que no han salido. */
+export interface SalidasDelBanco {
+  ultimo: string | null
+  banco: Cobrado
+  conciliado: Cobrado
+  falta: Cobrado
+  por_conciliar: SalidaLibre[]
+  /** De dónde se elige: lo registrado que falta conciliar. */
+  pagos: PagoEnBanco[]
+  sin_banco: PagoEnBanco[]
+}
+
 /** Qué pasó al subir los movimientos del banco. */
 export interface CargaDelBanco {
+  /** Depósitos. */
   nuevos: number
+  salidas: number
   repetidos: number
   desde: string
   hasta: string

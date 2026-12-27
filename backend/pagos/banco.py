@@ -1,4 +1,4 @@
-"""Lee los movimientos que se bajan del banco y saca los depósitos.
+"""Lee los movimientos que se bajan del banco: lo que entró y lo que salió.
 
 Banorte los exporta en Excel (csv) o en texto. No se sabe de antemano en qué orden
 vienen sus columnas: se buscan por su título. Lo demás del renglón se guarda tal cual,
@@ -24,6 +24,7 @@ from constancias.padron import (
 LARGO_DESCRIPCION = 500
 _ENCABEZADO_EN = 60  # antes vienen el nombre, la cuenta y el periodo
 _ABONO = re.compile(r"\b(DEPOSITOS?|ABONOS?|CREDITOS?)\b")
+_CARGO = re.compile(r"\b(RETIROS?|CARGOS?|DEBITOS?)\b")
 _NO_DESCRIBE = re.compile(r"\b(FECHA|RETIROS?|CARGOS?|DEBITOS?|SALDO|CUENTA)\b")
 _MESES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN",
           "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"]  # fmt: skip
@@ -36,8 +37,8 @@ class ArchivoInvalidoError(Exception):
 
 
 @dataclass(frozen=True)
-class Abono:
-    """Un depósito como viene en el archivo."""
+class Movimiento:
+    """Lo que entró o salió, como viene en el archivo."""
 
     fecha: date
     monto: Decimal
@@ -67,8 +68,11 @@ def _tablas(contenido: bytes):
             continue
 
 
-def _encabezado(filas: list[list]) -> tuple[int, int, int, list[int]] | None:
-    """Renglón de los títulos y columnas de fecha, de depósito y las que describen."""
+def _encabezado(filas: list[list]) -> tuple | None:
+    """Renglón de los títulos y columnas: fecha, entradas, salidas y las que describen.
+
+    La de salidas puede faltar.
+    """
     for numero, fila in enumerate(filas[:_ENCABEZADO_EN]):
         titulos = [_sin_acentos(_texto(c)) for c in fila]
         fechas = [i for i, t in enumerate(titulos) if t.startswith("FECHA")]
@@ -83,7 +87,8 @@ def _encabezado(filas: list[list]) -> tuple[int, int, int, list[int]] | None:
                 for i, t in enumerate(titulos)
                 if i != abonos[0] and t and not _NO_DESCRIBE.search(t)
             ]
-            return numero, fecha, abonos[0], describen
+            cargo = next((i for i, t in enumerate(titulos) if _CARGO.search(t)), None)
+            return numero, fecha, abonos[0], cargo, describen
     return None
 
 
@@ -110,7 +115,7 @@ def _fecha(celda) -> date | None:
 
 
 def _monto(celda) -> Decimal | None:
-    """Pesos con centavos; ``None`` si ahí no hay un depósito."""
+    """Pesos con centavos; ``None`` si ahí no hay nada."""
     if isinstance(celda, float):
         celda = round(celda, 2)
     try:
@@ -120,10 +125,10 @@ def _monto(celda) -> Decimal | None:
         return None
 
 
-def leer(contenido: bytes) -> tuple[list[Abono], list[int]]:
-    """Los depósitos del archivo, y los renglones con monto cuya fecha no se entiende.
+def leer(contenido: bytes) -> tuple[list[Movimiento], list[Movimiento], list[int]]:
+    """Lo que entró, lo que salió y los renglones cuya fecha no se entiende.
 
-    Los retiros y los saldos ni se guardan ni se devuelven.
+    El saldo ni se guarda ni se devuelve.
     """
     vistos = []
     for filas in _tablas(contenido):
@@ -131,25 +136,31 @@ def leer(contenido: bytes) -> tuple[list[Abono], list[int]]:
             llenas = [[_texto(c) for c in f if _texto(c)] for f in filas[:15]]
             vistos = max([vistos, *llenas], key=len)
             continue
-        inicio, col_fecha, col_abono, describen = hallado
-        abonos, sin_fecha = [], []
+        inicio, col_fecha, col_abono, col_cargo, describen = hallado
+        abonos, cargos, sin_fecha = [], [], []
         for numero, fila in enumerate(filas[inicio + 1 :], start=inicio + 2):
             celda = dict(enumerate(fila)).get
-            if (monto := _monto(celda(col_abono))) is None:
+            entro = _monto(celda(col_abono))
+            # Lo que sale, a veces viene en negativo.
+            salio = _monto(str(celda(col_cargo)).replace("-", ""))
+            if not entro and not salio:
                 continue
             if (fecha := _fecha(celda(col_fecha))) is None:
                 sin_fecha.append(numero)
                 continue
             texto = " ".join(filter(None, (_texto(celda(i)) for i in describen)))
             texto = texto.replace("\x00", "")[:LARGO_DESCRIPCION]
-            abonos.append(Abono(fecha, monto, texto))
-        if not abonos:
-            msg = "El archivo no trae ningún depósito."
+            if entro:
+                abonos.append(Movimiento(fecha, entro, texto))
+            if salio:
+                cargos.append(Movimiento(fecha, salio, texto))
+        if not abonos and not cargos:
+            msg = "El archivo no trae ningún movimiento."
             if sin_fecha:
                 mal = _texto(filas[sin_fecha[0] - 1][col_fecha])
                 msg = f"No entiendo las fechas del archivo: «{mal[:40]}»."
             raise ArchivoInvalidoError(msg)
-        return abonos, sin_fecha
+        return abonos, cargos, sin_fecha
     msg = "No encontré las columnas de fecha y de depósitos (o abonos)."
     if vistos:
         msg += f" Lo más parecido a unos títulos fue: {', '.join(vistos)[:200]}."

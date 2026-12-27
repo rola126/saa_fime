@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 
 from acceso.bitacora import anotar
 from acceso.modulos import encendidos, modulos_de
+from compras import conciliacion as lo_que_sale
 from constancias.gestion import busca_nombre
 from constancias.models import Alumno, Documento, normalizar_codigo, permisos_de
 from constancias.padron import TAMANO_MAXIMO
@@ -415,11 +416,24 @@ class ConciliacionView(APIView):
             msg = "Elige el archivo del banco (máximo 5 MB)."
             raise ValidationError({"archivo": [msg]})
         try:
-            abonos, sin_fecha = banco.leer(subido.read())
+            entraron, salieron, sin_fecha = banco.leer(subido.read())
         except banco.ArchivoInvalidoError as error:
             raise ValidationError({"archivo": [str(error)]}) from error
-        cargado = conciliacion.cargar(abonos, subido.name, request.user)
-        return Response({**cargado, "sin_fecha": sin_fecha[:10]})
+        de = (subido.name, request.user)
+        with transaction.atomic():
+            depositos = conciliacion.cargar(entraron, *de)
+            salidas = lo_que_sale.cargar(salieron, *de)
+        dias = [m.fecha for m in entraron + salieron]
+        return Response(
+            {
+                "nuevos": depositos,
+                "salidas": salidas,
+                "repetidos": len(dias) - depositos - salidas,
+                "desde": min(dias),
+                "hasta": max(dias),
+                "sin_fecha": sin_fecha[:10],
+            }
+        )
 
 
 class DepositoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):

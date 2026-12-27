@@ -117,6 +117,7 @@ const PAGO: PagoAProveedor = {
   motivo: '',
   pagado_por: 'sec',
   registrado: ORDEN.creada,
+  en_banco: null,
   motivo_anulacion: '',
   anulado_por: null,
   anulado: null,
@@ -693,6 +694,14 @@ describe('Factura y pago', () => {
     expect(enviadas).toEqual([
       { ruta: '/ordenes/7/anular_pago/', cuerpo: { id: 8, motivo: 'Lo regresó el banco' } },
     ])
+  })
+
+  it('un pago que ya se vio en el banco no se anula ahí', async () => {
+    autoriza = false
+    const pagos = [{ ...PAGO, en_banco: '2026-12-27' }]
+    abrir('/compras/7', { ...POR_PAGAR, facturas: [{ ...FACTURA, saldo: '0.00', pagos }] })
+    await screen.findByText('Conciliado: salió del banco el 27 dic 2026.')
+    expect(screen.queryByRole('button', { name: 'Anular el pago' })).not.toBeInTheDocument()
   })
 
   it('quien autoriza ve los papeles, pero no paga ni anula', async () => {

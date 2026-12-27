@@ -36,15 +36,23 @@ class ArchivoDelBancoTest(SimpleTestCase):
         contenido = texto if isinstance(texto, bytes) else texto.encode()
         return banco.leer(contenido)[0]
 
-    def test_solo_toma_los_depositos_y_nada_de_retiros_ni_saldos(self):
+    def test_separa_lo_que_entro_de_lo_que_salio_y_no_guarda_el_saldo(self):
         contenido = csv(
             ("22/12/2026", "SPEI MBAN01, ANA", "$1,080.50"),
             ("22/12/2026", "COMISION", "", "35.00"),
             ("23/12/2026", "NADA", "0.00", "10.00"),
         )
+        dia, otro = date(2026, 12, 22), date(2026, 12, 23)
+        entro, salio, _ = banco.leer(contenido)
         self.assertEqual(
-            self.leer(contenido),
-            [banco.Abono(date(2026, 12, 22), Decimal("1080.50"), "SPEI MBAN01, ANA")],
+            entro, [banco.Movimiento(dia, Decimal("1080.50"), "SPEI MBAN01, ANA")]
+        )
+        self.assertEqual(
+            salio,
+            [
+                banco.Movimiento(dia, Decimal("35.00"), "COMISION"),
+                banco.Movimiento(otro, Decimal("10.00"), "NADA"),
+            ],
         )
 
     def test_entiende_otros_separadores_fechas_y_letras(self):
@@ -55,8 +63,12 @@ class ArchivoDelBancoTest(SimpleTestCase):
             "Fecha,Descripción,Depósitos\n22/12/2026,A,80".encode("cp1252"),
         ):
             with self.subTest(texto):
-                esperado = banco.Abono(date(2026, 12, 22), Decimal("80.00"), "A")
+                esperado = banco.Movimiento(date(2026, 12, 22), Decimal("80.00"), "A")
                 self.assertEqual(self.leer(texto), [esperado])
+
+    def test_lo_que_sale_puede_venir_en_negativo(self):
+        contenido = csv(("22/12/2026", "PAGO", "", "-35.00"))
+        self.assertEqual(banco.leer(contenido)[1][0].monto, Decimal("35.00"))
 
     def test_tambien_un_excel(self):
         libro = openpyxl.Workbook()
@@ -64,12 +76,12 @@ class ArchivoDelBancoTest(SimpleTestCase):
         libro.active.append([datetime(2026, 12, 22), "A", 80.1])
         salida = BytesIO()
         libro.save(salida)
-        esperado = banco.Abono(date(2026, 12, 22), Decimal("80.10"), "A")
+        esperado = banco.Movimiento(date(2026, 12, 22), Decimal("80.10"), "A")
         self.assertEqual(self.leer(salida.getvalue()), [esperado])
 
     def test_dice_que_renglon_no_se_entendio(self):
         contenido = csv(("22/12/2026", "A", "80"), ("22/99/2026", "B", "80"))
-        self.assertEqual(banco.leer(contenido)[1], [5])
+        self.assertEqual(banco.leer(contenido)[2], [5])
 
     def test_si_no_sirve_dice_por_que(self):
         for contenido, dice in (
@@ -77,7 +89,7 @@ class ArchivoDelBancoTest(SimpleTestCase):
             (b"PK\x03\x04roto", "No se pudo abrir"),
             (b"Dia,Importe\n22/12/2026,80", "Dia, Importe"),
             (b"", "No encontré las columnas"),
-            (b"Fecha,Abono\n22/12/2026,NaN", "ningún depósito"),
+            (b"Fecha,Abono\n22/12/2026,NaN", "ningún movimiento"),
             (b"Fecha,Abono\nayer,80", "«ayer»"),
         ):
             with (

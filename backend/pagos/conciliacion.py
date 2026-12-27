@@ -20,27 +20,28 @@ from rest_framework.serializers import ValidationError
 from constancias.padron import _sin_acentos
 
 from . import services
-from .banco import Abono
-from .models import Deposito, Ficha, Pago
+from .banco import Movimiento
+from .models import Deposito, Ficha, MovimientoDelBanco, Pago
 
 TARDANZA = timedelta(days=30)
 FOLIO_MINIMO = 5  # uno más corto sale por casualidad en cualquier renglón
 
 
-@transaction.atomic
-def cargar(abonos: list[Abono], archivo: str, usuario) -> dict:
-    """Guarda los depósitos que faltan y liga los pagos que ya estaban validados.
+def guardar(modelo, movimientos: list[Movimiento], archivo: str, usuario) -> int:
+    """Guarda los que faltan y dice cuántos eran.
 
     El mismo periodo se puede subir muchas veces. De un día y un monto se guardan
-    tantos depósitos como traiga el archivo que más trajo; así, aunque el banco escriba
-    distinto la descripción en otro formato, un depósito no entra dos veces.
+    tantos renglones como traiga el archivo que más trajo; así, aunque el banco escriba
+    distinto la descripción en otro formato, uno no entra dos veces.
     """
+    if not movimientos:
+        return 0
     grupos: dict[tuple, list[str]] = {}
-    for a in abonos:
-        grupos.setdefault((a.fecha, a.monto), []).append(a.descripcion)
-    dias = [a.fecha for a in abonos]
+    for m in movimientos:
+        grupos.setdefault((m.fecha, m.monto), []).append(m.descripcion)
+    dias = [m.fecha for m in movimientos]
     guardados: dict[tuple, list[str]] = {}
-    for d in Deposito.objects.filter(fecha__range=(min(dias), max(dias))):
+    for d in modelo.objects.filter(fecha__range=(min(dias), max(dias))):
         guardados.setdefault((d.fecha, d.monto), []).append(d.descripcion)
 
     nuevos = []
@@ -48,7 +49,7 @@ def cargar(abonos: list[Abono], archivo: str, usuario) -> dict:
         ya = guardados.get((fecha, monto), [])
         distintos = list((Counter(textos) - Counter(ya)).elements())
         nuevos += [
-            Deposito(
+            modelo(
                 fecha=fecha,
                 monto=monto,
                 descripcion=texto,
@@ -61,15 +62,18 @@ def cargar(abonos: list[Abono], archivo: str, usuario) -> dict:
             )
         ]
     # Si dos personas suben el mismo archivo a la vez, el orden repetido no entra.
-    Deposito.objects.bulk_create(nuevos, ignore_conflicts=True)
-    for pago in Pago.objects.filter(anulado=None, deposito=None, fecha__in=set(dias)):
+    modelo.objects.bulk_create(nuevos, ignore_conflicts=True)
+    return len(nuevos)
+
+
+@transaction.atomic
+def cargar(abonos: list[Movimiento], archivo: str, usuario) -> int:
+    """Guarda los depósitos que faltan y liga los pagos que ya estaban validados."""
+    nuevos = guardar(Deposito, abonos, archivo, usuario)
+    dias = {a.fecha for a in abonos}
+    for pago in Pago.objects.filter(anulado=None, deposito=None, fecha__in=dias):
         ligar(pago)
-    return {
-        "nuevos": len(nuevos),
-        "repetidos": len(abonos) - len(nuevos),
-        "desde": min(dias),
-        "hasta": max(dias),
-    }
+    return nuevos
 
 
 @lru_cache(maxsize=4096)  # cada folio se busca en todos los depósitos del periodo
@@ -78,16 +82,26 @@ def _junto(texto: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", _sin_acentos(texto))
 
 
-def _trae(deposito: Deposito, folio: str) -> bool:
-    """Si el depósito trae ese folio entero, aunque lleve espacios, guiones o ceros.
+def trae(renglon: MovimientoDelBanco, folio: str) -> bool:
+    """Si el renglón trae ese folio entero, aunque lleve espacios, guiones o ceros.
 
     Uno que solo sea parte de otro más largo no cuenta: sería el pago de alguien más.
     """
     letras = _junto(folio)
-    if len(letras) < FOLIO_MINIMO or letras not in _junto(deposito.descripcion):
+    if len(letras) < FOLIO_MINIMO or letras not in _junto(renglon.descripcion):
         return False
     entero = rf"(?<![A-Z0-9])0*{'[^A-Z0-9]*'.join(letras)}(?![A-Z0-9])"
-    return re.search(entero, _sin_acentos(deposito.descripcion)) is not None
+    return re.search(entero, _sin_acentos(renglon.descripcion)) is not None
+
+
+def del_nombre(nombre: str) -> set[str]:
+    """Las palabras con que se reconoce; sin «de», «la» ni «SA»."""
+    return {p for p in _sin_acentos(nombre).split() if len(p) > 2}
+
+
+def palabras_de(renglon: MovimientoDelBanco) -> set[str]:
+    """Las de su descripción, para buscar ahí un nombre."""
+    return set(re.split(r"[^A-Z0-9Ñ]+", _sin_acentos(renglon.descripcion)))
 
 
 def ligar(pago: Pago) -> None:
@@ -95,7 +109,7 @@ def ligar(pago: Pago) -> None:
     libres = Deposito.objects.filter(
         conciliado=None, fecha=pago.fecha, monto=pago.monto
     )
-    suyo = next((d for d in libres if _trae(d, pago.clave)), None)
+    suyo = next((d for d in libres if trae(d, pago.clave)), None)
     if suyo:
         Deposito.objects.filter(pk=suyo.pk, conciliado=None).update(
             pago=pago, conciliado=timezone.now()
@@ -125,7 +139,7 @@ def conciliar(
         raise ValidationError({"detail": msg})
     if ficha:
         if pago is None:
-            suyo = _trae(deposito, ficha.folio_ticket)
+            suyo = trae(deposito, ficha.folio_ticket)
             pago = services.confirmar_pago(
                 ficha,
                 usuario,
@@ -162,13 +176,13 @@ def _candidata(ficha: Ficha, pago: Pago | None = None) -> dict:
         "creada": timezone.localdate(ficha.creada),
         "avisada": ficha.avisada and timezone.localdate(ficha.avisada),
         "matricula": ficha.pagador.matricula,
-        "nombre": {p for p in _sin_acentos(ficha.pagador.nombre).split() if len(p) > 2},
+        "nombre": del_nombre(ficha.pagador.nombre),
     }
 
 
 def _de_quien(deposito: Deposito, candidatas: list[dict]) -> tuple:
     """La ficha que se propone y por qué; ninguna si hay más de una igual de buena."""
-    palabras = set(re.split(r"[^A-Z0-9Ñ]+", _sin_acentos(deposito.descripcion)))
+    palabras = palabras_de(deposito)
     dia, monto = deposito.fecha, deposito.monto
     # Lo ya validado solo puede ser este depósito si es del mismo monto.
     posibles = [c for c in candidatas if not c["validado"] or c["monto"] == monto]
@@ -178,8 +192,8 @@ def _de_quien(deposito: Deposito, candidatas: list[dict]) -> tuple:
         if c["monto"] == monto and (c["validado"] or c["creada"] <= dia)
     ]
     for porque, suyas in (
-        ("folio", [c for c in posibles if _trae(deposito, c["folio"])]),
-        ("referencia", [c for c in posibles if _trae(deposito, c["ficha"].referencia)]),
+        ("folio", [c for c in posibles if trae(deposito, c["folio"])]),
+        ("referencia", [c for c in posibles if trae(deposito, c["ficha"].referencia)]),
         (
             "matricula",
             [c for c in iguales if c["matricula"] and c["matricula"] in palabras],
@@ -203,7 +217,8 @@ def _de_quien(deposito: Deposito, candidatas: list[dict]) -> tuple:
     return None, ""
 
 
-def _suma(consulta) -> dict:
+def suma(consulta) -> dict:
+    """Cuántos son y cuánto suman."""
     datos = consulta.aggregate(n=Count("pk"), total=Sum("monto", default=0))
     return {"pagos": datos["n"], "total": f"{datos['total']:.2f}"}
 
@@ -259,10 +274,10 @@ def estado(desde: date | None = None, hasta: date | None = None) -> dict:
             propuestas[d] = (None, "varias")
     return {
         "ultimo": Deposito.objects.aggregate(ultimo=Max("fecha"))["ultimo"],
-        "banco": _suma(depositos),
-        "conciliado": _suma(depositos.exclude(conciliado=None)),
-        "falta": _suma(depositos.filter(conciliado=None)),
-        "validado": _suma(sin_banco.filter(periodo)),
+        "banco": suma(depositos),
+        "conciliado": suma(depositos.exclude(conciliado=None)),
+        "falta": suma(depositos.filter(conciliado=None)),
+        "validado": suma(sin_banco.filter(periodo)),
         "por_conciliar": [
             {
                 "id": d.pk,

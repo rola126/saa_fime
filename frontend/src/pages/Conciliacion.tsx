@@ -2,24 +2,25 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
-import { erroresDeFormulario, listaDeErrores, primerMensaje } from '../api/errores'
+import { erroresDeFormulario, listaDeErrores } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { alReves, consultaReporte, periodoDe } from '../api/reportes'
 import type { Periodo } from '../api/reportes'
 import type {
   CargaDelBanco,
-  Cobrado,
   Conciliacion as Estado,
   DepositoConciliado,
   DepositoLibre,
   FichaCorta,
-  Pagina,
 } from '../api/types'
 import { useDatos } from '../api/useDatos'
-import Paginacion from '../components/Paginacion'
+import { useAuth } from '../auth/AuthContext'
+import { Cifra, Conciliados, Renglon } from '../components/DelBanco'
+import Salidas from '../components/Salidas'
 import CamposPeriodo from '../components/administracion/CamposPeriodo'
 import { Campo } from '../components/administracion/Formulario'
 import { useAvisar } from '../components/administracion/contextoAvisos'
+import { usa } from '../modulos'
 import { soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 
@@ -35,37 +36,66 @@ const PORQUE: Record<DepositoLibre['porque'], string> = {
 }
 const AJENO = 'ajeno' // lo que se elige si el ingreso no tiene ficha
 
-/** Los ingresos de la cuenta: el sistema propone de quién es cada uno y la persona concilia. */
+/** Los movimientos del banco: lo que entró, con su ficha, y lo que salió, con su factura. */
 export default function Conciliacion() {
+  const { perfil } = useAuth()
   const [periodo, setPeriodo] = useState(() => periodoDe('mes'))
-  const { datos, error, enCurso, recargar } = useDatos<Estado>(
-    alReves(periodo)
-      ? null
-      : `/pagos/conciliacion/${consultaReporte(periodo.desde, periodo.hasta, '')}`,
-    'No se pudo cargar la conciliación.',
-  )
+  const [salio, setSalio] = useState(false)
+  const [subidas, setSubidas] = useState(0)
   const avisar = useAvisar()
+  const Lado = salio ? Salidas : Entradas
 
   return (
     <>
       <h1>Conciliación</h1>
       <p className="ayuda">
-        Un pago se concilia cuando su depósito aparece en la cuenta del banco; mientras tanto, solo
-        está validado. Baja del banco los movimientos en Excel y súbelos aquí: el sistema dice de
-        quién parece ser cada ingreso y tú confirmas. Los retiros y el saldo no se guardan.
+        Un pago se concilia cuando aparece en la cuenta del banco. Baja del banco los movimientos en
+        Excel y súbelos aquí: el sistema propone de qué es cada uno y tú confirmas. El saldo no se
+        guarda.
       </p>
       <SubirMovimientos
         onSubidos={(r) => {
-          avisar(`Depósitos agregados: ${r.nuevos}. Ya estaban: ${r.repetidos}.`)
+          const salidas = r.salidas > 0 ? ` Pagos que salieron: ${r.salidas}.` : ''
+          avisar(`Depósitos agregados: ${r.nuevos}.${salidas} Ya estaban: ${r.repetidos}.`)
           setPeriodo({ desde: r.desde, hasta: r.hasta })
-          recargar()
+          setSubidas(subidas + 1)
         }}
       />
+      {usa(perfil, 'compras') && (
+        <div className="herramientas">
+          <div className="chips" role="group" aria-label="Qué movimientos ver">
+            {[false, true].map((es) => (
+              <button
+                key={String(es)}
+                className={salio === es ? 'chip activo' : 'chip'}
+                aria-pressed={salio === es}
+                onClick={() => setSalio(es)}
+              >
+                {es ? 'Lo que salió' : 'Lo que entró'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <CamposPeriodo periodo={periodo} onCambio={setPeriodo} />
+      {!alReves(periodo) && <Lado key={subidas} periodo={periodo} />}
+    </>
+  )
+}
+
+/** Los ingresos de la cuenta: el sistema propone de quién es cada uno y la persona concilia. */
+function Entradas({ periodo }: { periodo: Periodo }) {
+  const consulta = consultaReporte(periodo.desde, periodo.hasta, '')
+  const { datos, error, enCurso, recargar } = useDatos<Estado>(
+    `/pagos/conciliacion/${consulta}`,
+    'No se pudo cargar la conciliación.',
+  )
+  return (
+    <>
       {error && <p className="error">{error}</p>}
-      {datos && !alReves(periodo) && (
+      {datos && (
         <div className={enCurso ? 'resultado cargando' : 'resultado'}>
-          <h2>En la cuenta del banco</h2>
+          <h2>Lo que entró a la cuenta</h2>
           <p>
             {datos.ultimo
               ? `El último depósito subido es del ${soloDia(datos.ultimo)}.`
@@ -97,10 +127,18 @@ export default function Conciliacion() {
                 </table>
               )}
               {datos.conciliado.pagos > 0 && (
-                <Conciliados
-                  key={consultaReporte(periodo.desde, periodo.hasta, '')}
+                <Conciliados<DepositoConciliado>
+                  key={consulta}
+                  ruta="/pagos/depositos/"
+                  titulo="Depósito"
+                  deQue="De quién es"
                   periodo={periodo}
                   cuantos={datos.conciliado.pagos}
+                  nombre={(d) => d.alumno || d.concepto}
+                  enlace={(d) => (d.ficha ? `/pagos/${d.ficha}` : null)}
+                  deshecho={(d) =>
+                    d.ficha ? 'La ficha sigue validada: si no se pagó, anúlala.' : ''
+                  }
                   onCambio={recargar}
                 />
               )}
@@ -148,104 +186,6 @@ export default function Conciliacion() {
         </div>
       )}
     </>
-  )
-}
-
-function Cifra({ de, cobrado }: { de: string; cobrado: Cobrado }) {
-  return (
-    <div className="cifra">
-      <strong>{pesos(cobrado.total)}</strong>
-      <span>
-        {de}: {cobrado.pagos}
-      </span>
-    </div>
-  )
-}
-
-interface ConciliadosProps {
-  periodo: Periodo
-  cuantos: number
-  onCambio: () => void
-}
-
-/** Lo ya conciliado en el periodo; se pide al abrirlo. */
-function Conciliados({ periodo, cuantos, onCambio }: ConciliadosProps) {
-  const [abierto, setAbierto] = useState(false)
-  const [pagina, setPagina] = useState(1)
-  const consulta = consultaReporte(periodo.desde, periodo.hasta, '')
-  // `cuantos` no lo usa el servidor: al conciliar otro, cambia y se vuelve a pedir.
-  const { datos, error } = useDatos<Pagina<DepositoConciliado>>(
-    abierto
-      ? `/pagos/depositos/${consulta}${consulta ? '&' : '?'}page=${pagina}&de=${cuantos}`
-      : null,
-    'No se pudo cargar lo conciliado.',
-  )
-  const avisar = useAvisar()
-
-  async function deshacer(d: DepositoConciliado) {
-    try {
-      await api.post(`/pagos/depositos/${d.id}/deshacer/`, {})
-      avisar(
-        d.ficha
-          ? 'Ya no está conciliado. La ficha sigue validada: si no se pagó, anúlala.'
-          : 'Ya no está conciliado.',
-      )
-      setPagina(1)
-      onCambio()
-    } catch (e) {
-      avisar(primerMensaje(e), 'error')
-    }
-  }
-
-  return (
-    <details className="mes ancho" onToggle={(e) => setAbierto(e.currentTarget.open)}>
-      <summary>
-        <strong>Ver lo ya conciliado</strong>
-      </summary>
-      {error && <p className="error">{error}</p>}
-      {datos && (
-        <>
-          <table className="tabla-responsiva en-bloque">
-            <thead>
-              <tr>
-                <th>Depósito</th>
-                <th>Monto</th>
-                <th>De quién es</th>
-              </tr>
-            </thead>
-            <tbody>
-              {datos.results.map((d) => (
-                <tr key={d.id}>
-                  <td data-label="Depósito">
-                    {soloDia(d.fecha)}
-                    <span className="sub">{d.descripcion}</span>
-                  </td>
-                  <td data-label="Monto">{pesos(d.monto)}</td>
-                  <td data-label="De quién es">
-                    {d.ficha ? <Link to={`/pagos/${d.ficha}`}>{d.alumno}</Link> : d.concepto}
-                    <span className="sub">
-                      {d.conciliado_por
-                        ? `Concilió ${d.conciliado_por}`
-                        : 'Se concilió por su folio'}
-                    </span>
-                    <p className="acciones">
-                      <button
-                        className="btn secundario pequeno"
-                        aria-label={`Deshacer la conciliación de ${d.alumno || d.concepto}`}
-                        onClick={() => void deshacer(d)}
-                      >
-                        Deshacer
-                      </button>
-                    </p>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <Paginacion pagina={pagina} total={datos.count} onCambio={setPagina} />
-        </>
-      )}
-    </details>
   )
 }
 
@@ -353,11 +293,7 @@ function Deposito({ deposito: d, fichas, onCambio }: DepositoProps) {
 
   return (
     <tr>
-      <td data-label="Depósito">
-        {soloDia(d.fecha)}
-        <span className="sub">{d.descripcion}</span>
-      </td>
-      <td data-label="Monto">{pesos(d.monto)}</td>
+      <Renglon titulo="Depósito" de={d} />
       <td data-label="De quién es">
         {propuesta && !buscando && <strong>{enTexto(propuesta)}</strong>}
         {!buscando && (

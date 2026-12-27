@@ -1,0 +1,242 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { api } from '../api/client'
+import { primerMensaje } from '../api/errores'
+import { consultaReporte } from '../api/reportes'
+import type { Periodo } from '../api/reportes'
+import type { PagoEnBanco, SalidaConciliada, SalidaLibre, SalidasDelBanco } from '../api/types'
+import { useDatos } from '../api/useDatos'
+import { useAuth } from '../auth/AuthContext'
+import { manejaCompras } from '../modulos'
+import { soloDia } from '../utils/fecha'
+import { pesos } from '../utils/pesos'
+import { Cifra, Conciliados, Renglon } from './DelBanco'
+import { Campo } from './administracion/Formulario'
+import { useAvisar } from './administracion/contextoAvisos'
+
+const PORQUE: Record<SalidaLibre['porque'], string> = {
+  clave: 'El banco trae su clave de rastreo o su número.',
+  proveedor: 'El banco trae el nombre del proveedor.',
+  monto: 'Solo coincide el monto: compáralo con su comprobante.',
+  varias: 'Puede haber otro igual: elígelo tú.',
+  '': 'Hay un pago de ese monto: revisa si es ese.',
+}
+const enTexto = (p: PagoEnBanco) =>
+  `${p.proveedor}, factura ${p.facturas}: ${pesos(p.monto)}, pagado el ${soloDia(p.fecha)}`
+
+/** Lo que salió de la cuenta: cada salida es un pago, y cada pago lleva su factura. */
+export default function Salidas({ periodo }: { periodo: Periodo }) {
+  const consulta = consultaReporte(periodo.desde, periodo.hasta, '')
+  const { datos, error, enCurso, recargar } = useDatos<SalidasDelBanco>(
+    `/compras/salidas/estado/${consulta}`,
+    'No se pudo cargar lo que salió de la cuenta.',
+  )
+  const { perfil } = useAuth()
+  const compra = perfil !== null && manejaCompras(perfil) === true
+  if (!datos) return error && <p className="error">{error}</p>
+  return (
+    <div className={enCurso ? 'resultado cargando' : 'resultado'}>
+      {error && <p className="error">{error}</p>}
+      <h2>Lo que salió de la cuenta</h2>
+      <p>
+        {datos.ultimo
+          ? `Lo último que se subió es del ${soloDia(datos.ultimo)}.`
+          : 'Todavía no se sube nada que haya salido de la cuenta.'}
+      </p>
+      {datos.ultimo && (
+        <>
+          <div className="cifras">
+            <Cifra de="Salidas" cobrado={datos.banco} />
+            <Cifra de="Conciliado" cobrado={datos.conciliado} />
+            <Cifra de="Por conciliar" cobrado={datos.falta} />
+          </div>
+          {datos.por_conciliar.length === 0 ? (
+            <p className="vacio">No falta conciliar nada en estas fechas.</p>
+          ) : (
+            <table className="tabla-responsiva en-bloque">
+              <thead>
+                <tr>
+                  <th>Salida</th>
+                  <th>Monto</th>
+                  <th>Qué se pagó</th>
+                </tr>
+              </thead>
+              <tbody>
+                {datos.por_conciliar.map((s) => (
+                  <Salida
+                    key={s.id}
+                    salida={s}
+                    // Solo puede ser un pago del mismo monto.
+                    pagos={datos.pagos.filter((p) => p.monto === s.monto)}
+                    compra={compra}
+                    onCambio={recargar}
+                  />
+                ))}
+              </tbody>
+            </table>
+          )}
+          {datos.conciliado.pagos > 0 && (
+            <Conciliados<SalidaConciliada>
+              key={consulta}
+              ruta="/compras/salidas/"
+              titulo="Salida"
+              deQue="Qué se pagó"
+              periodo={periodo}
+              cuantos={datos.conciliado.pagos}
+              nombre={(s) => `${s.pago.proveedor}, factura ${s.pago.facturas}`}
+              enlace={(s) => (compra ? `/compras/${s.pago.orden}` : null)}
+              deshecho={() => 'El pago sigue registrado en su factura.'}
+              onCambio={recargar}
+            />
+          )}
+        </>
+      )}
+      <h2>Pagos que no han salido</h2>
+      <p className="ayuda">
+        Se registraron en su factura, pero no están en los movimientos que se han subido.
+      </p>
+      {datos.sin_banco.length === 0 ? (
+        <p className="vacio">No hay ninguno en estas fechas.</p>
+      ) : (
+        <table className="tabla-responsiva">
+          <thead>
+            <tr>
+              <th>Proveedor</th>
+              <th>Factura</th>
+              <th>Fecha</th>
+              <th>Monto</th>
+              <th>Rastreo o número</th>
+            </tr>
+          </thead>
+          <tbody>
+            {datos.sin_banco.map((p) => (
+              <tr key={p.id}>
+                <td data-label="Proveedor">
+                  {compra ? <Link to={`/compras/${p.orden}`}>{p.proveedor}</Link> : p.proveedor}
+                </td>
+                <td data-label="Factura">{p.facturas}</td>
+                <td data-label="Fecha">{soloDia(p.fecha)}</td>
+                <td data-label="Monto">{pesos(p.monto)}</td>
+                <td data-label="Rastreo o número">{p.clave}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  )
+}
+
+interface SalidaProps {
+  salida: SalidaLibre
+  pagos: PagoEnBanco[]
+  compra: boolean
+  onCambio: () => void
+}
+
+/** Una salida: qué pago parece ser, con su botón; o se elige; o le falta su factura. */
+function Salida({ salida: s, pagos, compra, onCambio }: SalidaProps) {
+  const [eligiendo, setEligiendo] = useState(false)
+  const [elegido, setElegido] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState('')
+  const avisar = useAvisar()
+  const propuesta = pagos.find((p) => p.id === s.propuesta)
+
+  async function conciliar(pago: number) {
+    setGuardando(true)
+    setError('')
+    try {
+      await api.post(`/compras/salidas/${s.id}/conciliar/`, { pago })
+      avisar('Quedó conciliado.')
+      onCambio()
+    } catch (e) {
+      setError(primerMensaje(e))
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <tr>
+      <Renglon titulo="Salida" de={s} />
+      <td data-label="Qué se pagó">
+        {pagos.length === 0 && (
+          <>
+            <strong>Falta su factura.</strong>
+            <span className="sub">
+              Ningún pago registrado es de ese monto.{' '}
+              {compra && <Link to="/compras">Busca su orden y registra la factura y el pago</Link>}
+            </span>
+          </>
+        )}
+        {propuesta && !eligiendo && <strong>{enTexto(propuesta)}</strong>}
+        {pagos.length > 0 && !eligiendo && <span className="sub">{PORQUE[s.porque]}</span>}
+        {eligiendo ? (
+          <form
+            className="edicion"
+            aria-label="Conciliar la salida"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void conciliar(Number(elegido))
+            }}
+          >
+            <Campo etiqueta="Pago registrado">
+              <select
+                value={elegido}
+                onChange={(e) => setElegido(e.target.value)}
+                required
+                autoFocus
+              >
+                <option value="">Elige el pago</option>
+                {pagos.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {enTexto(p)}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+            <div className="acciones">
+              <button className="btn" disabled={guardando}>
+                Conciliar
+              </button>
+              <button
+                type="button"
+                className="btn secundario"
+                onClick={() => {
+                  setEligiendo(false)
+                  setError('')
+                }}
+              >
+                Cancelar
+              </button>
+            </div>
+          </form>
+        ) : (
+          pagos.length > 0 && (
+            <p className="acciones">
+              {propuesta && (
+                <button
+                  className="btn pequeno"
+                  disabled={guardando}
+                  onClick={() => void conciliar(propuesta.id)}
+                >
+                  Sí, es ese
+                </button>
+              )}
+              {(!propuesta || pagos.length > 1) && (
+                <button className="btn secundario pequeno" onClick={() => setEligiendo(true)}>
+                  {propuesta ? 'Es otro' : 'Elegir cuál es'}
+                </button>
+              )}
+            </p>
+          )
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+      </td>
+    </tr>
+  )
+}

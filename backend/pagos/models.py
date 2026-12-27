@@ -262,11 +262,8 @@ class ReciboOficial(models.Model):
         return self.folio
 
 
-class Deposito(models.Model):
-    """Un ingreso de la cuenta, tal como lo dio el banco.
-
-    Se concilia con el pago que comprueba o, si no tiene ficha, diciendo qué fue.
-    """
+class MovimientoDelBanco(models.Model):
+    """Un renglón de la cuenta, tal como lo dio el banco."""
 
     fecha = models.DateField()
     monto = models.DecimalField(max_digits=10, decimal_places=2)
@@ -278,10 +275,6 @@ class Deposito(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
     subido = models.DateTimeField(default=timezone.now)
-    pago = models.OneToOneField(
-        Pago, on_delete=models.PROTECT, null=True, related_name="deposito"
-    )
-    concepto = models.CharField(max_length=200, blank=True)  # qué fue, si no hay pago
     conciliado = models.DateTimeField(null=True)
     # Vacío si se ligó solo, por su folio.
     conciliado_por = models.ForeignKey(
@@ -289,12 +282,25 @@ class Deposito(models.Model):
     )
 
     class Meta:
+        abstract = True
         ordering = ["-fecha", "-monto", "pk"]
         constraints = [
             models.UniqueConstraint(
-                fields=["fecha", "monto", "orden"], name="deposito_una_sola_vez"
+                fields=["fecha", "monto", "orden"], name="%(class)s_una_sola_vez"
             ),
         ]
 
     def __str__(self):
         return f"{self.fecha} ${self.monto} {self.descripcion}"
+
+
+class Deposito(MovimientoDelBanco):
+    """Lo que entró a la cuenta.
+
+    Se concilia con el pago que comprueba o, si no tiene ficha, diciendo qué fue.
+    """
+
+    pago = models.OneToOneField(
+        Pago, on_delete=models.PROTECT, null=True, related_name="deposito"
+    )
+    concepto = models.CharField(max_length=200, blank=True)  # qué fue, si no hay pago

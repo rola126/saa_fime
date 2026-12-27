@@ -12,10 +12,12 @@ from rest_framework.response import Response
 
 from constancias.gestion import busca_nombre
 from constancias.models import permisos_de
+from constancias.serializers import PeriodoSerializer
+from pagos.conciliacion import en
 from pagos.models import Concepto, Tercero
-from pagos.views import ConceptoViewSet
+from pagos.views import ConceptoViewSet, ConciliaPagos
 
-from . import services
+from . import conciliacion, services
 from .hoja import generar_orden
 from .models import (
     Egreso,
@@ -25,12 +27,14 @@ from .models import (
     Renglon,
     Requerido,
     Requisicion,
+    Salida,
 )
 from .serializers import (
     AnularSerializer,
     AutorizarSerializer,
     CancelarSerializer,
     CompradoSerializer,
+    ConciliarSerializer,
     FacturarSerializer,
     NuevaOrdenSerializer,
     OrdenSerializer,
@@ -40,6 +44,7 @@ from .serializers import (
     RecibirLoPedidoSerializer,
     RecibirSerializer,
     RequisicionSerializer,
+    SalidaSerializer,
 )
 
 
@@ -246,6 +251,7 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
             "facturas__anulado_por",
             "facturas__pagos__pagado_por",
             "facturas__pagos__anulado_por",
+            "facturas__pagos__salida",
         )
         if self.action != "list":
             return qs
@@ -375,3 +381,42 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
         """El comprobante de un pago."""
         encontrado = get_object_or_404(Egreso, pk=pago, factura__orden=pk)
         return _archivo(bytes(encontrado.archivo), f"pago-{pago}")
+
+
+class SalidaViewSet(mixins.ListModelMixin, _AccionesDeCompra):
+    """Lo que salió de la cuenta y el pago al que corresponde; es de quien concilia."""
+
+    permission_classes = [ConciliaPagos]
+    serializer_class = SalidaSerializer
+
+    def _periodo(self) -> dict:
+        entrada = PeriodoSerializer(data=self.request.query_params)
+        entrada.is_valid(raise_exception=True)
+        return entrada.validated_data
+
+    def get_queryset(self):
+        """Todas; en la lista, las conciliadas de ese periodo."""
+        qs = Salida.objects.select_related("conciliado_por").prefetch_related(
+            "pagos__factura__orden__proveedor"
+        )
+        if self.action != "list":
+            return qs
+        return qs.filter(en(**self._periodo())).exclude(conciliado=None)
+
+    @action(detail=False)
+    def estado(self, request):
+        """Cómo va un periodo: qué pagos no tienen factura y cuáles no han salido."""
+        return Response(conciliacion.estado(**self._periodo()))
+
+    @action(detail=True, methods=["post"])
+    def conciliar(self, request, pk=None):
+        """Con el pago que se registró en Compras."""
+        datos = self._entrada(ConciliarSerializer)
+        conciliacion.conciliar(self.get_object(), request.user, **datos)
+        return self._respuesta(pk)
+
+    @action(detail=True, methods=["post"])
+    def deshacer(self, request, pk=None):
+        """No era ese; el pago sigue registrado en su factura."""
+        conciliacion.deshacer(self.get_object())
+        return self._respuesta(pk)

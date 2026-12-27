@@ -13,7 +13,7 @@ from django.core.management.base import BaseCommand
 from django.core.management.color import no_style
 from django.db import connection, transaction
 
-from compras.models import Egreso, Factura, Orden, Requisicion
+from compras.models import Egreso, Factura, Orden, Requisicion, Salida
 from constancias.models import (
     Alumno,
     ArchivoPdf,
@@ -33,6 +33,7 @@ BORRAR = (
     (ReciboOficial, "recibos oficiales"),
     (Pago, "pagos validados"),
     (Ficha, "fichas de pago"),
+    (Salida, "pagos que salieron del banco"),
     (Egreso, "pagos a proveedores"),
     (Factura, "facturas de proveedores"),
     (Orden, "órdenes de compra"),

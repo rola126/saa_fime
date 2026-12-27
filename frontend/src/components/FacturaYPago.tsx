@@ -125,12 +125,19 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
                 <p className="ayuda">
                   Del {soloDia(p.fecha)}. Lo registró {p.pagado_por}, {conHora(p.registrado)}
                 </p>
+                {!p.anulado && (
+                  <p className="ayuda">
+                    {p.en_banco
+                      ? `Conciliado: salió del banco el ${soloDia(p.en_banco)}.`
+                      : 'Sin conciliar: no se ha visto en el banco.'}
+                  </p>
+                )}
                 {p.motivo && <p className="ayuda">Se pagó antes de que llegara: {p.motivo}</p>}
                 <div className="acciones">
                   <button className="btn pequeno secundario" onClick={() => ver(`pagos/${p.id}`)}>
                     Ver el comprobante
                   </button>
-                  {paga && !p.anulado && (
+                  {paga && !p.anulado && !p.en_banco && (
                     <button
                       className="btn pequeno secundario"
                       onClick={() => setHaciendo({ que: 'anular', tipo: 'pago', id: p.id })}

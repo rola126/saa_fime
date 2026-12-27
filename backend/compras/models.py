@@ -12,7 +12,7 @@ from django.db.models import Exists, F, OuterRef, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from pagos.models import Concepto, Tercero
+from pagos.models import Concepto, MovimientoDelBanco, Tercero
 
 CENTAVO = Decimal("0.01")
 USUARIO = {
@@ -414,6 +414,13 @@ class Factura(Evidencia):
         return self.total - self.pagado
 
 
+class Salida(MovimientoDelBanco):
+    """Lo que salió de la cuenta: siempre es un pago, y todo pago lleva su factura.
+
+    Con una sola transferencia se pueden pagar varias facturas del mismo proveedor.
+    """
+
+
 class Egreso(Evidencia):
     """Lo que se le pagó a un proveedor de una factura, con su comprobante."""
 
@@ -432,6 +439,10 @@ class Egreso(Evidencia):
     motivo = models.CharField("por qué se pagó antes", max_length=300, blank=True)
     pagado_por = models.ForeignKey(**USUARIO)
     registrado = models.DateTimeField(default=timezone.now)
+    # Con ella está conciliado: el pago ya se vio en la cuenta.
+    salida = models.ForeignKey(
+        Salida, on_delete=models.SET_NULL, null=True, related_name="pagos"
+    )
 
     class Meta:
         ordering = ["id"]

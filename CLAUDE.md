@@ -26,7 +26,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   Hecho el 2, la conciliación. **Validar no es conciliar**, y van separados en todo el módulo: validar es que una persona
   revisó que se pagó (libera la constancia); conciliar, que el depósito ya está en la cuenta. Se suben los movimientos del
   banco (Excel o texto), el sistema propone de quién es cada ingreso y una persona lo concilia; el renglón del banco queda
-  como evidencia. Los egresos son para el módulo de contabilidad (sección 9 del plan). Falta probarla con un archivo real de
+  como evidencia. Lo que sale del banco se concilia ahí mismo, con las compras (abajo). Falta probarla con un archivo real de
   Banorte (no se conocen sus columnas) y su visto bueno.
   Para sus auditorías necesita el **recibo oficial** y las evidencias de cada pago (factura no). El recibo lo hacen en un
   sistema de la Universidad: aquí se guarda su número y su PDF, y «Sin recibo» dice cuáles faltan. El cobro es
@@ -47,7 +47,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   administrativo la autoriza → la contadora la manda al proveedor → quien lo pidió confirma que llegó. **Nadie autoriza lo que él mismo
   pidió, hizo o cambió**, salvo el administrador. En Pagos, caja valida y contabilidad concilia: son permisos aparte. **La aprueba una sola
   persona, y con eso se pide y se paga**: al pagar no hay otra autorización. La contadora guarda la factura del proveedor y registra su
-  pago, con sus papeles. **Sigue, en este orden:** conciliar con el banco esos pagos; la pantalla del secretario.
+  pago, con sus papeles. **De la cuenta no sale efectivo, solo pagos, y todo lo que sale lleva
+  factura; lo que entra, no** (regla de la persona): en Conciliación, «Lo que salió» se liga con esos pagos, y lo que no tiene
+  uno se queda por conciliar. Falta que diga qué hacer con las comisiones que cobra el banco. **Sigue:** la pantalla del secretario.
   Un solo catálogo de lo que se vende y lo que se compra (el mismo de Pagos), proveedores y órdenes de compra con los pasos de
   Dolibarr (por autorizar → autorizada → pedida → recibida), con su hoja en PDF, los números de parte (el nuestro y el del proveedor) y la recepción confirmada
   producto por producto, aunque llegue en partes, con fotos de evidencia, opcionales, si fue un servicio (no siempre hay
