@@ -594,8 +594,9 @@ Llega apagado: se enciende en Módulos. Sirve para lo que se compra y para tener
    en partes, la orden sigue abierta hasta que llegue lo demás, o hasta que se marque que ya no va a llegar y por qué. Queda
    quién recibió cada entrega. Si fue un servicio, se le pueden poner hasta 5 fotos como evidencia de que se hizo: cómo quedó y,
    solo si lo había, el antes. Las ve en la orden quien paga y quien autoriza. Si se anotó mal, quien autoriza quita la última, con sus fotos.
-6. **Se guarda la factura del proveedor**: folio, fecha, total y su PDF (hasta 7 MB) o una foto del celular, que se reduce sola.
-   La misma factura no entra dos veces, ni en otra orden. Si pasa de lo autorizado por más de un peso, la guarda quien autoriza.
+6. **Se guarda la factura del proveedor**, con su XML y su PDF (hasta 7 MB). El folio, la fecha y el total salen del XML: no se
+   capturan. La misma factura (su folio fiscal) no entra dos veces, ni en otra orden. Tiene que ser del proveedor de la orden: con la
+   primera se guarda su RFC, y la de otro RFC no entra. Tampoco una nota de crédito ni una en otra moneda. No se pregunta al SAT si sigue vigente. Si pasa de lo autorizado por más de un peso, la guarda quien autoriza.
    La orden enseña juntos lo autorizado, lo que vale lo que llegó, lo facturado y lo pagado.
 7. **Se registra el pago**, completo o en partes: día, cuánto, cómo (transferencia, cheque o tarjeta; de la cuenta no sale
    efectivo), su clave de rastreo o número y su comprobante. Nunca más de lo que falta de esa factura, ni el mismo pago dos veces.
@@ -696,7 +697,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/compras/ordenes/{id}/pedir/` | Ya se le pidió al proveedor: `fecha`, `medio` y `pedido_proveedor`, su número. Otra vez, lo corrige |
 | `POST /api/compras/ordenes/{id}/recibir/`, `…/cancelar/`, `GET …/pdf/` | Confirmar una entrega: `renglones` (`id`, `cantidad`), `fecha`, `remision`, `notas`, `fotos` y `cerrar` si lo que falta ya no va a llegar; cancelar con `motivo` (lo autorizado, solo quien autoriza); y la hoja, solo de lo autorizado |
 | `GET /api/compras/ordenes/{id}/fotos/{foto}/` | Una de las fotos de una entrega |
-| `POST /api/compras/ordenes/{id}/facturar/`, `GET …/facturas/{factura}/` | Guardar la factura del proveedor (multipart: `folio`, `fecha`, `total`, `archivo`) y abrir su archivo |
+| `POST /api/compras/ordenes/{id}/facturar/`, `GET …/facturas/{factura}/` | Guardar la factura del proveedor (multipart: `xml`, de donde salen sus datos, y `archivo`, el PDF) y abrir el PDF; con `xml/` al final, bajar el XML |
 | `POST /api/compras/ordenes/{id}/pagar/`, `GET …/pagos/{pago}/` | **Quien compra**: registrar un pago (multipart: `factura`, `fecha`, `monto`, `medio`, `clave`, `motivo`, `archivo`); y abrir su comprobante |
 | `GET /api/compras/salidas/`, `GET …/estado/` | **Quien concilia pagos**: lo que salió del banco y ya se concilió en un periodo (`desde`, `hasta`, `page`); y cómo va: qué falta, qué se propone y qué pagos no han salido |
 | `POST /api/compras/salidas/{id}/conciliar/`, `…/deshacer/` | **Quien concilia pagos**: con qué `pago` registrado, del mismo monto; o deshacerlo |

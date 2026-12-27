@@ -98,6 +98,7 @@ const PEDIDA: OrdenDeCompra = {
 const FACTURA: FacturaDeCompra = {
   id: 5,
   folio: 'F-88',
+  folio_fiscal: '5F0C2E1A-0000-4000-8000-00000000ABCD',
   fecha: '2026-12-26',
   total: '730.80',
   saldo: '730.80',
@@ -227,6 +228,7 @@ function abrir(ruta: string, orden = ORDEN, rechazo?: object) {
     if (url.startsWith('/proveedores/?')) cuerpo = { count: 1, results: [PROVEEDOR] }
     if (url.startsWith('/requisiciones/')) cuerpo = REQUISICION
     if (url.startsWith('/requisiciones/?')) cuerpo = { count: 1, results: [REQUISICION] }
+    if (url.endsWith('/facturar/')) cuerpo = POR_PAGAR
     if (url.startsWith('/ordenes/?')) cuerpo = { count: 1, results: [orden] }
     return Promise.resolve(new Response(JSON.stringify(cuerpo)))
   })
@@ -606,8 +608,8 @@ describe('Proveedores', () => {
 
 describe('Factura y pago', () => {
   const papel = new File(['%PDF-1.4'], 'papel.pdf', { type: 'application/pdf' })
-  const elegir = (campo: string) =>
-    fireEvent.change(screen.getByLabelText(campo), { target: { files: [papel] } })
+  const elegir = (campo: string, archivo = papel) =>
+    fireEvent.change(screen.getByLabelText(campo), { target: { files: [archivo] } })
 
   it('quien autoriza sabe que con eso se pide y se paga', async () => {
     autoriza = true
@@ -617,7 +619,7 @@ describe('Factura y pago', () => {
     expect(screen.queryByText('Factura y pago')).not.toBeInTheDocument()
   })
 
-  it('se guarda la factura con lo que falta por facturar ya puesto', async () => {
+  it('la factura se guarda con su XML y su PDF, sin copiar nada', async () => {
     autoriza = false
     const enviadas = abrir('/compras/7', {
       ...POR_PAGAR,
@@ -627,18 +629,12 @@ describe('Factura y pago', () => {
     })
     expect(await screen.findByText('Falta su factura')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Guardar la factura' }))
-    expect(screen.getByLabelText('Total con IVA')).toHaveValue(730.8)
-    escribir('Folio de la factura', 'F-88')
-    escribir('Fecha de la factura', '2026-12-26')
-    elegir('La factura')
+    const xml = new File(['<cfdi/>'], 'f.xml', { type: 'text/xml' })
+    elegir('El XML', xml)
+    elegir('El PDF')
     fireEvent.submit(screen.getByRole('form', { name: 'Guardar la factura del proveedor' }))
-    await screen.findByText('Quedó guardada la factura de OC-0007. Falta registrar su pago.')
-    expect(enviadas).toEqual([
-      {
-        ruta: '/ordenes/7/facturar/',
-        cuerpo: { folio: 'F-88', fecha: '2026-12-26', total: '730.80', archivo: papel },
-      },
-    ])
+    await screen.findByText('Quedó guardada la factura F-88, de $730.80. Falta su pago.')
+    expect(enviadas).toEqual([{ ruta: '/ordenes/7/facturar/', cuerpo: { archivo: papel, xml } }])
   })
 
   it('se registra su pago, y si no ha llegado pide el motivo', async () => {
@@ -710,6 +706,7 @@ describe('Factura y pago', () => {
     yo = 'jefa'
     abrir('/compras/7', POR_PAGAR)
     expect(await screen.findByRole('button', { name: 'Ver la factura' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Bajar el XML' })).toBeInTheDocument()
     for (const name of ['Registrar pago', 'Anular la factura'])
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
   })

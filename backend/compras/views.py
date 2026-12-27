@@ -376,6 +376,18 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
         encontrada = get_object_or_404(Factura, pk=factura, orden=pk)
         return _archivo(bytes(encontrada.archivo), f"factura-{factura}")
 
+    @action(detail=True, methods=["get"], url_path=r"facturas/(?P<factura>\d+)/xml")
+    def xml(self, request, pk=None, factura=None):
+        """El XML de una factura."""
+        con_xml = Factura.objects.exclude(xml=None)
+        encontrada = get_object_or_404(con_xml, pk=factura, orden=pk)
+        respuesta = HttpResponse(bytes(encontrada.xml), content_type="application/xml")
+        # Siempre se baja: abierto en el navegador, uno ajeno podría traer programas.
+        nombre = f"factura-{factura}.xml"
+        respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+        respuesta["Cache-Control"] = "private, no-store"
+        return respuesta
+
     @action(detail=True, methods=["get"], url_path=r"pagos/(?P<pago>\d+)")
     def comprobante(self, request, pk=None, pago=None):
         """El comprobante de un pago."""

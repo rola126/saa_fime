@@ -261,15 +261,15 @@ de compra.
 | Secretaria de caja | Validar lo que pagan los alumnos y los externos |
 
 **Factura y pago del proveedor**, hecho. La persona lo decidió el 26 de diciembre de 2026: **la compra la aprueba una sola persona, y con eso
-se pide y se paga**; al pagar no hay otra autorización. Por lo mismo, lo facturado no pasa de lo autorizado sin quien autoriza, y pagar
+se pide y se paga**; al pagar no hay otra autorización. De cada factura se guardan **el PDF y el XML** (lo pidió ese día); los datos salen del XML. Por lo mismo, lo facturado no pasa de lo autorizado sin quien autoriza, y pagar
 antes de que llegue lleva su motivo. La factura y el pago no se borran: se anulan.
 
 **Conciliar con el banco esos pagos**, hecho (sección 9). **Lo que sigue:** la pantalla del secretario: qué falta autorizar, qué entró, qué salió y qué no cuadra.
 
-**Se dejó fuera, por ahora:** leer el XML de la factura, los días de crédito, registrar de una vez un pago que cubre varias facturas (se anota en cada una con la misma clave), existencias (sección 3), comprar una misma cosa pedida en dos órdenes, cambiar una solicitud ya enviada (se
+**Se dejó fuera, por ahora:** preguntar al SAT si la factura sigue vigente, los días de crédito, registrar de una vez un pago que cubre varias facturas (se anota en cada una con la misma clave), existencias (sección 3), comprar una misma cosa pedida en dos órdenes, cambiar una solicitud ya enviada (se
 cierra y se hace otra) y avisarle por correo a quien pidió.
 
-**Por confirmar:** si también se guarda el XML de la factura; si la Universidad pide su propio formato o folio; si hay cosas con IVA y sin IVA en una misma orden.
+**Por confirmar:** a qué RFC tienen que venir las facturas, para no aceptar la de otro; si la Universidad pide su propio formato o folio; si hay cosas con IVA y sin IVA en una misma orden.
 
 ## Cuándo está terminado un módulo
 

@@ -1,6 +1,7 @@
 from base64 import b64encode
 from datetime import timedelta
 from io import BytesIO, StringIO
+from uuid import uuid4
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -22,6 +23,28 @@ REQUISICIONES = "/api/compras/requisiciones/"
 PROVEEDORES = "/api/compras/proveedores/"
 PRODUCTOS = "/api/compras/productos/"
 PDF = b"%PDF-1.4 de mentira"
+
+
+def un_xml(folio="A-1", total="730.80", fecha=None, uuid=None, **atributos) -> bytes:
+    """Una factura inventada, ya timbrada."""
+    rfc = atributos.pop("rfc", "AAA010101AAA")
+    datos = {
+        "Folio": folio,
+        "Total": total,
+        "Fecha": f"{fecha or timezone.localdate()}T10:00:00",
+        "TipoDeComprobante": "I",
+        "Moneda": "MXN",
+        **atributos,
+    }
+    escritos = " ".join(f'{campo}="{valor}"' for campo, valor in datos.items())
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" Version="4.0" {escritos}>
+  <cfdi:Emisor Rfc="{rfc}" Nombre="ACEROS INVENTADOS"/>
+  <cfdi:Complemento>
+    <tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital"
+      UUID="{uuid or uuid4()}"/>
+  </cfdi:Complemento>
+</cfdi:Comprobante>""".encode()
 
 
 def una_foto() -> bytes:
@@ -100,19 +123,21 @@ class BaseDeCompras(TestCase):
         return self.mover(orden, "pedir", **{"fecha": hoy, "medio": "correo", **extra})
 
     def subir(self, orden, accion, usuario=None, archivo=PDF, **datos):
-        """Con su archivo, y de hoy si no se dice otra cosa."""
-        datos = {"fecha": timezone.localdate().isoformat(), **datos}
+        """Con su archivo."""
         if archivo is not None:
             datos["archivo"] = SimpleUploadedFile("papel", archivo)
         ruta = f"{RUTA}{orden['id']}/{accion}/"
         return self.cliente(usuario or self.pide).post(ruta, datos, format="multipart")
 
-    def facturar(self, orden, usuario=None, **datos):
-        datos = {"folio": "A-1", "total": orden["total"], **datos}
-        return self.subir(orden, "facturar", usuario, **datos)
+    def facturar(self, orden, usuario=None, archivo=PDF, **datos):
+        """Con el XML que se le dé, o uno con esos datos."""
+        xml = datos.pop("xml", None) or un_xml(**{"total": orden["total"], **datos})
+        subido = SimpleUploadedFile("factura.xml", xml)
+        return self.subir(orden, "facturar", usuario, archivo, xml=subido)
 
     def pagar(self, orden, factura, usuario=None, **datos):
         datos = {
+            "fecha": timezone.localdate().isoformat(),
             "factura": factura["id"],
             "monto": factura["saldo"],
             "medio": "transferencia",
@@ -681,7 +706,7 @@ class ComprasTest(BaseDeCompras):
         self.assertEqual(orden["cuenta"], "sin_factura")
         self.assertEqual(self.buscar(estado="sin_factura"), [folio])
         self.assertEqual(self.facturar(orden, self.area).status_code, 403)
-        r = self.facturar(orden, folio=" f-88 ")
+        r = self.facturar(orden, folio="f-88")
         self.assertEqual((r.status_code, r.data["cuenta"]), (200, "por_pagar"), r.data)
         self.assertNotIn("archivo", r.data["facturas"][0])
         self.assertEqual(self.buscar(estado="por_pagar", q="F-88"), [folio])
@@ -731,26 +756,60 @@ class ComprasTest(BaseDeCompras):
 
     def test_la_factura_es_de_lo_autorizado_y_no_se_repite(self):
         self.assertEqual(self.facturar(self.orden().data).status_code, 400)
-        orden, hoy = self.autorizada(), timezone.localdate()
+        orden = self.autorizada()
+        trampa = b'<!DOCTYPE a [<!ENTITY b "c">]>' + un_xml().split(b"\n", 1)[1]
         for campo, mal in (
-            ("folio", {"folio": " "}),
-            ("total", {"total": "0"}),
-            ("fecha", {"fecha": (hoy + timedelta(days=1)).isoformat()}),
-            ("fecha", {"fecha": (hoy - timedelta(days=1)).isoformat()}),
+            ("xml", {"xml": b"%PDF-1.4"}),
+            ("xml", {"xml": b"<factura/>"}),
+            ("xml", {"xml": trampa}),
+            ("xml", {"xml": un_xml().replace(b"UUID", b"Otro")}),
+            ("xml", {"total": "0"}),
+            ("xml", {"total": "NaN"}),
+            ("xml", {"fecha": "ayer"}),
+            ("xml", {"TipoDeComprobante": "E"}),
+            ("xml", {"Moneda": "USD"}),
             ("archivo", {"archivo": None}),
             ("archivo", {"archivo": b"<script>no es un PDF</script>"}),
         ):
             with self.subTest(mal=mal):
                 r = self.facturar(orden, **mal)
                 self.assertEqual((r.status_code, list(r.data)), (400, [campo]))
-        self.assertEqual(self.facturar(orden, total="300").status_code, 200)
+        una = un_xml(total="300")
+        self.assertEqual(self.facturar(orden, xml=una).status_code, 200)
         for repetida in (orden, self.autorizada()):
-            r = self.facturar(repetida, folio="a-1", total="300")
-            self.assertEqual((r.status_code, list(r.data)), (400, ["folio"]))
-            self.assertIn(orden["folio"], r.data["folio"])
-        # La de otro proveedor puede llamarse igual.
-        otra = self.autorizada(proveedor="Ferretera")
-        self.assertEqual(self.facturar(otra).status_code, 200)
+            r = self.facturar(repetida, xml=una)
+            self.assertEqual((r.status_code, list(r.data)), (400, ["xml"]))
+            self.assertIn(orden["folio"], r.data["xml"])
+        # Lo que la distingue es su folio fiscal, no el que le pone el proveedor.
+        self.assertEqual(self.facturar(orden, total="300").status_code, 200)
+
+    def test_los_datos_salen_del_xml_y_se_guarda_con_el_pdf(self):
+        orden = self.autorizada()
+        fiscal = "5F0C2E1A-0000-4000-8000-00000000ABCD"
+        xml = un_xml(Serie="B", folio="7", fecha="2026-01-05", uuid=fiscal.lower())
+        r = self.facturar(orden, xml=xml)
+        factura = r.data["facturas"][0]
+        datos = [factura[c] for c in ("folio", "folio_fiscal", "fecha", "total")]
+        self.assertEqual(datos, ["B-7", fiscal, "2026-01-05", "730.80"])
+        self.assertNotIn("xml", factura)
+        ruta = f"{RUTA}{orden['id']}/facturas/{factura['id']}/"
+        self.assertEqual(self.cliente(self.pide).get(ruta).content, PDF)
+        r = self.cliente(self.pide).get(f"{ruta}xml/")
+        self.assertEqual(r.content, xml)
+        self.assertTrue(r["Content-Disposition"].startswith("attachment"))
+        self.assertEqual(self.cliente(self.area).get(f"{ruta}xml/").status_code, 403)
+        # Sin folio del proveedor, se conoce por el fiscal.
+        r = self.facturar(self.autorizada(), folio="", uuid=fiscal.replace("5F", "6F"))
+        self.assertEqual(r.data["facturas"][0]["folio"], "6F0C2E1A")
+
+    def test_la_factura_es_del_proveedor_de_la_orden(self):
+        orden = self.autorizada()
+        self.facturar(orden, total="300", rfc="AAA010101AAA")
+        # Con la primera se supo su RFC; la de otra empresa no entra.
+        self.assertEqual(Tercero.objects.get().rfc, "AAA010101AAA")
+        r = self.facturar(orden, total="300", rfc="BBB010101BBB")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["xml"]))
+        self.assertIn("ACEROS INVENTADOS (BBB010101BBB)", r.data["xml"])
 
     def test_lo_que_pasa_de_lo_autorizado_lo_acepta_quien_autoriza(self):
         orden = self.autorizada()

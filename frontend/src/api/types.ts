@@ -708,6 +708,8 @@ export interface PagoAProveedor extends Evidencia {
 
 export interface FacturaDeCompra extends Evidencia {
   folio: string
+  /** Vacío en las que se guardaron sin su XML. */
+  folio_fiscal: string
   total: string
   saldo: string
   guardada_por: string

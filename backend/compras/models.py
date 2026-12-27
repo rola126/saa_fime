@@ -350,7 +350,9 @@ class SinArchivo(models.Manager):
 
     def get_queryset(self):
         """Todo lo demás."""
-        return super().get_queryset().defer("archivo")
+        campos = self.model._meta.fields
+        archivos = [c.name for c in campos if isinstance(c, models.BinaryField)]
+        return super().get_queryset().defer(*archivos)
 
 
 class Foto(models.Model):
@@ -387,9 +389,12 @@ class Evidencia(models.Model):
 
 
 class Factura(Evidencia):
-    """La que manda el proveedor, con su archivo."""
+    """La que manda el proveedor: su PDF y su XML, de donde salen sus datos."""
 
     orden = models.ForeignKey(Orden, on_delete=models.PROTECT, related_name="facturas")
+    # Vacíos solo en las que se guardaron antes de pedir el XML.
+    xml = models.BinaryField(null=True, editable=False)
+    folio_fiscal = models.CharField(max_length=36, blank=True)
     folio = models.CharField(max_length=40)
     fecha = models.DateField()
     total = models.DecimalField("total con IVA", max_digits=10, decimal_places=2)
@@ -398,6 +403,13 @@ class Factura(Evidencia):
 
     class Meta:
         ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["folio_fiscal"],
+                condition=Q(anulado=None) & ~Q(folio_fiscal=""),
+                name="factura_una_sola_vez",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.folio} de {self.orden}"

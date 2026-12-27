@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { api } from '../api/client'
-import { erroresDeFormulario } from '../api/errores'
+import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { reducirPapel } from '../api/foto'
 import { abrirArchivo, mensajeDePdf } from '../api/pdf'
+import { guardarArchivo } from '../api/reportes'
 import { MEDIO_PAGO } from '../api/types'
 import type { FacturaDeCompra, MedioPago, OrdenDeCompra, PagoAProveedor } from '../api/types'
 import { comoCampo, conHora, soloDia } from '../utils/fecha'
@@ -46,6 +47,13 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
     setError('')
     abrirArchivo(`${ruta}${archivo}/`).catch((e) => setError(mensajeDePdf(e)))
   }
+  const bajarXml = (f: FacturaDeCompra) => {
+    setError('')
+    api
+      .blob(`${ruta}facturas/${f.id}/xml/`)
+      .then((xml) => guardarArchivo(xml, `${f.folio}.xml`))
+      .catch((e) => setError(primerMensaje(e)))
+  }
   const anular = (tipo: 'factura' | 'pago', id: number) =>
     haciendo?.que === 'anular' &&
     haciendo.tipo === tipo &&
@@ -85,6 +93,7 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
             <span className="sub">
               Del {soloDia(f.fecha)}. La guardó {f.guardada_por}, {conHora(f.guardada)}
             </span>
+            {f.folio_fiscal && <span className="sub">Folio fiscal {f.folio_fiscal}</span>}
             {!f.anulado && Number(f.saldo) > 0 && <span>Faltan por pagar {pesos(f.saldo)}</span>}
             <div className="acciones">
               {paga && !f.anulado && Number(f.saldo) > 0 && (
@@ -95,6 +104,11 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
               <button className="btn secundario" onClick={() => ver(`facturas/${f.id}`)}>
                 Ver la factura
               </button>
+              {f.folio_fiscal && (
+                <button className="btn secundario" onClick={() => bajarXml(f)}>
+                  Bajar el XML
+                </button>
+              )}
               {paga && !f.anulado && f.pagos.every((p) => p.anulado) && (
                 <button
                   className="btn secundario"
@@ -159,10 +173,10 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
       )}
       {haciendo?.que === 'facturar' ? (
         <FormFactura
-          orden={o}
           guardar={async (datos) => {
-            await api.postForm(`${ruta}facturar/`, datos)
-            listo(`Quedó guardada la factura de ${o.folio}. Falta registrar su pago.`)
+            const { facturas } = await api.postForm<OrdenDeCompra>(`${ruta}facturar/`, datos)
+            const { folio, total } = facturas[facturas.length - 1]
+            listo(`Quedó guardada la factura ${folio}, de ${pesos(total)}. Falta su pago.`)
           }}
           onVolver={volver}
         />
@@ -242,53 +256,40 @@ interface FormProps {
   onVolver: () => void
 }
 
-function FormFactura({ orden: o, guardar, onVolver }: FormProps) {
-  const falta = Number(o.total) - Number(o.facturado)
-  const [datos, setDatos] = useState({
-    folio: '',
-    fecha: '',
-    total: falta > 0 ? falta.toFixed(2) : '',
-  })
+/** Los datos salen del XML: no hay nada que copiar. */
+function FormFactura({ guardar, onVolver }: Omit<FormProps, 'orden'>) {
   const [archivo, setArchivo] = useState<File>()
-  const poner = (cambio: Partial<typeof datos>) => setDatos({ ...datos, ...cambio })
+  const [xml, setXml] = useState<File>()
   return (
     <Marco
       titulo="Guardar la factura del proveedor"
       boton="Guardar"
-      guardar={async () => guardar(await comoFormulario(datos, archivo))}
+      guardar={async () => {
+        const formulario = await comoFormulario({}, archivo)
+        if (xml) formulario.append('xml', xml)
+        await guardar(formulario)
+      }}
       onVolver={onVolver}
     >
       {(errores) => (
         <>
-          <Campo etiqueta="Folio de la factura" error={errores.folio}>
+          <Campo
+            etiqueta="El XML"
+            ayuda="De ahí se toman el folio, la fecha y el total."
+            error={errores.xml}
+          >
             <input
-              value={datos.folio}
-              maxLength={40}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(e) => poner({ folio: e.target.value })}
+              type="file"
+              accept=".xml,text/xml,application/xml"
+              onChange={(e) => setXml(e.target.files?.[0])}
               autoFocus
               required
             />
           </Campo>
-          <Campo etiqueta="Fecha de la factura" error={errores.fecha}>
-            <CampoDeDia orden={o} valor={datos.fecha} onCambio={(fecha) => poner({ fecha })} />
-          </Campo>
-          <Campo
-            etiqueta="Total con IVA"
-            ayuda="Cópialo de la factura: así se ve si cuadra con lo autorizado."
-            error={errores.total}
-          >
-            <CampoDeMonto valor={datos.total} onCambio={(total) => poner({ total })} />
-          </Campo>
-          <Campo
-            etiqueta="La factura"
-            ayuda="El PDF, o una foto tomada con el celular."
-            error={errores.archivo}
-          >
+          <Campo etiqueta="El PDF" error={errores.archivo}>
             <input
               type="file"
-              accept={ARCHIVOS}
+              accept="application/pdf"
               onChange={(e) => setArchivo(e.target.files?.[0])}
               required
             />

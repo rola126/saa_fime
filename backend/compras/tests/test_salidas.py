@@ -53,7 +53,7 @@ class SalidasTest(BaseDeCompras):
         hace_dias = timezone.now() - timedelta(days=60)
         Orden.objects.filter(pk=orden["id"]).update(autorizada=hace_dias)
         dia = (HOY - timedelta(dias)).isoformat()
-        r = self.facturar(orden, fecha=dia, folio=f"A-{orden['id']}")
+        r = self.facturar(orden, folio=f"A-{orden['id']}")
         self.assertEqual(r.status_code, 200, r.data)
         datos = {"motivo": "Anticipo", "fecha": dia, **pago}
         r = self.pagar(orden, r.data["facturas"][0], **datos)

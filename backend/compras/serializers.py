@@ -7,6 +7,7 @@ from constancias.serializers import _imprimible
 from pagos.models import Tercero
 from pagos.serializers import FotoField
 
+from . import cfdi
 from .conciliacion import juntar
 from .models import (
     CENTAVO,
@@ -162,7 +163,7 @@ class EgresoSerializer(serializers.ModelSerializer):
 
 
 class FacturaSerializer(serializers.ModelSerializer):
-    """Una factura del proveedor y lo que se le ha pagado; su archivo se pide aparte."""
+    """Una factura del proveedor y lo que se ha pagado; sus archivos se piden aparte."""
 
     saldo = serializers.DecimalField(max_digits=12, decimal_places=2)
     guardada_por = serializers.StringRelatedField()
@@ -171,7 +172,7 @@ class FacturaSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Factura
-        exclude = ["orden", "archivo"]
+        exclude = ["orden", "archivo", "xml"]
 
 
 class NuevaOrdenSerializer(serializers.ModelSerializer):
@@ -345,12 +346,26 @@ class EvidenciaField(serializers.FileField):
             raise serializers.ValidationError(msg) from error
 
 
-class FacturarSerializer(serializers.Serializer):
-    """La factura del proveedor, como viene en el papel."""
+class CfdiField(serializers.FileField):
+    """El XML de una factura; sale ya leído."""
 
-    folio = _Texto(max_length=40)
-    fecha = serializers.DateField()
-    total = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=CENTAVO)
+    MAXIMO = 512 * 1024
+
+    def to_internal_value(self, data) -> cfdi.Cfdi:
+        """De verdad es una factura."""
+        archivo = super().to_internal_value(data)
+        if archivo.size > self.MAXIMO:
+            raise serializers.ValidationError("Pesa demasiado para ser un XML.")
+        try:
+            return cfdi.leer(archivo.read())
+        except cfdi.CfdiInvalidoError as error:
+            raise serializers.ValidationError(str(error)) from error
+
+
+class FacturarSerializer(serializers.Serializer):
+    """La factura del proveedor: del XML salen su folio, su fecha y su total."""
+
+    xml = CfdiField()
     archivo = EvidenciaField()
 
 

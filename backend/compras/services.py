@@ -4,7 +4,6 @@ Lo que no se puede hacer sale como ``ValidationError``, junto a su campo.
 """
 
 from datetime import date, datetime
-from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -15,6 +14,7 @@ from constancias.models import permisos_de
 from pagos.models import Concepto, Tercero
 
 from . import conciliacion
+from .cfdi import Cfdi
 from .models import (
     HOLGURA,
     Egreso,
@@ -266,25 +266,29 @@ def cancelar(orden: Orden, usuario, motivo: str) -> None:
 
 
 @transaction.atomic
-def facturar(
-    orden: Orden, usuario, *, folio: str, fecha: date, total: Decimal, archivo: bytes
-) -> None:
+def facturar(orden: Orden, usuario, *, xml: Cfdi, archivo: bytes) -> None:
     """Guarda la factura del proveedor. Lo que pase de lo autorizado, lo autoriza."""
     orden = _apartar(orden, *YA_AUTORIZADA)
-    _comprobar_dia(fecha, timezone.localdate(orden.autorizada), "autorizó")
     # Apartado: la misma factura no se paga dos veces, ni con otra orden.
     proveedor = Tercero.objects.select_for_update().get(pk=orden.proveedor_id)
     repetida = (
-        Factura.objects.filter(
-            orden__proveedor=proveedor, folio__iexact=folio, anulado=None
-        )
+        Factura.objects.filter(folio_fiscal=xml.folio_fiscal, anulado=None)
         .select_related("orden")
         .first()
     )
     if repetida:
         msg = f"Esa factura ya está en {repetida.orden.folio}."
-        raise ValidationError({"folio": msg})
-    if orden.facturado + total > orden.total + HOLGURA:
+        raise ValidationError({"xml": msg})
+    if not proveedor.rfc:
+        proveedor.rfc = xml.rfc
+        proveedor.save(update_fields=["rfc"])
+    if proveedor.rfc.upper() != xml.rfc:
+        msg = (
+            f"Esa factura la hizo {xml.emisor} ({xml.rfc}), y el RFC de "
+            f"{proveedor.nombre} es {proveedor.rfc}."
+        )
+        raise ValidationError({"xml": msg})
+    if orden.facturado + xml.total > orden.total + HOLGURA:
         if not permisos_de(usuario).autoriza_compras:
             msg = (
                 f"Pasa de los ${orden.total:,.2f} que se autorizaron. Si está bien, la "
@@ -294,10 +298,12 @@ def facturar(
         _comprobar_que_no_es_suya(orden, usuario)
     Factura.objects.create(
         orden=orden,
-        folio=folio,
-        fecha=fecha,
-        total=total,
+        folio=xml.folio,
+        folio_fiscal=xml.folio_fiscal,
+        fecha=xml.fecha,
+        total=xml.total,
         archivo=archivo,
+        xml=xml.contenido,
         guardada_por=usuario,
     )
 

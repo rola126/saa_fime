@@ -46,14 +46,14 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   aprobó: el área pide lo que necesita y para qué (`/requisiciones`) → la contadora hace la orden desde ahí → el secretario
   administrativo la autoriza → la contadora la manda al proveedor → quien lo pidió confirma que llegó. **Nadie autoriza lo que él mismo
   pidió, hizo o cambió**, salvo el administrador. En Pagos, caja valida y contabilidad concilia: son permisos aparte. **La aprueba una sola
-  persona, y con eso se pide y se paga**: al pagar no hay otra autorización. La contadora guarda la factura del proveedor y registra su
-  pago, con sus papeles. **De la cuenta no sale efectivo, solo pagos, y todo lo que sale lleva
+  persona, y con eso se pide y se paga**: al pagar no hay otra autorización. La contadora guarda la factura del proveedor (su XML
+  y su PDF; los datos salen del XML) y registra su pago, con su comprobante. **De la cuenta no sale efectivo, solo pagos, y todo lo que sale lleva
   factura; lo que entra, no** (regla de la persona): en Conciliación, «Lo que salió» se liga con esos pagos, y lo que no tiene
   uno se queda por conciliar. Falta que diga qué hacer con las comisiones que cobra el banco. **Sigue:** la pantalla del secretario.
   Un solo catálogo de lo que se vende y lo que se compra (el mismo de Pagos), proveedores y órdenes de compra con los pasos de
   Dolibarr (por autorizar → autorizada → pedida → recibida), con su hoja en PDF, los números de parte (el nuestro y el del proveedor) y la recepción confirmada
   producto por producto, aunque llegue en partes, con fotos de evidencia, opcionales, si fue un servicio (no siempre hay
-  un antes). Falta que diga si la Universidad pide su propio formato y si también se guarda el XML de la factura. Sin existencias todavía.
+  un antes). Falta que diga si la Universidad pide su propio formato. Sin existencias todavía.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
 
