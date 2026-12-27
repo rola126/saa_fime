@@ -1,37 +1,138 @@
 # Plan de los módulos
 
-Uno a la vez, cada uno probado en la laptop antes de empezar el siguiente. Un módulo nuevo llega **apagado** y se enciende
-en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de-despliegue.md](plan-de-despliegue.md)).
+**Aquí se ve dónde continuar.** Arriba, el plan completo: lo que hay, lo que falta, lo que se propone y en qué orden. Abajo, el detalle
+de cada módulo. Se actualiza al terminar cada trabajo. Última vez: 27 de diciembre de 2026.
 
-**Se queda en los sistemas de la UAdeC:** calificaciones, servicio social, prácticas, tutorías y el horario del alumno.
+Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos, así que ninguno detiene el despliegue
+([plan-de-despliegue.md](plan-de-despliegue.md)). Todo está en `develop`; nada pasa a producción hasta que la persona lo diga.
 
-| Orden | Módulo | Para qué | Qué se aprovecha |
+## Lo que sigue
+
+| Orden | Cuándo | Qué | Por qué ahí |
 |---|---|---|---|
-| Hecho | Trámites | Constancias y otros documentos | — |
-| Hecho | Mantenimiento (fallas, limpieza y rutinas) | Reportar una falla o pedir limpieza, y seguirla; y las rutinas para que no falle (TPM) | — |
-| **1** | **Pagos de alumnos** | Lo que deben de cada semestre, fichas, validar que se pagaron y conciliar con el banco. **Primero: se prueba en enero – junio 2027** | `servicios_alumnos-_fime` |
-| **2** | **Materias y horarios** (sección 4) | Las materias de cada plan, quién da cada una y el horario de cada semestre. Para **agosto de 2027**, con pilotos desde mayo | `sistema-horarios` |
-| 3 | Extracurriculares | Actividades, asistencia, horas y el reporte avanzado | `sistema-ae` |
-| Hecho, falta su visto bueno | Equipo y talleres (sección 3) | Qué hay en cada taller, si sirve y cuánto ha costado repararlo | El módulo de fallas |
-| 4 | Mantenimiento: preventivo e insumos (sección 3) | Lo que se programa sin que haya una falla, y las existencias | Equipo y talleres |
-| 5 | Docentes | Sus materias, sus materiales, academias y asistencia | Sale del horario publicado |
-| Hecho, falta su visto bueno | Portal de los alumnos (sección 6) | Que el alumno entre con su propia cuenta y pida su constancia | `servicios_alumnos-_fime` |
-| Hecho, falta su visto bueno | Productos y compras (sección 10) | Lo que se vende y lo que se compra en una sola lista, proveedores y órdenes de compra | Pagos |
-| 7 | Cursos en línea y diplomados | Inscribirse, estudiar y terminar con constancia | Pagos, Trámites y el portal |
-| 8 | Badges | Insignias que cualquiera puede comprobar | La verificación con QR de Trámites |
-| Por acordar | Atención y seguimiento (CRM) | Saber quién se interesa en los cursos y servicios de la FIME, y darle seguimiento | La lista de clientes de Pagos |
-| Por acordar | Protección de datos (sección 11) | Aviso de privacidad, derechos ARCO y quién vio los datos | La bitácora y el portal |
-| Por acordar | Contabilidad de la FIME | Conciliar los ingresos **y los egresos** de la cuenta, como el banco de Dolibarr | La conciliación de Pagos |
+| **1** | Antes de los pagos de enero | **Prueba de ataques** como si ya estuviera instalado, y un **respaldo cifrado** fuera de la computadora | En enero hay pagos de verdad |
+| **2** | Enero – febrero de 2027 | **Adeudos y Pagos** en la prueba: corregir lo que salga, leer un archivo real de Banorte, y los depósitos sin identificar | Es lo más urgente de la persona |
+| **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B) | Son chicos, y responden a lo que se quejan los alumnos: infraestructura y burocracia |
+| **4** | Marzo – mayo de 2027 | **Materias y horarios**, pasos 2 a 4 (sección 4) | Pilotos desde mayo, para agosto |
+| **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C) | Ya hay un semestre de datos reales que enseñar |
+| **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5) y **Extracurriculares** (sección 2) | Docentes sale del horario ya publicado |
+| **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E) con Contabilidad (sección 9) | Traen ingresos y dicen en qué se gastan |
+| **8** | Después | **Acreditación**, **Reservas**, **Oficios y acuerdos** (propuestas F, G y H) y **Badges** (sección 8) | Aprovechan todo lo anterior |
 
-**Por qué este orden.** Pagos y Extracurriculares ya están resueltos en otros sistemas y no dependen de nada. Docentes va
-después de Horarios porque de ahí sale qué materias da cada quien. El portal de los alumnos iba después, pero el
-26 de diciembre de 2026 la persona pidió adelantarlo: que el alumno pida en línea su constancia. Extracurriculares sigue después.
-Ese mismo día se adelantó Equipo y talleres, porque los alumnos se quejan de la infraestructura, y dijo qué espera de todo:
-**un sistema integral, con la mejor administración de los cursos, las materias y todo lo que la Universidad no haga ya.** Por eso
-Materias y horarios va antes que Extracurriculares: así lo decidió.
+Las fechas de la 2 y la 4 salen de lo que dijo la persona; las demás son propuesta. Ella decide en cada paso con cuál se sigue.
 
-**Tableros (BI).** Cada módulo pone sus cifras en Inicio desde que se enciende. Un módulo propio de tableros tiene sentido
-cuando haya tres o cuatro con datos reales.
+## Lo que ya hay
+
+Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya los probó la persona y pidió seguir mejorándolos; de lo demás
+**falta su visto bueno**.
+
+| Módulo | Qué hace hoy | Qué le falta |
+|---|---|---|
+| **La base** | Usuarios, grupos, permisos, bitácora, entrada en dos pasos, respaldo diario, manual, alumnos y empleados | Copia cifrada fuera; crear de una vez las cuentas de los docentes |
+| **Trámites** | Constancias y otros documentos con QR, reportes, vacaciones | Sellar los PDF con una clave |
+| **Pagos** (sección 1) | Adeudos por ciclo, fichas, avisar el pago, validar, conciliar, corte de caja, estado de cuenta, entradas y salidas | Depósitos sin identificar; cargar solas las quintas, cuando haya de dónde tomarlas |
+| **Solicitudes** (sección 6) | La página de los alumnos y la de los externos | Avisar por correo; que un externo también pida ahí |
+| **Mantenimiento** (sección 3) | Fallas, limpieza, rutinas (TPM), equipo de talleres e insumos | Que los alumnos reporten (propuesta A); subir listas desde Excel |
+| **Compras** (sección 10) | Pedir, autorizar, ordenar, recibir, factura y pago al proveedor | Comisiones del banco; revisar el RFC de las facturas |
+| **Materias** (sección 4) | Materias de cada plan, grupos y quién da cada una | Pasos 2 a 5: equivalentes, salones, horario y encuesta |
+| **Privacidad** (sección 11) | Aviso, peticiones de cada alumno y quién vio sus datos | Que lo revise la Unidad de Transparencia; plazos para borrar |
+
+## Lo que falta y ya se acordó
+
+**Chico** es un solo trabajo, como Insumos. **Mediano**, de dos a cuatro. **Grande**, muchos pasos, como Pagos.
+
+| Módulo | Para qué | Tamaño | Qué se necesita para empezar |
+|---|---|---|---|
+| Horarios, pasos 2 a 5 (sección 4) | Que el horario se arme sin choques de docente, salón ni grupo | Grande | El Excel de materias de cada plan y la lista de salones |
+| Docentes (sección 5) | Que cada quien vea sus materias y su horario, suba materiales y siga sus academias | Mediano | El horario publicado; de dónde sale la asistencia |
+| Extracurriculares (sección 2) | Actividades, asistencia, horas y liberación de AE1 a AE6 | Grande | Saber si `sistema-ae` ya tiene datos reales |
+| Cursos y diplomados (sección 7) | Inscribirse, pagar, estudiar y terminar con constancia | Grande | Un primer curso de verdad para probarlo |
+| Badges (sección 8) | Insignias que cualquiera comprueba | Chico | Qué insignias y con qué criterio |
+| Contabilidad (sección 9) | Saber en qué se va cada peso, no solo que cuadre con el banco | Mediano | Qué gastos hay además de las compras |
+
+## Lo que se propone
+
+Son propuestas del 27 de diciembre de 2026: **ninguna se hace hasta que la persona la elija**. Van de la que más se nota con menos trabajo
+a la que puede esperar.
+
+**A. Reportar con QR** (chico, dentro de Mantenimiento). Un QR pegado en cada salón y equipo: el alumno lo escanea, toma una foto y dice qué
+falla, y después ve en su página cuándo quedó. Hoy solo reporta el personal. Se aprovechan la lista de fallas, el equipo, las fotos y la
+cuenta del alumno. *Por decidir:* si se puede reportar sin cuenta (conviene que no, para evitar bromas).
+
+**B. Atención: dudas, quejas y sugerencias** (chico; en Dolibarr, *Tickets*). El alumno escribe desde su página, recibe un folio y ve quién lo
+atiende y qué le contestaron; se mide cuánto tardan. Hoy el sistema no tiene dónde dejarlo. Después podría dar **citas para ventanilla**.
+*Por decidir:* quién contesta cada tema y en cuántos días. Las denuncias por acoso o violencia **no** van aquí: se manda a la instancia de la
+Universidad.
+
+**C. Tablero de la dirección** (mediano; el BI que pidió). Una sola pantalla, y su hoja en PDF para el informe: cuánto tarda una
+constancia, cuántas fallas se arreglaron y en cuántos días, cuánto se cobró y se debe, cuánto se invirtió en cada taller, y cómo iba
+antes contra cómo va hoy. Los datos ya se guardan; falta juntarlos. *Por decidir:* las cinco o seis cifras que más le importan.
+
+**D. Vinculación y servicios a la industria** (mediano; el CRM que pidió; en Dolibarr, *Terceros* y *Propuestas comerciales*). Las empresas y
+personas interesadas, con quién se habló y qué sigue; una **cotización** que al aceptarse se vuelve ficha de pago; y los convenios con su
+vencimiento. Es de donde pueden salir ingresos para renovar talleres. Se aprovechan el catálogo, los terceros y las fichas. *Por decidir:* qué
+servicios se venden hoy a empresas y quién los autoriza.
+
+**E. Presupuesto y proyectos** (mediano; en Dolibarr, *Proyectos*). Cuánto tiene cada área o proyecto para gastar, y cuánto lleva: cada compra
+se carga a uno, y se ve antes de autorizarla. Un proyecto («Renovar el laboratorio de electrónica») lleva sus compras, su avance y sus
+fotos. *Por decidir:* si hoy se reparte presupuesto por área.
+
+**F. Acreditación y evidencias** (mediano). Cada criterio de quien evalúa, con su responsable, su fecha y sus documentos, y las cifras que ya
+salen de los demás módulos: que juntar la carpeta no sea empezar de cero cada vez. El CACEI, que acredita ingenierías, está
+[ajustando sus criterios a los del SEAES](https://educacionsuperior.sep.gob.mx/sites/default/files/2025-03/32_SEAES_Sausi_Garavito_Armonizacion_26_03_2025.pdf),
+el sistema nacional de evaluación. *Por decidir:* qué carreras están acreditadas, cuándo toca renovar y quién arma la carpeta hoy.
+
+**G. Reservas y préstamos** (mediano; en Dolibarr, *Recursos*). Apartar un laboratorio, el auditorio o un proyector sin que se empalme con una
+clase, y saber quién tiene lo que se prestó. Necesita los salones del horario (sección 4, paso 3). *Por decidir:* qué se presta y quién
+lo autoriza.
+
+**H. Oficios y acuerdos** (chico). El número consecutivo de cada oficio, su PDF y a quién se mandó; y de cada junta, qué se acordó, quién lo
+hace y para cuándo. Se aprovecha el motor de Trámites. *Por decidir:* cómo se numeran hoy.
+
+**Encuestas** no va como módulo aparte: se hace una sola vez, con las materias que no se abrieron (sección 4, paso 5), y la usan después
+Atención, Cursos y Acreditación.
+
+**Ya se puede, sin programar nada:** la seguridad de los talleres. Extintores, botiquín, regaderas y equipo de protección se programan hoy en
+Mantenimiento → Rutinas, con su encargado y su fecha.
+
+## Lo que no se hace aquí
+
+| Qué | Por qué |
+|---|---|
+| Calificaciones, servicio social, prácticas, tutorías y el horario del alumno | Se quedan en los sistemas de la UAdeC (lo dijo la persona) |
+| Inventario oficial y responsables del equipo | Es de Activo Fijo, en un sistema de la Universidad |
+| Recibo oficial | Se hace en el sistema de la Universidad; aquí se guardan su número y su PDF |
+| Seguimiento de egresados y bolsa de trabajo | La UAdeC [ya los tiene](https://vanguardia.com.mx/coahuila/saltillo-invita-uadec-a-sus-egresados-a-participar-en-programa-de-seguimiento-y-profesionalizacion-EF12718286); a los egresados aquí se les ofrecen constancias y cursos |
+| Un módulo para posgrados | Cuando se abran, entran como otro plan de estudios en los mismos módulos |
+
+## Lo que falta que diga la persona
+
+Nada de esto detiene el trabajo, pero destraba lo que viene. De lo más útil a lo menos:
+
+1. Los **títulos de las columnas** del archivo de Banorte, sin datos: para probar la conciliación.
+2. El **Excel de materias** de cada plan, y la lista de **salones**.
+3. Qué **insumos** se controlan y en qué almacenes.
+4. **Horario de atención** y cuánto tarda la revisión de un pago, para decírselo al alumno.
+5. Si a los **externos** se les permite pagar en partes, y si hay **recargo** por pagar tarde (hoy no).
+6. Qué se hace con las **comisiones del banco**, y a qué **RFC** deben venir las facturas.
+7. Si a la **limpieza** la atiende otra persona.
+8. Quién guarda la **clave del respaldo** cifrado, y en dónde va la copia.
+9. Que la **Unidad de Transparencia** revise el aviso de privacidad y los plazos.
+
+En cada sección, «Por confirmar» trae las demás.
+
+## Cómo retomar el trabajo
+
+1. Leer `CLAUDE.md` (cómo quiere trabajar) y «Lo que sigue», arriba.
+2. Leer la sección del módulo que toca; sus reglas ya las decidió la persona y no se vuelven a preguntar.
+3. Copiar la forma de un módulo chico: `backend/mantenimiento/` y `frontend/src/pages/Insumos.tsx`. La receta está en el
+   [README](../README.md#módulos-y-permisos).
+4. Al terminar: pruebas, revisión de GitHub en verde, `develop`, el manual (`frontend/src/manual.ts`), este plan y «En qué vamos».
+5. Darle a la persona el plan al día y preguntarle en qué seguir, con una recomendación.
+
+---
+
+# Detalle de cada módulo
 
 ## 1. Pagos de alumnos
 
@@ -416,6 +517,7 @@ y borrar, y si pide un documento de seguridad del sistema.
 - Sus acciones se leen bien en la bitácora.
 - Tiene pruebas de sus reglas y de quién puede entrar, y pasa toda la revisión de GitHub.
 - Se ve bien en celular y con el estilo del sistema.
-- Se probó en la laptop y la persona lo aprobó.
+- Está en el manual y en este plan.
+- La persona lo probó y dijo que le gusta. Sin eso se puede seguir con otro, pero no pasa a producción.
 
 La receta para agregar uno está en el [README](../README.md#módulos-y-permisos).

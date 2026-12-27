@@ -8,6 +8,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Cómo quiere seguir** (27 de diciembre de 2026): no está revisando paso por paso. Pidió **avanzar y dejarle un manual** de qué hace
   cada sección y cómo se usa; si algo no le gusta, pide cambios. El manual está en el sistema (`/manual`, textos en
   `frontend/src/manual.ts`): **se actualiza con cada cambio de una pantalla**.
+- **Siempre un plan** (27 de diciembre de 2026): quiere el plan de todos los módulos, los que hay, los que faltan y los que se proponen
+  para mejorar la FIME, documentado para saber dónde continuar. Está al principio de `docs/plan-de-modulos.md`: **se pone al día al
+  terminar cada trabajo**, y al cerrar se le da y se ve con ella en qué seguir. Lo que se propone no se hace hasta que lo elija.
 - **Enero de 2027 es una prueba en paralelo, no el arranque** (27 de diciembre de 2026): con pagos de alumnos **de verdad**, al mismo
   tiempo que se cobra como siempre. Nada de eso se borra. Quiere que funcione como está, pero es muy pronto para capacitar gente. A quien
   pague por el camino de siempre, caja lo anota con un Excel que ya trae a los que deben (Pagos, `backend/pagos/pagados.py`).
@@ -140,7 +143,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 
 | Qué | Dónde |
 |---|---|
-| Orden de los módulos, reglas de cada uno y dudas por confirmar | `docs/plan-de-modulos.md` |
+| **Dónde continuar**: lo que hay, lo que falta, lo que se propone, reglas de cada módulo y dudas por confirmar | `docs/plan-de-modulos.md` |
 | Laptop, Railway y Hostinger | `docs/plan-de-despliegue.md`, `docs/despliegue-vps.md`, `docs/despliegue-railway.md` |
 | Receta para agregar un módulo, y todo lo demás | `README.md` |
 | Catálogo de módulos | `backend/acceso/modulos.py` y `frontend/src/modulos.ts` |

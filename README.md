@@ -22,9 +22,8 @@ fichas por pagar y compras por autorizar.
 administrador, además, qué dejar listo antes de un ciclo y qué permisos darle a cada persona. Se puede imprimir o guardar en PDF. Sus
 textos están en `frontend/src/manual.ts`, uno por cada pantalla del menú: una prueba exige que no falte ninguno.
 
-**Hacia dónde va.** Todo lo de la facultad que la UAdeC no tiene ya en sus sistemas: extracurriculares, el horario,
-docentes, insumos, cursos y badges. Cada parte llegará como un módulo; **todavía no están hechos** (el orden, en
-[docs/plan-de-modulos.md](docs/plan-de-modulos.md)).
+**Hacia dónde va.** Todo lo de la facultad que la UAdeC no tiene ya en sus sistemas. Lo que hay, lo que falta, lo que se propone y en
+qué orden está en [docs/plan-de-modulos.md](docs/plan-de-modulos.md): **ahí se ve dónde continuar**.
 
 ```
 backend/    API REST (Django + Django REST Framework + JWT)
