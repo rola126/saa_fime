@@ -12,7 +12,7 @@ import { Circuito, CircuitoCorto } from '../components/Circuito'
 import type { Contacto } from '../components/Circuito'
 import Encabezado from '../components/Encabezado'
 import ListaDeServicios from '../components/ListaDeServicios'
-import { haceCuanto } from '../utils/fecha'
+import { haceCuanto, soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 
 type Datos = PaginaDeAlumno | SinEntrar
@@ -322,6 +322,13 @@ function Debe({ datos, onCambio, onSalir }: MiPaginaProps) {
           <Casilla
             key={d.id}
             etiqueta={`${d.concepto}: ${pesos(d.monto)}`}
+            ayuda={
+              datos.cuotas.includes(d.concepto)
+                ? 'Ya se venció.'
+                : d.limite
+                  ? `Tienes hasta el ${soloDia(d.limite)} para pagarla.`
+                  : undefined
+            }
             marcada={!quitados.includes(d.id)}
             onCambio={(si) =>
               setQuitados(si ? quitados.filter((id) => id !== d.id) : [...quitados, d.id])

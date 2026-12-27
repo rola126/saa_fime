@@ -37,6 +37,7 @@ ACCIONES = {
     ("adeudo-list", "POST"): "Cargó un adeudo",
     ("adeudo-cancelar", "POST"): "Quitó un adeudo",
     ("adeudo-condonar", "POST"): "Condonó un adeudo",
+    ("adeudo-plazo", "POST"): "Cambió el plazo para pagar la cuota",
     ("adeudo-ya-no-son-alumnos", "POST"): "Quitó la cuota a quien ya no es alumno",
     ("adeudo-a-todos", "POST"): "Cargó un adeudo a todos los alumnos activos",
     ("adeudo-importar", "POST"): "Cargó adeudos desde Excel",

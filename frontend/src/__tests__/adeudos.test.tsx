@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Adeudo, Cuenta, CuentaDetalle, Perfil, ResumenAdeudos } from '../api/types'
@@ -19,6 +19,7 @@ const RESUMEN: ResumenAdeudos = {
   al_corriente: 0,
   sin_revisar: 2,
   ya_no_son_alumnos: 0,
+  cuota: { nombre: 'Cuota interna', dias_para_pagar: null },
   cobros: [
     {
       cobro: '2027-1,1',
@@ -53,6 +54,7 @@ const DEBIDO: Adeudo = {
   situacion: 'por_cobrar',
   ficha: null,
   pagado: null,
+  limite: null,
   cargado: '2026-12-26T16:00:00Z',
   cargado_por: 'escolar',
   cancelado: null,
@@ -224,6 +226,25 @@ it('el administrador lo condona y escribe por qué', async () => {
       cuerpo: { motivo: 'Perdió su trabajo' },
     }),
   )
+})
+
+it('el secretario administrativo pone los días para pagar la cuota; los demás los ven', async () => {
+  abrir()
+  expect(await screen.findByText(/Falta decir cuántos días/)).toHaveTextContent(
+    'Lo pone el secretario administrativo.',
+  )
+  expect(screen.queryByRole('button', { name: 'Poner los días' })).not.toBeInTheDocument()
+  cleanup()
+  perfil = { es_admin: false, permisos: { pone_plazo: true } } as Partial<Perfil>
+  resumen = { ...RESUMEN, cuota: { nombre: 'Cuota interna', dias_para_pagar: 10 } }
+  abrir()
+  expect(await screen.findByText(/Tienen 10 días para pagar «Cuota interna»/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Cambiar los días' }))
+  const panel = within(screen.getByRole('dialog'))
+  fireEvent.change(panel.getByLabelText('Días para pagarla'), { target: { value: '15' } })
+  fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
+  expect(await screen.findByText('Listo: tienen 15 días para pagar la cuota.')).toBeInTheDocument()
+  expect(enviado()).toMatchObject({ ruta: '/adeudos/plazo/', cuerpo: { dias: '15' } })
 })
 
 it('a los que ya no están activos se les quita la cuota de una vez', async () => {

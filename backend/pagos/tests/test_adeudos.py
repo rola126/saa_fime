@@ -1,7 +1,7 @@
 """Lo que deben los alumnos: quién lo carga, cómo se paga y quién va al corriente."""
 
 import io
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest import mock
 
@@ -386,10 +386,55 @@ class AdeudosTest(BaseDePagos):
         with self.el(2027, 6):
             self.assertEqual(self.resumen()["ya_no_son_alumnos"], 0)
 
+    def dias(self, dias, usuario=None):
+        """El plazo que pone el secretario administrativo."""
+        if usuario is None:
+            usuario, _ = User.objects.get_or_create(username="administrativo")
+            Permisos.objects.get_or_create(
+                usuario=usuario, usa_pagos=True, pone_plazo=True
+            )
+        return self.poner(f"{ADEUDOS}plazo/", usuario, dias=dias)
+
+    def test_hay_unos_dias_para_pagar_la_cuota_antes_de_que_estorbe(self):
+        cuota = {"nombre": "Cuota interna", "dias_para_pagar": None}
+        self.assertEqual(self.resumen()["cuota"], cuota)
+        self.cargar()
+        # el día 2 de enero, a las 7 de la noche de Monterrey
+        cargado = datetime(2027, 1, 3, 1, tzinfo=UTC)
+        Adeudo.objects.update(cargado=cargado)
+        with self.el(2027, 5):  # nadie ha dicho cuántos días: no estorba
+            self.assertIsNone(self.cuenta()["adeudos"][0]["limite"])
+            self.assertEqual(self.pedir().status_code, 201)
+        # ni quien carga adeudos lo pone, solo el secretario administrativo
+        self.assertEqual(self.dias(15, self.escolar).status_code, 403)
+        self.assertEqual(self.dias(-1).status_code, 400)
+        self.assertEqual(self.dias(15).status_code, 200)
+        evento = Evento.objects.first()
+        self.assertEqual(
+            (evento.accion, evento.objeto),
+            ("Cambió el plazo para pagar la cuota", "15 días"),
+        )
+        with self.el(2027, 1, 17):
+            limite = self.cuenta()["adeudos"][0]["limite"]
+            self.assertEqual(limite, "2027-01-17")
+            self.assertEqual(self.pedir().status_code, 201)
+        with self.el(2027, 1, 18):
+            self.assertIn(CUOTA, str(self.pedir().data["matricula"]))
+            # si se dan más días, vale también para la que ya se cargó
+            self.dias(30)
+            self.assertNotIn("matricula", self.pedir().data)
+        # en el ciclo que sigue ya no hay plazo que valga
+        self.dias(180)
+        with self.el(2027, 8):
+            self.assertIsNone(self.cuenta()["adeudos"][0]["limite"])
+            self.assertIn(CUOTA, str(self.pedir().data["matricula"]))
+
     def test_si_debe_su_cuota_no_se_le_da_otro_servicio(self):
         self.cargar(concepto=self.quinta)
         self.assertEqual(self.pedir().status_code, 201)  # solo estorba la cuota
         self.cargar()
+        self.dias(0)
+        Adeudo.objects.update(cargado=timezone.now() - timedelta(days=2))
         r = self.pedir()
         self.assertEqual((r.status_code, list(r.data)), (400, ["matricula"]))
         self.assertIn(CUOTA, str(r.data))

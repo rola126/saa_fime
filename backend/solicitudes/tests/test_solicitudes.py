@@ -1,3 +1,4 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -19,6 +20,7 @@ from constancias.models import (
     PlanEstudios,
     TipoDocumento,
 )
+from constancias.periodos import semestre_de, texto_de
 from constancias.tests.test_seguridad import HASH_RAPIDO
 from pagos.models import Adeudo, Concepto, CuentaRevisada, Ficha
 from solicitudes import acceso
@@ -364,14 +366,22 @@ class PedirTest(Base):
         self.encender("pagos")
         ana = self.dentro()
         self.assertEqual(self.pedir(ana).status_code, 200)
+        ciclo = semestre_de(timezone.localdate())
         cuota = Concepto.objects.create(
             clave=1, nombre="Cuota interna", precio=400, en_cuenta=True,
-            cada_ciclo=True,
+            cada_ciclo=True, dias_para_pagar=10,
         )  # fmt: skip
         adeudo = Adeudo.objects.create(
-            alumno=self.ana, concepto=cuota, semestre="2027-1", monto=400
+            alumno=self.ana, concepto=cuota, semestre=ciclo, monto=400
         )
-        debe = ["Cuota interna, enero – junio 2027"]
+        debe = [f"Cuota interna, {texto_de(ciclo).lower()}"]
+        # mientras tenga días, sabe hasta cuándo y puede pedir
+        datos = ana.get(PORTAL).data
+        limite = timezone.localdate() + timedelta(days=10)
+        self.assertEqual(
+            (datos["cuotas"], datos["debe"][0]["limite"]), ([], limite.isoformat())
+        )
+        Adeudo.objects.update(cargado=timezone.now() - timedelta(days=11))
         self.assertEqual(ana.get(PORTAL).data["cuotas"], debe)
         r = self.pedir(ana)
         self.assertEqual((r.status_code, list(r.data)), (400, ["matricula"]))

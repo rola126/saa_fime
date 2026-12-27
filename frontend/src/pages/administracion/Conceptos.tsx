@@ -342,7 +342,7 @@ function FormConcepto({ ruta, completo, concepto, onGuardado, onCancelar }: Form
           {datos.en_cuenta && (
             <Casilla
               etiqueta="Todos la pagan cada ciclo"
-              ayuda="Solo para la cuota interna. Al empezar enero y agosto se le carga sola a cada alumno activo, vaya en el semestre que vaya, y mientras la deba no puede pedir otro servicio."
+              ayuda="Solo para la cuota interna. Al empezar enero y agosto se le carga sola a cada alumno activo, vaya en el semestre que vaya, y si no la paga en el plazo que pone el secretario administrativo, no puede pedir otro servicio."
               marcada={datos.cada_ciclo}
               onCambio={(cada_ciclo) => poner({ cada_ciclo })}
             />

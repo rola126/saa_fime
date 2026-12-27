@@ -150,6 +150,7 @@ export const NINGUNO: Permisos = {
   confirma_pagos: false,
   concilia_pagos: false,
   carga_adeudos: false,
+  pone_plazo: false,
   maneja_compras: false,
   autoriza_compras: false,
   arma_horarios: false,

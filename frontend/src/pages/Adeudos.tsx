@@ -43,8 +43,9 @@ export default function Adeudos() {
   const [cobro, setCobro] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [pagina, setPagina] = useState(1)
-  const [abierto, setAbierto] = useState<'todos' | 'revisar' | 'quitar' | null>(null)
+  const [abierto, setAbierto] = useState<'todos' | 'revisar' | 'quitar' | 'plazo' | null>(null)
   const carga = perfil?.es_admin || perfil?.permisos?.carga_adeudos === true
+  const ponePlazo = perfil?.es_admin || perfil?.permisos?.pone_plazo === true
   // Se busca entre todos: también a quien no debe, para cargarle algo.
   const q = busqueda.trim()
   const cual = q ? '' : estado
@@ -123,6 +124,20 @@ export default function Adeudos() {
           <Cifra numero={r.al_corriente} texto="van al corriente" />
           <Cifra numero={r.sin_revisar} texto="falta revisar si debían de antes" />
         </div>
+      )}
+      {r?.cuota && (
+        <p className={r.cuota.dias_para_pagar === null ? 'aviso alerta' : 'ayuda'}>
+          {r.cuota.dias_para_pagar === null
+            ? `Falta decir cuántos días tienen para pagar «${r.cuota.nombre}». Mientras, la de este ciclo no les impide pedir otros servicios. `
+            : `Tienen ${enDias(r.cuota.dias_para_pagar)} para pagar «${r.cuota.nombre}» desde que se les carga; después no pueden pedir otro servicio. `}
+          {ponePlazo ? (
+            <button className="como-enlace" onClick={() => setAbierto('plazo')}>
+              {r.cuota.dias_para_pagar === null ? 'Poner los días' : 'Cambiar los días'}
+            </button>
+          ) : (
+            'Lo pone el secretario administrativo.'
+          )}
+        </p>
       )}
       {carga && r && r.ya_no_son_alumnos > 0 && (
         <p className="aviso alerta">
@@ -266,6 +281,16 @@ export default function Adeudos() {
         <CobrarATodos
           conceptos={cobrables}
           resumen={r}
+          onHecho={(aviso) => {
+            setAbierto(null)
+            cambio(aviso)
+          }}
+          onCancelar={() => setAbierto(null)}
+        />
+      )}
+      {abierto === 'plazo' && r?.cuota && (
+        <PonerPlazo
+          dias={r.cuota.dias_para_pagar}
           onHecho={(aviso) => {
             setAbierto(null)
             cambio(aviso)
@@ -427,6 +452,52 @@ function CobrarATodos({
   )
 }
 
+const enDias = (n: number) => (n === 1 ? '1 día' : `${n} días`)
+
+function PonerPlazo({ dias, onHecho, onCancelar }: EnVarios & { dias: number | null }) {
+  const [valor, setValor] = useState(String(dias ?? ''))
+  const [errores, setErrores] = useState(SIN_ERRORES)
+  const [guardando, setGuardando] = useState(false)
+
+  async function guardar() {
+    setGuardando(true)
+    setErrores(SIN_ERRORES)
+    try {
+      await api.post('/pagos/adeudos/plazo/', { dias: valor })
+      onHecho(`Listo: tienen ${enDias(Number(valor))} para pagar la cuota.`)
+    } catch (e) {
+      setErrores(erroresDeFormulario(e))
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <MarcoDeFormulario
+      titulo="Plazo para pagar la cuota"
+      onSubmit={() => void guardar()}
+      onCancelar={onCancelar}
+      guardando={guardando}
+      general={errores.general}
+    >
+      <Campo
+        etiqueta="Días para pagarla"
+        ayuda="Se cuentan desde que se le carga a cada quien, con sábados y domingos. Vale también para la que ya se les cargó: si los subes, les das más tiempo. Lo que deben de ciclos pasados no tiene plazo."
+        error={errores.campos.dias}
+      >
+        <input
+          type="number"
+          min="0"
+          max="180"
+          value={valor}
+          onChange={(e) => setValor(e.target.value)}
+          required
+          autoFocus
+        />
+      </Campo>
+    </MarcoDeFormulario>
+  )
+}
+
 interface EnTodosProps<T> extends EnVarios {
   titulo: string
   ruta: string
@@ -578,7 +649,7 @@ function PanelCuenta({
                   key={a.id}
                   de={a}
                   puede={
-                    a.situacion !== 'por_cobrar' && a.situacion !== 'en_ficha'
+                    !sinPagar(a)
                       ? []
                       : condona
                         ? ['condonar', 'cancelar']
@@ -629,6 +700,7 @@ function PanelCuenta({
   )
 }
 
+const sinPagar = (a: Adeudo) => a.situacion === 'por_cobrar' || a.situacion === 'en_ficha'
 const nombreDe = (a: Adeudo) => [a.concepto, a.semestre, a.detalle].filter(Boolean).join(', ')
 
 const SITUACION: Record<Adeudo['situacion'], string> = {
@@ -662,6 +734,7 @@ function RenglonDeCuenta({ de: a, puede, onHacer }: RenglonProps) {
           SITUACION[a.situacion]
         )}
         {a.pagado && ` el ${soloDia(a.pagado)}`}
+        {sinPagar(a) && a.limite && `, con plazo hasta el ${soloDia(a.limite)}`}
         {a.cancelado
           ? `: ${a.motivo}. Lo hizo ${a.cancelado_por}, ${soloDia(a.cancelado)}`
           : `. Lo cargó ${a.cargado_por ?? 'el sistema'}, ${soloDia(a.cargado)}`}

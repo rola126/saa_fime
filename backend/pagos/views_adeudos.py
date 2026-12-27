@@ -23,13 +23,14 @@ from constancias.permissions import EsAdministrador
 from constancias.reportes import _agregar, _encabezado
 
 from . import adeudos
-from .models import Adeudo
+from .models import Adeudo, Concepto
 from .serializers import (
     AdeudoSerializer,
     CobroSerializer,
     CuentaSerializer,
     ElegidosSerializer,
     NuevoAdeudoSerializer,
+    PlazoSerializer,
     QuitarSerializer,
     RechazarSerializer,
 )
@@ -47,6 +48,19 @@ class CargaAdeudos(IsAuthenticated):
         """Lo deciden los permisos del usuario."""
         return super().has_permission(request, view) and (
             request.method in SAFE_METHODS or permisos_de(request.user).carga_adeudos
+        )
+
+
+class PonePlazo(IsAuthenticated):
+    """El secretario administrativo, o quien tenga su permiso."""
+
+    message = "El plazo para pagar la cuota lo pone el secretario administrativo."
+
+    def has_permission(self, request, view) -> bool:
+        """Lo deciden los permisos del usuario."""
+        return (
+            super().has_permission(request, view)
+            and permisos_de(request.user).pone_plazo
         )
 
 
@@ -246,6 +260,15 @@ class AdeudoViewSet(viewsets.GenericViewSet):
         datos = {**entrada.validated_data, **extra}
         adeudos.cancelar(self.get_object(), request.user, **datos)
         return Response(AdeudoSerializer(self.get_object()).data)
+
+    @action(detail=False, methods=["post"], permission_classes=[PonePlazo])
+    def plazo(self, request):
+        """Cuántos días hay para pagar la cuota; vale también para la ya cargada."""
+        entrada = PlazoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        dias = entrada.validated_data["dias"]
+        Concepto.objects.filter(cada_ciclo=True).update(dias_para_pagar=dias)
+        return Response({"nombre": f"{dias} días"})
 
     @action(detail=False, methods=["post"], url_path="ya-no-son-alumnos")
     def ya_no_son_alumnos(self, request):

@@ -525,7 +525,10 @@ La **cuota interna** es el concepto marcado «Todos la pagan cada ciclo»:
 
 - **Se carga sola** a todos los activos al empezar enero y agosto. El contenedor corre `python manage.py cobrar_ciclo` cada hora (no
   hace falta `cron`), así que también le llega a quien se agrega al padrón en los primeros tres meses; repetirlo no cobra dos veces.
-- **Mientras la deban no se les da otro servicio**: ni un documento en Trámites, ni una ficha suelta, ni pedir en su página. Pagar lo
+- **Tienen unos días para pagarla**, desde que se le carga a cada quien. Los pone el secretario administrativo en Adeudos (permiso
+  `pone_plazo`) y puede cambiarlos cuando quiera: vale también para la ya cargada. Mientras nadie los ponga, la del ciclo en curso no
+  estorba; la de ciclos pasados, siempre. El alumno ve en su página hasta qué día puede pagarla.
+- **Pasado el plazo no se les da otro servicio** hasta que caja valide el pago, igual que con una constancia: ni un documento en Trámites, ni una ficha suelta, ni pedir en su página. Pagar lo
   que deben sí pueden, y también lo que ya se les había hecho. Con el módulo de Pagos apagado no estorba.
 - Si al actualizar el padrón alguien deja de estar activo, Adeudos avisa y con un botón se les quita la cuota del ciclo que ya no
   van a cursar; la de los que sí cursaron la siguen debiendo.
@@ -756,6 +759,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST/DELETE /api/pagos/cuentas/{matricula}/revisado/`, `POST …/revisar-a-todos/` | **Quien carga adeudos**: ya está cargado lo que debía de antes, uno o todos los activos |
 | `POST /api/pagos/adeudos/`, `POST …/{id}/cancelar/` | **Quien carga adeudos**: `matricula`, `concepto`, `semestre` (`2027-1`), `detalle` y `monto` opcional; quitarlo, con su `motivo` (uno de tres) |
 | `POST /api/pagos/adeudos/{id}/condonar/` | **Solo admin**: se le perdona, con `motivo` |
+| `POST /api/pagos/adeudos/plazo/` | **Quien pone el plazo** (el secretario administrativo): los `dias` para pagar la cuota, de 0 a 180 |
 | `POST /api/pagos/adeudos/ya-no-son-alumnos/` | **Quien carga adeudos**: quita la cuota del ciclo que ya no van a cursar los que el padrón no tiene activos |
 | `GET/POST /api/pagos/adeudos/a-todos/` | **Quien carga adeudos** (verlo, todos): a cuántos activos les falta ese `concepto` de ese `semestre`; con POST, se les carga |
 | `GET /api/pagos/adeudos/machote/`, `POST …/importar/` | El Excel vacío, y **quien carga adeudos** lo sube lleno (`archivo`, 5 MB) |

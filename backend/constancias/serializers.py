@@ -8,7 +8,7 @@ from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers
 
-from pagos.adeudos import cuotas_que_debe, exigir_cuotas
+from pagos.adeudos import cuotas_vencidas, exigir_cuotas
 
 from . import foto as fotografia
 from . import services
@@ -152,8 +152,8 @@ class AlumnoConsultaSerializer(serializers.ModelSerializer):
         ]
 
     def get_cuotas(self, obj) -> list[str]:
-        """Las que debe: mientras tanto no se le puede hacer ningún documento."""
-        return cuotas_que_debe(obj)
+        """Las que no pagó a tiempo: no se le puede hacer ningún documento."""
+        return cuotas_vencidas(obj)
 
 
 def mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:

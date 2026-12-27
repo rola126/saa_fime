@@ -101,6 +101,10 @@ MODULOS = (
                 "carga_adeudos",
                 "Adeudos: cargar cuotas, exámenes, reingresos y bajas, y quitarlos",
             ),
+            (
+                "pone_plazo",
+                "Secretario administrativo: poner los días para pagar la cuota",
+            ),
         ),
     ),
     Modulo(

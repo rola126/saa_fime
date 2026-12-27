@@ -256,6 +256,7 @@ class AdeudoSerializer(serializers.ModelSerializer):
     semestre = serializers.SerializerMethodField()
     ficha = serializers.IntegerField(source="ficha.pk", default=None)
     pagado = serializers.DateField(source="ficha.pago.fecha", default=None)
+    limite = serializers.DateField()
     cargado_por = serializers.StringRelatedField()
     cancelado_por = serializers.StringRelatedField()
 
@@ -263,7 +264,7 @@ class AdeudoSerializer(serializers.ModelSerializer):
         model = Adeudo
         fields = [
             "id", "nombre", "concepto", "semestre", "detalle", "monto", "situacion",
-            "ficha", "pagado",
+            "ficha", "pagado", "limite",
             "cargado", "cargado_por", "cancelado", "cancelado_por", "motivo",
         ]  # fmt: skip
 
@@ -306,6 +307,12 @@ class NuevoAdeudoSerializer(CobroSerializer):
     def validate(self, attrs):
         """El precio de hoy, si no se dice otro."""
         return {"monto": attrs["concepto"].precio, **attrs}
+
+
+class PlazoSerializer(serializers.Serializer):
+    """Cuántos días hay para pagar la cuota; con cero, estorba al día siguiente."""
+
+    dias = serializers.IntegerField(min_value=0, max_value=180)
 
 
 class QuitarSerializer(serializers.Serializer):

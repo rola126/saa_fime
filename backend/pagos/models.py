@@ -1,5 +1,7 @@
 """Lo que se cobra, las fichas que se entregan y los pagos que se confirman."""
 
+from datetime import date, timedelta
+
 from django.conf import settings
 from django.core.validators import (
     MaxValueValidator,
@@ -11,7 +13,7 @@ from django.db.models.functions import Upper
 from django.utils import timezone
 
 from constancias.models import LARGO_CODIGO, Alumno, Documento, nuevo_codigo
-from constancias.periodos import SEMESTRE, texto_de
+from constancias.periodos import SEMESTRE, semestre_de, texto_de
 
 
 class TipoPersona(models.TextChoices):
@@ -56,9 +58,11 @@ class Concepto(models.Model):
     # Cuota, examen, reingreso, baja: se carga en la cuenta del alumno, por semestre, y
     # solo se paga desde ahí; así no se le cobra dos veces.
     en_cuenta = models.BooleanField(default=False)
-    # La cuota interna: se carga sola a los activos al empezar cada ciclo y, mientras
-    # la deban, no se les da otro servicio.
+    # La cuota interna: se carga sola a los activos al empezar cada ciclo y, si no la
+    # pagan en su plazo, no se les da otro servicio.
     cada_ciclo = models.BooleanField(default=False)
+    # Desde que se le carga a cada quien; vacío, nadie ha dicho cuántos.
+    dias_para_pagar = models.PositiveSmallIntegerField(null=True, blank=True)
     activo = models.BooleanField("se cobra", default=True)
     se_compra = models.BooleanField(default=False)
 
@@ -255,6 +259,15 @@ class Adeudo(models.Model):
     def de(self) -> str:
         """De cuándo y de qué: «enero – junio 2027, Cálculo II»."""
         return ", ".join(filter(None, [texto_de(self.semestre).lower(), self.detalle]))
+
+    @property
+    def limite(self) -> date | None:
+        """El último día para pagar la cuota de este ciclo; la de otro ya no tiene."""
+        dias = self.concepto.dias_para_pagar
+        pasada = self.semestre < semestre_de(timezone.localdate())
+        if dias is None or pasada or not self.concepto.cada_ciclo:
+            return None
+        return timezone.localtime(self.cargado).date() + timedelta(days=dias)
 
     @property
     def ficha(self) -> Ficha | None:

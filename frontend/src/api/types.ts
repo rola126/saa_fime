@@ -23,7 +23,7 @@ export interface AlumnoConsulta extends Alumno {
   situacion: 'regular' | 'irregular' | ''
   /** Sus documentos vigentes del último mes, los haya hecho quien los haya hecho. */
   recientes: { tipo: number; fecha: string; emitido_por: string }[]
-  /** Cuotas internas que debe: mientras tanto no se le puede hacer ninguno. */
+  /** Cuotas internas que no pagó a tiempo: no se le puede hacer ninguno. */
   cuotas: string[]
 }
 
@@ -147,6 +147,7 @@ export interface Perfil {
     confirma_pagos?: boolean
     concilia_pagos?: boolean
     carga_adeudos?: boolean
+    pone_plazo?: boolean
     maneja_compras?: boolean
     autoriza_compras?: boolean
     arma_horarios?: boolean
@@ -182,6 +183,8 @@ export interface Permisos {
   concilia_pagos: boolean
   /** Cargar y cancelar lo que deben los alumnos; verlo va con entrar. */
   carga_adeudos: boolean
+  /** Poner cuántos días hay para pagar la cuota del ciclo. */
+  pone_plazo: boolean
   /** Hacer las órdenes de compra; pedir lo que hace falta va con entrar. */
   maneja_compras: boolean
   /** Autorizar órdenes de compra, y cancelar las ya autorizadas. */
@@ -610,7 +613,7 @@ export interface Concepto {
   en_linea: boolean
   /** Se le carga al alumno por ciclo, en Adeudos, y solo se paga desde ahí. */
   en_cuenta: boolean
-  /** La cuota interna: se carga sola a los activos y, si la deben, no hay otro servicio. */
+  /** La cuota interna: se carga sola a los activos y, vencido su plazo, no hay otro servicio. */
   cada_ciclo: boolean
   activo: boolean
 }
@@ -640,6 +643,8 @@ export interface Adeudo {
   ficha: number | null
   /** El día que lo pagó. */
   pagado: string | null
+  /** El último día para pagar la cuota de este ciclo, si ya se dijo cuántos hay. */
+  limite: string | null
   cargado: string
   /** `null`: lo cargó el sistema, al empezar el ciclo. */
   cargado_por: string | null
@@ -660,6 +665,8 @@ export interface ResumenAdeudos {
   sin_revisar: number
   /** Cuántos tienen cargada la cuota de un ciclo que ya no van a cursar. */
   ya_no_son_alumnos: number
+  /** La cuota interna, si ya se marcó cuál es; sin días, nadie ha puesto el plazo. */
+  cuota: { nombre: string; dias_para_pagar: number | null } | null
   /** Cómo va cada cobro: la cuota de un ciclo, las quintas de otro. */
   cobros: {
     cobro: string
@@ -1195,10 +1202,10 @@ export interface PaginaDeAlumno {
   tipos: Pick<TipoDocumento, 'id' | 'nombre' | 'lleva_pago' | 'campos'>[]
   solicitudes: SolicitudDeAlumno[]
   /** Lo que debe y todavía no tiene ficha. */
-  debe: { id: number; concepto: string; monto: string }[]
+  debe: { id: number; concepto: string; monto: string; limite: string | null }[]
   /** Ya se revisó y no debe nada. */
   al_corriente: boolean
-  /** Cuotas internas sin pagar: mientras tenga una, no puede pedir nada. */
+  /** Cuotas internas que no pagó a tiempo: mientras, no puede pedir nada. */
   cuotas: string[]
   /** Lo que le cargó la Facultad sin que lo pidiera aquí. */
   fichas: FichaDeAlumno[]

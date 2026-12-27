@@ -88,10 +88,11 @@ class AdeudoDeAlumnoSerializer(serializers.ModelSerializer):
     """Algo que debe."""
 
     concepto = serializers.CharField(source="__str__")
+    limite = serializers.DateField()
 
     class Meta:
         model = Adeudo
-        fields = ["id", "concepto", "monto"]
+        fields = ["id", "concepto", "monto", "limite"]
 
 
 class SolicitudDeAlumnoSerializer(serializers.ModelSerializer):

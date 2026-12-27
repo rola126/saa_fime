@@ -67,11 +67,11 @@ anterior. Está en `backend/pagos/adeudos.py` y `frontend/src/pages/Adeudos.tsx`
 
 **Lo que definió ese mismo día:** la cuota interna la pagan todos, sin exentos, y solo la dirección la condona. Se carga al empezar
 cada ciclo y se le quita a quien ya no será alumno o pide su baja. Quien deba cuotas internas no puede pedir otro servicio. Se cobra
-por ciclo y no por semestre, porque hay quien repite. Y el sistema guarda qué ciclos ha pagado cada quien.
+por ciclo y no por semestre, porque hay quien repite. Y el sistema guarda qué ciclos ha pagado cada quien. Al empezar el ciclo se les
+dan unos días para pagarla antes de que estorbe: los pone el **secretario administrativo**. Se valida igual que una constancia.
 
-**Por confirmar:** cuánto cuestan la quinta oportunidad, el examen especial, el reingreso y la baja; si la cuota del ciclo que
-empieza estorba desde el primer día (hoy sí) o se dan días para pagarla; si se permite pagar en abonos o hay recargo por pagar tarde
-(hoy no).
+**Por confirmar:** cuánto cuestan la quinta oportunidad, el examen especial, el reingreso y la baja; si se permite pagar en
+abonos o hay recargo por pagar tarde (hoy no).
 
 **Ticket:** para saber de quién es, el alumno escribe atrás su nombre y matrícula, o lo firma por enfrente. Las indicaciones
 salen junto a donde se sube la foto y en la ficha impresa.
@@ -120,9 +120,10 @@ planeó al principio; donde dice «recibo» u «orden» es la ficha.
 - **Documentos por elaborar:** lo ya pagado que falta entregar.
 - **Conceptos y precios:** solo el administrador.
 
-**Permisos:** `usa_pagos` (hacer fichas), `confirma_pagos` (caja: validar, anular y ver el corte) y `concilia_pagos` (contabilidad:
-cotejar con el banco y ver el corte), y `carga_adeudos` (cargar y quitar lo que deben los alumnos; condonar es solo del administrador). Los dos de en medio van separados para que quien recibe el dinero no sea quien lo coteja; lo conciliado, caja
-no lo anula.
+**Permisos:** `usa_pagos` (hacer fichas), `confirma_pagos` (caja: validar, anular y ver el corte), `concilia_pagos` (contabilidad:
+cotejar con el banco y ver el corte), `carga_adeudos` (cargar y quitar lo que deben los alumnos; condonar es solo del administrador)
+y `pone_plazo` (el secretario administrativo: los días para pagar la cuota). Caja y contabilidad van separados para que quien recibe
+el dinero no sea quien lo coteja; lo conciliado, caja no lo anula.
 
 **Reglas que ya están decididas** (en `docs/requisitos.md` del portal):
 

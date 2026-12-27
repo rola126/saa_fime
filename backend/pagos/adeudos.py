@@ -130,6 +130,9 @@ def resumen() -> dict:
             estado: filtrar(cuentas(), estado).count()
             for estado in ("deben", "al_corriente", "sin_revisar")
         },
+        "cuota": Concepto.objects.filter(activo=True, cada_ciclo=True)
+        .values("nombre", "dias_para_pagar")
+        .first(),
         "ya_no_son_alumnos": de_quien_ya_no_es_alumno().count(),
         "cobros": cobros,
     }
@@ -187,17 +190,25 @@ def cobrar_el_ciclo() -> dict[str, int]:
     return cargadas
 
 
-def cuotas_que_debe(alumno: Alumno) -> list[str]:
-    """Las cuotas internas sin pagar; mientras haya, no se le da otro servicio."""
+def cuotas_vencidas(alumno: Alumno) -> list[str]:
+    """Las cuotas internas que no pagó a tiempo: así no se le da otro servicio.
+
+    Las de ciclos pasados, y la de este cuando se le acaba el plazo.
+    """
     if "pagos" not in encendidos():
         return []
+    hoy = timezone.localdate()
     suyas = alumno.adeudos.por_cobrar().filter(concepto__cada_ciclo=True)
-    return [str(a) for a in suyas.select_related("concepto")]
+    return [
+        str(a)
+        for a in suyas.select_related("concepto")
+        if a.semestre < semestre_de(hoy) or (a.limite and a.limite < hoy)
+    ]
 
 
 def exigir_cuotas(alumno: Alumno) -> None:
-    """Antes de darle un servicio: que no deba ninguna cuota interna."""
-    if debe := cuotas_que_debe(alumno):
+    """Antes de darle un servicio: que no tenga ninguna cuota interna vencida."""
+    if debe := cuotas_vencidas(alumno):
         msg = f"Debe {'; '.join(debe)}. Hasta que lo pague no se le da otro servicio."
         raise ValidationError({"matricula": msg})
 
