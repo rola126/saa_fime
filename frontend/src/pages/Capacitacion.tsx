@@ -252,10 +252,9 @@ function FormRegistro({
   onGuardado: () => void
   onCancelar: () => void
 }) {
-  const { datos: empleados } = useDatos<{ id: number; nombre: string; expediente: string }[]>(
-    '/capacitacion/registros/personas/',
-    'No se pudo cargar la lista de empleados.',
-  )
+  const { datos: empleados, error: sinEmpleados } = useDatos<
+    { id: number; nombre: string; expediente: string }[]
+  >('/capacitacion/registros/personas/', 'No se pudo cargar la lista de empleados.')
   const [empleado, setEmpleado] = useState(registro ? String(registro.empleado) : '')
   const [tipo, setTipo] = useState<TipoCapacitacion>(registro?.tipo ?? 'curso')
   const [nombre, setNombre] = useState(registro?.nombre ?? '')
@@ -301,25 +300,20 @@ function FormRegistro({
       onSubmit={() => void guardar()}
       onCancelar={onCancelar}
     >
-      <Campo etiqueta="Empleado / docente" error={errores.campos.empleado}>
-        {empleados ? (
-          <select value={empleado} required onChange={(e) => setEmpleado(e.target.value)}>
-            <option value="">Selecciona…</option>
-            {empleados.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.nombre} ({e.expediente})
-              </option>
-            ))}
-          </select>
-        ) : (
-          <input
-            type="number"
-            required
-            placeholder="ID del empleado"
-            value={empleado}
-            onChange={(e) => setEmpleado(e.target.value)}
-          />
-        )}
+      <Campo etiqueta="Empleado / docente" error={errores.campos.empleado ?? sinEmpleados}>
+        <select
+          value={empleado}
+          required
+          disabled={!empleados}
+          onChange={(e) => setEmpleado(e.target.value)}
+        >
+          <option value="">{empleados ? 'Selecciona…' : 'Cargando…'}</option>
+          {empleados?.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.nombre} ({e.expediente})
+            </option>
+          ))}
+        </select>
       </Campo>
       <Campo etiqueta="Tipo" error={errores.campos.tipo}>
         <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoCapacitacion)}>

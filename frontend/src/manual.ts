@@ -271,11 +271,13 @@ export const GUIAS: Record<string, Guia> = {
     para: 'Prestar herramienta y equipo de talleres a alumnos o docentes y vigilar que regrese.',
     pasos: [
       '«Registrar préstamo»: elige el material disponible, cantidad, matrícula o expediente y fecha límite.',
-      'Cuando regrese, ábrelo y registra si llegó completo, dañado o extraviado. Si llegó dañado puedes abrir de una vez la falla en Mantenimiento.',
+      'Cuando regrese, ábrelo y registra si llegó bien, dañado o extraviado. Si llegó dañado puedes abrir de una vez la falla en Mantenimiento.',
+      'Si prestaste varios y regresa solo una parte, escribe cuántos: los demás se siguen debiendo. Así también se anota si de cinco uno se rompió.',
       'Si quedó dañado o extraviado, quien administra el módulo lo marca como resuelto con su motivo.',
     ],
     saber: [
       'Mientras un alumno tenga material en préstamo, dañado o extraviado, no se le puede emitir la constancia de no adeudo ni en ventanilla ni en su página.',
+      'Arriba sale lo que vence antes. El alumno ve en su página lo que tiene y si ya se le pasó la fecha.',
     ],
   },
   '/laboratorios/material': {
@@ -284,16 +286,20 @@ export const GUIAS: Record<string, Guia> = {
       'Quien administra laboratorios agrega el material con su taller, cantidad total y código opcional.',
       'La columna «Disponibles» se calcula sola restando lo que está en préstamo o pendiente de resolver.',
     ],
-    saber: ['Lo que ya no se presta se desactiva, no se borra, para conservar el historial.'],
+    saber: [
+      'Lo que ya no se presta se desactiva, no se borra, para conservar el historial.',
+      'Al marcar como resuelto algo extraviado, vuelve a contar como disponible. Si no se repuso, baja aquí la cantidad total.',
+    ],
   },
   '/calendario': {
     para: 'Un solo calendario interno con días inhábiles, vacaciones, cuotas, exámenes, academias y acreditación.',
     pasos: [
       'Quien publica agrega o edita fechas indicando su categoría y a quién van dirigidas.',
+      'Se ve de hoy en adelante; con «Todas» salen también las que ya pasaron.',
       'Las próximas fechas salen en el Inicio del personal y en la página de los alumnos.',
     ],
     saber: [
-      'Los días marcados como «Día inhábil» o «Vacaciones» se descuentan solos de los 20 días hábiles de Protección de datos y evitan que las rutinas TPM salgan atrasadas en receso.',
+      'Los días marcados como «Día inhábil» o «Vacaciones» no cuentan en los plazos por días hábiles: las fichas de inscripción, Atención y Protección de datos. Tampoco dejan que las rutinas salgan atrasadas en receso.',
     ],
   },
   '/avisos': {
@@ -301,6 +307,7 @@ export const GUIAS: Record<string, Guia> = {
     pasos: [
       '«Publicar aviso»: escribe título, mensaje, fechas de vigencia y si va para todos, alumnos, personal o docentes.',
       'Para alumnos puedes limitarlo a una carrera o a un semestre.',
+      'Si le pones una fecha que no ha llegado, espera en «Programados» y aparece por sí mismo cuando llega el día.',
       'Los avisos marcados como «Importante» aparecen destacados arriba en la portada.',
     ],
     saber: [
@@ -321,12 +328,14 @@ export const GUIAS: Record<string, Guia> = {
   '/atencion': {
     para: 'Atender dudas, quejas y sugerencias de los alumnos con folio y plazo de respuesta.',
     pasos: [
-      'Filtra por abiertos, vencidos, respondidos, cerrados o por tema, o busca por asunto, nombre o matrícula.',
+      'Arriba sale lo que falta contestar, y de eso, lo que vence antes. También puedes filtrar o buscar por folio, asunto, nombre o matrícula.',
       'Abre un caso (folio AT-XXXX) para asignar a quien lo atiende, responder en el hilo y cerrarlo al concluir.',
       'Desde la ficha puedes ir directo al expediente del alumno.',
     ],
     saber: [
-      'El plazo interno de respuesta es de 5 días hábiles; si pasa sin primera respuesta ni cierre, aparece marcado como vencido.',
+      'El plazo interno de respuesta es de 5 días hábiles; si pasa sin respuesta, aparece como vencido. Si el alumno vuelve a escribir después de que le contestaron, empieza otra vez.',
+      'Un caso no se cierra sin contestar: el alumno no sabría en qué quedó.',
+      'Un alumno puede tener hasta 5 casos esperando respuesta.',
       'Las denuncias por acoso, violencia o discriminación no se atienden por este medio: deben canalizarse a la Defensoría o al Protocolo de la UAdeC.',
       'Solo quien tiene el permiso «Atender» puede asignar, responder y cerrar; los demás usuarios del módulo solo consultan.',
     ],
@@ -340,6 +349,7 @@ export const GUIAS: Record<string, Guia> = {
     ],
     saber: [
       'Solo incluye información de los módulos que estén encendidos.',
+      'Lo cobrado es lo mismo que dice el corte de caja en esas fechas.',
       'En Mantenimiento muestra también el desglose de reportes e inversión por taller y el cumplimiento de rutinas TPM.',
     ],
   },

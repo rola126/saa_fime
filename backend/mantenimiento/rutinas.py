@@ -7,25 +7,25 @@ from django.db.models import Prefetch
 from django.utils import timezone
 from rest_framework.serializers import ValidationError
 
-from constancias.periodos import es_inhabil, habiles_despues
+from constancias.periodos import es_inhabil, habiles_despues, recesos
 
 from .models import Revision, Rutina, Solicitud
 
 PARA_MEDIR = timedelta(days=30)
 
 
-def siguiente(dia: date, cada: int) -> date:
+def siguiente(dia: date, cada: int, de=None) -> date:
     """Cuándo vuelve a tocar; si cae en fin de semana, el lunes."""
-    return habiles_despues(dia + timedelta(days=cada - 1), 1)
+    return habiles_despues(dia + timedelta(days=cada - 1), 1, de)
 
 
-def _perdidas(rutina: Rutina, toca: date, hasta: date) -> int:
+def _perdidas(rutina: Rutina, toca: date, hasta: date, de: list) -> int:
     """Las veces que tocaba y no se hizo antes de ese día, en lo que se mide."""
     # shortcut: usa el «cada cuánto» de ahora; guardarlo en cada una si cambia mucho.
     desde, veces = timezone.localdate() - PARA_MEDIR, 0
     while toca < hasta:
-        veces += toca >= desde and not es_inhabil(toca)
-        toca = siguiente(toca, rutina.cada)
+        veces += toca >= desde and not es_inhabil(toca, de)
+        toca = siguiente(toca, rutina.cada, de)
     return veces
 
 
@@ -72,10 +72,10 @@ def hacer(rutina: Rutina, usuario, *, toca, mal, nota) -> list[Solicitud]:
     return nuevas
 
 
-def resumen() -> list[dict]:
-    """Por lugar: cuántas hay, cuántas van atrasadas y qué tanto se hacen a tiempo."""
-    hoy = timezone.localdate()
-    en_receso = es_inhabil(hoy)
+def _por_lugar() -> list[dict]:
+    """De cada lugar, cuántas hay y van atrasadas, y cuántas veces se hizo bien."""
+    hoy, de = timezone.localdate(), recesos()
+    en_receso = es_inhabil(hoy, de)
     lugares: dict[str, dict] = {}
     vigentes = Rutina.objects.vigentes().order_by("lugar", "id")
     hechas = Revision.objects.filter(fecha__date__gte=hoy - PARA_MEDIR)
@@ -84,16 +84,32 @@ def resumen() -> list[dict]:
             r.lugar, {"lugar": r.lugar, "total": 0, "atrasadas": 0, "bien": 0, "de": 0}
         )
         suyo["total"] += 1
-        suyo["atrasadas"] += r.toca < hoy and not en_receso and not es_inhabil(r.toca)
-        suyo["de"] += _perdidas(r, r.toca, hoy)
+        inhabil = en_receso or es_inhabil(r.toca, de)
+        suyo["atrasadas"] += r.toca < hoy and not inhabil
+        suyo["de"] += _perdidas(r, r.toca, hoy, de)
         for v in r.revisiones.all():
-            tarde = _perdidas(r, v.tocaba, timezone.localdate(v.fecha))
+            tarde = _perdidas(r, v.tocaba, timezone.localdate(v.fecha), de)
             suyo["bien"] += not tarde
             suyo["de"] += tarde or 1
+    return list(lugares.values())
+
+
+def _porcentaje(lugares: list[dict]) -> int | None:
+    de = sum(v["de"] for v in lugares)
+    return round(100 * sum(v["bien"] for v in lugares) / de) if de else None
+
+
+def resumen() -> list[dict]:
+    """Por lugar: cuántas hay, cuántas van atrasadas y qué tanto se hacen a tiempo."""
     return [
         {
             **{c: v[c] for c in ("lugar", "total", "atrasadas")},
-            "a_tiempo": round(100 * v["bien"] / v["de"]) if v["de"] else None,
+            "a_tiempo": _porcentaje([v]),
         }
-        for v in lugares.values()
+        for v in _por_lugar()
     ]
+
+
+def a_tiempo() -> int | None:
+    """De todas las veces que tocaba, en qué porcentaje se hizo a tiempo."""
+    return _porcentaje(_por_lugar())

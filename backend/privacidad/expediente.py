@@ -23,6 +23,14 @@ def _dia(momento):
     return momento and timezone.localdate(momento)
 
 
+def _hilo(caso: Caso) -> str:
+    """Lo que se escribió después: también es suyo."""
+    return "\n".join(
+        f"{_dia(r.creado)}, {'alumno' if r.de_alumno else 'Facultad'}: {r.mensaje}"
+        for r in caso.respuestas.all()
+    )
+
+
 def _hojas(alumno: Alumno) -> dict:
     """Título de cada hoja → sus columnas y sus renglones."""
     suyo = {"alumno": alumno}
@@ -130,7 +138,16 @@ def _hojas(alumno: Alumno) -> dict:
             ],
         ),
         "Atención": (
-            ("Fecha", "Folio", "Tipo", "Categoría", "Asunto", "Estado", "Mensaje"),
+            (
+                "Fecha",
+                "Folio",
+                "Tipo",
+                "Categoría",
+                "Asunto",
+                "Estado",
+                "Mensaje",
+                "Seguimiento",
+            ),
             [
                 (
                     _dia(c.creado),
@@ -140,8 +157,11 @@ def _hojas(alumno: Alumno) -> dict:
                     c.asunto,
                     c.get_estado_display(),
                     c.mensaje,
+                    _hilo(c),
                 )
-                for c in Caso.objects.filter(**suyo).order_by("creado")
+                for c in Caso.objects.filter(**suyo)
+                .prefetch_related("respuestas")
+                .order_by("creado")
             ],
         ),
         "Privacidad": (

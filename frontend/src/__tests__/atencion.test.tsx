@@ -36,7 +36,7 @@ const RESUMEN: ResumenAtencion = {
   por_categoria: { tramites: 1 },
 }
 
-function abrir(atiende: boolean, ruta = '/atencion') {
+function abrir(atiende: boolean, ruta = '/atencion', caso = CASO) {
   perfil = { es_admin: false, permisos: { atiende_atencion: atiende } } as Partial<Perfil>
   const enviadas: { ruta: string; cuerpo: unknown }[] = []
   vi.spyOn(globalThis, 'fetch').mockImplementation((entrada, init) => {
@@ -49,8 +49,8 @@ function abrir(atiende: boolean, ruta = '/atencion') {
       : url.includes('/personas/')
         ? [{ id: 5, nombre: 'Sofía Mora' }]
         : url.includes('/casos/3/')
-          ? CASO
-          : { count: 1, results: [CASO] }
+          ? caso
+          : { count: 1, results: [caso] }
     return Promise.resolve(new Response(JSON.stringify(datos)))
   })
   vi.spyOn(window, 'confirm').mockReturnValue(true)
@@ -70,7 +70,7 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('Atención a alumnos', () => {
   it('muestra aviso de la UAdeC, KPIs y permite asignar, responder y cerrar', async () => {
-    const enviadas = abrir(true)
+    const enviadas = abrir(true, '/atencion', { ...CASO, respondido: '2026-12-27T18:00:00Z' })
     expect(await screen.findByText(/Defensoría o al Protocolo de la UAdeC/)).toBeInTheDocument()
     expect(screen.getByText('AT-0003')).toBeInTheDocument()
     expect(screen.getByText('Demora en constancia')).toBeInTheDocument()
@@ -94,6 +94,13 @@ describe('Atención a alumnos', () => {
       { ruta: '/api/atencion/casos/3/responder/', cuerpo: { mensaje: 'Hoy queda firmada.' } },
       { ruta: '/api/atencion/casos/3/cerrar/', cuerpo: {} },
     ])
+  })
+
+  it('no ofrece cerrar un caso que nadie ha contestado', async () => {
+    abrir(true, '/atencion?caso=3')
+    await screen.findByRole('button', { name: 'Enviar respuesta' })
+    expect(screen.queryByRole('button', { name: 'Cerrar caso' })).toBeNull()
+    expect(screen.getByText(/cuando ya se le haya contestado/)).toBeInTheDocument()
   })
 
   it('sin permiso para atender oculta asignación, respuesta y cierre', async () => {

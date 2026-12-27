@@ -58,10 +58,14 @@ def devolver(
     usuario,
     *,
     estado: str,
+    cantidad: int | None = None,
     nota: str = "",
     reportar_falla: bool = False,
 ) -> Prestamo:
-    """Registra la devolución (o daño/extravío) y opcionalmente abre una falla."""
+    """Registra la devolución (o daño/extravío) y opcionalmente abre una falla.
+
+    Si regresa una parte, esa queda en un préstamo aparte y lo que falta, en el suyo.
+    """
     prestamo = (
         Prestamo.objects.select_for_update(of=("self",))
         .select_related("material__equipo")
@@ -70,13 +74,19 @@ def devolver(
     if prestamo.estado != Prestamo.Estado.PRESTADO:
         msg = "Este préstamo ya no está pendiente de devolución."
         raise ValidationError({"detail": msg})
+    cantidad = cantidad or prestamo.cantidad
+    if cantidad > prestamo.cantidad:
+        raise ValidationError({"cantidad": f"Solo tiene {prestamo.cantidad}."})
+    if cantidad < prestamo.cantidad:
+        prestamo.cantidad -= cantidad
+        prestamo.save(update_fields=["cantidad"])
+        prestamo.pk, prestamo.cantidad = None, cantidad
+        prestamo._state.adding = True  # noqa: SLF001
     prestamo.estado = estado
     prestamo.recibido_por = usuario
     prestamo.fecha_devolucion = timezone.now()
     prestamo.nota_devolucion = nota
-    prestamo.save(
-        update_fields=["estado", "recibido_por", "fecha_devolucion", "nota_devolucion"]
-    )
+    prestamo.save()
     if (
         estado == Prestamo.Estado.DANADO
         and reportar_falla

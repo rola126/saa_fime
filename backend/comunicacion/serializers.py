@@ -1,8 +1,10 @@
 """Serializadores del calendario interno y avisos oficiales."""
 
+from datetime import timedelta
+
 from rest_framework import serializers
 
-from .models import AvisoOficial, EventoCalendario
+from .models import AvisoOficial, EventoCalendario, Publico
 
 
 class EventoSerializer(serializers.ModelSerializer):
@@ -32,6 +34,11 @@ class EventoSerializer(serializers.ModelSerializer):
         if inicio and fin and fin < inicio:
             raise serializers.ValidationError(
                 {"fin": "La fecha final no puede ser anterior a la inicial."}
+            )
+        # Un año mal escrito en unas vacaciones recorrería todos los plazos.
+        if inicio and fin and fin - inicio > timedelta(days=366):
+            raise serializers.ValidationError(
+                {"fin": "Son más de un año. Revisa las fechas."}
             )
         return attrs
 
@@ -71,4 +78,7 @@ class AvisoOficialSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"hasta": "La fecha final no puede ser anterior a la inicial."}
             )
+        publico = attrs.get("publico", getattr(self.instance, "publico", None))
+        if publico in (Publico.PERSONAL, Publico.DOCENTES):
+            attrs["carrera"] = attrs["semestre"] = None  # son de los alumnos
         return attrs

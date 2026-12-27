@@ -61,6 +61,7 @@ describe('Tablero de la dirección', () => {
 
     expect(await screen.findByText('Trámites y constancias')).toBeInTheDocument()
     expect(screen.getByText('+12 vs. previo (30)')).toBeInTheDocument()
+    expect(screen.getByText(/del 4 ene 2026 al 31 ene 2026/)).toBeInTheDocument()
     expect(screen.getByText('Taller de máquinas')).toBeInTheDocument()
     expect(screen.getByText('$2,500.00')).toBeInTheDocument()
     expect(screen.getByText('90%')).toBeInTheDocument()

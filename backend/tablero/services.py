@@ -45,27 +45,23 @@ def _tramites(desde: date, hasta: date, ant_desde: date, ant_hasta: date, activo
 
 
 def _pagos(desde: date, hasta: date, ant_desde: date, ant_hasta: date):
-    from pagos.models import Adeudo, Pago
+    from pagos.models import Adeudo
+    from pagos.services import corte
 
-    validos = Pago.objects.filter(anulado=None)
-    cobrado = validos.filter(fecha__range=(desde, hasta)).aggregate(
-        total=Sum("monto", default=Decimal(0))
-    )["total"]
-    cobrado_ant = validos.filter(fecha__range=(ant_desde, ant_hasta)).aggregate(
-        total=Sum("monto", default=Decimal(0))
-    )["total"]
-    conciliado = validos.filter(
-        fecha__range=(desde, hasta), deposito__isnull=False
-    ).aggregate(total=Sum("monto", default=Decimal(0)))["total"]
+    # Los del corte de caja, para que Dirección y caja digan lo mismo.
+    ahora, antes = (
+        {lado: Decimal(c[lado]["total"]) for lado in ("conciliado", "validado")}
+        for c in (corte(desde, hasta), corte(ant_desde, ant_hasta))
+    )
     pendientes = list(
         Adeudo.objects.por_cobrar().prefetch_related("renglones__ficha__pagos")
     )
     debe_total = sum((a.saldo for a in pendientes), Decimal(0))
     alumnos = len({a.alumno_id for a in pendientes})
     return {
-        "cobrado_validado": _dinero(cobrado),
-        "cobrado_anterior": _dinero(cobrado_ant),
-        "conciliado": _dinero(conciliado),
+        "cobrado_validado": _dinero(sum(ahora.values())),
+        "cobrado_anterior": _dinero(sum(antes.values())),
+        "conciliado": _dinero(ahora["conciliado"]),
         "adeudos_pendientes_monto": _dinero(debe_total),
         "alumnos_con_adeudo": alumnos,
     }
@@ -73,7 +69,7 @@ def _pagos(desde: date, hasta: date, ant_desde: date, ant_hasta: date):
 
 def _mantenimiento(desde: date, hasta: date, ant_desde: date, ant_hasta: date):
     from mantenimiento.models import Avance, Solicitud
-    from mantenimiento.rutinas import resumen as resumen_rutinas
+    from mantenimiento.rutinas import a_tiempo
 
     reportadas = Solicitud.objects.filter(fecha__date__range=(desde, hasta)).count()
     anterior = Solicitud.objects.filter(
@@ -122,8 +118,6 @@ def _mantenimiento(desde: date, hasta: date, ant_desde: date, ant_hasta: date):
         ),
         key=lambda x: (-Decimal(x["gastado"]), -x["fallas"], x["lugar"]),
     )[:10]
-    tpm = [r["a_tiempo"] for r in resumen_rutinas() if r["a_tiempo"] is not None]
-    cumplimiento_tpm = round(sum(tpm) / len(tpm)) if tpm else None
     return {
         "reportadas": reportadas,
         "reportadas_anterior": anterior,
@@ -131,7 +125,7 @@ def _mantenimiento(desde: date, hasta: date, ant_desde: date, ant_hasta: date):
         "dias_promedio_resolucion": _dias_promedio(pares),
         "gastado_periodo": _dinero(gastado),
         "por_taller": por_taller,
-        "cumplimiento_tpm_pct": cumplimiento_tpm,
+        "cumplimiento_tpm_pct": a_tiempo(),
     }
 
 

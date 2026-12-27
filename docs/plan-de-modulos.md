@@ -37,7 +37,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Materias** (sección 4) | Materias de cada plan, grupos y quién da cada una | Pasos 2 a 5: equivalentes, salones, horario y encuesta |
 | **Privacidad** (sección 11) | Aviso, peticiones de cada alumno (incluye Excel con préstamos de laboratorio, reportes de fallas y casos de Atención) y quién vio sus datos | Que lo revise la Unidad de Transparencia; plazos para borrar |
 | **Laboratorios** (sección 12) | Catálogo prestable, préstamos/devoluciones a alumnos o empleados, daño → falla automática en Mantenimiento y bloqueo para constancia de no adeudo | Pruebas en uso real (llega apagado) |
-| **Calendario y avisos** (sección 13) | Fechas internas (festivos/vacaciones descuentan días hábiles y pausan atraso de rutinas) y avisos oficiales segmentados por público, carrera y semestre | Pruebas en uso real (llega apagado) |
+| **Calendario y avisos** (sección 13) | Fechas internas (los inhábiles y las vacaciones descuentan días hábiles y pausan atraso de rutinas) y avisos oficiales segmentados por público, carrera y semestre | Pruebas en uso real (llega apagado) |
 | **Capacitación** (sección 14) | Cursos, certificaciones, PRODEP/SNI y seguridad del personal, constancias PDF, alertas a 60 días y Excel para acreditaciones | Pruebas en uso real (llega apagado) |
 | **Atención** (sección 15) | Buzón de dudas, quejas y sugerencias con folio `AT-XXXX`, SLA de 5 días hábiles, hilo de respuestas y canalización de denuncias de acoso/violencia a la UAdeC | Pruebas en uso real (llega apagado) |
 | **Tablero** (sección 16) | BI consolidado de los módulos encendidos con comparativo contra periodo previo e informe ejecutivo en PDF | Pruebas en uso real (llega apagado) |
@@ -529,6 +529,7 @@ y borrar, y si pide un documento de seguridad del sistema.
 
 - **Catálogo prestable** por taller o laboratorio (opcionalmente ligado a un equipo de Mantenimiento), con código único y disponibilidad calculada desde los préstamos abiertos.
 - **Préstamos y devoluciones** a un alumno **o** a un empleado (nunca ambos): descuento atómico de disponibilidad, filtros por pendientes, vencidos, incidencias y devueltos.
+- **Devolver en partes**: si de cinco regresan tres, esos quedan devueltos y los otros dos se siguen debiendo; igual si uno llega roto.
 - **Daño o extravío**: si se devuelve dañado y se marca «Reportar falla», abre una solicitud automática en Mantenimiento (si ese módulo está encendido). Quien tiene `maneja_laboratorios` da por resuelta la incidencia.
 - **No adeudo**: con el módulo encendido, cualquier préstamo abierto, dañado o extraviado bloquea la constancia de no adeudo tanto en Trámites como en Solicitudes en línea. Los préstamos también aparecen en el expediente 360°, en la página del alumno y en el Excel de Protección de datos.
 - **Permisos:** `usa_laboratorios` (prestar, recibir y consultar) y `maneja_laboratorios` (administrar el catálogo y resolver incidencias).
@@ -539,8 +540,8 @@ y borrar, y si pide un documento de seguridad del sistema.
 
 **Hecho (27 de diciembre de 2026), falta su visto bueno** (módulo «Calendario y avisos», apagado; `backend/comunicacion/`, `/calendario` y `/avisos`).
 
-- **Calendario interno**: fechas con categoría (académica, festivo, vacaciones, mantenimiento, junta, otro) y público (`todos`, `personal`, `docentes`, `alumnos`).
-- **Días inhábiles y recesos**: con el módulo encendido, los `festivo` y `vacaciones` se descuentan en `habiles_despues` (Trámites/Privacidad) y evitan que las rutinas de Mantenimiento cuenten atraso durante recesos (`/api/mantenimiento/rutinas/receso/`).
+- **Calendario interno**: fechas con categoría (día inhábil, vacaciones, plazo de cuota, exámenes, academia, acreditación, evento) y público (`todos`, `personal`, `docentes`, `alumnos`). Se abre de hoy en adelante.
+- **Días inhábiles y recesos**: con el módulo encendido, los `inhabil` y `vacaciones` se descuentan en `habiles_despues` (fichas de inscripción, Atención y Privacidad) y evitan que las rutinas de Mantenimiento cuenten atraso durante recesos (`/api/mantenimiento/rutinas/receso/`).
 - **Avisos oficiales**: con vigencia (`desde`/`hasta`), prioridad (los `importante` se destacan arriba en `/alumnos` sin cambiar de pestaña) y segmentación por público, carrera y semestre. Aparecen en Inicio del personal y en la página de los alumnos.
 - **Permisos:** `usa_comunicacion` (ver calendario y avisos) y `publica_comunicacion` (crear, editar y borrar).
 
@@ -561,8 +562,8 @@ y borrar, y si pide un documento de seguridad del sistema.
 
 **Hecho (27 de diciembre de 2026), falta su visto bueno** (módulo «Atención», apagado; `backend/atencion/`, `/atencion` y pestaña «Atención» en `/alumnos`).
 
-- **Buzón con folio (`AT-XXXX`)**: los alumnos abren dudas, quejas o sugerencias (máximo 5 abiertas por alumno) eligiendo tipo (`duda`, `queja`, `sugerencia`) y tema (`tramites`, `pagos`, `horarios`, `infraestructura`, `becas`, `otro`).
-- **Hilo bidireccional y plazo**: SLA interno de 5 días hábiles (`habiles_despues`, respetando recesos si «Calendario y avisos» está encendido). Al responder el personal pasa a `respondida` y registra `respondido`; si el alumno replica, vuelve a `en_atencion`.
+- **Buzón con folio (`AT-XXXX`)**: los alumnos abren dudas, quejas o sugerencias (máximo 5 sin contestar por alumno) eligiendo tipo (`duda`, `queja`, `sugerencia`) y tema (`tramites`, `pagos`, `horarios`, `infraestructura`, `becas`, `otro`).
+- **Hilo bidireccional y plazo**: SLA interno de 5 días hábiles (`habiles_despues`, respetando recesos si «Calendario y avisos» está encendido). Al responder el personal pasa a `respondida` y registra `respondido`; si el alumno replica, vuelve a `en_atencion` y el plazo empieza otra vez. No se cierra un caso sin haberlo contestado.
 - **Canalización institucional**: aviso visible tanto en `/alumnos` como en `/atencion` indicando que las denuncias por acoso, violencia o discriminación **no** se atienden por este medio y deben canalizarse a la Defensoría / Protocolo de la UAdeC.
 - **Integraciones**: buscador universal (`AT-`), expediente 360° del alumno, KPI de abiertos/vencidos en Inicio, hoja «Atención» en el Excel ARCO (`privacidad/expediente.py`) y limpieza en `vaciar_documentos` (borra respuestas y casos antes de `Alumno`).
 - **Permisos:** `usa_atencion` (consultar bandeja, resumen y responsables) y `atiende_atencion` (asignar responsable, responder y cerrar).
@@ -574,6 +575,7 @@ y borrar, y si pide un documento de seguridad del sistema.
 **Hecho (27 de diciembre de 2026), falta su visto bueno** (módulo «Tablero», apagado; `backend/tablero/`, `/tablero`).
 
 - **Resumen consolidado (`GET /api/tablero/resumen/`)**: agrupa solo los módulos encendidos (`tramites`, `pagos`, `mantenimiento`, `compras`, `laboratorios`, `atencion`, `capacitacion`) y compara contra el periodo previo de la misma duración.
+- **Pagos**: lo cobrado sale del corte de caja, para que Dirección y caja digan lo mismo.
 - **Mantenimiento y talleres**: incluye desglose de reportes e inversión registrada por taller/lugar y porcentaje de cumplimiento de rutinas TPM en los últimos 30 días.
 - **Informe ejecutivo PDF (`GET /api/tablero/informe.pdf`)**: hoja membretada lista para junta o archivo, con `Cache-Control: private, no-store`.
 - **Permisos:** `usa_tablero` (ver el tablero y descargar el informe en PDF).

@@ -129,6 +129,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   - **Reportes con QR y hoja TPM (dentro de Mantenimiento):** `GET /api/mantenimiento/equipos/<id>/qr/` genera cartel imprimible con QR hacia `/alumnos?reportar_equipo=<id>`; `POST /api/portal/reportar-falla/` recibe fallas de alumnos (máx. 5 abiertas, foto opcional sin EXIF); `GET /api/mantenimiento/rutinas/<id>/hoja/` imprime checklist TPM para taller.
   - **Atención (`backend/atencion/`, `/atencion`, llega apagado):** dudas, quejas y sugerencias con folio `AT-XXXX`, SLA de 5 días hábiles, hilo bidireccional, integración en buscador, expediente 360°, Excel ARCO y `vaciar_documentos`. Aviso visible canalizando acoso/violencia/discriminación a la Defensoría / Protocolo de la UAdeC.
   - **Tablero (`backend/tablero/`, `/tablero`, llega apagado):** resumen ejecutivo consolidado de los módulos encendidos con comparativo contra periodo previo equivalente e informe ejecutivo en PDF (`/api/tablero/informe.pdf`).
+- **Revisión de esos cinco módulos nuevos (27 de diciembre de 2026):** la persona pidió «mejorar los módulos». Se probaron con datos difíciles y con
+  1,200 alumnos: se corrigió lo que fallaba (el Tablero no cuadraba con el corte de caja y tardaba, solo se podían prestar los primeros
+  25 materiales, un caso se podía cerrar sin contestar) y ya se puede devolver material en partes. Cada regla lleva su prueba.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir ahí la prueba de ataques (la hecha con `DEBUG` apagado, el
   27 de diciembre de 2026, está en `README.md`, «Seguridad»); definir `SELLO_CLAVE` y `RESPALDO_CLAVE_CIFRADO` en producción y custodiar ambas claves.
 

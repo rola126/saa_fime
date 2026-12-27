@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from constancias.gestion import busca_nombre
 from constancias.models import permisos_de
+from constancias.serializers import PeriodoSerializer
 
 from .models import AvisoOficial, EventoCalendario, Publico
 from .serializers import AvisoOficialSerializer, EventoSerializer
@@ -50,9 +51,11 @@ class EventoViewSet(viewsets.ModelViewSet):
             qs = qs.filter(categoria=categoria)
         if publico := params.get("publico", "").strip():
             qs = qs.filter(publico=publico)
-        if desde := params.get("desde", "").strip():
+        periodo = PeriodoSerializer(data=params)
+        periodo.is_valid(raise_exception=True)
+        if desde := periodo.validated_data.get("desde"):
             qs = qs.filter(fin__gte=desde)
-        if hasta := params.get("hasta", "").strip():
+        if hasta := periodo.validated_data.get("hasta"):
             qs = qs.filter(inicio__lte=hasta)
         if texto := params.get("q", "").strip()[:60]:
             qs = qs.filter(
@@ -86,6 +89,8 @@ class AvisoViewSet(viewsets.ModelViewSet):
         hoy = timezone.localdate()
         if estado == "vigentes":
             qs = qs.filter(activo=True, desde__lte=hoy, hasta__gte=hoy)
+        elif estado == "programados":
+            qs = qs.filter(activo=True, desde__gt=hoy)
         elif estado == "inactivos":
             qs = qs.filter(Q(activo=False) | Q(hasta__lt=hoy))
         if publico := params.get("publico", "").strip():

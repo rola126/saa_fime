@@ -6,7 +6,7 @@ personal no abre la página de un alumno.
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.http import HttpResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
@@ -175,7 +175,8 @@ class PortalView(APIView):
         qs = (
             Prestamo.objects.filter(alumno=alumno)
             .select_related("material")
-            .order_by("-fecha_prestamo")[:RECIENTES]
+            # Primero lo que falta devolver.
+            .order_by(F("fecha_devolucion").desc(nulls_first=True))[:RECIENTES]
         )
         return [
             {
@@ -367,7 +368,7 @@ class ReportarFallaPortalView(PortalView):
         equipo_id = request.data.get("equipo")
         equipo = None
         if equipo_id not in (None, ""):
-            if not str(equipo_id).isdigit():
+            if not str(equipo_id).isdecimal():
                 return Response(
                     {"equipo": ["Equipo inválido."]},
                     status=status.HTTP_400_BAD_REQUEST,

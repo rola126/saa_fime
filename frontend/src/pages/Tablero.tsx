@@ -5,6 +5,7 @@ import { fechaISO, guardarArchivo } from '../api/reportes'
 import type { TableroResumen } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAvisar } from '../components/administracion/contextoAvisos'
+import { soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 
 function rangoInicial(): [string, string] {
@@ -115,7 +116,8 @@ export default function Tablero() {
       </div>
       {datos && (
         <p className="ayuda">
-          Comparado contra el periodo previo: {datos.anterior_desde} al {datos.anterior_hasta}.
+          Se compara con el periodo previo: del {soloDia(datos.anterior_desde)} al{' '}
+          {soloDia(datos.anterior_hasta)}.
         </p>
       )}
       {error && <p className="error">{error}</p>}

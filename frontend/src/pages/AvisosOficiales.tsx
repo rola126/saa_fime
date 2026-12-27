@@ -66,6 +66,7 @@ export default function AvisosOficiales() {
           {(
             [
               ['vigentes', 'Vigentes'],
+              ['programados', 'Programados'],
               ['inactivos', 'Vencidos o pausados'],
               ['todos', 'Todos'],
             ] as const
@@ -240,25 +241,32 @@ function FormAviso({
           ))}
         </select>
       </Campo>
-      <Campo etiqueta="Carrera (opcional, para alumnos)" error={errores.campos.carrera}>
-        <select value={carrera} onChange={(e) => setCarrera(e.target.value)}>
-          <option value="">Todas</option>
-          {carreras?.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.nombre}
-            </option>
-          ))}
-        </select>
-      </Campo>
-      <Campo etiqueta="Semestre (opcional)" error={errores.campos.semestre}>
-        <input
-          type="number"
-          min={1}
-          max={20}
-          value={semestre}
-          onChange={(e) => setSemestre(e.target.value)}
-        />
-      </Campo>
+      {(publico === 'todos' || publico === 'alumnos') && (
+        <>
+          <Campo etiqueta="Solo los alumnos de (opcional)" error={errores.campos.carrera}>
+            <select value={carrera} onChange={(e) => setCarrera(e.target.value)}>
+              <option value="">Todas las carreras</option>
+              {carreras?.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nombre}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <Campo
+            etiqueta="Solo los alumnos del semestre (opcional)"
+            error={errores.campos.semestre}
+          >
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={semestre}
+              onChange={(e) => setSemestre(e.target.value)}
+            />
+          </Campo>
+        </>
+      )}
       <Casilla etiqueta="Activo" marcada={activo} onCambio={setActivo} />
     </MarcoDeFormulario>
   )

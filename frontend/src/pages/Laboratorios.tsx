@@ -228,8 +228,8 @@ function FormPrestamo({
   onGuardado: () => void
   onCancelar: () => void
 }) {
-  const { datos: materiales } = useDatos<Pagina<MaterialLab>>(
-    '/laboratorios/material/',
+  const { datos: materiales } = useDatos<MaterialLab[]>(
+    '/laboratorios/material/para-prestar/',
     'No se pudo cargar el material.',
   )
   const [material, setMaterial] = useState('')
@@ -272,18 +272,21 @@ function FormPrestamo({
       <Campo etiqueta="Material" error={errores.campos.material}>
         <select value={material} required onChange={(e) => setMaterial(e.target.value)}>
           <option value="">Selecciona…</option>
-          {materiales?.results.map((m) => (
-            <option key={m.id} value={m.id} disabled={m.disponibles <= 0}>
+          {materiales?.map((m) => (
+            <option key={m.id} value={m.id}>
               {m.nombre} — {m.taller} ({m.disponibles} disp.)
             </option>
           ))}
         </select>
       </Campo>
+      {materiales?.length === 0 && (
+        <p className="ayuda">Por ahora no hay material disponible para prestar.</p>
+      )}
       <Campo etiqueta="Cantidad" error={errores.campos.cantidad}>
         <input
           type="number"
           min={1}
-          max={999}
+          max={materiales?.find((m) => String(m.id) === material)?.disponibles}
           required
           value={cantidad}
           onChange={(e) => setCantidad(e.target.value)}
@@ -306,7 +309,13 @@ function FormPrestamo({
         <input value={clave} required onChange={(e) => setClave(e.target.value)} />
       </Campo>
       <Campo etiqueta="Fecha límite de devolución" error={errores.campos.fecha_limite}>
-        <input type="date" value={limite} required onChange={(e) => setLimite(e.target.value)} />
+        <input
+          type="date"
+          min={comoCampo()}
+          value={limite}
+          required
+          onChange={(e) => setLimite(e.target.value)}
+        />
       </Campo>
       <Campo etiqueta="Notas (opcional)" error={errores.campos.notas}>
         <input value={notas} maxLength={500} onChange={(e) => setNotas(e.target.value)} />
@@ -329,6 +338,7 @@ function PanelPrestamo({
   onCerrar: () => void
 }) {
   const [estado, setEstado] = useState<'devuelto' | 'danado' | 'extraviado'>('devuelto')
+  const [cantidad, setCantidad] = useState(String(p.cantidad))
   const [nota, setNota] = useState('')
   const [reportar, setReportar] = useState(true)
   const [error, setError] = useState('')
@@ -340,6 +350,7 @@ function PanelPrestamo({
     try {
       await api.post(`/laboratorios/prestamos/${p.id}/devolver/`, {
         estado,
+        cantidad: Number(cantidad),
         nota: nota.trim(),
         reportar_falla: estado === 'danado' && reportar,
       })
@@ -398,7 +409,7 @@ function PanelPrestamo({
       )}
       {p.estado === 'prestado' && (
         <form
-          className="edicion"
+          className="edicion edicion-campos"
           onSubmit={(e) => {
             e.preventDefault()
             void enviarDevolucion()
@@ -409,11 +420,28 @@ function PanelPrestamo({
               value={estado}
               onChange={(e) => setEstado(e.target.value as 'devuelto' | 'danado' | 'extraviado')}
             >
-              <option value="devuelto">Devuelto completo</option>
+              <option value="devuelto">Bien</option>
               <option value="danado">Dañado</option>
               <option value="extraviado">Extraviado</option>
             </select>
           </Campo>
+          {p.cantidad > 1 && (
+            <>
+              <Campo etiqueta="¿Cuántos?">
+                <input
+                  type="number"
+                  min={1}
+                  max={p.cantidad}
+                  required
+                  value={cantidad}
+                  onChange={(e) => setCantidad(e.target.value)}
+                />
+              </Campo>
+              <p className="ayuda">
+                Se prestaron {p.cantidad}. Si no son todos, los demás se siguen debiendo.
+              </p>
+            </>
+          )}
           <Campo etiqueta={estado === 'devuelto' ? 'Observaciones (opcional)' : '¿Qué pasó?'}>
             <input
               value={nota}
@@ -436,7 +464,7 @@ function PanelPrestamo({
       )}
       {(p.estado === 'danado' || p.estado === 'extraviado') && maneja && (
         <form
-          className="edicion"
+          className="edicion edicion-campos"
           onSubmit={(e) => {
             e.preventDefault()
             void resolverIncidencia()

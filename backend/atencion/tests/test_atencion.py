@@ -40,6 +40,7 @@ class AtencionTest(TestCase):
             semestre="3",
             estado="activo",
         )
+        cls.otra = Alumno.objects.create(matricula="25059813", nombre="LUZ RÍOS")
         portal_acceso.guardar_contrasena(cls.alumno, "ClaveSegura-2026!")
 
     def setUp(self):
@@ -200,7 +201,7 @@ class AtencionTest(TestCase):
         self.assertEqual(Caso.objects.count(), 0)
         self.assertEqual(RespuestaCaso.objects.count(), 0)
 
-    def test_maximo_cinco_casos_abiertos(self):
+    def test_maximo_cinco_casos_sin_contestar(self):
         portal = self._portal()
         for i in range(5):
             r = portal.post(
@@ -225,3 +226,82 @@ class AtencionTest(TestCase):
             format="json",
         )
         self.assertEqual(r_extra.status_code, 400)
+        # Con uno contestado, aunque siga sin cerrarse, ya puede preguntar otra cosa.
+        Caso.objects.filter(asunto="Duda 0").update(estado=Caso.Estado.RESPONDIDA)
+        datos = {"asunto": "Sexta", "mensaje": "Detalle"}
+        r = portal.post("/api/atencion/mis-casos/", datos, format="json")
+        self.assertEqual(r.status_code, 200)
+
+    def caso(self, **datos) -> Caso:
+        datos = {"asunto": "Beca", "mensaje": "¿Cuándo?", "alumno": self.alumno} | datos
+        return Caso.objects.create(limite=timezone.localdate(), **datos)
+
+    def test_no_se_cierra_sin_contestar_y_cerrado_ya_no_se_mueve(self):
+        caso, agente = self.caso(), self._staff(self.agente)
+
+        def hacer(que, **datos):
+            ruta = f"/api/atencion/casos/{caso.pk}/{que}/"
+            return agente.post(ruta, datos, format="json")
+
+        r = hacer("cerrar")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Contéstale", str(r.data))
+        self.assertEqual(hacer("responder", mensaje="El lunes.").status_code, 200)
+        self.assertEqual(hacer("cerrar").data["estado"], "cerrada")
+        for que, datos in (
+            ("cerrar", {}),
+            ("responder", {"mensaje": "Otra cosa"}),
+            ("atender", {"asignado_a": self.agente.pk}),
+        ):
+            self.assertEqual(hacer(que, **datos).status_code, 400, que)
+        self.assertEqual(caso.respuestas.count(), 1)
+
+    def test_si_el_alumno_vuelve_a_preguntar_el_plazo_empieza_otra_vez(self):
+        hace = timezone.localdate() - timedelta(days=30)
+        caso = self.caso(estado=Caso.Estado.RESPONDIDA, respondido=timezone.now())
+        Caso.objects.filter(pk=caso.pk).update(limite=hace)
+        ruta = f"/api/atencion/mis-casos/{caso.pk}/responder/"
+        self._portal().post(ruta, {"mensaje": "¿Y ahora?"}, format="json")
+        r = self._staff(self.agente).get(f"/api/atencion/casos/{caso.pk}/")
+        self.assertEqual((r.data["estado"], r.data["vencido"]), ("en_atencion", False))
+        # Si nadie le ha contestado, insistir no le da más tiempo a la Facultad.
+        otro = self.caso(estado=Caso.Estado.EN_ATENCION)
+        Caso.objects.filter(pk=otro.pk).update(limite=hace)
+        ruta = f"/api/atencion/mis-casos/{otro.pk}/responder/"
+        self._portal().post(ruta, {"mensaje": "¿Hola?"}, format="json")
+        otro.refresh_from_db()
+        self.assertEqual(otro.limite, hace)
+
+    def test_sale_primero_lo_que_falta_contestar_y_vence_antes(self):
+        hoy = timezone.localdate()
+        contestada = Caso.Estado.RESPONDIDA
+        for asunto, dias, estado in (
+            ("Contestado", -9, contestada), ("Luego", 4, "abierta"),
+            ("Urgente", -1, "en_atencion"),
+        ):  # fmt: skip
+            caso = self.caso(asunto=asunto, estado=estado)
+            Caso.objects.filter(pk=caso.pk).update(limite=hoy + timedelta(days=dias))
+        r = self._staff(self.lector).get("/api/atencion/casos/")
+        self.assertEqual(
+            [c["asunto"] for c in r.data["results"]], ["Urgente", "Luego", "Contestado"]
+        )
+
+    def test_un_alumno_no_ve_ni_contesta_el_caso_de_otro(self):
+        ajeno = self.caso(alumno=self.otra, asunto="Asunto privado")
+        portal = self._portal()
+        ruta = f"/api/atencion/mis-casos/{ajeno.pk}/responder/"
+        r = portal.post(ruta, {"mensaje": "Hola"}, format="json")
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(ajeno.respuestas.count(), 0)
+        self.assertNotIn("Asunto privado", portal.get("/api/portal/").content.decode())
+        # Ni entra a la bandeja del personal con su sesión de alumno.
+        self.assertEqual(portal.get("/api/atencion/casos/").status_code, 401)
+
+    def test_se_busca_por_folio_y_el_excel_trae_lo_que_escribio_despues(self):
+        caso = self.caso()
+        self.caso(asunto="Otro")
+        caso.respuestas.create(de_alumno=True, mensaje="Sigo esperando")
+        r = self._staff(self.lector).get(f"/api/atencion/casos/?q={caso.folio}")
+        self.assertEqual([c["id"] for c in r.data["results"]], [caso.pk])
+        libro = openpyxl.load_workbook(io.BytesIO(en_excel(self.alumno).content))
+        self.assertIn("Sigo esperando", libro["Atención"]["H2"].value)

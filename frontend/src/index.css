@@ -1332,6 +1332,7 @@ td[data-label='Cuándo'] {
 }
 
 .cifra span {
+  display: block;
   color: var(--suave);
 }
 

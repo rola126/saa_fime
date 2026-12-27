@@ -74,9 +74,7 @@ describe('Laboratorios', () => {
       if (url.includes('/laboratorios/material/resumen/')) {
         return json({ talleres: ['Electrónica'], en_prestamo: 1, vencidos: 0, incidencias: 0 })
       }
-      if (url.includes('/laboratorios/material/')) {
-        return json({ count: 1, results: [MATERIAL] })
-      }
+      if (url.includes('/laboratorios/material/para-prestar/')) return json([MATERIAL])
       return json({ count: 1, results: [PRESTAMO] })
     })
 
@@ -102,6 +100,37 @@ describe('Laboratorios', () => {
         }),
       ]),
     )
+  })
+
+  it('si regresa una parte, dice cuántos y los demás se siguen debiendo', async () => {
+    const enviadas: unknown[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') {
+        enviadas.push({ url: String(input), body: JSON.parse(String(init.body)) })
+        return json(PRESTAMO)
+      }
+      if (String(input).includes('/resumen/'))
+        return json({ talleres: [], en_prestamo: 1, vencidos: 0, incidencias: 0 })
+      return json({ count: 1, results: [{ ...PRESTAMO, cantidad: 5 }] })
+    })
+    render(
+      <MemoryRouter>
+        <Avisos>
+          <Laboratorios />
+        </Avisos>
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver' }))
+    expect(screen.getByText(/los demás se siguen debiendo/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('¿Cuántos?'), { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar devolución' }))
+    await screen.findByText('Devolución registrada.')
+    expect(enviadas).toEqual([
+      {
+        url: '/api/laboratorios/prestamos/10/devolver/',
+        body: { estado: 'devuelto', cantidad: 3, nota: '', reportar_falla: false },
+      },
+    ])
   })
 
   it('MaterialesLaboratorio oculta «Agregar material» sin maneja_laboratorios', async () => {

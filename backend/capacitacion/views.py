@@ -53,7 +53,7 @@ class RegistroCapacitacionViewSet(viewsets.ModelViewSet):
         return [IsAuthenticated() if solo_ver else ManejaCapacitacion()]
 
     def get_queryset(self):
-        """Filtra por tipo, estado de vigencia, empleado o búsqueda."""
+        """Filtra por tipo, estado de vigencia o búsqueda."""
         qs = RegistroCapacitacion.objects.sin_archivo().select_related(
             "empleado", "registrado_por"
         )
@@ -62,11 +62,6 @@ class RegistroCapacitacionViewSet(viewsets.ModelViewSet):
         params = self.request.query_params
         if tipo := params.get("tipo", "").strip():
             qs = qs.filter(tipo=tipo)
-        if empleado := params.get("empleado", "").strip():
-            if empleado.isdigit():
-                qs = qs.filter(empleado_id=int(empleado))
-            else:
-                qs = qs.filter(empleado__expediente=empleado)
         estado = params.get("estado", "todos")
         hoy = timezone.localdate()
         if estado == "vencidas":

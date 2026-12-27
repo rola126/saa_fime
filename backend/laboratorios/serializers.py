@@ -1,9 +1,13 @@
 """Serializadores de laboratorios y préstamos."""
 
+from datetime import timedelta
+
 from django.utils import timezone
 from rest_framework import serializers
 
 from constancias.models import Alumno, Empleado
+from mantenimiento.models import Equipo
+from mantenimiento.serializers import como_ya_se_escribio
 
 from .models import Material, Prestamo
 
@@ -36,6 +40,19 @@ class MaterialSerializer(serializers.ModelSerializer):
     def get_disponibles(self, obj) -> int:
         """Piezas libres para prestar."""
         return max(0, obj.total - getattr(obj, "prestados", 0))
+
+    def validate_total(self, valor: int) -> int:
+        """No pueden quedar menos de los que ya están prestados."""
+        if valor < (fuera := getattr(self.instance, "prestados", 0)):
+            msg = f"Hay {fuera} prestados o por resolver: no pueden ser menos."
+            raise serializers.ValidationError(msg)
+        return valor
+
+    def validate_taller(self, valor: str) -> str:
+        """Como ya se escribió, aquí o en Equipo y talleres."""
+        otros = Material.objects.exclude(pk=self.instance and self.instance.pk)
+        valor = como_ya_se_escribio(valor, otros, campo="taller")
+        return como_ya_se_escribio(valor, Equipo.objects)
 
     def validate_codigo(self, valor: str) -> str:
         """Evita repetir etiqueta sin distinguir mayúsculas."""
@@ -114,6 +131,13 @@ class NuevoPrestamoSerializer(serializers.Serializer):
     fecha_limite = serializers.DateField()
     notas = serializers.CharField(max_length=500, allow_blank=True, default="")
 
+    def validate_fecha_limite(self, dia):
+        """De hoy a un año: antes nacería vencido, y muy lejos es un error de dedo."""
+        hoy = timezone.localdate()
+        if not hoy <= dia <= hoy + timedelta(days=366):
+            raise serializers.ValidationError("Va de hoy a un año. Revisa la fecha.")
+        return dia
+
     def validate(self, attrs):
         """Busca al alumno por matrícula o al empleado por expediente."""
         clave = attrs.pop("clave").strip()
@@ -147,6 +171,7 @@ class DevolverSerializer(serializers.Serializer):
             Prestamo.Estado.EXTRAVIADO,
         ]
     )
+    cantidad = serializers.IntegerField(min_value=1, max_value=999, required=False)
     nota = serializers.CharField(max_length=500, allow_blank=True, default="")
     reportar_falla = serializers.BooleanField(default=False)
 

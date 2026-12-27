@@ -34,7 +34,8 @@ class Caso(models.Model):
         RESPONDIDA = "respondida", "Respondida"
         CERRADA = "cerrada", "Cerrada"
 
-    ABIERTOS = (Estado.ABIERTA, Estado.EN_ATENCION, Estado.RESPONDIDA)
+    POR_CONTESTAR = (Estado.ABIERTA, Estado.EN_ATENCION)
+    ABIERTOS = (*POR_CONTESTAR, Estado.RESPONDIDA)
 
     alumno = models.ForeignKey(
         Alumno, on_delete=models.PROTECT, related_name="casos_atencion"

@@ -98,7 +98,7 @@ export default function Atencion() {
       <div className="herramientas">
         <input
           type="search"
-          placeholder="Buscar por asunto, matrícula o nombre"
+          placeholder="Buscar por folio, asunto, matrícula o nombre"
           aria-label="Buscar casos"
           value={busqueda}
           onChange={(e) => {
@@ -356,10 +356,19 @@ function DetalleCaso({
                 >
                   Enviar respuesta
                 </button>
-                <button className="btn secundario" disabled={ocupado} onClick={() => void cerrar()}>
-                  Cerrar caso
-                </button>
+                {caso.respondido && (
+                  <button
+                    className="btn secundario"
+                    disabled={ocupado}
+                    onClick={() => void cerrar()}
+                  >
+                    Cerrar caso
+                  </button>
+                )}
               </div>
+              {!caso.respondido && (
+                <p className="ayuda">Se puede cerrar cuando ya se le haya contestado.</p>
+              )}
             </>
           )}
         </>

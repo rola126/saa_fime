@@ -19,6 +19,7 @@ const PUBLICOS = Object.keys(ETIQUETA_PUBLICO) as PublicoComunicacion[]
 export default function Calendario() {
   const { perfil } = useAuth()
   const avisar = useAvisar()
+  const [pasadas, setPasadas] = useState(false)
   const [categoria, setCategoria] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [pagina, setPagina] = useState(1)
@@ -26,6 +27,7 @@ export default function Calendario() {
   const publica = Boolean(perfil?.es_admin || perfil?.permisos?.publica_comunicacion)
 
   const filtros = new URLSearchParams({ categoria, q: busqueda.trim(), page: String(pagina) })
+  if (!pasadas) filtros.set('desde', comoCampo())
   const { datos, error, recargar } = useDatos<Pagina<EventoCalendario>>(
     `/comunicacion/eventos/?${filtros}`,
     'No se pudo cargar el calendario.',
@@ -53,8 +55,8 @@ export default function Calendario() {
         )}
       </div>
       <p className="ayuda">
-        Los días marcados como «Día inhábil» o «Vacaciones» se descuentan solos de los días hábiles
-        en Protección de datos y en las rutinas TPM.
+        Los días marcados como «Día inhábil» o «Vacaciones» no cuentan en los plazos por días
+        hábiles: las fichas de inscripción, Atención, Protección de datos y las rutinas.
       </p>
       <div className="herramientas">
         <input
@@ -82,6 +84,26 @@ export default function Calendario() {
             </option>
           ))}
         </select>
+        <div className="chips" role="group" aria-label="Qué fechas ver">
+          {(
+            [
+              [false, 'De hoy en adelante'],
+              [true, 'Todas'],
+            ] as const
+          ).map(([valor, texto]) => (
+            <button
+              key={texto}
+              className={pasadas === valor ? 'chip activo' : 'chip'}
+              aria-pressed={pasadas === valor}
+              onClick={() => {
+                setPasadas(valor)
+                setPagina(1)
+              }}
+            >
+              {texto}
+            </button>
+          ))}
+        </div>
       </div>
       {error && <p className="error">{error}</p>}
       {datos && (
@@ -117,20 +139,22 @@ export default function Calendario() {
                   </td>
                   <td data-label="Público">{ETIQUETA_PUBLICO[ev.publico]}</td>
                   {publica && (
-                    <td className="acciones">
-                      <button className="btn secundario pequeno" onClick={() => setEditando(ev)}>
-                        Editar
-                      </button>
-                      <button className="btn secundario pequeno" onClick={() => void borrar(ev)}>
-                        Borrar
-                      </button>
+                    <td>
+                      <div className="acciones">
+                        <button className="btn secundario pequeno" onClick={() => setEditando(ev)}>
+                          Editar
+                        </button>
+                        <button className="btn secundario pequeno" onClick={() => void borrar(ev)}>
+                          Borrar
+                        </button>
+                      </div>
                     </td>
                   )}
                 </tr>
               ))}
               {datos.results.length === 0 && (
                 <tr>
-                  <td colSpan={publica ? 5 : 4}>No hay fechas registradas.</td>
+                  <td colSpan={publica ? 5 : 4}>No hay fechas en esta vista.</td>
                 </tr>
               )}
             </tbody>

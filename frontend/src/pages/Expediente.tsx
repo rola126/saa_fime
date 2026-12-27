@@ -7,7 +7,7 @@ import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import PagoBadge from '../components/PagoBadge'
 import { usa } from '../modulos'
-import { conHora, soloDia } from '../utils/fecha'
+import { comoCampo, conHora, soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 
 export interface ExpedienteDatos {
@@ -418,7 +418,11 @@ export default function Expediente() {
                     <td data-label="Taller">{p.taller}</td>
                     <td data-label="Cantidad">{p.cantidad}</td>
                     <td data-label="Límite">{soloDia(p.fecha_limite)}</td>
-                    <td data-label="Estado">{ESTADO_PRESTAMO[p.estado] ?? p.estado}</td>
+                    <td data-label="Estado">
+                      {p.estado === 'prestado' && p.fecha_limite < comoCampo()
+                        ? 'Vencido'
+                        : (ESTADO_PRESTAMO[p.estado] ?? p.estado)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

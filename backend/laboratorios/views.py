@@ -1,6 +1,6 @@
 """API de laboratorios (prefijo ``/api/laboratorios/``)."""
 
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -48,7 +48,7 @@ class MaterialViewSet(
 
     def get_permissions(self):
         """Consultar va con entrar; crear y editar requiere administrar."""
-        solo_ver = self.action in ("list", "retrieve", "resumen")
+        solo_ver = self.action in ("list", "retrieve", "resumen", "para_prestar")
         return [IsAuthenticated() if solo_ver else ManejaLaboratorios()]
 
     def get_queryset(self):
@@ -68,6 +68,12 @@ class MaterialViewSet(
                 | Q(codigo__icontains=texto)
             )
         return qs
+
+    @action(detail=False, url_path="para-prestar")
+    def para_prestar(self, request):
+        """Todo lo que hoy se puede prestar, sin páginas, para elegirlo."""
+        libres = self.get_queryset().filter(activo=True, total__gt=F("prestados"))
+        return Response(self.get_serializer(libres, many=True).data)
 
     @action(detail=False)
     def resumen(self, request):
@@ -118,7 +124,7 @@ class PrestamoViewSet(
         params = self.request.query_params
         estado = params.get("estado", "abiertos")
         if estado == "abiertos":
-            qs = qs.filter(estado__in=Prestamo.ABIERTOS)
+            qs = qs.filter(estado__in=Prestamo.ABIERTOS).order_by("fecha_limite", "id")
         elif estado == "vencidos":
             qs = qs.filter(
                 estado=Prestamo.Estado.PRESTADO, fecha_limite__lt=timezone.localdate()

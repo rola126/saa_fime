@@ -1,9 +1,11 @@
 """Informe ejecutivo en PDF para Dirección."""
 
+from datetime import date
+
 from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, Spacer
 
-from constancias.pdf import escape
+from constancias.pdf import escape, rango_de_fechas
 from pagos.ficha import (
     DERECHA,
     ETIQUETA,
@@ -35,6 +37,10 @@ def _tabla(filas_datos: list[tuple[str, str, str]]) -> list:
     return [tabla_de_renglones(filas, [None, 3.8 * cm, 4.4 * cm]), Spacer(1, 8)]
 
 
+def _periodo(desde: str, hasta: str) -> str:
+    return rango_de_fechas(date.fromisoformat(desde), date.fromisoformat(hasta))
+
+
 def _dias(valor) -> str:
     return f"{valor} días" if valor is not None else "—"
 
@@ -44,10 +50,8 @@ def generar_informe(datos: dict) -> bytes:
     contenido = [
         Paragraph("Informe ejecutivo — Sistema FIME", TITULO),
         Paragraph(
-            f"Periodo analizado: <b>{escape(datos['desde'])}</b> al "
-            f"<b>{escape(datos['hasta'])}</b>  "
-            f"(previo: {escape(datos['anterior_desde'])} al "
-            f"{escape(datos['anterior_hasta'])})",
+            f"Periodo: <b>{_periodo(datos['desde'], datos['hasta'])}</b>. Se compara "
+            f"con: {_periodo(datos['anterior_desde'], datos['anterior_hasta'])}.",
             ETIQUETA,
         ),
         Spacer(1, 10),

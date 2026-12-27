@@ -6,6 +6,7 @@ import Avisos from '../components/administracion/Avisos'
 import { NINGUNO } from '../modulos'
 import AvisosOficiales from '../pages/AvisosOficiales'
 import Calendario from '../pages/Calendario'
+import { comoCampo } from '../utils/fecha'
 
 let perfil: Perfil = {
   username: 'com',
@@ -91,6 +92,26 @@ describe('Calendario y avisos oficiales', () => {
     )
   })
 
+  it('Calendario empieza en hoy y deja ver todas las fechas', async () => {
+    const pedidas: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      pedidas.push(String(input))
+      return json({ count: 0, results: [] })
+    })
+    render(
+      <MemoryRouter>
+        <Avisos>
+          <Calendario />
+        </Avisos>
+      </MemoryRouter>,
+    )
+    await screen.findByText('No hay fechas en esta vista.')
+    expect(pedidas[0]).toContain(`desde=${comoCampo()}`)
+    fireEvent.click(screen.getByRole('button', { name: 'Todas' }))
+    await waitFor(() => expect(pedidas).toHaveLength(2))
+    expect(pedidas[1]).not.toContain('desde=')
+  })
+
   it('AvisosOficiales muestra avisos y botón de publicar solo con permiso', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input).includes('/carreras/')) return json([])
@@ -125,6 +146,10 @@ describe('Calendario y avisos oficiales', () => {
     )
     expect(await screen.findByText('Inscripciones abiertas')).toBeInTheDocument()
     expect(screen.getByText('Importante')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Publicar aviso' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Publicar aviso' }))
+    // La carrera y el semestre son de los alumnos: si va para el personal, no se preguntan.
+    expect(await screen.findByLabelText('Solo los alumnos de (opcional)')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('¿Para quién?'), { target: { value: 'personal' } })
+    expect(screen.queryByLabelText('Solo los alumnos de (opcional)')).toBeNull()
   })
 })

@@ -190,3 +190,55 @@ class ComunicacionTest(Base):
         self.assertFalse(es_inhabil(lunes))
         self.assertEqual(habiles_despues(date(2027, 1, 29), 1), lunes)
         self.assertEqual(APIClient().get("/api/comunicacion/portada/").status_code, 401)
+
+    def evento(self, **datos):
+        hoy = str(timezone.localdate())
+        datos = {
+            "titulo": "X",
+            "categoria": "evento",
+            "inicio": hoy,
+            "fin": hoy,
+        } | datos
+        ruta = "/api/comunicacion/eventos/"
+        return self.cliente(self.editor).post(ruta, datos, format="json")
+
+    def test_el_calendario_se_ve_desde_un_dia_y_una_fecha_mala_no_lo_tumba(self):
+        self.evento(titulo="Pasado", inicio="2026-01-10", fin="2026-01-12")
+        self.evento(titulo="Va a la mitad", inicio="2026-01-20", fin="2026-02-10")
+        self.evento(titulo="Futuro", inicio="2026-03-01", fin="2026-03-01")
+        lector = self.cliente(self.lector)
+
+        def ver(consulta):
+            return lector.get(f"/api/comunicacion/eventos/?{consulta}")
+
+        titulos = [e["titulo"] for e in ver("desde=2026-02-01").data["results"]]
+        self.assertEqual(titulos, ["Va a la mitad", "Futuro"])
+        for mala in ("desde=ayer", "hasta=2026-13-01", "desde=0002-01-01"):
+            self.assertEqual(ver(mala).status_code, 400, mala)
+
+    def test_unas_vacaciones_de_anios_son_un_error_de_dedo(self):
+        r = self.evento(categoria="vacaciones", inicio="2026-12-20", fin="2072-01-05")
+        self.assertIn("fin", r.data)
+        self.assertEqual(EventoCalendario.objects.count(), 0)
+
+    def test_lo_programado_se_encuentra_y_lo_del_personal_no_lleva_carrera(self):
+        manana = timezone.localdate() + timedelta(days=1)
+        datos = {"titulo": "Junta", "cuerpo": "A las 10", "publico": "personal"}
+        datos |= {"desde": str(manana), "hasta": str(manana), "semestre": 3}
+        datos["carrera"] = self.carrera_isc.pk
+        ruta = "/api/comunicacion/avisos/"
+        r = self.cliente(self.editor).post(ruta, datos, format="json")
+        self.assertEqual((r.data["carrera"], r.data["semestre"]), (None, None))
+        for estado, cuantos in (("programados", 1), ("vigentes", 0), ("inactivos", 0)):
+            r = self.cliente(self.lector).get(f"{ruta}?estado={estado}")
+            self.assertEqual(r.data["count"], cuantos, estado)
+
+    def test_el_calendario_se_lee_una_vez_aunque_la_rutina_lleve_meses_atrasada(self):
+        hace = timezone.localdate() - timedelta(days=200)
+        for lugar in ("Taller 1", "Taller 2"):
+            Rutina.objects.create(
+                titulo="Barrer", lugar=lugar, categoria="limpieza", puntos="Piso",
+                cada=1, toca=hace,
+            )  # fmt: skip
+        with self.assertNumQueries(4):
+            resumen_rutinas()

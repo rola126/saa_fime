@@ -16,7 +16,8 @@ from acceso.models import EstadoModulo
 from constancias.models import Alumno, Documento, Empleado, Permisos, TipoDocumento
 from constancias.serializers import EmitirSerializer
 from laboratorios.models import Material, Prestamo
-from mantenimiento.models import Solicitud
+from laboratorios.services import adeudos_de_material, disponibles_de
+from mantenimiento.models import Equipo, Solicitud
 from privacidad.expediente import en_excel
 from solicitudes.services import pedir
 
@@ -258,3 +259,74 @@ class LaboratoriosTest(TestCase):
         self.assertEqual(Prestamo.objects.count(), 0)
         self.assertEqual(Alumno.objects.count(), 0)
         self.assertEqual(Documento.objects.count(), 0)
+
+    def prestar(self, *, cliente=None, **datos):
+        return (cliente or self.cliente(self.op)).post(
+            "/api/laboratorios/prestamos/",
+            {
+                "material": self.material.pk,
+                "cantidad": 1,
+                "clave": self.alumno.matricula,
+                "fecha_limite": str(timezone.localdate()),
+                **datos,
+            },
+            format="json",
+        )
+
+    def test_si_regresa_una_parte_lo_demas_se_sigue_debiendo(self):
+        cables = Material.objects.create(nombre="Cables", taller="Redes", total=10)
+        uno = self.prestar(material=cables.pk, cantidad=5).data
+        hace = timezone.now() - timedelta(days=3)
+        Prestamo.objects.filter(pk=uno["id"]).update(fecha_prestamo=hace)
+        op, ruta = self.cliente(self.op), f"/api/laboratorios/prestamos/{uno['id']}/"
+
+        def devolver(**datos):
+            return op.post(f"{ruta}devolver/", datos, format="json")
+
+        self.assertEqual(devolver(estado="devuelto", cantidad=6).status_code, 400)
+        self.assertEqual(devolver(estado="devuelto", cantidad=3).data["cantidad"], 3)
+        roto = devolver(estado="danado", cantidad=1, nota="Punta rota")
+        self.assertEqual(roto.data["estado"], "danado")
+        self.assertEqual(
+            sorted(
+                Prestamo.objects.values_list("estado", "cantidad", "fecha_prestamo")
+            ),
+            [("danado", 1, hace), ("devuelto", 3, hace), ("prestado", 1, hace)],
+        )
+        # Regresaron tres: siguen fuera el que trae y el roto, que él todavía debe.
+        self.assertEqual(disponibles_de(cables), 8)
+        self.assertEqual(len(adeudos_de_material(self.alumno)), 2)
+        self.assertEqual(devolver(estado="devuelto").data["cantidad"], 1)
+        self.assertEqual(devolver(estado="devuelto").status_code, 400)
+
+    def test_para_prestar_sale_todo_lo_que_hay_y_solo_lo_que_hay(self):
+        Material.objects.bulk_create(
+            Material(nombre=f"Pinza {i:02}", taller="Mecánica") for i in range(30)
+        )
+        Material.objects.create(nombre="Vieja", taller="Mecánica", activo=False)
+        self.prestar(cantidad=2)
+        r = self.cliente(self.op).get("/api/laboratorios/material/para-prestar/")
+        self.assertEqual({m["nombre"][:5] for m in r.data}, {"Pinza"})
+        self.assertEqual(len(r.data), 30)
+
+    def test_la_fecha_y_la_cantidad_tienen_que_tener_sentido(self):
+        hoy = timezone.localdate()
+        for dia in (hoy - timedelta(days=1), hoy + timedelta(days=367)):
+            r = self.prestar(fecha_limite=str(dia))
+            self.assertIn("fecha_limite", r.data)
+        self.assertEqual(self.prestar(cantidad=2).status_code, 201)
+        ruta = f"/api/laboratorios/material/{self.material.pk}/"
+        jefe = self.cliente(self.jefe)
+        self.assertIn("total", jefe.patch(ruta, {"total": 1}, format="json").data)
+        self.assertEqual(jefe.patch(ruta, {"total": 2}, format="json").status_code, 200)
+
+    def test_un_mismo_taller_no_sale_dos_veces(self):
+        Equipo.objects.create(nombre="Torno", lugar="Máquinas y herramientas")
+        jefe = self.cliente(self.jefe)
+        for escrito, queda in (
+            ("ELECTRÓNICA", "Electrónica"),
+            ("máquinas  y herramientas", "Máquinas y herramientas"),
+        ):
+            datos = {"nombre": "Otro", "taller": escrito, "total": 1}
+            r = jefe.post("/api/laboratorios/material/", datos, format="json")
+            self.assertEqual(r.data["taller"], queda)

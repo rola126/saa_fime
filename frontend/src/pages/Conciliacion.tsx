@@ -366,7 +366,7 @@ function Deposito({ deposito: d, fichas, onCambio }: DepositoProps) {
         )}
         {buscando ? (
           <form
-            className="edicion"
+            className="edicion edicion-campos"
             aria-label="Conciliar el depósito"
             onSubmit={(e) => {
               e.preventDefault()

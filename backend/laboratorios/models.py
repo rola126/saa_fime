@@ -5,6 +5,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q, Sum
 from django.db.models.functions import Coalesce, Upper
+from django.utils import timezone
 
 from constancias.models import Alumno, Empleado
 from mantenimiento.models import Equipo
@@ -99,7 +100,7 @@ class Prestamo(models.Model):
         blank=True,
         related_name="prestamos_lab",
     )
-    fecha_prestamo = models.DateTimeField(auto_now_add=True)
+    fecha_prestamo = models.DateTimeField(default=timezone.now, editable=False)
     fecha_limite = models.DateField()
     estado = models.CharField(
         max_length=12, choices=Estado.choices, default=Estado.PRESTADO

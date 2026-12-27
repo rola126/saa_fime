@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
-import type { MaterialLab, Pagina } from '../api/types'
+import type { MaterialLab, Pagina, ResumenLaboratorios } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import Paginacion from '../components/Paginacion'
@@ -150,6 +150,10 @@ function FormMaterial({
   onGuardado: () => void
   onCancelar: () => void
 }) {
+  const { datos: resumen } = useDatos<ResumenLaboratorios>(
+    '/laboratorios/material/resumen/',
+    'No se pudieron cargar los talleres.',
+  )
   const [nombre, setNombre] = useState(material?.nombre ?? '')
   const [taller, setTaller] = useState(material?.taller ?? '')
   const [codigo, setCodigo] = useState(material?.codigo ?? '')
@@ -204,16 +208,22 @@ function FormMaterial({
           value={taller}
           maxLength={120}
           required
+          list="talleres-de-laboratorio"
           onChange={(e) => setTaller(e.target.value)}
         />
       </Campo>
+      <datalist id="talleres-de-laboratorio">
+        {resumen?.talleres.map((t) => (
+          <option key={t} value={t} />
+        ))}
+      </datalist>
       <Campo etiqueta="Código o etiqueta (opcional)" error={errores.campos.codigo}>
         <input value={codigo} maxLength={60} onChange={(e) => setCodigo(e.target.value)} />
       </Campo>
       <Campo etiqueta="Cantidad total" error={errores.campos.total}>
         <input
           type="number"
-          min={1}
+          min={Math.max(1, material?.prestados ?? 0)}
           required
           value={total}
           onChange={(e) => setTotal(e.target.value)}

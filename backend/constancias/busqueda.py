@@ -4,7 +4,7 @@ import re
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.db.models import Q, Sum
+from django.db.models import F, Q, Sum
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
@@ -390,7 +390,8 @@ class ExpedienteAlumnoView(APIView):
         qs = (
             Prestamo.objects.filter(alumno=alumno)
             .select_related("material")
-            .order_by("-fecha_prestamo")[:20]
+            # Primero lo que falta devolver.
+            .order_by(F("fecha_devolucion").desc(nulls_first=True))[:20]
         )
         return [
             {

@@ -14,31 +14,42 @@ ULTIMO_MES_ENERO_JUNIO = 7  # julio se cuenta con enero – junio
 SEMESTRE = r"^20\d{2}-[12]$"  # «2027-1», enero – junio; «2027-2», agosto – diciembre
 
 
-def es_inhabil(dia: date) -> bool:
-    """True si ``dia`` cae en inhábil o vacaciones del calendario interno."""
+def recesos() -> list[tuple[date, date]]:
+    """Los inhábiles y las vacaciones del calendario interno: de cuándo a cuándo.
+
+    Quien pregunta por muchos días los lee una sola vez y los pasa.
+    """
     from acceso.modulos import encendidos
 
     if "comunicacion" not in encendidos():
-        return False
+        return []
     from comunicacion.models import EventoCalendario
 
-    return EventoCalendario.objects.filter(
-        categoria__in=(
-            EventoCalendario.Categoria.INHABIL,
-            EventoCalendario.Categoria.VACACIONES,
-        ),
-        inicio__lte=dia,
-        fin__gte=dia,
-    ).exists()
+    return list(
+        EventoCalendario.objects.filter(
+            categoria__in=(
+                EventoCalendario.Categoria.INHABIL,
+                EventoCalendario.Categoria.VACACIONES,
+            )
+        ).values_list("inicio", "fin")
+    )
 
 
-def habiles_despues(dia: date, faltan: int) -> date:
+def es_inhabil(dia: date, de: list[tuple[date, date]] | None = None) -> bool:
+    """True si ``dia`` cae en inhábil o vacaciones del calendario interno."""
+    return any(ini <= dia <= fin for ini, fin in (recesos() if de is None else de))
+
+
+def habiles_despues(
+    dia: date, faltan: int, de: list[tuple[date, date]] | None = None
+) -> date:
     """El día en que se cumplen esos días hábiles, sin contar el primero."""
+    de = recesos() if de is None else de
     for _ in range(3660):
         if not faltan:
             return dia
         dia += timedelta(days=1)
-        if dia.weekday() < 5 and not es_inhabil(dia):  # noqa: PLR2004
+        if dia.weekday() < 5 and not es_inhabil(dia, de):  # noqa: PLR2004
             faltan -= 1
     return dia
 

@@ -44,7 +44,7 @@ backend/    API REST (Django + Django REST Framework + JWT)
   laboratorios/    Material prestable y préstamos de talleres y laboratorios
   comunicacion/    Calendario interno (días inhábiles) y avisos oficiales segmentados
   capacitacion/    Cursos, certificaciones, PRODEP/SNI y constancias PDF del personal
-  atencion/        Dudas, quejas y sugerencias con folio AT-XXXX y SLA de respuesta
+  atencion/        Dudas, quejas y sugerencias con folio AT-XXXX y plazo de respuesta
   tablero/         BI consolidado de módulos encendidos e informe ejecutivo en PDF
   acceso/          Entrada en dos pasos, bitácora y módulos
 frontend/   SPA responsiva (React + TypeScript + Vite)

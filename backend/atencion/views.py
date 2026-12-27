@@ -1,7 +1,8 @@
 """API de Atención: gestión del personal y buzón del alumno."""
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Q
+from django.db import transaction
+from django.db.models import Case, Count, Q, When
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
@@ -9,10 +10,12 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.serializers import ValidationError
 
 from acceso.modulos import encendidos
+from constancias.busqueda import _numero_de_folio
 from constancias.gestion import busca_nombre
-from constancias.models import permisos_de
+from constancias.models import Alumno, permisos_de
 from constancias.periodos import habiles_despues
 from solicitudes.views import PortalView
 
@@ -26,7 +29,15 @@ from .serializers import (
 )
 
 DIAS_RESPUESTA = 5
-MAX_CASOS_ABIERTOS = 5
+MAX_POR_CONTESTAR = 5
+
+
+def sin_cerrar(**cual) -> Caso:
+    """El caso, apartado para que dos personas a la vez no se encimen."""
+    caso = get_object_or_404(Caso.objects.select_for_update(), **cual)
+    if caso.estado == Caso.Estado.CERRADA:
+        raise ValidationError({"detail": "Este caso ya está cerrado."})
+    return caso
 
 
 class AtiendeAtencion(IsAuthenticated):
@@ -68,10 +79,14 @@ class CasoViewSet(
         params = self.request.query_params
         estado = params.get("estado", "abiertos")
         if estado == "abiertos":
-            qs = qs.filter(estado__in=Caso.ABIERTOS)
+            # Primero lo que falta contestar, y de eso, lo que vence antes.
+            contestada = Q(estado=Caso.Estado.RESPONDIDA)
+            qs = qs.filter(estado__in=Caso.ABIERTOS).order_by(
+                Case(When(contestada, then=1), default=0), "limite", "id"
+            )
         elif estado == "vencidos":
             qs = qs.filter(
-                estado__in=(Caso.Estado.ABIERTA, Caso.Estado.EN_ATENCION),
+                estado__in=Caso.POR_CONTESTAR,
                 limite__lt=timezone.localdate(),
             )
         elif estado in dict(Caso.Estado.choices):
@@ -81,22 +96,21 @@ class CasoViewSet(
         if tipo := params.get("tipo", "").strip():
             qs = qs.filter(tipo=tipo)
         if texto := params.get("q", "").strip()[:60]:
-            qs = qs.filter(
+            filtro = (
                 busca_nombre("asunto", texto)
                 | busca_nombre("alumno__nombre", texto)
                 | Q(alumno__matricula__icontains=texto)
             )
+            if (numero := _numero_de_folio(texto, "AT")) is not None:
+                filtro |= Q(pk=numero)
+            qs = qs.filter(filtro)
         return qs
 
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def atender(self, request, pk=None):
         """Asigna responsable o pasa el caso a ``en_atencion``."""
-        caso = self.get_object()
-        if caso.estado == Caso.Estado.CERRADA:
-            return Response(
-                {"detail": "Este caso ya está cerrado."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        caso = sin_cerrar(pk=pk)
         entrada = AtenderCasoSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         cambios = []
@@ -114,14 +128,10 @@ class CasoViewSet(
         return Response(self.get_serializer(self.get_object()).data)
 
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def responder(self, request, pk=None):
         """Agrega respuesta del personal y marca el caso como respondido."""
-        caso = self.get_object()
-        if caso.estado == Caso.Estado.CERRADA:
-            return Response(
-                {"detail": "Este caso ya está cerrado."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        caso = sin_cerrar(pk=pk)
         entrada = MensajeSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         RespuestaCaso.objects.create(
@@ -142,13 +152,16 @@ class CasoViewSet(
         return Response(self.get_serializer(self.get_object()).data)
 
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def cerrar(self, request, pk=None):
-        """Da por cerrado un caso."""
-        caso = self.get_object()
-        if caso.estado != Caso.Estado.CERRADA:
-            caso.estado = Caso.Estado.CERRADA
-            caso.cerrado = timezone.now()
-            caso.save(update_fields=["estado", "cerrado"])
+        """Da por cerrado un caso, si ya se le contestó al alumno."""
+        caso = sin_cerrar(pk=pk)
+        if not caso.respondido:
+            msg = "Contéstale antes de cerrarlo, para que sepa en qué quedó."
+            raise ValidationError({"detail": msg})
+        caso.estado = Caso.Estado.CERRADA
+        caso.cerrado = timezone.now()
+        caso.save(update_fields=["estado", "cerrado"])
         return Response(self.get_serializer(self.get_object()).data)
 
     @action(detail=False)
@@ -181,7 +194,7 @@ class CasoViewSet(
             {
                 "abiertos": base.filter(estado__in=Caso.ABIERTOS).count(),
                 "vencidos": base.filter(
-                    estado__in=(Caso.Estado.ABIERTA, Caso.Estado.EN_ATENCION),
+                    estado__in=Caso.POR_CONTESTAR,
                     limite__lt=hoy,
                 ).count(),
                 "respondidos": base.filter(respondido__isnull=False).count(),
@@ -200,14 +213,15 @@ class MisCasosView(PortalView):
             raise NotFound
         super().initial(request, *args, **kwargs)
 
+    @transaction.atomic
     def post(self, request):
-        """Abre un caso nuevo (máximo 5 abiertos por alumno)."""
-        alumno = request.user.alumno
-        abiertos = Caso.objects.filter(alumno=alumno, estado__in=Caso.ABIERTOS).count()
-        if abiertos >= MAX_CASOS_ABIERTOS:
+        """Abre un caso nuevo (máximo 5 sin contestar por alumno)."""
+        alumno = Alumno.objects.select_for_update().get(pk=request.user.alumno_id)
+        esperan = Caso.objects.filter(alumno=alumno, estado__in=Caso.POR_CONTESTAR)
+        if esperan.count() >= MAX_POR_CONTESTAR:
             msg = (
-                f"Ya tienes {MAX_CASOS_ABIERTOS} casos abiertos. "
-                "Espera a que se cierre alguno para enviar otro."
+                f"Ya tienes {MAX_POR_CONTESTAR} casos sin contestar. "
+                "Espera a que te respondan alguno para enviar otro."
             )
             return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
         entrada = NuevoCasoSerializer(data=request.data)
@@ -223,14 +237,13 @@ class MisCasosView(PortalView):
 class ResponderMiCasoView(MisCasosView):
     """El alumno contesta un seguimiento dentro de su propio caso."""
 
+    @transaction.atomic
     def post(self, request, pk: int):
-        """Agrega mensaje del alumno y reabre ``respondida`` → ``en_atencion``."""
-        caso = get_object_or_404(Caso, pk=pk, alumno=request.user.alumno)
-        if caso.estado == Caso.Estado.CERRADA:
-            return Response(
-                {"detail": "Este caso ya está cerrado."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        """Agrega mensaje del alumno y reabre ``respondida`` → ``en_atencion``.
+
+        Si ya se le había contestado, el plazo vuelve a empezar.
+        """
+        caso = sin_cerrar(pk=pk, alumno=request.user.alumno)
         entrada = MensajeSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         RespuestaCaso.objects.create(
@@ -240,5 +253,6 @@ class ResponderMiCasoView(MisCasosView):
         )
         if caso.estado == Caso.Estado.RESPONDIDA:
             caso.estado = Caso.Estado.EN_ATENCION
-            caso.save(update_fields=["estado"])
+            caso.limite = habiles_despues(timezone.localdate(), DIAS_RESPUESTA)
+            caso.save(update_fields=["estado", "limite"])
         return self.datos(request.user)

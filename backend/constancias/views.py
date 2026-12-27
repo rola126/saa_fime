@@ -196,7 +196,7 @@ class DocumentoViewSet(
             qs = qs.filter(estado_pago=estado)
             if estado == Documento.Pago.PENDIENTE:  # lo cancelado ya no se cobra
                 qs = qs.filter(cancelado=False)
-        if (tipo := params.get("tipo", "")).isdigit():
+        if (tipo := params.get("tipo", "")).isdecimal():
             qs = qs.filter(tipo_id=int(tipo))
         return qs
 

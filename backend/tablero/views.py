@@ -16,7 +16,7 @@ def _periodo(request):
     entrada.is_valid(raise_exception=True)
     hoy = timezone.localdate()
     desde = entrada.validated_data.get("desde") or hoy.replace(day=1)
-    hasta = entrada.validated_data.get("hasta") or hoy
+    hasta = entrada.validated_data.get("hasta") or max(hoy, desde)
     return desde, hasta
 
 

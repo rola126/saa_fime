@@ -66,10 +66,7 @@ class CasoSerializer(serializers.ModelSerializer):
 
     def get_vencido(self, obj) -> bool:
         """Si sigue sin primera respuesta/cierre y ya pasó la fecha límite."""
-        return (
-            obj.estado in (Caso.Estado.ABIERTA, Caso.Estado.EN_ATENCION)
-            and obj.limite < timezone.localdate()
-        )
+        return obj.estado in Caso.POR_CONTESTAR and obj.limite < timezone.localdate()
 
 
 class CasoDetalleSerializer(CasoSerializer):
@@ -85,9 +82,7 @@ class AtenderCasoSerializer(serializers.Serializer):
     """Asignación de responsable o cambio de estado."""
 
     asignado_a = serializers.IntegerField(required=False, allow_null=True)
-    estado = serializers.ChoiceField(
-        choices=[Caso.Estado.ABIERTA, Caso.Estado.EN_ATENCION], required=False
-    )
+    estado = serializers.ChoiceField(choices=Caso.POR_CONTESTAR, required=False)
 
     def validate_asignado_a(self, valor):
         """Solo usuarios activos que pueden atender casos."""

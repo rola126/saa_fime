@@ -33,7 +33,7 @@ import Encabezado from '../components/Encabezado'
 import ListaDeServicios from '../components/ListaDeServicios'
 import QueSePaga from '../components/QueSePaga'
 import TusDatos from '../components/TusDatos'
-import { haceCuanto, soloDia } from '../utils/fecha'
+import { comoCampo, haceCuanto, soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 
 type Datos = PaginaDeAlumno | SinEntrar
@@ -510,8 +510,10 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
                     </strong>
                     <span>{p.taller}</span>
                     <span className="entero">
-                      {ESTADO_PRESTAMO_ALUMNO[p.estado] ?? p.estado}. Límite:{' '}
-                      {soloDia(p.fecha_limite)}
+                      {p.estado === 'prestado' && p.fecha_limite < comoCampo()
+                        ? 'Ya se pasó la fecha: devuélvelo'
+                        : (ESTADO_PRESTAMO_ALUMNO[p.estado] ?? p.estado)}
+                      . Límite: {soloDia(p.fecha_limite)}
                     </span>
                   </li>
                 ))}
