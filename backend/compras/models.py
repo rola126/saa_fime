@@ -353,6 +353,25 @@ class SinArchivo(models.Manager):
         return super().get_queryset().defer("archivo")
 
 
+class Foto(models.Model):
+    """De que un servicio se hizo, o de cómo llegó algo; se toma al confirmarlo."""
+
+    MAXIMO = 5  # caben de sobra en los 8 MB que recibe el servidor web
+
+    recepcion = models.ForeignKey(
+        Recepcion, on_delete=models.CASCADE, related_name="fotos"
+    )
+    archivo = models.BinaryField(editable=False)
+
+    objects = SinArchivo()
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"Foto de {self.recepcion}"
+
+
 class Evidencia(models.Model):
     """Un papel del pago. No se borra: se anula y se dice por qué."""
 

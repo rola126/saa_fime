@@ -672,6 +672,8 @@ export interface Recepcion {
   notas: string
   recibio: string
   creada: string
+  /** La evidencia; cada una se abre aparte. */
+  fotos: number[]
   recibidos: { nombre: string; unidad: string; cantidad: string }[]
 }
 

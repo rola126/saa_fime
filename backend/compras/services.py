@@ -18,6 +18,7 @@ from .models import (
     HOLGURA,
     Egreso,
     Factura,
+    Foto,
     Orden,
     Recepcion,
     Recibido,
@@ -208,6 +209,7 @@ def recibir(
     remision: str = "",
     notas: str = "",
     cerrar: bool = False,
+    fotos: list[bytes] = (),
 ) -> None:
     """Llegó todo o una parte. Con ``cerrar``, lo que falte ya no se espera."""
     orden = _apartar(orden, "pedida", "parcial")
@@ -229,6 +231,7 @@ def recibir(
     recepcion = Recepcion.objects.create(
         orden=orden, fecha=fecha, remision=remision, notas=notas, recibio=usuario
     )
+    Foto.objects.bulk_create(Foto(recepcion=recepcion, archivo=f) for f in fotos)
     Recibido.objects.bulk_create(
         Recibido(recepcion=recepcion, renglon=r, cantidad=llego[r.pk])
         for r in falta

@@ -5,11 +5,13 @@ from rest_framework import serializers
 from constancias import foto
 from constancias.serializers import _imprimible
 from pagos.models import Tercero
+from pagos.serializers import FotoField
 
 from .models import (
     CENTAVO,
     Egreso,
     Factura,
+    Foto,
     Orden,
     Recepcion,
     Recibido,
@@ -135,11 +137,13 @@ class RecepcionSerializer(serializers.ModelSerializer):
 
     recibio = serializers.StringRelatedField()
     recibidos = RecibidoSerializer(many=True)
+    fotos = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
 
     class Meta:
         model = Recepcion
         fields = [
             "id", "fecha", "remision", "notas", "recibio", "creada", "recibidos",
+            "fotos",
         ]  # fmt: skip
 
 
@@ -247,6 +251,9 @@ class RecibirSerializer(serializers.Serializer):
     remision = _Texto(max_length=40, allow_blank=True, default="")
     notas = _Texto(max_length=300, allow_blank=True, default="")
     cerrar = serializers.BooleanField(default=False)
+    fotos = serializers.ListField(
+        child=FotoField(), max_length=Foto.MAXIMO, default=list
+    )
 
 
 class RecibirLoPedidoSerializer(RecibirSerializer):

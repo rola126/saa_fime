@@ -14,6 +14,13 @@ import Compras from '../pages/Compras'
 import Proveedores from '../pages/Proveedores'
 import Requisiciones from '../pages/Requisiciones'
 
+vi.mock('../api/foto', async (original) => ({
+  ...(await original<typeof import('../api/foto')>()),
+  // jsdom no abre imágenes: aquí basta saber cuál se mandó.
+  reducirFoto: (archivo: File) =>
+    archivo.name === 'rota.jpg' ? Promise.reject(new Error()) : Promise.resolve(archivo.name),
+}))
+
 let autoriza: boolean
 let maneja = true
 let yo = 'sec'
@@ -280,12 +287,26 @@ describe('Solicitudes de compra', () => {
     escribir('Cemento gris', '2')
     escribir('Qué día llegó', '2026-12-26')
     expect(screen.queryByLabelText(/ya no va a llegar/)).not.toBeInTheDocument()
+    // La evidencia de que un servicio se hizo; la que no se puede leer no se manda.
+    const elegir = (...nombres: string[]) =>
+      fireEvent.change(screen.getByLabelText('Fotos (opcional)'), {
+        target: { files: nombres.map((n) => new File(['x'], n, { type: 'image/jpeg' })) },
+      })
+    elegir('antes.jpg', 'rota.jpg')
+    await screen.findByText(/No se pudo leer la imagen/)
+    elegir('durante.jpg', 'despues.jpg') // se suman a las que ya están
+    fireEvent.click(await screen.findByRole('button', { name: 'Quitar la foto 2' }))
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
     await screen.findByText('Se anotó lo que llegó de OC-0007.')
     expect(enviadas).toMatchObject([
       {
         ruta: '/requisiciones/3/recibir/',
-        cuerpo: { orden: 7, cerrar: false, renglones: [{ id: 31, cantidad: '2' }] },
+        cuerpo: {
+          orden: 7,
+          cerrar: false,
+          fotos: ['antes.jpg', 'despues.jpg'],
+          renglones: [{ id: 31, cantidad: '2' }],
+        },
       },
     ])
   })
@@ -483,6 +504,7 @@ describe('Órdenes de compra', () => {
         remision: 'R-88',
         notas: '',
         cerrar: false,
+        fotos: [],
         renglones: [{ id: 31, cantidad: '2' }],
       },
     })
@@ -502,12 +524,18 @@ describe('Órdenes de compra', () => {
           notas: 'Un bulto roto',
           recibio: 'sec',
           creada: ORDEN.creada,
+          fotos: [21, 22],
           recibidos: [{ nombre: 'Cemento', unidad: 'bulto', cantidad: '2.00' }],
         },
       ],
     })
     expect(await screen.findByText('Llegó 2 de 3')).toBeInTheDocument()
     expect(screen.getByText('Un bulto roto')).toBeInTheDocument()
+    expect(await screen.findAllByRole('img', { name: /de la entrega/ })).toHaveLength(2)
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+      '/api/compras/ordenes/7/fotos/22/',
+      expect.anything(),
+    )
     expect(screen.getByText('Falta lo demás')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Cancelar la orden' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar recepción' }))

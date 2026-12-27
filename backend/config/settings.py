@@ -212,6 +212,10 @@ if FRONTEND_DIST:
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- API REST ---------------------------------------------------------------
+# Las fotos van dentro de lo que se manda, y varias pasan de los 2.5 MB que Django deja.
+# Es el mismo tope que tiene el servidor web (docker/Caddyfile).
+DATA_UPLOAD_MAX_MEMORY_SIZE = 8 * 1024 * 1024
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "acceso.modulos.SesionPorModulo",

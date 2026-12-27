@@ -1,3 +1,4 @@
+from base64 import b64encode
 from datetime import timedelta
 from io import BytesIO, StringIO
 
@@ -21,6 +22,15 @@ REQUISICIONES = "/api/compras/requisiciones/"
 PROVEEDORES = "/api/compras/proveedores/"
 PRODUCTOS = "/api/compras/productos/"
 PDF = b"%PDF-1.4 de mentira"
+
+
+def una_foto() -> bytes:
+    """En PNG; se guarda en JPEG."""
+    foto = BytesIO()
+    Image.new("RGB", (300, 300), "white").save(foto, "PNG")
+    return foto.getvalue()
+
+
 CEMENTO = {"nombre": "Cemento gris", "unidad": "bulto", "cantidad": "3", "costo": "210"}
 
 
@@ -448,11 +458,11 @@ class ComprasTest(TestCase):
             self.assertEqual(esta, estado == suyo, (estado, situacion))
         return situacion, [x["situacion"] for x in r.data["renglones"]]
 
-    def confirmar(self, requisicion, orden, *llego, usuario=None):
+    def confirmar(self, requisicion, orden, *llego, usuario=None, **extra):
         """Quien lo pidió dice cuánto le llegó hoy."""
         renglones = [{"id": i, "cantidad": n} for i, n in llego]
         hoy = timezone.localdate().isoformat()
-        cuerpo = {"orden": orden["id"], "renglones": renglones, "fecha": hoy}
+        cuerpo = {"orden": orden["id"], "renglones": renglones, "fecha": hoy, **extra}
         ruta = f"{REQUISICIONES}{requisicion['id']}/recibir/"
         return self.mandar(ruta, cuerpo, usuario or self.area)
 
@@ -521,6 +531,36 @@ class ComprasTest(TestCase):
         self.assertTrue(
             Evento.objects.filter(accion="Pidió una compra", objeto=pedida["folio"])
         )
+
+    def test_las_fotos_son_la_evidencia_de_que_el_servicio_se_hizo(self):
+        pedida = self.requerir().data
+        orden = self.comprar(pedida["renglones"][0]).data
+        self.autorizar(orden)
+        self.pedir(orden)
+        suyo = orden["renglones"][0]["id"]
+        foto = "data:image/png;base64," + b64encode(una_foto()).decode()
+        for malas in (["no es una foto"], [foto] * 6):
+            r = self.confirmar(pedida, orden, (suyo, 1), fotos=malas)
+            self.assertEqual((r.status_code, list(r.data)), (400, ["fotos"]))
+        # Como salen de un celular: cinco juntas pasan de los 2.5 MB de Django.
+        grande = BytesIO()
+        Image.effect_noise((1000, 1000), 90).save(grande, "JPEG", quality=95)
+        pesada = b64encode(grande.getvalue()).decode()
+        self.assertGreater(len(pesada) * 5, 2.5 * 1024 * 1024)
+        for extra in ({"fotos": [pesada] * 5}, {}):  # no siempre lleva
+            r = self.confirmar(pedida, orden, (suyo, 1), **extra)
+            self.assertEqual(r.status_code, 200, r.data)
+        ruta = f"{RUTA}{orden['id']}/"
+        con, sin = self.cliente(self.jefa).get(ruta).data["recepciones"]
+        self.assertEqual((len(con["fotos"]), sin["fotos"]), (5, []))
+        # Las ve quien paga y quien autoriza, y solo con su orden.
+        suya = f"{ruta}fotos/{con['fotos'][0]}/"
+        r = self.cliente(self.pide).get(suya)
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/jpeg"))
+        self.assertTrue(r.content.startswith(b"\xff\xd8"))
+        self.assertEqual(self.cliente(self.area).get(suya).status_code, 403)
+        otra = suya.replace(ruta, f"{RUTA}{self.orden().data['id']}/")
+        self.assertEqual(self.cliente(self.pide).get(otra).status_code, 404)
 
     def test_una_orden_junta_lo_de_varios_y_cada_quien_confirma_lo_suyo(self):
         guantes = {"nombre": "Guantes", "cantidad": "4"}
@@ -655,15 +695,13 @@ class ComprasTest(TestCase):
         self.assertEqual((otra_vez.status_code, list(otra_vez.data)), (400, ["clave"]))
         de_mas = self.pagar(orden, factura, monto="30.81")
         self.assertEqual((de_mas.status_code, list(de_mas.data)), (400, ["monto"]))
-        foto = BytesIO()
-        Image.new("RGB", (300, 300), "white").save(foto, "PNG")
         r = self.pagar(
             orden,
             factura,
             monto="30.80",
             medio="efectivo",
             clave="",
-            archivo=foto.getvalue(),
+            archivo=una_foto(),
         )
         self.assertEqual((r.data["cuenta"], r.data["pagado"]), ("pagada", "730.80"))
         self.assertEqual(self.buscar(estado="pagada"), [folio])

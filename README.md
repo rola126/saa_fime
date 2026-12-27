@@ -585,10 +585,11 @@ Llega apagado: se enciende en Módulos. Sirve para lo que se compra y para tener
 5. **Se confirma la recepción**, producto por producto: lo que salió de una solicitud lo confirma quien lo pidió (o quien autoriza, si
    no está), y lo demás, quien compra. Se anota cuánto llegó, qué día, con qué remisión o factura, y si algo venía mal. Si llega
    en partes, la orden sigue abierta hasta que llegue lo demás, o hasta que se marque que ya no va a llegar y por qué. Queda
-   quién recibió cada entrega. Si se anotó mal, quien autoriza quita la última.
-6. **Se guarda la factura del proveedor**: folio, fecha, total y su PDF (hasta 7 MB) o una foto del celular, que se reduce sola. La misma factura no entra dos veces, ni
-   en otra orden. Si pasa de lo autorizado por más de un peso, la guarda quien autoriza. La orden enseña juntos lo autorizado, lo que vale
-   lo que llegó, lo facturado y lo pagado.
+   quién recibió cada entrega. Si fue un servicio, se le pueden poner hasta 5 fotos como evidencia de que se hizo: las ve en la
+   orden quien paga y quien autoriza. Si se anotó mal, quien autoriza quita la última, con sus fotos.
+6. **Se guarda la factura del proveedor**: folio, fecha, total y su PDF (hasta 7 MB) o una foto del celular, que se reduce sola.
+   La misma factura no entra dos veces, ni en otra orden. Si pasa de lo autorizado por más de un peso, la guarda quien autoriza.
+   La orden enseña juntos lo autorizado, lo que vale lo que llegó, lo facturado y lo pagado.
 7. **Se registra el pago**, completo o en partes: día, cuánto, cómo (transferencia, cheque, tarjeta o efectivo), su clave de rastreo o
    número y su comprobante. Nunca más de lo que falta de esa factura, ni el mismo pago dos veces. Si se paga más de lo que ha llegado, como un anticipo, hay que
    decir por qué. Una factura o un pago equivocado se **anula** con su motivo: no se borra.
@@ -686,7 +687,8 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/compras/ordenes/`, `GET/PATCH …/{id}/` | **Quien compra o autoriza**, igual que todo lo de órdenes y proveedores (`estado`, `q`, `page`): `proveedor`, `renglones` (`requerido`, lo que alguien pidió; `nombre`, `numero`, `numero_proveedor`, `unidad`, `cantidad`, `costo`), `iva` (16, 8 o 0) y `notas`. Autorizada ya no se cambia |
 | `POST /api/compras/ordenes/{id}/autorizar/` | **Quien autoriza compras**: `cambiada`, la de la orden que vio |
 | `POST /api/compras/ordenes/{id}/pedir/` | Ya se le pidió al proveedor: `fecha`, `medio` y `pedido_proveedor`, su número. Otra vez, lo corrige |
-| `POST /api/compras/ordenes/{id}/recibir/`, `…/cancelar/`, `GET …/pdf/` | Confirmar una entrega: `renglones` (`id`, `cantidad`), `fecha`, `remision`, `notas` y `cerrar` si lo que falta ya no va a llegar; cancelar con `motivo` (lo autorizado, solo quien autoriza); y la hoja, solo de lo autorizado |
+| `POST /api/compras/ordenes/{id}/recibir/`, `…/cancelar/`, `GET …/pdf/` | Confirmar una entrega: `renglones` (`id`, `cantidad`), `fecha`, `remision`, `notas`, `fotos` y `cerrar` si lo que falta ya no va a llegar; cancelar con `motivo` (lo autorizado, solo quien autoriza); y la hoja, solo de lo autorizado |
+| `GET /api/compras/ordenes/{id}/fotos/{foto}/` | Una de las fotos de una entrega |
 | `POST /api/compras/ordenes/{id}/facturar/`, `GET …/facturas/{factura}/` | Guardar la factura del proveedor (multipart: `folio`, `fecha`, `total`, `archivo`) y abrir su archivo |
 | `POST /api/compras/ordenes/{id}/pagar/`, `GET …/pagos/{pago}/` | **Quien compra**: registrar un pago (multipart: `factura`, `fecha`, `monto`, `medio`, `clave`, `motivo`, `archivo`); y abrir su comprobante |
 | `POST /api/compras/ordenes/{id}/anular_factura/`, `…/anular_pago/` | **Quien compra**: anular con `id` y `motivo` |

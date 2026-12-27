@@ -20,6 +20,7 @@ import { Circuito, CircuitoCorto } from '../components/Circuito'
 import type { Contacto, Paso } from '../components/Circuito'
 import ConfirmarRecepcion from '../components/ConfirmarRecepcion'
 import FacturaYPago from '../components/FacturaYPago'
+import { Cara } from '../components/FotosTicket'
 import MarcarPedida from '../components/MarcarPedida'
 import Paginacion from '../components/Paginacion'
 import { useAvisar } from '../components/administracion/contextoAvisos'
@@ -139,6 +140,17 @@ function pasosDe(o: OrdenDeCompra): Paso[] {
           <p className="ayuda">
             Recibió {r.recibio}, {conHora(r.creada)}
           </p>
+          {r.fotos.length > 0 && (
+            <div className="caras">
+              {r.fotos.map((foto, i) => (
+                <Cara
+                  key={foto}
+                  ruta={`/compras/ordenes/${o.id}/fotos/${foto}/`}
+                  nombre={`Foto ${i + 1} de la entrega`}
+                />
+              ))}
+            </div>
+          )}
         </>
       ),
     })
@@ -699,7 +711,11 @@ function Orden({ id, onCambio, onCerrar }: OrdenProps) {
                 className="btn secundario"
                 disabled={ocupado}
                 onClick={() => {
-                  if (window.confirm('¿Quitar la última recepción? Sirve si se anotó mal.'))
+                  if (
+                    window.confirm(
+                      '¿Quitar la última recepción? Sirve si se anotó mal. Sus fotos también se quitan.',
+                    )
+                  )
                     void mover('deshacer', {}, `Se quitó la última recepción de ${o.folio}.`)
                 }}
               >

@@ -18,8 +18,8 @@ export function MarcarTicket({ id }: { id: string }) {
   )
 }
 
-/** Una cara del ticket; se trae con la sesión y al tocarla se abre grande. */
-function Cara({ ruta, numero }: { ruta: string; numero: number }) {
+/** Una foto guardada; se trae con la sesión y al tocarla se abre grande. */
+export function Cara({ ruta, nombre }: { ruta: string; nombre: string }) {
   const [url, setUrl] = useState('')
   const [error, setError] = useState(false)
 
@@ -42,11 +42,11 @@ function Cara({ ruta, numero }: { ruta: string; numero: number }) {
     }
   }, [ruta])
 
-  if (error) return <span className="error">No se pudo abrir la foto {numero}.</span>
+  if (error) return <span className="error">No se pudo abrir: {nombre}.</span>
   if (!url) return <span className="ayuda">Abriendo la foto…</span>
   return (
     <a href={url} target="_blank" rel="noreferrer">
-      <img src={url} alt={`Foto ${numero} del ticket: ábrela en grande`} />
+      <img src={url} alt={`${nombre}: ábrela en grande`} />
     </a>
   )
 }
@@ -108,7 +108,7 @@ export default function FotosTicket({ ficha, onCambio }: Props) {
         <ul className="caras">
           {ficha.fotos.map((foto, i) => (
             <li key={foto}>
-              <Cara ruta={`${base}${foto}/`} numero={i + 1} />
+              <Cara ruta={`${base}${foto}/`} nombre={`Foto ${i + 1} del ticket`} />
               {ficha.situacion !== 'pagada' && (
                 <button
                   type="button"

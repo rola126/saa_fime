@@ -1,11 +1,15 @@
 import { useState } from 'react'
+import type { ChangeEvent } from 'react'
 import { api } from '../api/client'
 import { erroresDeFormulario } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
+import { MENSAJE_FOTO_ILEGIBLE, TICKET_LADO_MAX, reducirFoto } from '../api/foto'
 import type { RenglonDeOrden } from '../api/types'
 import { comoCampo } from '../utils/fecha'
 import { cantidad } from '../utils/pesos'
 import { Campo, Casilla } from './administracion/Formulario'
+
+const MAXIMO_FOTOS = 5 // las mismas que acepta el servidor
 
 interface Props {
   /** El de la orden. */
@@ -45,6 +49,8 @@ export default function ConfirmarRecepcion({
     notas: '',
     cerrar: false,
   })
+  const [fotos, setFotos] = useState<string[]>([])
+  const [leyendo, setLeyendo] = useState(false)
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
   const [guardando, setGuardando] = useState(false)
   const poner = (cambio: Partial<typeof datos>) => setDatos({ ...datos, ...cambio })
@@ -52,11 +58,33 @@ export default function ConfirmarRecepcion({
   const incompleta = faltaMas || renglones.some((r) => Number(r.llego) < r.falta)
   const cerrar = soloCierra || (cierra && incompleta && datos.cerrar)
 
+  /** Se suman a las que ya están: la cámara del celular las da de una en una. */
+  async function agregar(e: ChangeEvent<HTMLInputElement>) {
+    const archivos = [...(e.target.files ?? [])]
+    e.target.value = '' // permite volver a elegir la misma
+    setLeyendo(true)
+    const caben = archivos.slice(0, MAXIMO_FOTOS - fotos.length)
+    let error = caben.length < archivos.length ? `Solo caben ${MAXIMO_FOTOS} fotos.` : ''
+    const nuevas: string[] = []
+    // Una por una: varias fotos grandes a la vez no le caben en la memoria a un celular.
+    for (const archivo of caben) {
+      try {
+        nuevas.push(await reducirFoto(archivo, TICKET_LADO_MAX))
+      } catch {
+        error = MENSAJE_FOTO_ILEGIBLE
+      }
+    }
+    setFotos((ya) => [...ya, ...nuevas])
+    setErrores({ general: '', campos: { fotos: error } })
+    setLeyendo(false)
+  }
+
   async function confirmar() {
     setGuardando(true)
     try {
       await api.post(ruta, {
         ...datos,
+        fotos,
         orden,
         cerrar,
         renglones: renglones.map((r) => ({ id: r.id, cantidad: r.llego })),
@@ -127,6 +155,38 @@ export default function ConfirmarRecepcion({
             />
           </Campo>
         )}
+        {!soloCierra && (
+          <Campo
+            etiqueta="Fotos (opcional)"
+            ayuda={`Si fue un servicio, la evidencia de que se hizo. Hasta ${MAXIMO_FOTOS} fotos.`}
+            error={errores.campos.fotos}
+          >
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              disabled={leyendo || fotos.length >= MAXIMO_FOTOS}
+              onChange={(e) => void agregar(e)}
+            />
+          </Campo>
+        )}
+        {fotos.length > 0 && (
+          <ul className="caras">
+            {fotos.map((foto, i) => (
+              <li key={i}>
+                <img src={foto} alt={`Foto ${i + 1}`} />
+                <button
+                  type="button"
+                  className="btn pequeno secundario"
+                  aria-label={`Quitar la foto ${i + 1}`}
+                  onClick={() => setFotos(fotos.filter((_, n) => n !== i))}
+                >
+                  Quitar
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {cierra && incompleta && !soloCierra && (
           <Casilla
             etiqueta="Lo que falta ya no va a llegar"
@@ -155,7 +215,7 @@ export default function ConfirmarRecepcion({
         </p>
       )}
       <div className="acciones">
-        <button className="btn" disabled={guardando}>
+        <button className="btn" disabled={guardando || leyendo}>
           {guardando ? 'Guardando…' : 'Confirmar'}
         </button>
         <button type="button" className="btn secundario" onClick={onVolver}>

@@ -17,7 +17,15 @@ from pagos.views import ConceptoViewSet
 
 from . import services
 from .hoja import generar_orden
-from .models import Egreso, Factura, Orden, Renglon, Requerido, Requisicion
+from .models import (
+    Egreso,
+    Factura,
+    Foto,
+    Orden,
+    Renglon,
+    Requerido,
+    Requisicion,
+)
 from .serializers import (
     AnularSerializer,
     AutorizarSerializer,
@@ -233,6 +241,7 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
             "renglones__requerido__requisicion__creada_por",
             "recepciones__recibio",
             "recepciones__recibidos__renglon",
+            "recepciones__fotos",
             "facturas__guardada_por",
             "facturas__anulado_por",
             "facturas__pagos__pagado_por",
@@ -348,6 +357,12 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
         datos = self._entrada(AnularSerializer)
         services.anular_pago(self.get_object(), request.user, **datos)
         return self._respuesta(pk)
+
+    @action(detail=True, methods=["get"], url_path=r"fotos/(?P<foto>\d+)")
+    def foto(self, request, pk=None, foto=None):
+        """De que el servicio se hizo, o de cómo llegó."""
+        encontrada = get_object_or_404(Foto, pk=foto, recepcion__orden=pk)
+        return _archivo(bytes(encontrada.archivo), f"foto-{foto}")
 
     @action(detail=True, methods=["get"], url_path=r"facturas/(?P<factura>\d+)")
     def factura(self, request, pk=None, factura=None):

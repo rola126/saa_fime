@@ -1013,7 +1013,7 @@ h3 .etiqueta {
   padding-left: 1.2rem;
 }
 
-.fotos-ticket .caras {
+.caras {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
@@ -1022,13 +1022,13 @@ h3 .etiqueta {
   list-style: none;
 }
 
-.fotos-ticket .caras li {
+.caras li {
   display: grid;
   gap: 0.4rem;
   justify-items: start;
 }
 
-.fotos-ticket img,
+.caras img,
 .vista-ticket {
   display: block;
   height: 180px;
