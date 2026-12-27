@@ -9,8 +9,8 @@ en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de
 |---|---|---|---|
 | Hecho | Trámites | Constancias y otros documentos | — |
 | Hecho | Mantenimiento (fallas) | Reportar una falla y seguirla | — |
-| **1** | **Pagos de alumnos** | Fichas, validar que se pagaron, conciliar con el banco y ver quién no ha pagado | `servicios_alumnos-_fime` |
-| **2** | **Materias y horarios** (sección 4) | Las materias de cada plan, quién da cada una y el horario de cada semestre | `sistema-horarios` |
+| **1** | **Pagos de alumnos** | Lo que deben de cada semestre, fichas, validar que se pagaron y conciliar con el banco. **Urge para enero – junio 2027** | `servicios_alumnos-_fime` |
+| **2** | **Materias y horarios** (sección 4) | Las materias de cada plan, quién da cada una y el horario de cada semestre. Para **agosto de 2027**, con pilotos desde mayo | `sistema-horarios` |
 | 3 | Extracurriculares | Actividades, asistencia, horas y el reporte avanzado | `sistema-ae` |
 | Hecho, falta su visto bueno | Equipo y talleres (sección 3) | Qué hay en cada taller, si sirve y cuánto ha costado repararlo | El módulo de fallas |
 | 4 | Mantenimiento: preventivo e insumos (sección 3) | Lo que se programa sin que haya una falla, y las existencias | Equipo y talleres |
@@ -56,7 +56,17 @@ paso 2 propone sobre todo por el folio del ticket o la clave de rastreo, la matr
 | 1 | Lo que pidió al probarlo: la ficha desde la constancia, el historial de cada alumno y el corte de caja | Hecho; falta el visto bueno |
 | 1 | El recibo oficial de cada pago; fichas de alumnos, exalumnos y externos, con varios servicios y cantidades | Hecho; falta el visto bueno |
 | 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona concilia; lo solo validado, aparte | Hecho con archivos inventados; falta probarlo con uno de Banorte |
-| 3 | Depósitos sin identificar o por devolver, sin pagar, y documentos por elaborar | Pendiente |
+| **Adeudos** | Lo que debe cada alumno de cada semestre: cuota interna, quintas y especiales, reingresos, bajas y lo de antes; y quién va al corriente | Hecho; falta el visto bueno |
+| 3 | Depósitos sin identificar o por devolver, y documentos por elaborar | Pendiente |
+
+**Adeudos** (lo pidió la persona el 26 de diciembre de 2026: «eso es lo más importante», para poder arrancar enero – junio 2027).
+Cada semestre todos los alumnos pagan su cuota interna (400 pesos, que después puede subir) para poder hacer su horario; las quintas
+oportunidades, los exámenes especiales, los reingresos y las bajas se cobran a quien le toca. La secretaria hace el cargo y el
+alumno lo paga. Algunos deben cuotas pasadas: se cargan a mano o en Excel, y a los demás se les dice que ya no deben nada de lo
+anterior. Está en `backend/pagos/adeudos.py` y `frontend/src/pages/Adeudos.tsx`.
+
+**Por confirmar:** cuánto cuestan la quinta oportunidad, el examen especial, el reingreso y la baja; si alguien no paga la cuota
+interna (becados, nuevo ingreso); si se permite pagar en abonos o hay recargo por pagar tarde (hoy no).
 
 **Ticket:** para saber de quién es, el alumno escribe atrás su nombre y matrícula, o lo firma por enfrente. Las indicaciones
 salen junto a donde se sube la foto y en la ficha impresa.
@@ -101,12 +111,12 @@ planeó al principio; donde dice «recibo» u «orden» es la ficha.
   cuadra, pide el motivo. Se puede anular, y queda registrado.
 - **Depósitos:** los del banco por día, con su total, y los que no corresponden a ninguna orden (duplicado, sin identificar,
   por devolver).
-- **Sin pagar:** cuánto falta por cobrar, por concepto y por alumno.
+- **Sin pagar:** cuánto falta por cobrar, por concepto y por alumno. Ya está, en Adeudos.
 - **Documentos por elaborar:** lo ya pagado que falta entregar.
 - **Conceptos y precios:** solo el administrador.
 
 **Permisos:** `usa_pagos` (hacer fichas), `confirma_pagos` (caja: validar, anular y ver el corte) y `concilia_pagos` (contabilidad:
-cotejar con el banco y ver el corte). Van separados para que quien recibe el dinero no sea quien lo coteja; lo conciliado, caja
+cotejar con el banco y ver el corte), y `carga_adeudos` (cargar y cancelar lo que deben los alumnos). Los dos de en medio van separados para que quien recibe el dinero no sea quien lo coteja; lo conciliado, caja
 no lo anula.
 
 **Reglas que ya están decididas** (en `docs/requisitos.md` del portal):
@@ -171,7 +181,8 @@ guardan.
 
 ## 4. Materias y horarios
 
-La persona pidió no solo pasar aquí `sistema-horarios`, sino mejorarlo.
+La persona pidió no solo pasar aquí `sistema-horarios`, sino mejorarlo. Es para el semestre de **agosto de 2027**: hay hasta mayo para
+pulirlo, y desde mayo se hacen pilotos (lo dijo el 26 de diciembre de 2026).
 
 | Paso | Qué | Estado |
 |---|---|---|

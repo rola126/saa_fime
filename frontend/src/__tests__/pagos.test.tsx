@@ -128,7 +128,13 @@ function abrir(ruta: string, ficha = FICHA, responder: Responder = () => undefin
     const [cuerpo, estado = 200] =
       responder(metodo, url) ??
       (url.startsWith('/pagos/conceptos/')
-        ? [[CONCEPTO, { ...CONCEPTO, id: 4, nombre: 'Viejo', activo: false }]]
+        ? [
+            [
+              CONCEPTO,
+              { ...CONCEPTO, id: 4, nombre: 'Viejo', activo: false },
+              { ...CONCEPTO, id: 6, nombre: 'Cuota interna', en_cuenta: true },
+            ],
+          ]
         : url === '/pagos/alumnos/25059812/'
           ? [FICHA.alumno]
           : /fichas\/(\d|$)/.test(url)
@@ -165,8 +171,9 @@ describe('Fichas de pago', () => {
     perfil = CAJA
     const enviadas = abrir('/pagos/nueva')
     await screen.findByRole('option', { name: 'Constancia, $80.00' })
-    expect(screen.queryByRole('option', { name: /Viejo/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Viejo|Cuota/ })).not.toBeInTheDocument()
     const panel = within(screen.getByRole('dialog'))
+    expect(panel.getByRole('link', { name: 'Adeudos' })).toHaveAttribute('href', '/adeudos')
     for (const [matricula, dice] of [
       ['1', 'No hay ningún alumno con esa matrícula.'],
       ['25059812', 'Ana Peña'],
@@ -637,12 +644,18 @@ describe('Fichas de pago', () => {
       areasDe({ ...CAJA, es_admin: false, ...cambios } as Perfil)
         .find((a) => a.clave === 'pagos')
         ?.enlaces.map((e) => e.texto)
-    expect(enlaces({ permisos: NADA })).toEqual(['Fichas de pago'])
-    expect(enlaces({})).toEqual(['Fichas de pago', 'Corte de caja'])
+    expect(enlaces({ permisos: NADA })).toEqual(['Fichas de pago', 'Adeudos'])
+    expect(enlaces({})).toEqual(['Fichas de pago', 'Adeudos', 'Corte de caja'])
     const concilia = { permisos: { ...NADA, concilia_pagos: true } } as unknown as Partial<Perfil>
-    expect(enlaces(concilia)).toEqual(['Fichas de pago', 'Conciliación', 'Corte de caja'])
+    expect(enlaces(concilia)).toEqual([
+      'Fichas de pago',
+      'Adeudos',
+      'Conciliación',
+      'Corte de caja',
+    ])
     expect(enlaces({ es_admin: true })).toEqual([
       'Fichas de pago',
+      'Adeudos',
       'Conciliación',
       'Corte de caja',
       'Conceptos y precios',

@@ -14,7 +14,13 @@ from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
 from .models import Empleado
-from .padron import TAMANO_MAXIMO, _sin_acentos, _texto
+from .padron import (
+    TAMANO_MAXIMO,
+    PadronInvalidoError,
+    _filas_crudas,
+    _sin_acentos,
+    _texto,
+)
 from .pdf import caracteres_no_imprimibles
 
 # (título de la columna, campo, ancho, formato de Excel)
@@ -27,6 +33,7 @@ COLUMNAS = (
     ("Puesto", "puesto", 40, "General"),
 )
 _ERRORES_QUE_SE_MUESTRAN = 10
+_ENCABEZADO_EN = 30  # algunos formatos traen antes los datos de la carrera
 
 
 class MachoteInvalidoError(Exception):
@@ -42,6 +49,26 @@ def recortar(errores: list[str]) -> list[str]:
     if (resto := len(errores) - _ERRORES_QUE_SE_MUESTRAN) <= 0:
         return errores
     return [*errores[:_ERRORES_QUE_SE_MUESTRAN], f"…y {resto} filas más."]
+
+
+def tabla(contenido: bytes, columnas, opcionales=()) -> tuple[list, int, dict]:
+    """Todo lo que trae, el renglón de los títulos y en qué columna está cada dato."""
+    try:
+        filas = _filas_crudas(contenido)
+    except PadronInvalidoError as error:
+        msg = "No se pudo leer el archivo: súbelo en Excel (.xlsx o .xls)."
+        raise MachoteInvalidoError([msg]) from error
+    buscados = {campo: _sin_acentos(titulo) for titulo, campo, *_ in columnas}
+    for numero, fila in enumerate(filas[:_ENCABEZADO_EN]):
+        titulos = [_sin_acentos(_texto(c)) for c in fila]
+        estan = {c: titulos.index(t) for c, t in buscados.items() if t in titulos}
+        if buscados.keys() - estan.keys() <= set(opcionales):
+            return filas, numero, estan
+    faltan = ", ".join(
+        titulo for titulo, campo, *_ in columnas if campo not in opcionales
+    )
+    msg = f"No encontré los títulos de las columnas: {faltan}. Usa el machote."
+    raise MachoteInvalidoError([msg])
 
 
 def machote(nombre: str = "Empleados", columnas=COLUMNAS) -> bytes:

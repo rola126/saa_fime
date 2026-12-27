@@ -1,32 +1,12 @@
 """Las materias de cada plan, los grupos de cada semestre y quién da cada materia."""
 
-from datetime import date
-
 from django.core.validators import RegexValidator
 from django.db import models
 
 from constancias.models import Empleado, PlanEstudios
-from constancias.periodos import ULTIMO_MES_ENERO_JUNIO
+from constancias.periodos import SEMESTRE
 
-PERIODO = r"^20\d{2}-[12]$"
 HORAS_MAXIMAS = 20  # a la semana, de teoría o de práctica
-
-
-def semestre_de(dia: date) -> str:
-    """El semestre escolar de una fecha: «2027-1» (enero – junio) o «2027-2»."""
-    return f"{dia.year}-{1 if dia.month <= ULTIMO_MES_ENERO_JUNIO else 2}"
-
-
-def siguiente(periodo: str) -> str:
-    """El semestre que va después."""
-    anio, mitad = map(int, periodo.split("-"))
-    return f"{anio}-2" if mitad == 1 else f"{anio + 1}-1"
-
-
-def texto_de(periodo: str) -> str:
-    """Como se lee: «Enero – junio 2027»."""
-    anio, mitad = periodo.split("-")
-    return f"{'Enero – junio' if mitad == '1' else 'Agosto – diciembre'} {anio}"
 
 
 class Materia(models.Model):
@@ -64,7 +44,7 @@ class Materia(models.Model):
 class Grupo(models.Model):
     """Un grupo de un semestre; las materias que lleva son sus clases."""
 
-    periodo = models.CharField(max_length=6, validators=[RegexValidator(PERIODO)])
+    periodo = models.CharField(max_length=6, validators=[RegexValidator(SEMESTRE)])
     plan = models.ForeignKey(PlanEstudios, on_delete=models.PROTECT, related_name="+")
     semestre = models.PositiveSmallIntegerField()
     nombre = models.CharField(max_length=20)

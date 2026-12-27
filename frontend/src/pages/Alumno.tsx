@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ApiError, api, urlApi } from '../api/client'
 import { valoresIniciales } from '../api/campos'
-import { erroresDeFormulario } from '../api/errores'
+import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { AvisoDePago, PaginaDeAlumno, SinEntrar, SolicitudDeAlumno } from '../api/types'
-import { Campo } from '../components/administracion/Formulario'
+import { Campo, Casilla } from '../components/administracion/Formulario'
 import AvisoBeca from '../components/AvisoBeca'
 import CampoDinamico from '../components/CampoDinamico'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
@@ -236,7 +236,7 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
   return (
     <main className="contenido medio">
       <div className="encabezado-seccion">
-        <h1>Tus documentos</h1>
+        <h1>Tu página</h1>
         <button className="btn secundario" onClick={() => void onSalir()}>
           Salir
         </button>
@@ -244,6 +244,8 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
       <p>
         {datos.alumno.nombre}, matrícula {datos.alumno.matricula}
       </p>
+      {datos.debe.length > 0 && <Debe datos={datos} onCambio={onCambio} onSalir={onSalir} />}
+      {datos.al_corriente && <p className="aviso">Vas al corriente: no debes nada.</p>}
       <Pedir datos={datos} onCambio={onCambio} onSalir={onSalir} />
       {datos.solicitudes.length > 0 && (
         <section>
@@ -278,6 +280,64 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
         </section>
       )}
     </main>
+  )
+}
+
+/** Lo que debe de cada semestre: elige qué va a pagar y se hace su ficha. */
+function Debe({ datos, onCambio, onSalir }: MiPaginaProps) {
+  const navegar = useNavigate()
+  const [quitados, setQuitados] = useState<number[]>([])
+  const [error, setError] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const elegidos = datos.debe.filter((d) => !quitados.includes(d.id))
+  const total = elegidos.reduce((suma, d) => suma + Number(d.monto), 0)
+
+  async function hacer(e: FormEvent) {
+    e.preventDefault()
+    setEnviando(true)
+    setError('')
+    try {
+      const nuevos = await api.publico<PaginaDeAlumno>('/portal/ficha/', {
+        adeudos: elegidos.map((d) => d.id),
+      })
+      onCambio(nuevos)
+      void navegar(`/avisar/${nuevos.fichas[0].codigo}`) // la más nueva va primero
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401)
+        return void onSalir('Tu sesión terminó. Vuelve a entrar para continuar.')
+      setError(primerMensaje(err))
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <section>
+      <h2>Lo que debes</h2>
+      <p className="ayuda">
+        Elige qué vas a pagar y haz tu ficha. Si algo está mal, dilo en la ventanilla de tu
+        secretaria.
+      </p>
+      <form className="formulario" onSubmit={(e) => void hacer(e)}>
+        {datos.debe.map((d) => (
+          <Casilla
+            key={d.id}
+            etiqueta={`${d.concepto}: ${pesos(d.monto)}`}
+            marcada={!quitados.includes(d.id)}
+            onCambio={(si) =>
+              setQuitados(si ? quitados.filter((id) => id !== d.id) : [...quitados, d.id])
+            }
+          />
+        ))}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="btn" disabled={enviando || elegidos.length === 0}>
+          {enviando ? 'Un momento…' : `Hacer mi ficha por ${pesos(total)}`}
+        </button>
+      </form>
+    </section>
   )
 }
 

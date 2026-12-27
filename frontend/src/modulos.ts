@@ -52,6 +52,7 @@ const AREAS: Area[] = [
     nombre: 'Pagos',
     enlaces: [
       { a: '/pagos', texto: 'Fichas de pago' },
+      { a: '/adeudos', texto: 'Adeudos' },
       {
         a: '/conciliacion',
         texto: 'Conciliación',
@@ -148,6 +149,7 @@ export const NINGUNO: Permisos = {
   mantenimiento: false,
   confirma_pagos: false,
   concilia_pagos: false,
+  carga_adeudos: false,
   maneja_compras: false,
   autoriza_compras: false,
   arma_horarios: false,

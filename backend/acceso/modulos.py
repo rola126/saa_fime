@@ -85,7 +85,7 @@ MODULOS = (
     Modulo(
         clave="pagos",
         nombre="Pagos",
-        descripcion="Fichas de pago, validar que se pagaron y conciliar con el banco.",
+        descripcion="Lo que deben los alumnos, fichas, validar pagos y conciliar.",
         rutas=("/api/pagos",),
         permisos=(
             ("usa_pagos", "Entrar: hacer fichas de pago y ver si ya se pagaron"),
@@ -96,6 +96,10 @@ MODULOS = (
             (
                 "concilia_pagos",
                 "Contabilidad: conciliar los pagos con el banco y ver el corte",
+            ),
+            (
+                "carga_adeudos",
+                "Adeudos: cargar cuotas, exámenes, reingresos y bajas, y cancelarlos",
             ),
         ),
     ),

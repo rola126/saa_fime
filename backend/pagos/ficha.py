@@ -114,7 +114,14 @@ def generar_ficha(ficha: Ficha, pagina: str) -> bytes:
     # Con una sola cosa basta su nombre: el precio ya es el monto exacto.
     una = len(renglones) == 1 and renglones[0].cantidad == 1
     cobra = (
-        [ficha.concepto] if una else [f"{r}, ${r.precio:,.2f} c/u" for r in renglones]
+        [ficha.concepto]
+        if una
+        else [
+            f"{r}, ${r.precio:,.2f} c/u"
+            if r.cantidad > 1
+            else f"{r.nombre}: ${r.precio:,.2f}"
+            for r in renglones
+        ]
     )
     filas = [
         *(("" if n else "Concepto", texto, DATO) for n, texto in enumerate(cobra)),

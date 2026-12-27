@@ -1,12 +1,17 @@
 """Lo que se cobra, las fichas que se entregan y los pagos que se confirman."""
 
 from django.conf import settings
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import (
+    MaxValueValidator,
+    MinValueValidator,
+    RegexValidator,
+)
 from django.db import models
 from django.db.models.functions import Upper
 from django.utils import timezone
 
 from constancias.models import LARGO_CODIGO, Alumno, Documento, nuevo_codigo
+from constancias.periodos import SEMESTRE, texto_de
 
 
 class TipoPersona(models.TextChoices):
@@ -48,6 +53,9 @@ class Concepto(models.Model):
     para = models.JSONField(default=solo_alumnos)
     # Se anuncia en la página de alumnos y externos, solo a quien se le cobra.
     en_linea = models.BooleanField(default=False)
+    # Cuota, examen, reingreso, baja: se carga en la cuenta del alumno, por semestre, y
+    # solo se paga desde ahí; así no se le cobra dos veces.
+    en_cuenta = models.BooleanField(default=False)
     activo = models.BooleanField("se cobra", default=True)
     se_compra = models.BooleanField(default=False)
 
@@ -123,8 +131,9 @@ class Ficha(models.Model):
     documento = models.OneToOneField(
         Documento, null=True, on_delete=models.PROTECT, related_name="ficha"
     )
+    # Vacío: se la hizo el alumno, de lo que debe, en su página.
     creada_por = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="+"
     )
 
     class Meta:
@@ -149,7 +158,7 @@ class Ficha(models.Model):
     def concepto(self) -> str:
         """Todo lo que cobra, en una línea: «Curso de soldadura (3), Credencial»."""
         return ", ".join(
-            f"{r.concepto} ({r.cantidad})" if r.cantidad > 1 else str(r.concepto)
+            f"{r.nombre} ({r.cantidad})" if r.cantidad > 1 else r.nombre
             for r in self.renglones.all()
         )
 
@@ -174,11 +183,116 @@ class Ficha(models.Model):
         return "por_pagar" if self.vence > timezone.now() else "vencida"
 
 
+class AdeudoQuerySet(models.QuerySet):
+    """Lo que se les ha cargado a los alumnos."""
+
+    def pagados(self):
+        """Los de una ficha cuyo pago se validó."""
+        return self.filter(models.Exists(self._pagos()))
+
+    def por_cobrar(self):
+        """Ni pagados ni cancelados."""
+        return self.filter(~models.Exists(self._pagos()), cancelado=None)
+
+    @staticmethod
+    def _pagos():
+        return Pago.objects.filter(
+            anulado=None, ficha__renglones__adeudo=models.OuterRef("pk")
+        )
+
+
+class Adeudo(models.Model):
+    """Algo que un alumno debe de un semestre, aunque todavía no tenga ficha.
+
+    Una ficha vence; lo que se debe, no. Cuándo se pagó sale de su ficha.
+    """
+
+    alumno = models.ForeignKey(Alumno, on_delete=models.PROTECT, related_name="adeudos")
+    concepto = models.ForeignKey(Concepto, on_delete=models.PROTECT, related_name="+")
+    semestre = models.CharField(max_length=6, validators=[RegexValidator(SEMESTRE)])
+    # Para distinguir dos iguales del mismo semestre: la materia del examen.
+    detalle = models.CharField(max_length=100, blank=True)
+    # Copia del precio: si la cuota sube, lo que ya se debía vale igual.
+    monto = models.DecimalField(
+        max_digits=8, decimal_places=2, validators=[MinValueValidator(1)]
+    )
+    cargado = models.DateTimeField(default=timezone.now)
+    cargado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    # Un error o alguien exento: no se borra, se cancela y se dice por qué.
+    cancelado = models.DateTimeField(null=True)
+    cancelado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="+"
+    )
+    motivo = models.CharField(max_length=300, blank=True)
+
+    objects = AdeudoQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["semestre", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                "alumno",
+                "concepto",
+                "semestre",
+                Upper("detalle"),
+                condition=models.Q(cancelado=None),
+                name="adeudo_una_sola_vez",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.concepto}, {self.de}"
+
+    @property
+    def de(self) -> str:
+        """De cuándo y de qué: «enero – junio 2027, Cálculo II»."""
+        return ", ".join(filter(None, [texto_de(self.semestre).lower(), self.detalle]))
+
+    @property
+    def ficha(self) -> Ficha | None:
+        """Con la que se pagó o, si no, con la que se puede pagar hoy."""
+        fichas = [r.ficha for r in self.renglones.all()]
+        return next(
+            (f for f in fichas if f.pago),
+            next((f for f in fichas if f.situacion != "vencida"), None),
+        )
+
+    @property
+    def situacion(self) -> str:
+        """No se guarda: sale de su ficha."""
+        if self.cancelado:
+            return "cancelado"
+        if self.ficha is None:
+            return "por_cobrar"
+        return "pagado" if self.ficha.pago else "en_ficha"
+
+
+class CuentaRevisada(models.Model):
+    """De este alumno ya se cargó lo que debía de antes; si no hay nada, no debía."""
+
+    alumno = models.OneToOneField(
+        Alumno, on_delete=models.PROTECT, related_name="cuenta_revisada"
+    )
+    revisada = models.DateTimeField(default=timezone.now)
+    revisada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+
+    def __str__(self):
+        return str(self.alumno)
+
+
 class Renglon(models.Model):
     """Una cosa de las que cobra la ficha, como en un pedido."""
 
     ficha = models.ForeignKey(Ficha, on_delete=models.CASCADE, related_name="renglones")
     concepto = models.ForeignKey(Concepto, on_delete=models.PROTECT)
+    adeudo = models.ForeignKey(
+        Adeudo, on_delete=models.PROTECT, null=True, related_name="renglones"
+    )
+    detalle = models.CharField(max_length=130, blank=True)  # de cuándo es lo que debía
     cantidad = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
     # Copia del precio: si el catálogo cambia, lo ya entregado vale igual.
     precio = models.DecimalField(max_digits=8, decimal_places=2)
@@ -187,7 +301,12 @@ class Renglon(models.Model):
         ordering = ["id"]
 
     def __str__(self):
-        return f"{self.cantidad} × {self.concepto}"  # noqa: RUF001
+        return f"{self.cantidad} × {self.nombre}"  # noqa: RUF001
+
+    @property
+    def nombre(self) -> str:
+        """Como sale en la ficha: «Cuota interna, enero – junio 2027»."""
+        return ", ".join(filter(None, [str(self.concepto), self.detalle]))
 
     @property
     def importe(self):

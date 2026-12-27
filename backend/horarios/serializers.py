@@ -4,8 +4,9 @@ from django.db import transaction
 from rest_framework import serializers
 
 from constancias.models import Empleado, PlanEstudios
+from constancias.periodos import SEMESTRE
 
-from .models import HORAS_MAXIMAS, PERIODO, Clase, Grupo, Materia
+from .models import HORAS_MAXIMAS, Clase, Grupo, Materia
 
 
 def _plan():
@@ -100,7 +101,7 @@ class _PorSemestreSerializer(serializers.Serializer):
 class AbrirSerializer(serializers.Serializer):
     """Los grupos de una carrera; cada uno nace con las materias de su semestre."""
 
-    periodo = serializers.RegexField(PERIODO)
+    periodo = serializers.RegexField(SEMESTRE)
     plan = _plan()
     semestres = _PorSemestreSerializer(many=True, allow_empty=False)
 

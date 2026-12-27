@@ -144,6 +144,7 @@ export interface Perfil {
     mantenimiento: boolean
     confirma_pagos?: boolean
     concilia_pagos?: boolean
+    carga_adeudos?: boolean
     maneja_compras?: boolean
     autoriza_compras?: boolean
     arma_horarios?: boolean
@@ -177,6 +178,8 @@ export interface Permisos {
   confirma_pagos: boolean
   /** Cotejar los pagos con el banco. */
   concilia_pagos: boolean
+  /** Cargar y cancelar lo que deben los alumnos; verlo va con entrar. */
+  carga_adeudos: boolean
   /** Hacer las órdenes de compra; pedir lo que hace falta va con entrar. */
   maneja_compras: boolean
   /** Autorizar órdenes de compra, y cancelar las ya autorizadas. */
@@ -603,7 +606,63 @@ export interface Concepto {
   para: TipoPersona[]
   /** Se anuncia en la página de alumnos y externos, a quien se le cobra. */
   en_linea: boolean
+  /** Se le carga al alumno por semestre, en Adeudos, y solo se paga desde ahí. */
+  en_cuenta: boolean
   activo: boolean
+}
+
+/** Un alumno en la lista de adeudos. */
+export interface Cuenta {
+  matricula: string
+  nombre: string
+  carrera: string
+  semestre: number | null
+  /** `null` si no debe nada. */
+  debe: string | null
+  /** Ya se cargó lo que debía de antes. */
+  revisado: boolean
+  /** Qué debe, cada cosa en una línea. */
+  adeudos: string[]
+}
+
+export interface Adeudo {
+  id: number
+  concepto: string
+  semestre: string
+  /** La materia del examen, por ejemplo. */
+  detalle: string
+  monto: string
+  situacion: 'por_cobrar' | 'en_ficha' | 'pagado' | 'cancelado'
+  ficha: number | null
+  cargado: string
+  cargado_por: string
+  cancelado: string | null
+  cancelado_por: string | null
+  motivo: string
+}
+
+export interface CuentaDetalle extends Omit<Cuenta, 'adeudos'> {
+  adeudos: Adeudo[]
+  revisada: { fecha: string; por: string } | null
+}
+
+export interface ResumenAdeudos {
+  por_cobrar: string
+  deben: number
+  al_corriente: number
+  sin_revisar: number
+  /** Cómo va cada cobro: la cuota de un semestre, las quintas de otro. */
+  cobros: {
+    cobro: string
+    nombre: string
+    cargados: number
+    pagados: number
+    pagado: string
+    falta: string
+  }[]
+  semestres: { clave: string; texto: string }[]
+  /** El semestre que toca cobrar. */
+  por_cargar: string
 }
 
 /** Todo el catálogo: lo que solo se compra no lleva clave ni precio. */
@@ -913,7 +972,8 @@ export interface FichaDePago {
   objecion: string
   documento: DocumentoDeFicha | null
   situacion: SituacionFicha
-  creada_por: string
+  /** `null` si se la hizo el alumno en su página. */
+  creada_por: string | null
   /** Del más reciente al más antiguo. */
   pagos: PagoDeFicha[]
   /** Las fotos de su ticket; cada una se pide aparte. */
@@ -1125,6 +1185,10 @@ export interface PaginaDeAlumno {
   /** Lo que puede pedir, solo con los campos que el sistema no sabe. */
   tipos: Pick<TipoDocumento, 'id' | 'nombre' | 'lleva_pago' | 'campos'>[]
   solicitudes: SolicitudDeAlumno[]
+  /** Lo que debe y todavía no tiene ficha. */
+  debe: { id: number; concepto: string; monto: string }[]
+  /** Ya se revisó y no debe nada. */
+  al_corriente: boolean
   /** Lo que le cargó la Facultad sin que lo pidiera aquí. */
   fichas: FichaDeAlumno[]
   /** Lo demás que se le ofrece, según sea alumno o exalumno. */

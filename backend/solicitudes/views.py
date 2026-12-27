@@ -9,6 +9,7 @@ from django.db.models import Q
 from django.http import HttpResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -24,11 +25,14 @@ from constancias.models import Alumno, Documento, TipoDocumento, permisos_de
 from constancias.serializers import DocumentoSerializer, EmitirSerializer
 from constancias.services import pdf_de
 from constancias.throttles import LoginPorUsuarioThrottle
-from pagos.models import Ficha, TipoPersona
+from pagos import adeudos
+from pagos.models import Adeudo, CuentaRevisada, Ficha, TipoPersona
+from pagos.serializers import ElegidosSerializer
 
 from . import acceso, services
 from .models import Solicitud
 from .serializers import (
+    AdeudoDeAlumnoSerializer,
     ContrasenaSerializer,
     DarCodigoSerializer,
     EntradaSerializer,
@@ -91,7 +95,15 @@ class PortalView(APIView):
         )
         egresado = alumno.estado == Alumno.Estado.EGRESADO
         perfil = TipoPersona.EXALUMNO if egresado else TipoPersona.ALUMNO
+        debe = Adeudo.objects.por_cobrar().filter(alumno=alumno)
         fichas = Ficha.objects.filter(alumno=alumno, documento__solicitud=None)
+        # La vencida de algo que todavía debe estorba: arriba se hace otra.
+        fichas = fichas.exclude(
+            vence__lte=timezone.now(), avisada=None, renglones__adeudo__in=debe
+        )
+        debe = debe.select_related("concepto").prefetch_related(
+            "renglones__ficha__pagos"
+        )
         fichas = fichas.select_related("documento").prefetch_related(
             "renglones__concepto", "pagos"
         )
@@ -110,6 +122,13 @@ class PortalView(APIView):
                     many=True,
                     context={"con_pagos": con_pagos},
                 ).data,
+                "debe": AdeudoDeAlumnoSerializer(
+                    [a for a in debe if con_pagos and a.situacion == "por_cobrar"],
+                    many=True,
+                ).data,
+                "al_corriente": con_pagos
+                and not debe
+                and CuentaRevisada.objects.filter(alumno=alumno).exists(),
                 "fichas": FichaDeAlumnoSerializer(
                     fichas[:RECIENTES] if con_pagos else [], many=True
                 ).data,
@@ -221,6 +240,19 @@ class PortalPedirView(PortalView):
         entrada = PedirSerializer(data=request.data, context={"alumno": alumno})
         entrada.is_valid(raise_exception=True)
         services.pedir(alumno, **entrada.validated_data)
+        return self.datos(request.user)
+
+
+class PortalFichaView(PortalView):
+    """Hace su ficha para pagar lo que debe."""
+
+    def post(self, request):
+        """De lo suyo, lo que elija."""
+        if "pagos" not in encendidos():
+            raise NotFound
+        entrada = ElegidosSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        adeudos.hacer_ficha(request.user.alumno, **entrada.validated_data)
         return self.datos(request.user)
 
 

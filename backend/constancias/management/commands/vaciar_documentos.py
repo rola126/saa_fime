@@ -25,7 +25,16 @@ from constancias.models import (
     TipoDocumento,
 )
 from horarios.models import Clase, Grupo
-from pagos.models import Deposito, Ficha, FotoTicket, Pago, ReciboOficial, Tercero
+from pagos.models import (
+    Adeudo,
+    CuentaRevisada,
+    Deposito,
+    Ficha,
+    FotoTicket,
+    Pago,
+    ReciboOficial,
+    Tercero,
+)
 from solicitudes.models import Cuenta, Solicitud
 
 # De los que dependen a los que protegen: así ningún borrado choca con PROTECT.
@@ -35,6 +44,8 @@ BORRAR = (
     (ReciboOficial, "recibos oficiales"),
     (Pago, "pagos validados"),
     (Ficha, "fichas de pago"),
+    (Adeudo, "adeudos"),
+    (CuentaRevisada, "cuentas revisadas"),
     (Salida, "pagos que salieron del banco"),
     (Egreso, "pagos a proveedores"),
     (Complemento, "complementos de pago"),

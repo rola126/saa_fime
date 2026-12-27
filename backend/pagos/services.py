@@ -21,6 +21,7 @@ from rest_framework.serializers import ValidationError
 from constancias.models import Alumno, Documento, permisos_de
 
 from .models import (
+    Adeudo,
     Deposito,
     Ficha,
     FotoTicket,
@@ -64,9 +65,11 @@ def crear_ficha(
 ) -> Ficha:
     """La hace con el siguiente consecutivo; una referencia nunca se reutiliza.
 
-    Cobra uno o varios ``renglones`` (``concepto`` y ``cantidad``) al precio de hoy. Es
-    de un alumno o de un ``cliente`` sin matrícula, que se registra si es nuevo.
+    Cobra uno o varios ``renglones`` (``concepto`` y ``cantidad``) al precio de hoy; los
+    de un ``adeudo``, a lo que se cargó. Es de un alumno o de un ``cliente`` sin
+    matrícula, que se registra si es nuevo.
     """
+    renglones = [{"precio": r["concepto"].precio, **r} for r in renglones]
     tercero = None
     if alumno is None:
         tercero, _ = Tercero.objects.get_or_create(
@@ -79,7 +82,7 @@ def crear_ficha(
     quien = alumno or tercero
     type(quien).objects.select_for_update().get(pk=quien.pk)
     ahora = timezone.now()
-    monto = sum(r["cantidad"] * r["concepto"].precio for r in renglones)
+    monto = sum(r["cantidad"] * r["precio"] for r in renglones)
     if monto > MONTO_MAXIMO:
         msg = f"El total pasa de ${MONTO_MAXIMO:,}: haz varias fichas."
         raise ValidationError({"renglones": msg})
@@ -87,7 +90,7 @@ def crear_ficha(
         pendientes = Ficha.objects.filter(alumno=alumno, vence__gt=ahora).exclude(
             pagos__in=Pago.objects.filter(anulado=None)
         )
-        for r in renglones:
+        for r in (r for r in renglones if "adeudo" not in r):
             suyas = pendientes.filter(renglones__concepto=r["concepto"])
             if suyas.count() >= MAXIMO_PENDIENTES:
                 msg = (
@@ -119,9 +122,7 @@ def crear_ficha(
         vence=vencimiento(ahora, any(r["concepto"].es_inscripcion for r in renglones)),
         creada_por=usuario,
     )
-    Renglon.objects.bulk_create(
-        Renglon(ficha=ficha, precio=r["concepto"].precio, **r) for r in renglones
-    )
+    Renglon.objects.bulk_create(Renglon(ficha=ficha, **r) for r in renglones)
     return ficha
 
 
@@ -197,6 +198,10 @@ def _diferencias(ficha: Ficha, fecha: date, monto: Decimal) -> list[str]:
         diferencias.append("se pagó después del vencimiento")
     if monto != ficha.monto:
         diferencias.append(f"la ficha es de ${ficha.monto:,.2f}")
+    suyos = Adeudo.objects.filter(renglones__ficha=ficha)
+    if ya := suyos.exclude(pk__in=suyos.por_cobrar()).first():
+        como = "se canceló" if ya.cancelado else "ya estaba pagado con otra ficha"
+        diferencias.append(f"«{ya}» {como}")
     return diferencias
 
 

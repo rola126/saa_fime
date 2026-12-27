@@ -102,17 +102,19 @@ function pasoDelBanco(f: FichaDePago): Paso {
 
 /** Lo que le ha pasado a la ficha, también lo que se anuló. */
 function pasosDe(f: FichaDePago): Paso[] {
+  // La que hizo el alumno nace validada por él: decirlo dos veces sobra.
+  const revisada = f.creada_por || f.objecion ? f.revisada : null
   const pasos: Paso[] = [
     {
       contacto: 'cerrado',
       titulo: 'Ficha hecha',
       contenido: (
         <p className="ayuda">
-          {f.creada_por}, {conHora(f.creada)}
+          {f.creada_por ?? 'El alumno, en su página'}, {conHora(f.creada)}
         </p>
       ),
     },
-    ...(f.revisada
+    ...(revisada
       ? [
           {
             contacto: f.objecion ? ('fundido' as const) : ('cerrado' as const),
@@ -120,7 +122,7 @@ function pasosDe(f: FichaDePago): Paso[] {
             contenido: (
               <>
                 {f.objecion && <p className="texto-libre">{f.objecion}</p>}
-                <p className="ayuda">{conHora(f.revisada)}</p>
+                <p className="ayuda">{conHora(revisada)}</p>
               </>
             ),
           },
@@ -154,7 +156,7 @@ function pasosDe(f: FichaDePago): Paso[] {
   if (f.avisada) {
     const aviso = new Date(f.avisada)
     const antes = f.pagos.filter((p) => new Date(p.confirmado) < aviso).length
-    pasos.splice((f.revisada ? 2 : 1) + antes, 0, {
+    pasos.splice((revisada ? 2 : 1) + antes, 0, {
       contacto: 'cerrado',
       titulo: f.fotos.length ? 'Avisó que pagó, con su ticket' : 'Avisó que ya transfirió',
       contenido: <p className="ayuda">{conHora(f.avisada)}</p>,
@@ -378,7 +380,8 @@ function FormNueva({ documento, onHecha, onCancelar }: FormNuevaProps) {
     'No se pudieron buscar los clientes.',
   )
 
-  const opciones = conceptos.datos?.filter((c) => c.activo && c.para.includes(tipo))
+  const todas = conceptos.datos?.filter((c) => c.activo && c.para.includes(tipo))
+  const opciones = todas?.filter((c) => !(conMatricula && c.en_cuenta))
   // Si se cobra con el mismo nombre que el documento, ya sale elegido.
   const igual = entrega && opciones?.find((c) => sinAcentos(c.nombre) === sinAcentos(entrega.tipo))
   const renglones = escritos.map((r, n) => {
@@ -472,6 +475,11 @@ function FormNueva({ documento, onHecha, onCancelar }: FormNuevaProps) {
         error={errores.campos.renglones}
         onCambio={setRenglones}
       />
+      {opciones && opciones.length < (todas?.length ?? 0) && (
+        <p className="ayuda">
+          Cuotas, exámenes, reingresos y bajas se cobran desde <Link to="/adeudos">Adeudos</Link>.
+        </p>
+      )}
     </MarcoDeFormulario>
   )
 }

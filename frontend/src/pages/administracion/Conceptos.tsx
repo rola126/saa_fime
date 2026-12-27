@@ -99,6 +99,7 @@ export default function Conceptos({ completo = false }: { completo?: boolean }) 
                   c.precio && c.es_inscripcion && 'Vence a los 5 días hábiles',
                   c.precio && `Para ${c.para.map((t) => `${t}s`).join(', ')}`,
                   c.precio && c.en_linea && 'Se ve en línea',
+                  c.precio && c.en_cuenta && 'Se carga en la cuenta del alumno',
                 ]
                   .filter(Boolean)
                   .join('. ')}
@@ -170,6 +171,7 @@ function FormConcepto({ ruta, completo, concepto, onGuardado, onCancelar }: Form
     precio: concepto?.precio ?? '',
     es_inscripcion: concepto?.es_inscripcion ?? false,
     en_linea: concepto?.en_linea ?? false,
+    en_cuenta: concepto?.en_cuenta ?? false,
     para: concepto?.para ?? (['alumno'] as TipoPersona[]),
   })
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
@@ -326,6 +328,12 @@ function FormConcepto({ ruta, completo, concepto, onGuardado, onCancelar }: Form
               </span>
             )}
           </fieldset>
+          <Casilla
+            etiqueta="Se carga en la cuenta del alumno"
+            ayuda="Para lo que se cobra cada semestre: cuota interna, exámenes, reingresos, bajas. Se cobra desde Adeudos, no con una ficha suelta."
+            marcada={datos.en_cuenta}
+            onCambio={(en_cuenta) => poner({ en_cuenta })}
+          />
           <Casilla
             etiqueta="Se ve en la página de alumnos y externos"
             ayuda="Con su precio, y solo a quien marcaste arriba. Necesita encendido «Solicitudes en línea»."

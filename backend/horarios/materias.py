@@ -9,14 +9,9 @@ pero no las desmarca, porque lo normal es que esa columna venga vacía.
 
 from django.db import transaction
 
-from constancias.empleados import MachoteInvalidoError, recortar
+from constancias.empleados import MachoteInvalidoError, recortar, tabla
 from constancias.models import PlanEstudios
-from constancias.padron import (
-    PadronInvalidoError,
-    _filas_crudas,
-    _sin_acentos,
-    _texto,
-)
+from constancias.padron import _sin_acentos, _texto
 
 from .models import HORAS_MAXIMAS, Materia
 
@@ -30,28 +25,6 @@ COLUMNAS = (
     ("Observaciones", "observaciones", 24, "General"),
 )
 _CAMPOS = ("nombre", "horas_teoria", "horas_practica", "semestre", "optativa")
-_ENCABEZADO_EN = 30  # antes vienen los datos de la carrera
-
-
-def _filas(contenido: bytes) -> tuple[list[list], int, dict[str, int]]:
-    """Todo lo que trae, el renglón de los títulos y en qué columna está cada dato."""
-    try:
-        filas = _filas_crudas(contenido)
-    except PadronInvalidoError as error:
-        msg = "No se pudo leer el archivo: súbelo en Excel (.xlsx o .xls)."
-        raise MachoteInvalidoError([msg]) from error
-    buscados = {_sin_acentos(titulo): campo for titulo, campo, *_ in COLUMNAS}
-    opcional = {_sin_acentos("Observaciones")}
-    for numero, fila in enumerate(filas[:_ENCABEZADO_EN]):
-        titulos = [_sin_acentos(_texto(c)) for c in fila]
-        if all(b in titulos for b in buscados.keys() - opcional):
-            columnas = {
-                c: titulos.index(b) for b, c in buscados.items() if b in titulos
-            }
-            return filas, numero, columnas
-    titulos = ", ".join(titulo for titulo, *_ in COLUMNAS[:-1])
-    msg = f"No encontré los títulos de las columnas: {titulos}. Usa el machote."
-    raise MachoteInvalidoError([msg])
 
 
 def _es_de_otro_plan(filas: list[list], plan: PlanEstudios) -> str:
@@ -77,7 +50,7 @@ def _entero(celda, minimo: int, maximo: int) -> int | None:
 
 def _leer(contenido: bytes, plan: PlanEstudios) -> dict[str, dict]:
     """``{clave: datos}``; si algún renglón está mal no se carga ninguno."""
-    filas, titulos, columnas = _filas(contenido)
+    filas, titulos, columnas = tabla(contenido, COLUMNAS, {"observaciones"})
     if clave := _es_de_otro_plan(filas[:titulos], plan):
         msg = f"El archivo es del plan {clave} y elegiste el {plan.clave}."
         raise MachoteInvalidoError([msg])

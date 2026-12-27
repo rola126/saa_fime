@@ -9,9 +9,11 @@ from constancias import foto as fotografia
 from constancias.models import LARGO_CODIGO, Alumno, Documento
 from constancias.padron import TAMANO_MAXIMO
 from constancias.pdf import caracteres_no_imprimibles
+from constancias.periodos import SEMESTRE, texto_de
 
 from . import services
 from .models import (
+    Adeudo,
     Concepto,
     Deposito,
     Ficha,
@@ -44,7 +46,7 @@ class ConceptoSerializer(serializers.ModelSerializer):
         model = Concepto
         fields = [
             "id", "clave", "nombre", "numero", "unidad", "precio",
-            "es_inscripcion", "para", "en_linea", "activo", "se_compra",
+            "es_inscripcion", "para", "en_linea", "en_cuenta", "activo", "se_compra",
         ]  # fmt: skip
 
     def validate_nombre(self, valor: str) -> str:
@@ -132,7 +134,7 @@ class ConciliadoSerializer(serializers.ModelSerializer):
 class RenglonSerializer(serializers.ModelSerializer):
     """Una cosa de las que cobra la ficha."""
 
-    concepto = serializers.StringRelatedField()
+    concepto = serializers.CharField(source="nombre")
     importe = serializers.DecimalField(max_digits=8, decimal_places=2)
 
     class Meta:
@@ -227,6 +229,87 @@ class FichaSerializer(serializers.ModelSerializer):
         ]  # fmt: skip
 
 
+class CuentaSerializer(serializers.ModelSerializer):
+    """Un alumno en la lista de adeudos: cuánto debe y de qué."""
+
+    debe = serializers.DecimalField(max_digits=10, decimal_places=2, default=None)
+    revisado = serializers.BooleanField()
+    adeudos = serializers.StringRelatedField(source="por_cobrar", many=True)
+
+    class Meta:
+        model = Alumno
+        fields = [
+            "matricula", "nombre", "carrera", "semestre", "debe", "revisado", "adeudos",
+        ]  # fmt: skip
+
+
+class AdeudoSerializer(serializers.ModelSerializer):
+    """Un renglón de la cuenta del alumno, y la ficha con que se paga."""
+
+    nombre = serializers.SerializerMethodField()  # como sale en la bitácora
+    concepto = serializers.StringRelatedField()
+    semestre = serializers.SerializerMethodField()
+    ficha = serializers.IntegerField(source="ficha.pk", default=None)
+    cargado_por = serializers.StringRelatedField()
+    cancelado_por = serializers.StringRelatedField()
+
+    class Meta:
+        model = Adeudo
+        fields = [
+            "id", "nombre", "concepto", "semestre", "detalle", "monto", "situacion",
+            "ficha",
+            "cargado", "cargado_por", "cancelado", "cancelado_por", "motivo",
+        ]  # fmt: skip
+
+    def get_nombre(self, adeudo) -> str:
+        """De quién y qué."""
+        return f"{adeudo.alumno.matricula}, {adeudo}"
+
+    def get_semestre(self, adeudo) -> str:
+        """Como se lee."""
+        return texto_de(adeudo.semestre).lower()
+
+
+class CobroSerializer(serializers.Serializer):
+    """Qué se cobra y de qué semestre."""
+
+    concepto = serializers.PrimaryKeyRelatedField(
+        queryset=Concepto.objects.filter(activo=True, en_cuenta=True)
+    )
+    semestre = serializers.RegexField(SEMESTRE)
+
+
+class NuevoAdeudoSerializer(CobroSerializer):
+    """El cobro de un alumno; sin monto, el del catálogo."""
+
+    matricula = serializers.SlugRelatedField(
+        slug_field="matricula",
+        queryset=Alumno.objects.all(),
+        source="alumno",
+        error_messages={"does_not_exist": "No hay ningún alumno con esa matrícula."},
+    )
+    detalle = serializers.CharField(max_length=100, allow_blank=True, default="")
+    monto = serializers.DecimalField(
+        max_digits=8, decimal_places=2, min_value=1, required=False
+    )
+
+    def validate_detalle(self, valor: str) -> str:
+        """Solo caracteres que el PDF dibuja."""
+        return _imprimible(" ".join(valor.split()))
+
+    def validate(self, attrs):
+        """El precio de hoy, si no se dice otro."""
+        return {"monto": attrs["concepto"].precio, **attrs}
+
+
+class ElegidosSerializer(serializers.Serializer):
+    """Qué adeudos se van a pagar."""
+
+    adeudos = serializers.ListField(
+        child=serializers.IntegerField(), allow_empty=False, max_length=200
+    )
+
+
 class NuevaFichaSerializer(serializers.Serializer):
     """Para quién, de qué y, si ya está hecho, el código de lo que se entrega.
 
@@ -262,6 +345,8 @@ class NuevaFichaSerializer(serializers.Serializer):
                 msg = f"{concepto} ya no se cobra."
             elif tipo not in concepto.para:
                 msg = f"{concepto} no se le cobra a un {tipo}."
+            elif con_matricula and concepto.en_cuenta:
+                msg = f"{concepto} se carga en su cuenta: hazle la ficha en Adeudos."
             elif concepto in vistos:
                 msg = f"{concepto} está dos veces: mejor sube la cantidad."
             vistos.add(concepto)

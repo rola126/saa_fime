@@ -4,12 +4,14 @@ El calendario de la Facultad tiene dos semestres: enero – junio y agosto – d
 Julio es de vacaciones y se queda con el semestre que acaba de terminar.
 """
 
+import re
 from datetime import date
 
 from .models import PeriodoVacacional
 from .pdf import rango_de_fechas
 
 ULTIMO_MES_ENERO_JUNIO = 7  # julio se cuenta con enero – junio
+SEMESTRE = r"^20\d{2}-[12]$"  # «2027-1», enero – junio; «2027-2», agosto – diciembre
 
 
 def periodo_escolar(dia: date) -> str:
@@ -17,6 +19,43 @@ def periodo_escolar(dia: date) -> str:
     if dia.month <= ULTIMO_MES_ENERO_JUNIO:
         return f"Enero – junio {dia.year}"
     return f"Agosto – diciembre {dia.year}"
+
+
+def semestre_de(dia: date) -> str:
+    """El semestre escolar de una fecha: «2027-1» (enero – junio) o «2027-2»."""
+    return f"{dia.year}-{1 if dia.month <= ULTIMO_MES_ENERO_JUNIO else 2}"
+
+
+def siguiente(semestre: str) -> str:
+    """El semestre que va después."""
+    anio, mitad = map(int, semestre.split("-"))
+    return f"{anio}-2" if mitad == 1 else f"{anio + 1}-1"
+
+
+def anterior(semestre: str) -> str:
+    """El semestre que va antes."""
+    anio, mitad = map(int, semestre.split("-"))
+    return f"{anio}-1" if mitad == 2 else f"{anio - 1}-2"  # noqa: PLR2004
+
+
+def texto_de(semestre: str) -> str:
+    """Como se lee: «Enero – junio 2027»."""
+    anio, mitad = semestre.split("-")
+    return f"{'Enero – junio' if mitad == '1' else 'Agosto – diciembre'} {anio}"
+
+
+def leer_semestre(celda) -> str:
+    """El de una celda de Excel: «2026-2» o «Agosto – diciembre 2026»; vacío si no es.
+
+    Excel convierte lo que se teclea como «2026-2» en el 1 de febrero de 2026.
+    """
+    if isinstance(celda, date):
+        return f"{celda.year}-{celda.month}" if celda.month <= 2 else ""  # noqa: PLR2004
+    texto = " ".join(str(celda or "").split()).upper()
+    if re.match(SEMESTRE, texto):
+        return texto
+    escrito = re.match(r"^(ENE|AGO)\D*(20\d{2})$", texto)
+    return escrito and f"{escrito[2]}-{1 if escrito[1] == 'ENE' else 2}" or ""
 
 
 def antiguedad(desde: date, hasta: date) -> str:

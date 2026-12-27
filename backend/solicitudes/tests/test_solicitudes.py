@@ -20,7 +20,7 @@ from constancias.models import (
     TipoDocumento,
 )
 from constancias.tests.test_seguridad import HASH_RAPIDO
-from pagos.models import Concepto
+from pagos.models import Adeudo, Concepto, CuentaRevisada, Ficha
 from solicitudes import acceso
 from solicitudes.models import CodigoDeEntrada, Cuenta, Solicitud
 
@@ -308,6 +308,64 @@ class PedirTest(Base):
         # nadie más la baja
         self.assertEqual(self.dentro(self.luis).get(pdf).status_code, 404)
         self.assertEqual(self.navegador().get(pdf).status_code, 401)
+
+    def test_ve_lo_que_debe_y_se_hace_su_ficha(self):
+        self.encender("pagos")
+        cuota = Concepto.objects.create(
+            clave=1, nombre="Cuota interna", precio=400, en_cuenta=True
+        )
+        suyo, viejo, ajeno = (
+            Adeudo.objects.create(
+                alumno=alumno, concepto=cuota, semestre=semestre, monto=400,
+                cargado_por=self.sec,
+            )
+            for alumno, semestre in (
+                (self.ana, "2027-1"), (self.ana, "2026-2"), (self.luis, "2027-1"),
+            )
+        )  # fmt: skip
+        ana = self.dentro()
+        datos = ana.get(PORTAL).data
+        self.assertEqual(
+            [(d["id"], d["concepto"], d["monto"]) for d in datos["debe"]],
+            [
+                (viejo.pk, "Cuota interna, agosto – diciembre 2026", "400.00"),
+                (suyo.pk, "Cuota interna, enero – junio 2027", "400.00"),
+            ],
+        )
+        self.assertFalse(datos["al_corriente"])
+        for mal in ([], [ajeno.pk], [suyo.pk, ajeno.pk]):
+            r = self.mandar(ana, "ficha", adeudos=mal)
+            self.assertEqual((r.status_code, list(r.data)), (400, ["adeudos"]))
+        r = self.mandar(ana, "ficha", adeudos=[suyo.pk])
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual([d["id"] for d in r.data["debe"]], [viejo.pk])
+        ficha = Ficha.objects.get()
+        (suya,) = r.data["fichas"]
+        # la hizo él: no tiene que decir si está bien
+        self.assertEqual(suya["codigo"], ficha.codigo)
+        self.assertTrue(suya["revisada"])
+        self.assertIsNone(ficha.creada_por)
+        self.assertEqual(Evento.objects.first().accion, "Hizo su ficha de lo que debe")
+        # quien atiende la ve como cualquier otra
+        ruta = f"/api/pagos/fichas/{ficha.pk}/"
+        self.assertIsNone(self.cliente(self.sec).get(ruta).data["creada_por"])
+        # si se le vence, vuelve a deberlo y la vencida ya no estorba
+        Ficha.objects.update(vence=timezone.now())
+        datos = ana.get(PORTAL).data
+        self.assertEqual((len(datos["debe"]), datos["fichas"]), (2, []))
+        # sin Pagos encendido no hay qué pagar
+        self.encender("pagos", False)
+        datos = ana.get(PORTAL).data
+        self.assertEqual((datos["debe"], datos["al_corriente"]), ([], False))
+        r = self.mandar(ana, "ficha", adeudos=[suyo.pk])
+        self.assertEqual(r.status_code, 404)
+
+    def test_solo_se_le_dice_que_va_al_corriente_si_ya_se_reviso(self):
+        self.encender("pagos")
+        ana = self.dentro()
+        self.assertFalse(ana.get(PORTAL).data["al_corriente"])
+        CuentaRevisada.objects.create(alumno=self.ana, revisada_por=self.sec)
+        self.assertTrue(ana.get(PORTAL).data["al_corriente"])
 
     def test_ve_su_ficha_y_lo_que_le_carga_otra_persona(self):
         self.encender("pagos")

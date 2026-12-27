@@ -1,12 +1,11 @@
-import { useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useState } from 'react'
 import { api } from '../api/client'
-import { erroresDeFormulario, listaDeErrores, primerMensaje } from '../api/errores'
+import { erroresDeFormulario } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
-import { guardarArchivo } from '../api/reportes'
 import type { CargaEmpleados, Carrera, Materia } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
+import CargarExcel from '../components/CargarExcel'
 import ElegirPlan from '../components/ElegirPlan'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, Casilla, MarcoDeFormulario } from '../components/administracion/Formulario'
@@ -54,7 +53,23 @@ export default function Materias() {
         </label>
       </div>
       {(error || carreras.error) && <p className="error">{error || carreras.error}</p>}
-      {arma && plan && <Cargar key={plan} plan={plan} onCargado={guardado} />}
+      {arma && plan && (
+        <CargarExcel<CargaEmpleados>
+          key={plan}
+          que="materias"
+          ruta="/horarios/materias/"
+          con={{ plan }}
+          onCargado={(r) =>
+            guardado(
+              `Materias: ${r.nuevos} nuevas, ${r.actualizados} actualizadas, ${r.sin_cambios} sin cambios.`,
+            )
+          }
+        >
+          Sirve el «Formato de plan de estudios» de la Facultad o este machote: una materia por
+          renglón. En las optativas, escribe «Optativa» en la columna Observaciones. La que ya está
+          se actualiza por su clave; ninguna se borra.
+        </CargarExcel>
+      )}
       {semestres.map((s) => {
         const suyas = materias.filter((m) => m.semestre === s)
         const fijas = suyas.filter((m) => !m.optativa)
@@ -101,82 +116,6 @@ export default function Materias() {
         />
       )}
     </>
-  )
-}
-
-function Cargar({ plan, onCargado }: { plan: string; onCargado: (aviso: string) => void }) {
-  const avisar = useAvisar()
-  const [archivo, setArchivo] = useState<File | null>(null)
-  const [errores, setErrores] = useState<string[]>([])
-  const [cargando, setCargando] = useState(false)
-  const entrada = useRef<HTMLInputElement>(null)
-
-  async function descargar() {
-    try {
-      guardarArchivo(await api.blob('/horarios/materias/machote/'), 'machote_materias.xlsx')
-    } catch (e) {
-      avisar(primerMensaje(e), 'error')
-    }
-  }
-
-  async function cargar(e: FormEvent) {
-    e.preventDefault()
-    if (!archivo) return
-    setCargando(true)
-    setErrores([])
-    try {
-      const formulario = new FormData()
-      formulario.append('plan', plan)
-      formulario.append('archivo', archivo)
-      const r = await api.postForm<CargaEmpleados>('/horarios/materias/importar/', formulario)
-      setArchivo(null)
-      if (entrada.current) entrada.current.value = ''
-      onCargado(
-        `Materias: ${r.nuevos} nuevas, ${r.actualizados} actualizadas, ${r.sin_cambios} sin cambios.`,
-      )
-    } catch (err) {
-      setErrores(listaDeErrores(err, 'archivo'))
-    } finally {
-      setCargando(false)
-    }
-  }
-
-  return (
-    <details>
-      <summary>Cargar desde Excel</summary>
-      <p className="ayuda">
-        Sirve el «Formato de plan de estudios» de la Facultad o este machote: una materia por
-        renglón. En las optativas, escribe «Optativa» en la columna Observaciones. La que ya está se
-        actualiza por su clave; ninguna se borra.
-      </p>
-      <form className="herramientas" onSubmit={(e) => void cargar(e)}>
-        <label>
-          Archivo de Excel
-          <input
-            ref={entrada}
-            type="file"
-            accept=".xlsx,.xls"
-            onChange={(e) => {
-              setArchivo(e.target.files?.[0] ?? null)
-              setErrores([])
-            }}
-          />
-        </label>
-        <button className="btn" disabled={!archivo || cargando}>
-          {cargando ? 'Cargando…' : 'Cargar materias'}
-        </button>
-        <button className="btn secundario" type="button" onClick={() => void descargar()}>
-          Descargar machote
-        </button>
-      </form>
-      {errores.length > 0 && (
-        <ul className="errores-texto" role="alert">
-          {errores.map((e) => (
-            <li key={e}>{e}</li>
-          ))}
-        </ul>
-      )}
-    </details>
   )
 }
 

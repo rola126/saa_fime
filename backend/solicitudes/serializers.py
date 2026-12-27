@@ -12,6 +12,7 @@ from constancias.serializers import (
     limpiar_campos,
     mostrar,
 )
+from pagos.models import Adeudo
 from pagos.serializers import AvisoPublicoSerializer
 
 from . import services
@@ -81,6 +82,16 @@ class FichaDeAlumnoSerializer(AvisoPublicoSerializer):
 
     class Meta(AvisoPublicoSerializer.Meta):
         fields = ["codigo", *AvisoPublicoSerializer.Meta.fields]
+
+
+class AdeudoDeAlumnoSerializer(serializers.ModelSerializer):
+    """Algo que debe."""
+
+    concepto = serializers.CharField(source="__str__")
+
+    class Meta:
+        model = Adeudo
+        fields = ["id", "concepto", "monto"]
 
 
 class SolicitudDeAlumnoSerializer(serializers.ModelSerializer):

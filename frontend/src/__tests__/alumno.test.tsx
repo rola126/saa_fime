@@ -49,6 +49,8 @@ const PAGINA: PaginaDeAlumno = {
     },
   ],
   solicitudes: [],
+  debe: [],
+  al_corriente: false,
   fichas: [],
   servicios: [],
 }
@@ -71,6 +73,7 @@ function abrir(...respuestas: [object, number?][]) {
     <MemoryRouter initialEntries={['/alumnos']}>
       <Routes>
         <Route path="/alumnos" element={<Alumno />} />
+        <Route path="/avisar/:codigo" element={<p>Su ficha</p>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -129,6 +132,33 @@ describe('La página de los alumnos', () => {
     oprimir('Pedirlo')
     expect(await screen.findByRole('button', { name: 'Entrar' })).toBeInTheDocument()
     expect(screen.getByText(/Tu sesión terminó/)).toBeInTheDocument()
+  })
+
+  it('elige qué paga de lo que debe y se hace su ficha', async () => {
+    const debe = [
+      { id: 7, concepto: 'Cuota interna, enero – junio 2027', monto: '400.00' },
+      { id: 8, concepto: 'Quinta oportunidad, enero – junio 2027, Física', monto: '900.00' },
+    ]
+    const enviadas = abrir(
+      [{ ...PAGINA, debe }],
+      [{ adeudos: ['Algo de eso ya tiene ficha.'] }, 400],
+      [{ ...PAGINA, debe: [debe[1]], fichas: [FICHA] }],
+    )
+    await screen.findByRole('heading', { name: 'Lo que debes' })
+    expect(screen.queryByText(/Vas al corriente/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Hacer mi ficha por $1,300.00' })).toBeEnabled()
+    fireEvent.click(screen.getByLabelText(/^Quinta oportunidad/))
+    oprimir('Hacer mi ficha por $400.00')
+    expect(await screen.findByRole('alert')).toHaveTextContent('ya tiene ficha')
+    oprimir('Hacer mi ficha por $400.00')
+    expect(await screen.findByText('Su ficha')).toBeInTheDocument()
+    expect(enviadas[1]).toMatchObject({ ruta: '/api/portal/ficha/', cuerpo: { adeudos: [7] } })
+  })
+
+  it('si ya se revisó y no debe, se lo dice', async () => {
+    abrir([{ ...PAGINA, al_corriente: true }])
+    expect(await screen.findByText('Vas al corriente: no debes nada.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Lo que debes' })).toBeNull()
   })
 
   it('abre su ficha para validarla y pagar, y descarga solo lo que ya está listo', async () => {

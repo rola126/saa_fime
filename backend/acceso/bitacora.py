@@ -34,6 +34,15 @@ ACCIONES = {
     ("ficha-anular", "POST"): "Anuló la validación de un pago",
     ("ficha-recibo", "POST"): "Guardó el recibo oficial de un pago",
     ("ficha-recibo", "DELETE"): "Quitó el recibo oficial de un pago",
+    ("adeudo-list", "POST"): "Cargó un adeudo",
+    ("adeudo-cancelar", "POST"): "Canceló un adeudo",
+    ("adeudo-a-todos", "POST"): "Cargó un adeudo a todos los alumnos activos",
+    ("adeudo-importar", "POST"): "Cargó adeudos desde Excel",
+    ("cuenta-excel", "GET"): "Descargó la lista de adeudos",
+    ("cuenta-ficha", "POST"): "Hizo la ficha de lo que debe un alumno",
+    ("cuenta-revisado", "POST"): "Marcó como revisado lo anterior de un alumno",
+    ("cuenta-revisado", "DELETE"): "Quitó lo revisado de un alumno",
+    ("cuenta-revisar-a-todos", "POST"): "Marcó como revisado lo anterior de todos",
     ("pagos-conciliacion", "POST"): "Subió movimientos del banco",
     ("deposito-conciliar", "POST"): "Concilió un depósito",
     ("deposito-deshacer", "POST"): "Deshizo una conciliación",
@@ -41,6 +50,7 @@ ACCIONES = {
     ("solicitud-alumno-rechazar", "POST"): "Rechazó una solicitud en línea",
     ("solicitud-alumno-codigos", "POST"): "Dio a un alumno su código para entrar",
     ("portal-pedir", "POST"): "Pidió un documento en línea",
+    ("portal-ficha", "POST"): "Hizo su ficha de lo que debe",
     ("concepto-list", "POST"): "Creó un concepto de pago",
     ("concepto-detail", "PATCH"): "Cambió un concepto de pago",
     ("requisicion-list", "POST"): "Pidió una compra",
@@ -116,7 +126,7 @@ SIN_ANOTAR = {
     "portal-contrasena",
     "portal-salir",
 }
-LECTURAS = {"reporte-excel"}  # sacan muchos datos de una vez
+LECTURAS = {"reporte-excel", "cuenta-excel"}  # sacan muchos datos de una vez
 OCULTOS = {"password", "csrfmiddlewaretoken", "foto"}  # una foto son miles de letras
 NOMBRES = ("folio", "referencia", "codigo", "username", "nombre", "etiqueta", "cargo")
 

@@ -193,6 +193,7 @@ const CEMENTO: Producto = {
   precio: null,
   es_inscripcion: false,
   en_linea: false,
+  en_cuenta: false,
   para: ['alumno'],
   activo: false,
   se_compra: true,

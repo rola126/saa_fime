@@ -18,8 +18,11 @@ from .views import (
     HistorialView,
     TercerosView,
 )
+from .views_adeudos import AdeudoViewSet, CuentaViewSet
 
 router = SimpleRouter()
+router.register("cuentas", CuentaViewSet, basename="cuenta")
+router.register("adeudos", AdeudoViewSet, basename="adeudo")
 router.register("conceptos", ConceptoViewSet, basename="concepto")
 router.register("fichas", FichaViewSet, basename="ficha")
 router.register("depositos", DepositoViewSet, basename="deposito")

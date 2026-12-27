@@ -20,6 +20,7 @@ import Conciliacion from './pages/Conciliacion'
 import Corte from './pages/Corte'
 import Detalle from './pages/Detalle'
 import Emitir from './pages/Emitir'
+import Adeudos from './pages/Adeudos'
 import HistorialPagos from './pages/HistorialPagos'
 import Inicio from './pages/Inicio'
 import Lista from './pages/Lista'
@@ -59,6 +60,7 @@ export default function App() {
             <Route path="docentes" element={<Docentes />} />
             <Route path="materias" element={<Materias />} />
             <Route path="pagos/:id?" element={<Pagos />} />
+            <Route path="adeudos/:matricula?" element={<Adeudos />} />
             <Route path="solicitudes/:id?" element={<Solicitudes />} />
             <Route path="requisiciones/:id?" element={<Requisiciones />} />
             <Route path="compras/:id?" element={<Compras />} />

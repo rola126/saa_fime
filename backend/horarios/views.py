@@ -13,9 +13,10 @@ from rest_framework.views import APIView
 
 from constancias import empleados, padron
 from constancias.models import Empleado, permisos_de
+from constancias.periodos import semestre_de, siguiente, texto_de
 
 from . import materias
-from .models import Clase, Grupo, Materia, semestre_de, siguiente, texto_de
+from .models import Clase, Grupo, Materia
 from .serializers import (
     AbrirSerializer,
     AsignarSerializer,
