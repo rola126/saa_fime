@@ -941,6 +941,23 @@ describe('Conciliación', () => {
 })
 
 describe('Conceptos y precios', () => {
+  it('propone lo que falta para los adeudos: solo se escribe el precio', async () => {
+    const enviadas = abrir('/conceptos')
+    fireEvent.click(await screen.findByRole('button', { name: 'Quinta oportunidad' }))
+    // la cuota ya está: no se propone otra vez
+    expect(screen.queryByRole('button', { name: 'Cuota interna' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Nuevo concepto' })).toBeInTheDocument()
+    escribir('Precio', '900')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await screen.findByText('Se guardó «Quinta oportunidad».')
+    expect(enviadas).toHaveLength(1)
+    expect(enviadas[0]).toMatchObject({
+      ruta: '/pagos/conceptos/',
+      cuerpo: { nombre: 'Quinta oportunidad', precio: '900', clave: '1' },
+    })
+    expect(enviadas[0].cuerpo).toMatchObject({ en_cuenta: true, cada_ciclo: false })
+  })
+
   it('cambia el precio sin mover la clave, y apaga lo que ya no se cobra', async () => {
     const enviadas = abrir('/conceptos')
     fireEvent.click(await screen.findByRole('button', { name: 'Editar Constancia' }))

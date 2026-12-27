@@ -283,6 +283,6 @@ it('sin el permiso solo se ve y se hace la ficha', async () => {
 it('sin conceptos dice qué falta y a quién le toca', async () => {
   conceptos = [CONCEPTOS[2]]
   abrir()
-  expect(await screen.findByText(/El administrador lo agrega/)).toBeInTheDocument()
+  expect(await screen.findByText(/El administrador les pone precio/)).toBeInTheDocument()
   expect(screen.queryByText('Cobrar a todos')).not.toBeInTheDocument()
 })

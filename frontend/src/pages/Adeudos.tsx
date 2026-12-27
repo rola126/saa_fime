@@ -106,12 +106,11 @@ export default function Adeudos() {
           reingreso, baja…) y cuánto cuesta.{' '}
           {perfil?.es_admin ? (
             <>
-              Agrégalo en <Link to="/administracion/conceptos">Conceptos y precios</Link>
+              Ponles precio en <Link to="/administracion/conceptos">Conceptos y precios</Link>.
             </>
           ) : (
-            'El administrador lo agrega en «Conceptos y precios»'
-          )}{' '}
-          y marca «Se carga en la cuenta del alumno».
+            'El administrador les pone precio en «Conceptos y precios».'
+          )}
         </p>
       )}
       {(resumen.error || conceptos.error) && (

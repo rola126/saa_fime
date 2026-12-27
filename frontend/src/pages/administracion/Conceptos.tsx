@@ -18,6 +18,15 @@ const FILTROS = [
   ['se_compra', 'Se compra'],
 ] as const
 
+/** Lo que debe un alumno: se propone hasta que tenga precio. */
+const PARA_ADEUDOS = [
+  { palabra: 'cuota', nombre: 'Cuota interna', cada_ciclo: true },
+  { palabra: 'quinta', nombre: 'Quinta oportunidad' },
+  { palabra: 'especial', nombre: 'Examen especial' },
+  { palabra: 'reingreso', nombre: 'Reingreso' },
+  { palabra: 'baja', nombre: 'Baja' },
+]
+
 /**
  * Lo que se cobra y cuánto cuesta. Lo que ya no se cobra se apaga, no se borra.
  * `completo` es el mismo catálogo visto desde Compras: también lo que se compra.
@@ -29,11 +38,18 @@ export default function Conceptos({ completo = false }: { completo?: boolean }) 
     ruta,
     'No se pudieron cargar los conceptos.',
   )
-  const [editando, setEditando] = useState<Producto | 'nuevo' | null>(null)
+  const [editando, setEditando] = useState<Partial<Producto> | null>(null)
   const [busqueda, setBusqueda] = useState('')
   const [filtro, setFiltro] = useState<(typeof FILTROS)[number][0]>('')
   const visibles = datos?.filter(
     (c) => (filtro === '' || c[filtro]) && contiene(`${c.nombre} ${c.numero}`, busqueda),
+  )
+
+  const faltan = completo
+    ? []
+    : PARA_ADEUDOS.filter((p) => datos && !datos.some((c) => contiene(c.nombre, p.palabra)))
+  const claveLibre = Array.from({ length: 99 }, (_, i) => i + 1).find(
+    (n) => !datos?.some((c) => c.clave === n),
   )
 
   async function cambiar(c: Producto, activo: boolean) {
@@ -50,15 +66,29 @@ export default function Conceptos({ completo = false }: { completo?: boolean }) 
     <>
       <div className="encabezado-seccion">
         <h1>{completo ? 'Productos y servicios' : 'Conceptos y precios'}</h1>
-        <button className="btn" onClick={() => setEditando('nuevo')}>
+        <button className="btn" onClick={() => setEditando({})}>
           {completo ? 'Nuevo producto o servicio' : 'Nuevo concepto'}
         </button>
       </div>
       <p className="ayuda">
         {completo
           ? 'Todo lo que se vende y lo que se compra, en una sola lista. Lo que se vende es lo mismo que se cobra en Pagos; lo nuevo que se escribe en una orden de compra se agrega aquí solo.'
-          : 'Lo que se puede cobrar con una ficha: trámites, cursos y servicios, y a quién. Un precio nuevo vale para las fichas que se hagan desde ahora; las ya entregadas conservan el suyo.'}
+          : 'Lo que se puede cobrar con una ficha: trámites, cursos y servicios, y a quién. Un precio nuevo vale para lo que se cobre desde ahora; las fichas ya entregadas y lo que un alumno ya debía conservan el suyo.'}
       </p>
+      {faltan.length > 0 && (
+        <p className="aviso alerta chips">
+          Para cobrar los adeudos, falta ponerle precio a:
+          {faltan.map(({ nombre, cada_ciclo }) => (
+            <button
+              key={nombre}
+              className="chip"
+              onClick={() => setEditando({ nombre, cada_ciclo, en_cuenta: true })}
+            >
+              {nombre}
+            </button>
+          ))}
+        </p>
+      )}
       {completo && (
         <div className="herramientas">
           <input
@@ -143,7 +173,8 @@ export default function Conceptos({ completo = false }: { completo?: boolean }) 
         <FormConcepto
           ruta={ruta}
           completo={completo}
-          concepto={editando === 'nuevo' ? null : editando}
+          concepto={editando}
+          claveLibre={claveLibre}
           onGuardado={(nombre) => {
             setEditando(null)
             avisar(`Se guardó «${nombre}».`)
@@ -159,31 +190,40 @@ export default function Conceptos({ completo = false }: { completo?: boolean }) 
 interface FormConceptoProps {
   ruta: string
   completo: boolean
-  concepto: Producto | null
+  /** Sin `id` es nuevo, con lo que ya se sepa de él. */
+  concepto: Partial<Producto>
+  claveLibre: number | undefined
   onGuardado: (nombre: string) => void
   onCancelar: () => void
 }
 
-function FormConcepto({ ruta, completo, concepto, onGuardado, onCancelar }: FormConceptoProps) {
+function FormConcepto({
+  ruta,
+  completo,
+  concepto,
+  claveLibre,
+  onGuardado,
+  onCancelar,
+}: FormConceptoProps) {
   const [datos, setDatos] = useState({
-    numero: concepto?.numero ?? '',
-    unidad: concepto?.unidad ?? '',
-    se_compra: concepto?.se_compra ?? false,
-    activo: concepto?.activo ?? true,
-    clave: String(concepto?.clave ?? ''),
-    nombre: concepto?.nombre ?? '',
-    precio: concepto?.precio ?? '',
-    es_inscripcion: concepto?.es_inscripcion ?? false,
-    en_linea: concepto?.en_linea ?? false,
-    en_cuenta: concepto?.en_cuenta ?? false,
-    cada_ciclo: concepto?.cada_ciclo ?? false,
-    para: concepto?.para ?? (['alumno'] as TipoPersona[]),
+    numero: concepto.numero ?? '',
+    unidad: concepto.unidad ?? '',
+    se_compra: concepto.se_compra ?? false,
+    activo: concepto.activo ?? true,
+    clave: String(concepto.clave ?? claveLibre ?? ''),
+    nombre: concepto.nombre ?? '',
+    precio: concepto.precio ?? '',
+    es_inscripcion: concepto.es_inscripcion ?? false,
+    en_linea: concepto.en_linea ?? false,
+    en_cuenta: concepto.en_cuenta ?? false,
+    cada_ciclo: concepto.cada_ciclo ?? false,
+    para: concepto.para ?? (['alumno'] as TipoPersona[]),
   })
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
   const [guardando, setGuardando] = useState(false)
   const poner = (cambio: Partial<typeof datos>) => setDatos({ ...datos, ...cambio })
   const compras = useDatos<Comprado[]>(
-    completo && concepto ? `${ruta}${concepto.id}/proveedores/` : null,
+    completo && concepto.id ? `${ruta}${concepto.id}/proveedores/` : null,
     'No se pudo ver a quién se le ha comprado.',
   )
 
@@ -199,7 +239,7 @@ function FormConcepto({ ruta, completo, concepto, onGuardado, onCancelar }: Form
   async function guardar() {
     setGuardando(true)
     try {
-      if (concepto) await api.patch(`${ruta}${concepto.id}/`, cuerpo)
+      if (concepto.id) await api.patch(`${ruta}${concepto.id}/`, cuerpo)
       else await api.post(ruta, cuerpo)
       onGuardado(datos.nombre.trim())
     } catch (e) {
@@ -211,7 +251,7 @@ function FormConcepto({ ruta, completo, concepto, onGuardado, onCancelar }: Form
   return (
     <MarcoDeFormulario
       titulo={
-        concepto
+        concepto.id
           ? `Editar ${concepto.nombre}`
           : completo
             ? 'Nuevo producto o servicio'
@@ -286,7 +326,15 @@ function FormConcepto({ ruta, completo, concepto, onGuardado, onCancelar }: Form
       )}
       {seCobra && (
         <>
-          <Campo etiqueta="Precio" error={errores.campos.precio}>
+          <Campo
+            etiqueta="Precio"
+            ayuda={
+              datos.cada_ciclo && datos.en_cuenta
+                ? 'Si va a subir, cámbialo antes de que empiece el ciclo: ese día se le carga a todos.'
+                : undefined
+            }
+            error={errores.campos.precio}
+          >
             <input
               type="number"
               min="1"
@@ -307,7 +355,7 @@ function FormConcepto({ ruta, completo, concepto, onGuardado, onCancelar }: Form
               min="1"
               max="99"
               value={datos.clave}
-              disabled={Boolean(concepto?.clave)}
+              disabled={Boolean(concepto.clave)}
               onChange={(e) => poner({ clave: e.target.value })}
               required
             />

@@ -70,8 +70,11 @@ cada ciclo y se le quita a quien ya no será alumno o pide su baja. Quien deba c
 por ciclo y no por semestre, porque hay quien repite. Y el sistema guarda qué ciclos ha pagado cada quien. Al empezar el ciclo se les
 dan unos días para pagarla antes de que estorbe: los pone el **secretario administrativo**. Se valida igual que una constancia.
 
-**Por confirmar:** cuánto cuestan la quinta oportunidad, el examen especial, el reingreso y la baja; si se permite pagar en
-abonos o hay recargo por pagar tarde (hoy no).
+Los precios los pone y los cambia el administrador en «Conceptos y precios», que le propone los que faltan; un precio nuevo no mueve
+lo que ya se debía.
+
+**Por confirmar:** si alguien más que el administrador puede cambiar precios (hoy no); si se permite pagar en abonos o hay
+recargo por pagar tarde (hoy no).
 
 **Ticket:** para saber de quién es, el alumno escribe atrás su nombre y matrícula, o lo firma por enfrente. Las indicaciones
 salen junto a donde se sube la foto y en la ficha impresa.
