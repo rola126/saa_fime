@@ -44,6 +44,9 @@ services:
       CSRF_TRUSTED_ORIGINS: "https://${DOMINIO}"
       # La dirección que abre el QR de cada documento.
       VERIFY_BASE_URL: "https://${DOMINIO}/verificar"
+    volumes:
+      # Una copia de la base cada día (docker/entrypoint.sh).
+      - respaldos:/respaldos
 
   # Proxy con HTTPS automático: lo único que escucha en internet (puertos 80 y 443).
   caddy:
@@ -66,5 +69,6 @@ services:
 
 volumes:
   pgdatos:
+  respaldos:
   caddy_datos:
   caddy_config:

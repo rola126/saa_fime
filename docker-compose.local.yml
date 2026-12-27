@@ -47,6 +47,10 @@ services:
       CSRF_TRUSTED_ORIGINS: "http://localhost:8010"
       # La dirección que abre el QR de cada documento.
       VERIFY_BASE_URL: "http://localhost:8010/verificar"
+    volumes:
+      # Una copia de la base cada día (docker/entrypoint.sh).
+      - respaldos:/respaldos
 
 volumes:
   pgdatos:
+  respaldos:

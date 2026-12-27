@@ -33,6 +33,7 @@ COPY docker/entrypoint.sh /entrypoint.sh
 # Usuario sin privilegios. La base de datos es Postgres, fuera de esta imagen.
 RUN useradd --uid 10001 --home-dir /app --no-create-home app \
     && sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh \
+    && install -d -o app -m 700 /respaldos \
     && DJANGO_DEBUG=1 python manage.py collectstatic --noinput
 
 # La dirección del QR (VERIFY_BASE_URL) no se fija aquí: sale de DOMINIO o la define cada despliegue.

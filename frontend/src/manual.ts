@@ -17,7 +17,11 @@ export const GUIAS: Record<string, Guia> = {
       'Cada número es algo que falta atender: documentos sin pagar, pagos por validar, fallas abiertas, compras por autorizar.',
       'Toca un número y te lleva a su lista.',
     ],
-    saber: ['Se actualiza solo cada minuto. Cada quien ve nada más lo de sus módulos.'],
+    saber: [
+      'Se actualiza solo cada minuto. Cada quien ve nada más lo de sus módulos.',
+      'El sistema se respalda solo cada día y antes de actualizarse, y guarda las copias de 14 días. El administrador ve en «Días sin respaldo» si algo falló; el motivo queda en la Bitácora.',
+      'Esas copias viven en la misma computadora que el sistema: sirven contra un error, no si se descompone. Para eso hay que guardar una en otro lado.',
+    ],
   },
   '/documentos': {
     para: 'Todos los documentos que se han hecho, para buscarlos, entregarlos o cancelarlos.',

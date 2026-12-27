@@ -65,7 +65,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker compose up -d --build --wait
       - run: curl --fail http://localhost:8010/salud/
-      - run: docker compose exec -T web python manage.py respaldar --carpeta /tmp/respaldos
+      - name: Se respalda solo, y ese respaldo se puede restaurar
+        run: |
+          timeout 60 sh -c 'until docker compose logs --no-log-prefix web | grep -q "^/respaldos/db-"; do sleep 1; done'
+          docker compose exec -T db createdb -U constancias restaurada
+          docker compose exec -T web sh -c 'cat /respaldos/db-*.dump' \
+            | docker compose exec -T db pg_restore -U constancias -d restaurada --no-owner --exit-on-error
+          docker compose exec -T db psql -U constancias -d restaurada -c 'TABLE constancias_carrera' | grep 'rows)'
       - if: failure()
         run: docker compose logs
 

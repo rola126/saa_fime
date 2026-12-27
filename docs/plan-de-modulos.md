@@ -272,8 +272,8 @@ personal: un alumno nunca llega a las pantallas internas. Cómo funciona, en el 
   cuenta; nunca una constancia.
 - **Las becas** se solicitan con la secretaria, llevando la convocatoria: se lo dicen su página, su ficha y su enlace.
 - **Dirección propia:** la persona confirmó otro subdominio para alumnos y externos, en el mismo servidor y con la misma base de
-  datos (`DOMINIO_ALUMNOS`). Ahí no existe la entrada del personal. Los QR de los documentos ya emitidos no cambian. En la HP
-  no se usa, porque se entra por IP.
+  datos (`DOMINIO_ALUMNOS`). Ahí no existe la entrada del personal. Los QR de los documentos ya emitidos no cambian. Donde
+  se entra por IP no se usa.
 
 **Después:** su avance de extracurriculares, cuando exista ese módulo; avisarle por correo que ya está lista; que un externo
 también pida desde `/servicios` (hoy solo los ve y acude a la Facultad).
@@ -387,7 +387,8 @@ se piden en persona, en la Unidad de Transparencia o en la dependencia.
 **Falta:**
 
 4. **Cuánto se guarda cada cosa** (fotos, tickets, alumnos que ya no están) y borrarlo al vencer: necesita los plazos de la Universidad.
-5. **Respaldos cifrados:** hoy quien se lleve uno tiene todo. Hay que acordar quién guarda la clave: sin ella no hay respaldo.
+5. **Respaldos cifrados:** el sistema ya se respalda solo cada día, en la misma computadora. Falta guardar una copia en otro lado, y
+   esa sí cifrada: hoy quien se lleve una tiene todo. Hay que acordar quién guarda la clave: sin ella no hay respaldo.
 
 **Por confirmar con la Unidad de Transparencia de la Universidad:** si ese aviso sigue vigente y alcanza para este
 sistema o hace falta uno propio, si el texto propuesto está bien, quién atiende las solicitudes, los plazos para contestar, guardar

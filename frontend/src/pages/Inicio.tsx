@@ -4,6 +4,7 @@ import { consultaReporte, periodoDe } from '../api/reportes'
 import type {
   Documento,
   Equipo,
+  Evento,
   Falla,
   FichaDePago,
   OrdenDeCompra,
@@ -19,7 +20,7 @@ import { useAuth } from '../auth/AuthContext'
 import { Tendencia } from '../components/administracion/Graficas'
 import { Interruptor } from '../components/Circuito'
 import { manejaCompras, usa } from '../modulos'
-import { haceCuanto, hoyEnTexto } from '../utils/fecha'
+import { diasDesde, haceCuanto, hoyEnTexto } from '../utils/fecha'
 
 const CADA_MINUTO = 60_000
 const ERROR = 'No se pudo cargar todo el resumen. Revisa la conexión.'
@@ -147,6 +148,13 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const respaldos = useDatos<Pagina<Evento>>(
+    perfil?.es_admin ? `/gestion/bitacora/?q=${encodeURIComponent('Respaldó el sistema')}` : null,
+    ERROR,
+    CADA_MINUTO,
+  )
+  const respaldo = respaldos.datos?.results[0]?.fecha
+  const sinRespaldo = respaldo ? diasDesde(respaldo) : 0
   const error = [
     cobrar,
     fallas,
@@ -158,6 +166,7 @@ export default function Inicio() {
     porPagar,
     reporte,
     alumnos,
+    respaldos,
   ].find((d) => d.error)?.error
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
 
@@ -302,6 +311,15 @@ export default function Inicio() {
                 : 'Padrón al día'
             }
             atencion={alumnos.datos.por_clasificar > 0}
+          />
+        )}
+        {respaldos.datos && (
+          <Ramal
+            a="/administracion/bitacora"
+            valor={sinRespaldo}
+            texto={respaldo ? 'Días sin respaldo' : 'Respaldos del sistema'}
+            nota={respaldo ? `El último, ${haceCuanto(respaldo)}` : 'Todavía no hay ninguno'}
+            atencion={!respaldo || sinRespaldo > 1}
           />
         )}
       </ul>

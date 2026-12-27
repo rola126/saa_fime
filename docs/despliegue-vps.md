@@ -130,17 +130,21 @@ exigen HTTPS siempre. Es difícil de deshacer, por eso se activa al final.
 
 ## Respaldos (obligatorio)
 
-Todo —documentos, PDF, usuarios, padrón— está en la base Postgres. El script hace una copia coherente, verifica
-que se pueda leer y borra las de más de 14 días:
+Todo —documentos, PDF, usuarios, padrón— está en la base Postgres. El sistema **se respalda solo**, sin programar nada: uno
+cada día, después de la medianoche, y otro antes de cada versión que cambie la base. Verifica que se puedan leer y borra los de más de
+14 días. En Inicio, el administrador ve cuántos días van sin respaldo; si falló, el motivo está en la Bitácora. Para verlos:
 
 ```bash
-sh docker/respaldar.sh                 # respaldo ahora, en ./respaldo
-crontab -e                             # y añade esta línea para uno cada noche a las 2:00
-0 2 * * * sh /root/saa_fime/docker/respaldar.sh >> /var/log/respaldo-constancias.log 2>&1
+docker compose exec web ls -lhR /respaldos
 ```
 
-(Ajusta la ruta si clonaste en otra carpeta.) **Un respaldo que vive solo en el servidor no sirve si el servidor se
-pierde.** Cada semana, descarga los respaldos a una computadora o disco que no esté siempre conectado:
+**Un respaldo que vive solo en el servidor no sirve si el servidor se pierde.** Cada semana, saca uno a la carpeta `respaldo`:
+
+```bash
+sh docker/respaldar.sh
+```
+
+Y descárgalo a una computadora o disco que no esté siempre conectado:
 
 ```powershell
 scp "root@IP-DEL-VPS:/root/saa_fime/respaldo/db-*.dump" .
@@ -149,6 +153,14 @@ scp "root@IP-DEL-VPS:/root/saa_fime/respaldo/db-*.dump" .
 Además, activa las copias del propio VPS en el panel de Hostinger si el plan las ofrece. Los respaldos tienen
 **datos personales de alumnos**: guárdalos cifrados o bajo llave, nunca en una carpeta compartida o sincronizada
 ni en GitHub. Prueba de vez en cuando que se pueden restaurar. **Borra lo que haya ahora** y deja el sistema como estaba ese día:
+
+Para usar uno de los que se hicieron solos, primero se saca a la carpeta `respaldo`:
+
+```bash
+docker compose cp web:/respaldos/. respaldo
+```
+
+Y se restaura:
 
 ```bash
 docker compose stop web
@@ -198,7 +210,7 @@ docker compose up -d --wait
 
 ```bash
 cd saa_fime
-sh docker/respaldar.sh                   # siempre respalda antes
+sh docker/respaldar.sh                   # una copia a la mano; si cambia la base, el sistema saca otra solo
 git pull
 docker compose up -d --build             # las migraciones corren solas al arrancar
 ```
@@ -219,7 +231,7 @@ docker compose up -d --build             # las migraciones corren solas al arran
 - [ ] Solo los puertos 22, 80 y 443 abiertos; SSH por llave.
 - [ ] Administrador con contraseña larga; las secretarias, **sin** la casilla «Administrador».
 - [ ] Dos administradores, cada uno con su app de códigos: si uno pierde el celular, el otro se la quita.
-- [ ] Respaldo nocturno programado **y** una copia semanal fuera del servidor.
+- [ ] En Inicio, «Días sin respaldo» en 0, **y** una copia semanal fuera del servidor.
 - [ ] HSTS activado tras comprobar que HTTPS funciona.
 - [ ] Probada la verificación desde un celular con datos móviles.
 - [ ] El padrón real solo se subió desde el navegador (nada de datos reales en GitHub).

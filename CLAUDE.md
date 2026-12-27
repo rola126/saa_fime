@@ -14,10 +14,12 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 
 - **Hecho:** el cascarón (inicio, menú por módulos, usuarios, grupos, permisos, bitácora, entrada en dos pasos), Trámites y
   Mantenimiento (fallas).
-- **Ahora:** ya corre en una HP con Ubuntu Server de la red local de la persona, en lugar de su laptop: el
-  `docker-compose.yml` del servidor con `DOMINIO` = la IP, y una tarea de `cron` que baja `develop` cada minuto (lo que
-  se sube a `develop` le llega solo). Lo está probando: falta su visto bueno.
-  Si se recarga la página mientras el servidor reinicia, la sesión se conserva y sale un aviso para reintentar.
+- **Se sigue como en desarrollo** (27 de diciembre de 2026: «Olvida la HP»): ningún plan ni ninguna decisión depende de esa computadora,
+  donde lo prueba (`docker-compose.yml` con `DOMINIO` = la IP y una tarea de `cron` que baja `develop` cada minuto).
+- **Respaldos:** el sistema se respalda solo, cada día y antes de cada versión que cambie la base (`docker/entrypoint.sh`, volumen
+  `respaldos`, 14 días). El administrador ve en Inicio los días que van sin respaldo. Antes de usarlo de verdad falta guardar una copia,
+  cifrada, en otro lado.
+- Si se recarga la página mientras el servidor reinicia, la sesión se conserva y sale un aviso para reintentar.
 - **Trámites** ya se pulió, paso a paso y directo en `develop`: permisos por pestaña,
   «Configurar» sin ser administrador, quitar a una persona lo que da su grupo, la búsqueda y los filtros de Documentos, ver
   la hoja antes de generar, de un documento cancelado hacer otro sin volver a capturar, avisar (sin impedirlo) si el alumno
@@ -59,7 +61,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Hecho, falta su visto bueno:** la página de los alumnos (`/alumnos`, módulo «Solicitudes en línea», sección 6 del plan),
   que la persona pidió adelantar. Cada alumno entra con su cuenta, aparte de la del personal, y pide su constancia; la
   secretaria la revisa y la hace, él valida su ficha, paga y la descarga. El código para crear su contraseña se le da en
-  ventanilla o en papelitos por carrera y semestre («Hojas de códigos»), porque la HP no manda correos. Quien egresa o
+  ventanilla o en papelitos por carrera y semestre («Hojas de códigos»), porque donde se prueba no se mandan correos. Quien egresa o
   causa baja **conserva su cuenta**, con las condiciones de un exalumno. Alumnos y externos van en **otro subdominio** del mismo servidor
   (`DOMINIO_ALUMNOS`; confirmado): ahí no existe la entrada del personal. El administrador elige qué ve cada perfil; los
   externos ven sus servicios en `/servicios`. Para una **beca** acuden con la secretaria y llevan la convocatoria.
@@ -90,7 +92,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Hecho, falta su visto bueno:** «Protección de datos» (sección 11 del plan), que le van a pedir: el aviso de privacidad y quién lo leyó, lo
   que cada alumno pide sobre sus datos (verlos, corregirlos, borrarlos) con su día límite, todo lo suyo en un Excel, y en la bitácora
   quién vio los datos de alguien. **Antes de encenderlo**, la Unidad de Transparencia debe revisar el texto, que es una propuesta, y los
-  plazos. Falta acordar cuánto se guarda cada cosa y los respaldos cifrados.
+  plazos. Falta acordar cuánto se guarda cada cosa y cifrar los respaldos que salgan de la computadora.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
 

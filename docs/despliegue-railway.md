@@ -112,7 +112,8 @@ el navegador: **nunca** en GitHub.
 
 ## Respaldos (obligatorio)
 
-Todo —documentos, PDF, usuarios, padrón— está en la base Postgres. Tres capas:
+Todo —documentos, PDF, usuarios, padrón— está en la base Postgres. El respaldo diario que hace solo el sistema **aquí no cuenta**:
+se queda en el contenedor, que se borra en cada despliegue. Tres capas:
 
 1. **Los respaldos de Railway para volúmenes/bases**: en el servicio Postgres, pestaña **Backups**, si tu plan los
    incluye (según su documentación y comentarios de usuarios, son de planes de pago superiores; confírmalo en tu

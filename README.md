@@ -167,10 +167,11 @@ la aplicación con `GET /salud/`.
 | Restaurar el texto de las plantillas | poner `ACTUALIZAR_PLANTILLAS=1` en `.env` y `docker compose up -d` (pierde ediciones; quítalo después) |
 | Detener / volver a arrancar | `docker compose stop` · `docker compose start` |
 
-**Respaldo** (a diario; todo —documentos, PDF emitidos y usuarios— está en la base de datos).
-`sh docker/respaldar.sh` hace una copia coherente, comprueba que no esté dañada y borra las de más de 14 días
-(cómo programarlo cada noche, copiarlo fuera del servidor y **restaurarlo**: ver
-[Respaldos](docs/despliegue-vps.md#respaldos-obligatorio) en la guía).
+**Respaldo** (todo —documentos, PDF emitidos y usuarios— está en la base de datos). El contenedor lo hace **solo**
+(`docker/entrypoint.sh`): uno cada día y otro antes de cada versión que cambie la base, en el volumen `respaldos`; comprueba que no
+esté dañado y borra los de más de 14 días. Queda en la Bitácora, y en Inicio el administrador ve los días que van sin respaldo.
+`sh docker/respaldar.sh` saca uno en ese momento a la carpeta `respaldo`, para llevárselo (cómo copiarlo fuera del servidor y
+**restaurarlo**: ver [Respaldos](docs/despliegue-vps.md#respaldos-obligatorio) en la guía).
 
 Notas: `DOMINIO` es lo único que hay que poner para la red: de ahí salen el certificado, `DJANGO_ALLOWED_HOSTS`,
 `CSRF_TRUSTED_ORIGINS` y `VERIFY_BASE_URL`. Si el nombre con que se entra no es `DOMINIO`, Django responde
@@ -1075,4 +1076,5 @@ historial (Gitleaks) y librerías con vulnerabilidades conocidas (pip-audit, npm
 
 ## Respaldos
 
-Programar copias periódicas con `python manage.py respaldar` y guardarlas fuera del servidor.
+Con Docker se hacen solos cada día (ver «VPS propio con Docker»); de vez en cuando hay que guardar uno fuera de esa computadora. Sin
+Docker, `python manage.py respaldar --carpeta <dónde>` (necesita `pg_dump`).

@@ -16,6 +16,10 @@ if [ -n "$RAILWAY_ENVIRONMENT" ] && [ -z "$DATABASE_URL" ]; then
     exit 1
 fi
 
+# Si la versión nueva cambia la base, antes se saca una copia aparte.
+python manage.py migrate --check >/dev/null 2>&1 \
+    || python manage.py respaldar --carpeta /respaldos/antes-de-actualizar || true
+
 python manage.py migrate --noinput
 
 # Carreras y plantillas iniciales. ACTUALIZAR_PLANTILLAS=1 restaura su texto (pierde ediciones).
@@ -25,9 +29,11 @@ else
     python manage.py cargar_inicial
 fi
 
-# Al empezar el ciclo, la cuota de cada alumno. Cada hora, para no depender del cron del servidor.
+# Cada hora, para no depender del cron del servidor: la cuota de cada alumno, al empezar el ciclo, y el
+# respaldo de hoy, si todavía no está.
 while :; do
     python manage.py cobrar_ciclo || true
+    ls /respaldos/db-"$(date +%Y%m%d)"-*.dump >/dev/null 2>&1 || python manage.py respaldar --carpeta /respaldos || true
     sleep 3600
 done &
 

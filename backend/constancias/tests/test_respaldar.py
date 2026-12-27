@@ -8,7 +8,10 @@ from unittest import mock
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import ProgrammingError
 from django.test import TestCase
+
+from acceso.models import Evento
 
 
 def correr(**opciones):
@@ -70,6 +73,11 @@ class RespaldarPostgresTest(TestCase):
         self.assertEqual(dump[1]["env"]["PGPASSWORD"], "secreta")
         self.assertFalse(any("secreta" in parte for parte in dump[0]))
         self.assertEqual(restore[0][:2], ["pg_restore", "--list"])
+        evento = Evento.objects.get()
+        self.assertEqual(
+            (evento.usuario, evento.accion, evento.detalle),
+            ("Sistema", "Respaldó el sistema", str(ruta)),
+        )
 
     def test_borra_solo_los_respaldos_viejos_de_esa_carpeta(self):
         def falso(comando, **kw):
@@ -104,6 +112,23 @@ class RespaldarPostgresTest(TestCase):
         with self.assertRaisesMessage(CommandError, "server version mismatch"):
             correr(carpeta=str(self.carpeta))
         self.assertEqual(list(self.carpeta.iterdir()), [])
+        evento = Evento.objects.get()
+        self.assertEqual(evento.accion, "No se pudo respaldar el sistema")
+        self.assertIn("server version mismatch", evento.detalle)
+
+    def test_si_la_bitacora_todavia_no_existe_el_respaldo_queda_hecho(self):
+        def falso(comando, **kw):
+            if comando[0] == "pg_dump":
+                Path(next(a for a in comando if a.startswith("--file="))[7:]).touch()
+            return subprocess.CompletedProcess(comando, 0, "", "")
+
+        self.con_postgres(falso)
+        sin_bitacora = mock.patch(
+            "constancias.management.commands.respaldar.anotar",
+            side_effect=ProgrammingError,
+        )
+        with sin_bitacora:
+            self.assertTrue(Path(correr(carpeta=str(self.carpeta))).exists())
 
     def test_sin_el_cliente_de_postgres_explica_que_falta(self):
         self.con_postgres(None)

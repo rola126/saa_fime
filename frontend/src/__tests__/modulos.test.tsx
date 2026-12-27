@@ -109,8 +109,37 @@ describe('Inicio', () => {
   it('no pregunta nada de un módulo apagado', () => {
     perfil = { es_admin: true, modulos: [], permisos: PERMISOS }
     const pedidas = abrir('/')
-    expect(pedidas.map((p) => p.ruta)).toEqual(['/api/gestion/alumnos/resumen/'])
+    expect(pedidas.map((p) => p.ruta.split('?')[0])).toEqual([
+      '/api/gestion/alumnos/resumen/',
+      '/api/gestion/bitacora/',
+    ])
     expect(screen.queryByRole('link', { name: 'Nuevo documento' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [undefined, /0 ?Respaldos del sistema ?Todavía no hay ninguno/, 'abierto'],
+    [0, /0 ?Días sin respaldo ?El último, hoy/, 'cerrado'],
+    [1, /1 ?Días sin respaldo ?El último, ayer/, 'cerrado'],
+    [3, /3 ?Días sin respaldo ?El último, hace 3 días/, 'abierto'],
+  ])('le dice al administrador hace cuánto se respaldó: %s días', async (hace, dice, estado) => {
+    perfil = { es_admin: true, modulos: [], permisos: PERMISOS }
+    const fecha = new Date()
+    fecha.setDate(fecha.getDate() - (hace ?? 0))
+    const results = hace === undefined ? [] : [{ fecha: fecha.toISOString() }]
+    vi.spyOn(globalThis, 'fetch').mockImplementation((ruta) =>
+      Promise.resolve(
+        String(ruta).includes('/bitacora/')
+          ? new Response(JSON.stringify({ count: results.length, results }))
+          : new Response('{}', { status: 404 }),
+      ),
+    )
+    render(
+      <MemoryRouter>
+        <Inicio />
+      </MemoryRouter>,
+    )
+    const ramal = await screen.findByRole('link', { name: dice })
+    expect(ramal.closest('li')).toHaveClass(estado)
   })
 })
 
