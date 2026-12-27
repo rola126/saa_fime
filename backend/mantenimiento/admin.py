@@ -12,7 +12,7 @@ class SolicitudAdmin(admin.ModelAdmin):
     list_display = ("folio", "titulo", "lugar", "categoria", "urgente", "estado")
     list_filter = ("estado", "categoria", "urgente")
     search_fields = ("titulo", "lugar")
-    readonly_fields = ("estado", "responsable", "reportada_por")
+    readonly_fields = ("estado", "responsable", "reportada_por", "equipo")
 
     def has_add_permission(self, request):
         """Se reportan en el sistema, a nombre de quien entró."""

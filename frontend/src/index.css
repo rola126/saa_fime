@@ -800,6 +800,31 @@ h3 .etiqueta {
   font-weight: 650;
 }
 
+.tabla-montos + .herramientas {
+  margin-top: 1.25rem;
+}
+
+/* El nombre filtra la lista de abajo: se ve como enlace, no como botón. */
+.tabla-montos button {
+  padding: 0.25rem 0.4rem;
+  margin-left: -0.4rem;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.tabla-montos button[aria-pressed='true'] {
+  background: var(--azul);
+  color: #fff;
+  text-decoration: none;
+}
+
 .tabla-montos :is(th, td):not(:first-child) {
   text-align: right;
   font-variant-numeric: tabular-nums;

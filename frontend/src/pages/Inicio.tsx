@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { consultaReporte, periodoDe } from '../api/reportes'
 import type {
   Documento,
+  Equipo,
   Falla,
   FichaDePago,
   OrdenDeCompra,
@@ -95,6 +96,13 @@ export default function Inicio() {
   )
   const fallas = useDatos<Pagina<Falla>>(
     mantenimiento ? '/mantenimiento/?estado=abiertas' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
+  const equipo = useDatos<Pagina<Equipo>>(
+    mantenimiento && (perfil?.es_admin || perfil?.permisos?.mantenimiento)
+      ? '/mantenimiento/equipos/?estado=por_reparar'
+      : null,
     ERROR,
     CADA_MINUTO,
   )
@@ -207,6 +215,15 @@ export default function Inicio() {
               urgente ? 'Hay urgentes' : fallas.datos.count ? 'Ninguna urgente' : 'Todo funciona'
             }
             atencion={urgente}
+          />
+        )}
+        {equipo.datos && (
+          <Ramal
+            a="/equipos?estado=por_reparar"
+            valor={equipo.datos.count}
+            texto="Equipo por reparar"
+            nota="En talleres y laboratorios"
+            atencion={equipo.datos.count > 0}
           />
         )}
         {solicitudes.datos && (

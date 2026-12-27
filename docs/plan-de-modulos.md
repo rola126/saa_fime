@@ -11,7 +11,8 @@ en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de
 | Hecho | Mantenimiento (fallas) | Reportar una falla y seguirla | — |
 | **1** | **Pagos de alumnos** | Fichas, validar que se pagaron, conciliar con el banco y ver quién no ha pagado | `servicios_alumnos-_fime` |
 | 2 | Extracurriculares | Actividades, asistencia, horas y el reporte avanzado | `sistema-ae` |
-| 3 | Mantenimiento: órdenes e insumos | Órdenes de trabajo y lo que se gasta en cada una | El módulo de fallas |
+| Hecho, falta su visto bueno | Equipo y talleres (sección 3) | Qué hay en cada taller, si sirve y cuánto ha costado repararlo | El módulo de fallas |
+| 3 | Mantenimiento: preventivo e insumos (sección 3) | Lo que se programa sin que haya una falla, y las existencias | Equipo y talleres |
 | 4 | Horarios | Control escolar arma el horario de cada semestre | `sistema-horarios` |
 | 5 | Docentes | Sus materias, sus materiales, academias y asistencia | Sale del horario publicado |
 | Hecho, falta su visto bueno | Portal de los alumnos (sección 6) | Que el alumno entre con su propia cuenta y pida su constancia | `servicios_alumnos-_fime` |
@@ -25,6 +26,8 @@ en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de
 **Por qué este orden.** Pagos y Extracurriculares ya están resueltos en otros sistemas y no dependen de nada. Docentes va
 después de Horarios porque de ahí sale qué materias da cada quien. El portal de los alumnos iba después, pero el
 26 de diciembre de 2026 la persona pidió adelantarlo: que el alumno pida en línea su constancia. Extracurriculares sigue después.
+Ese mismo día se adelantó Equipo y talleres, porque los alumnos se quejan de la infraestructura, y dijo qué espera de todo:
+**un sistema integral, con la mejor administración de los cursos, las materias y todo lo que la Universidad no haga ya.**
 
 **Tableros (BI).** Cada módulo pone sus cifras en Inicio desde que se enciende. Un módulo propio de tableros tiene sentido
 cuando haya tres o cuatro con datos reales.
@@ -141,16 +144,28 @@ a quien confirma los pagos.
 
 **Por confirmar:** si ya se usa con datos reales que haya que traer, y si alguien más aprueba además del coordinador.
 
-## 3. Mantenimiento: órdenes e insumos
+## 3. Mantenimiento: equipo, preventivo e insumos
 
-**Primera versión:** de una falla sale una orden de trabajo con responsable, fecha y lo que se usó. Los insumos llevan
-existencia, entradas, salidas y un aviso cuando quedan pocos. También órdenes programadas (preventivo), sin que haya una
-falla.
+**Hecho (26 de diciembre de 2026), falta su visto bueno: Equipo y talleres.** Qué hay en cada taller, su número de inventario y
+las materias que lo usan. La falla se reporta desde el equipo, y está por reparar mientras tenga una abierta. Cada avance puede
+llevar lo que costó. Arriba sale, por taller, cuánto hay, cuánto falta reparar y lo gastado. No se borra: se da de baja con su
+motivo.
+
+**No es el inventario oficial** (lo aclaró la persona ese día): saber qué hay y quién es el responsable de cada cosa es de
+**Activo Fijo**. Aquí solo se lleva qué sirve, qué falla y cuánto cuesta repararlo, con el número que ellos le dan.
+
+**Límites:** el equipo se captura uno por uno, y las materias son texto libre hasta que exista su módulo. El costo se escribe a
+mano: no sale de la orden de compra.
+
+**Lo que falta:** órdenes programadas (preventivo), sin que haya una falla; e insumos con existencia, entradas, salidas y un aviso
+cuando quedan pocos.
 
 **Notas técnicas:** los insumos salen del mismo catálogo de Productos y compras (sección 10): cada recepción confirmada
 sería una entrada.
 
-**Por confirmar:** qué insumos se controlan, dónde se guardan y si se quiere llevar el costo.
+**Por confirmar:** si Activo Fijo lleva su lista en un sistema de la Universidad (se subiría de ahí, de una vez) o si la llevaría en
+este, con el responsable de cada equipo; qué insumos se controlan y dónde se
+guardan.
 
 ## 4. Horarios
 

@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { CATEGORIA_FALLA, ESTADO_FALLA } from '../api/types'
-import type { EstadoFalla, Falla, FallaDetalle, Pagina } from '../api/types'
+import type { Equipo, EstadoFalla, Falla, FallaDetalle, Pagina } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
@@ -15,6 +15,7 @@ import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, Casilla, MarcoDeFormulario } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
 import { haceCuanto } from '../utils/fecha'
+import { pesos } from '../utils/pesos'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
 const FILTROS = [
@@ -33,9 +34,10 @@ const CONTACTOS: Record<EstadoFalla, Contacto[]> = {
 
 /** El historial como circuito: lo que ya pasó, lo que sigue y la lámpara al terminar. */
 function pasosDe(f: FallaDetalle): Paso[] {
-  const nota = (texto: string, usuario: string, fecha: string) => (
+  const nota = (texto: string, usuario: string, fecha: string, costo?: string | null) => (
     <>
       {texto && <p className="texto-libre">{texto}</p>}
+      {costo && <p>Costó {pesos(costo)}</p>}
       <p className="ayuda">
         {usuario}, {new Date(fecha).toLocaleString('es-MX')}
       </p>
@@ -46,7 +48,7 @@ function pasosDe(f: FallaDetalle): Paso[] {
     ...f.avances.map((a): Paso => ({
       contacto: a.estado === 'descartada' ? 'fundido' : 'cerrado',
       titulo: ESTADO_FALLA[a.estado],
-      contenido: nota(a.nota, a.usuario, a.fecha),
+      contenido: nota(a.nota, a.usuario, a.fecha, a.costo),
     })),
   ]
   if (f.estado === 'terminada') return pasos
@@ -130,6 +132,7 @@ export default function Mantenimiento() {
                 <Link to={`/mantenimiento/${f.id}`}>{f.titulo}</Link>
                 <span>{haceCuanto(f.fecha)}</span>
                 <span className="entero">
+                  {f.equipo_nombre && `${f.equipo_nombre}, `}
                   {f.lugar}. {CATEGORIA_FALLA[f.categoria]}.
                 </span>
                 <CircuitoCorto contactos={CONTACTOS[f.estado]} />
@@ -170,10 +173,13 @@ interface FormProps {
 }
 
 function FormReportar({ onGuardado, onCancelar }: FormProps) {
+  // Viene de la ficha de un equipo: ya se sabe cuál es y dónde está.
+  const equipo = (useLocation().state as { equipo?: Equipo } | null)?.equipo
   const [datos, setDatos] = useState({
     titulo: '',
-    lugar: '',
-    categoria: '',
+    lugar: equipo?.lugar ?? '',
+    categoria: equipo ? 'laboratorio' : '',
+    equipo: equipo?.id ?? null,
     urgente: false,
     detalle: '',
   })
@@ -201,6 +207,17 @@ function FormReportar({ onGuardado, onCancelar }: FormProps) {
       guardando={guardando}
       general={errores.general}
     >
+      {equipo ? (
+        <p>
+          Equipo: <strong>{equipo.nombre}</strong>
+        </p>
+      ) : (
+        <p className="ayuda">
+          ¿Es un equipo de un taller o laboratorio? Búscalo en{' '}
+          <Link to="/equipos">Equipo y talleres</Link> y repórtalo desde ahí.
+        </p>
+      )}
+      {errores.campos.equipo && <p className="error">{errores.campos.equipo}</p>}
       <Campo etiqueta="¿Qué falla?" error={errores.campos.titulo}>
         <input
           value={datos.titulo}
@@ -274,6 +291,14 @@ function Ficha({ id, atiende, onGuardado, onCerrar }: FichaProps) {
             {f.urgente && <span className="etiqueta cancelado">Urgente</span>}
           </p>
           <dl className="datos">
+            {f.equipo && (
+              <>
+                <dt>Equipo</dt>
+                <dd>
+                  <Link to={`/equipos/${f.equipo}`}>{f.equipo_nombre}</Link>
+                </dd>
+              </>
+            )}
             <dt>Lugar</dt>
             <dd>{f.lugar}</dd>
             <dt>Tipo</dt>
@@ -296,6 +321,7 @@ function FormAtender({ falla, onGuardado }: { falla: Falla; onGuardado: (aviso: 
   )
   const [responsable, setResponsable] = useState(falla.responsable)
   const [nota, setNota] = useState('')
+  const [costo, setCosto] = useState('')
   const [errores, setErrores] = useState(SIN_ERRORES)
   const [guardando, setGuardando] = useState(false)
   const cierra = estado === 'terminada' || estado === 'descartada'
@@ -304,7 +330,12 @@ function FormAtender({ falla, onGuardado }: { falla: Falla; onGuardado: (aviso: 
     setGuardando(true)
     setErrores(SIN_ERRORES)
     try {
-      await api.post(`/mantenimiento/${falla.id}/atender/`, { estado, responsable, nota })
+      await api.post(`/mantenimiento/${falla.id}/atender/`, {
+        estado,
+        responsable,
+        nota,
+        costo: costo || null,
+      })
       onGuardado(`${falla.folio}: ${ESTADO_FALLA[estado].toLowerCase()}.`)
     } catch (e) {
       setErrores(erroresDeFormulario(e))
@@ -350,6 +381,20 @@ function FormAtender({ falla, onGuardado }: { falla: Falla; onGuardado: (aviso: 
             onChange={(e) => setNota(e.target.value)}
             maxLength={2000}
             required={cierra}
+          />
+        </Campo>
+        <Campo
+          etiqueta="Cuánto costó (opcional)"
+          ayuda="Refacciones y servicio de este avance. Se van sumando."
+          error={errores.campos.costo}
+        >
+          <input
+            type="number"
+            min="0"
+            max="99999999.99"
+            step="0.01"
+            value={costo}
+            onChange={(e) => setCosto(e.target.value)}
           />
         </Campo>
       </div>

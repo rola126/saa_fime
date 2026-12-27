@@ -23,6 +23,8 @@ const FALLA: FallaDetalle = {
   estado: 'en_proceso',
   reportada_por: 'sec1',
   fecha: '2026-12-01T12:00:00Z',
+  equipo: null,
+  equipo_nombre: null,
   avances: [
     {
       id: 1,
@@ -130,7 +132,7 @@ describe('Mantenimiento', () => {
     await screen.findByText('M-0001: terminada.')
     expect(pedidas.find((p) => p.cuerpo)).toEqual({
       ruta: '/api/mantenimiento/1/atender/',
-      cuerpo: { estado: 'terminada', responsable: '', nota: 'Empaque nuevo' },
+      cuerpo: { estado: 'terminada', responsable: '', nota: 'Empaque nuevo', costo: null },
     })
   })
 

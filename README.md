@@ -6,7 +6,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Trámites**: constancias y otros documentos **100 % digitales** (PDF sin firma ni impresión) que cualquiera
   puede verificar en un portal público, con control de pago (pagado / no pagado / beca) y sincronización con la
   web de la FIME.
-- **Mantenimiento**: fallas de las instalaciones, de que se reportan a que se terminan.
+- **Mantenimiento**: fallas de las instalaciones, de que se reportan a que se terminan, y el equipo de cada taller.
 - **Pagos**: fichas de pago, validar que se pagaron y conciliarlas con el banco.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos.
 
@@ -23,7 +23,7 @@ docentes, insumos, cursos y badges. Cada parte llegará como un módulo; **todav
 ```
 backend/    API REST (Django + Django REST Framework + JWT)
   constancias/     Trámites, personas y configuración
-  mantenimiento/   Fallas y su seguimiento
+  mantenimiento/   Fallas y su seguimiento, y el equipo de los talleres
   pagos/           Fichas de pago, validarlas, conciliarlas y los precios
   solicitudes/     La página de los alumnos y lo que piden en ella
   compras/         Órdenes de compra, proveedores y el catálogo completo
@@ -449,6 +449,13 @@ Quien entra al módulo **reporta una falla** (qué, dónde, tipo y si es urgente
 responsable y nota; para cerrarla hay que escribir qué se hizo. Cada movimiento queda en su historial. En la lista
 sale primero lo urgente y lo más antiguo.
 
+En **Equipo y talleres** se ve qué equipo sirve y cuál falta reparar en cada taller y laboratorio, y las materias que lo usan. No
+es el inventario oficial: qué hay y quién es el responsable lo lleva Activo Fijo, y de ahí sale su número.
+Todos los del módulo lo consultan y reportan una falla desde el equipo; quien atiende lo agrega, lo corrige y lo da de baja
+con su motivo (no se borra). **Está por reparar mientras tenga una falla abierta**: no se anota aparte. En cada avance se
+puede poner cuánto costó, y arriba sale, por taller, cuánto equipo hay, cuánto falta reparar y lo gastado. Los costos solo los
+ve quien atiende.
+
 ### Pagos
 
 Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siempre valida una persona**:
@@ -672,7 +679,9 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 |---|---|
 | `POST /api/auth/login/`, `/api/auth/refresh/` | JWT (acceso 15 min, renovación 8 h). El login lleva `username`, `password` y `codigo`; sin `codigo` contesta `{"falta_codigo": true, "configurar": …}` (la clave y el QR, solo si aún no tiene app) |
 | `GET/POST /api/mantenimiento/`, `GET /api/mantenimiento/{id}/` | Fallas: listar, reportar y ver con su historial |
-| `POST /api/mantenimiento/{id}/atender/` | **Quien atiende mantenimiento**: `estado`, `responsable`, `nota` (obligatoria para cerrar) |
+| `POST /api/mantenimiento/{id}/atender/` | **Quien atiende mantenimiento**: `estado`, `responsable`, `nota` (obligatoria para cerrar) y `costo` |
+| `GET/POST /api/mantenimiento/equipos/`, `GET/PATCH …/{id}/`, `GET …/resumen/` | Equipo de los talleres: listar (`q`, `lugar`, `estado`: `sirve`, `por_reparar` o `baja`) y ver; agregarlo (`falla`: lo que tiene, si no sirve), cambiarlo y el resumen por taller, **quien atiende mantenimiento** |
+| `POST /api/mantenimiento/equipos/{id}/baja/`, `…/alta/` | **Quien atiende mantenimiento**: darlo de baja con su `motivo` y volver a usarlo |
 | `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`, `tipo`, `documento`: su código), hacer (`tipo`: `alumno`, `exalumno` o `externo`; `matricula` o, sin ella, `cliente`: su nombre; `renglones`: cada `concepto` con su `cantidad`; y, si ya está hecho, `documento`), ver e imprimir |
 | `POST /api/pagos/fichas/{id}/avisar/` | `avisada`: el alumno dice que ya transfirió (o se quita el aviso), y `folio`: su clave de rastreo si la trae |
 | `GET/POST /api/pagos/avisos/{codigo}/` | **Sin sesión**, con el código de la ficha: en qué va, y avisar: `forma` (`spei` o `ticket`), `folio` (el del ticket o la clave de rastreo) y, con ticket, `fotos` (1 o 2). Una sola vez |

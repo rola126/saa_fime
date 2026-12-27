@@ -24,6 +24,7 @@ import HistorialPagos from './pages/HistorialPagos'
 import Inicio from './pages/Inicio'
 import Lista from './pages/Lista'
 import Login from './pages/Login'
+import Equipos from './pages/Equipos'
 import Mantenimiento from './pages/Mantenimiento'
 import Pagos from './pages/Pagos'
 import Proveedores from './pages/Proveedores'
@@ -50,6 +51,7 @@ export default function App() {
             <Route path="documento/:folio" element={<Detalle />} />
             <Route path="reportes" element={<Reportes />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
+            <Route path="equipos/:id?" element={<Equipos />} />
             <Route path="pagos/:id?" element={<Pagos />} />
             <Route path="solicitudes/:id?" element={<Solicitudes />} />
             <Route path="requisiciones/:id?" element={<Requisiciones />} />

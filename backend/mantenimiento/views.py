@@ -2,16 +2,21 @@
 
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from constancias.gestion import busca_nombre
 from constancias.models import permisos_de
 
-from .models import Solicitud
+from .models import Avance, Equipo, Solicitud
 from .serializers import (
     AtenderSerializer,
+    BajaSerializer,
+    EquipoDetalleSerializer,
+    EquipoSerializer,
     SolicitudDetalleSerializer,
     SolicitudSerializer,
 )
@@ -30,25 +35,34 @@ class AtiendeMantenimiento(IsAuthenticated):
         )
 
 
-class SolicitudViewSet(
+class _DeMantenimiento(
     mixins.ListModelMixin,
     mixins.CreateModelMixin,
     mixins.RetrieveModelMixin,
     viewsets.GenericViewSet,
 ):
+    """Lo que ve cada quien depende de si atiende o solo reporta."""
+
+    def get_serializer_context(self) -> dict:
+        """Si es de quienes atienden."""
+        atiende = permisos_de(self.request.user).mantenimiento
+        return {**super().get_serializer_context(), "atiende": atiende}
+
+
+class SolicitudViewSet(_DeMantenimiento):
     """Cualquiera reporta y sigue lo suyo; quien atiende ve y mueve todo."""
 
     lookup_value_regex = r"\d+"
 
     def get_serializer_class(self):
         """La lista no carga el historial."""
-        if self.action == "retrieve":
+        if self.action in ("retrieve", "atender"):
             return SolicitudDetalleSerializer
         return SolicitudSerializer
 
     def get_queryset(self):
         """Las que puede ver; las abiertas, urgentes y más viejas primero."""
-        qs = Solicitud.objects.select_related("reportada_por")
+        qs = Solicitud.objects.select_related("reportada_por", "equipo")
         if not permisos_de(self.request.user).mantenimiento:
             qs = qs.filter(reportada_por=self.request.user)
         if self.action != "list":
@@ -57,6 +71,7 @@ class SolicitudViewSet(
         if texto := params.get("q", "").strip():
             qs = qs.filter(
                 Q(titulo__icontains=texto)
+                | Q(equipo__nombre__icontains=texto)
                 | Q(lugar__icontains=texto)
                 | Q(responsable__icontains=texto)
             )
@@ -83,4 +98,110 @@ class SolicitudViewSet(
             solicitud.estado = avance.estado
             solicitud.responsable = avance.responsable
             solicitud.save(update_fields=["estado", "responsable"])
-        return Response(SolicitudDetalleSerializer(self.get_object()).data)
+        return Response(self.get_serializer(self.get_object()).data)
+
+
+class EquipoViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
+    """Quien entra lo consulta para reportar una falla; quien atiende lo lleva."""
+
+    lookup_value_regex = r"\d+"
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_permissions(self):
+        """Consultar no necesita permiso aparte."""
+        leer = self.action in ("list", "retrieve")
+        return [IsAuthenticated() if leer else AtiendeMantenimiento()]
+
+    def get_serializer_class(self):
+        """La lista no carga las fallas de cada uno."""
+        if self.action in ("list", "create"):
+            return EquipoSerializer
+        return EquipoDetalleSerializer
+
+    def get_queryset(self):
+        """Todo; en la lista, lo que se busca."""
+        qs = Equipo.objects.con_fallas()
+        if self.action != "list":
+            return qs
+        params = self.request.query_params
+        estado = params.get("estado", "")
+        qs = qs.filter(baja__isnull=estado != "baja")
+        if estado in ("por_reparar", "sirve"):
+            qs = qs.filter(por_reparar=estado == "por_reparar")
+        if lugar := params.get("lugar", ""):
+            qs = qs.filter(lugar=lugar)
+        if texto := params.get("q", "").strip()[:60]:
+            qs = qs.filter(
+                busca_nombre("nombre", texto)
+                | busca_nombre("materias", texto)
+                | busca_nombre("lugar", texto)
+                | Q(numero__icontains=texto)
+                | Q(marca__icontains=texto)
+            )
+        return qs
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        """Si no sirve, de una vez queda reportado lo que tiene."""
+        falla = serializer.validated_data.pop("falla", "")
+        equipo = serializer.save()
+        if falla:
+            Solicitud.objects.create(
+                titulo=falla,
+                lugar=equipo.lugar,
+                equipo=equipo,
+                categoria=Solicitud.Categoria.LABORATORIO,
+                reportada_por=self.request.user,
+            )
+
+    def perform_update(self, serializer):
+        """Lo que falla se reporta aparte: aquí solo cambian sus datos."""
+        serializer.validated_data.pop("falla", None)
+        serializer.save()
+
+    @action(detail=False)
+    def resumen(self, request):
+        """Por taller: cuánto equipo hay, cuánto falta reparar y lo gastado."""
+        talleres: dict[str, dict] = {}
+        for e in Equipo.objects.con_fallas().filter(baja=None):
+            suyo = talleres.setdefault(
+                e.lugar, {"lugar": e.lugar, "total": 0, "por_reparar": 0, "gastado": 0}
+            )
+            suyo["total"] += 1
+            suyo["por_reparar"] += e.por_reparar
+            suyo["gastado"] += e.gastado or 0
+        return Response(
+            [{**t, "gastado": f"{t['gastado']:.2f}"} for t in talleres.values()]
+        )
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def baja(self, request, pk=None):
+        """Ya no se usa; sus fallas abiertas se descartan con ese motivo."""
+        entrada = BajaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        motivo = entrada.validated_data["motivo"]
+        equipo = self.get_object()
+        Equipo.objects.filter(pk=equipo.pk, baja=None).update(
+            baja=timezone.now(), motivo_baja=motivo
+        )
+        descartada = Solicitud.Estado.DESCARTADA
+        abiertas = equipo.fallas.select_for_update().filter(
+            estado__in=Solicitud.ABIERTAS
+        )
+        for falla in abiertas:
+            Avance.objects.create(
+                solicitud=falla,
+                estado=descartada,
+                responsable=falla.responsable,
+                nota=f"El equipo se dio de baja: {motivo}",
+                usuario=request.user,
+            )
+        abiertas.update(estado=descartada)
+        return Response(self.get_serializer(self.get_object()).data)
+
+    @action(detail=True, methods=["post"])
+    def alta(self, request, pk=None):
+        """Fue un error, o se vuelve a usar."""
+        Equipo.objects.filter(pk=pk).update(baja=None, motivo_baja="")
+        return Response(self.get_serializer(self.get_object()).data)

@@ -1,7 +1,50 @@
-"""Fallas de las instalaciones y el seguimiento que se les da."""
+"""El equipo de los talleres, las fallas y el seguimiento que se les da."""
 
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Upper
+
+
+class EquipoQuerySet(models.QuerySet):
+    """Cómo está cada uno, según sus fallas."""
+
+    def con_fallas(self):
+        """Está por reparar mientras tenga una falla abierta: no se anota aparte."""
+        abiertas = Solicitud.objects.filter(
+            equipo=models.OuterRef("pk"), estado__in=Solicitud.ABIERTAS
+        )
+        return self.annotate(
+            por_reparar=models.Exists(abiertas),
+            gastado=models.Sum("fallas__avances__costo"),
+        ).order_by("lugar", "nombre", "id")  # al sumar, Django olvida el de siempre
+
+
+class Equipo(models.Model):
+    """Algo de un taller o laboratorio. No se borra: se da de baja y se dice por qué."""
+
+    nombre = models.CharField("qué es", max_length=120)
+    lugar = models.CharField("taller o laboratorio", max_length=120)
+    numero = models.CharField("número de inventario", max_length=60, blank=True)
+    marca = models.CharField("marca, modelo y serie", max_length=200, blank=True)
+    materias = models.CharField("materias que lo usan", max_length=200, blank=True)
+    registrado = models.DateTimeField(auto_now_add=True)
+    baja = models.DateTimeField(null=True, editable=False)
+    motivo_baja = models.CharField(max_length=300, blank=True)
+
+    objects = EquipoQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["lugar", "nombre", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                Upper("numero"),
+                condition=~models.Q(numero=""),
+                name="numero_de_inventario_unico",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.nombre} ({self.lugar})"
 
 
 class Solicitud(models.Model):
@@ -31,6 +74,9 @@ class Solicitud(models.Model):
 
     titulo = models.CharField("qué falla", max_length=120)
     lugar = models.CharField(max_length=120)
+    equipo = models.ForeignKey(
+        Equipo, on_delete=models.PROTECT, null=True, blank=True, related_name="fallas"
+    )
     categoria = models.CharField(max_length=12, choices=Categoria.choices)
     urgente = models.BooleanField(default=False)
     detalle = models.TextField(max_length=2000, blank=True)
@@ -66,6 +112,7 @@ class Avance(models.Model):
     estado = models.CharField(max_length=10, choices=Solicitud.Estado.choices)
     responsable = models.CharField(max_length=120, blank=True)
     nota = models.TextField(max_length=2000, blank=True)
+    costo = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     usuario = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )

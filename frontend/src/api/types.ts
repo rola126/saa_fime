@@ -546,10 +546,45 @@ export interface Falla {
   estado: EstadoFalla
   reportada_por: string
   fecha: string
+  equipo: number | null
+  equipo_nombre: string | null
 }
 
 export interface FallaDetalle extends Falla {
-  avances: { id: number; estado: EstadoFalla; nota: string; usuario: string; fecha: string }[]
+  avances: {
+    id: number
+    estado: EstadoFalla
+    nota: string
+    /** Solo se lo manda a quien atiende. */
+    costo?: string | null
+    usuario: string
+    fecha: string
+  }[]
+}
+
+export interface Equipo {
+  id: number
+  nombre: string
+  lugar: string
+  numero: string
+  marca: string
+  materias: string
+  por_reparar: boolean
+  /** Solo se lo manda a quien atiende. */
+  gastado?: string | null
+  baja: string | null
+  motivo_baja: string
+}
+
+export interface EquipoDetalle extends Equipo {
+  fallas: Falla[]
+}
+
+export interface TallerResumen {
+  lugar: string
+  total: number
+  por_reparar: number
+  gastado: string
 }
 
 /** Algo que se cobra. Los importes viajan como texto para no perder centavos. */

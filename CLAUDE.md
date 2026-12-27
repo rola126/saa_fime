@@ -55,6 +55,10 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   Dolibarr (por autorizar → autorizada → pedida → recibida), con su hoja en PDF, los números de parte (el nuestro y el del proveedor) y la recepción confirmada
   producto por producto, aunque llegue en partes, con fotos de evidencia, opcionales, si fue un servicio (no siempre hay
   un antes). Falta que diga si la Universidad pide su propio formato. Sin existencias todavía.
+- **Hecho, falta su visto bueno:** «Equipo y talleres», dentro de Mantenimiento (sección 3 del plan): qué hay en cada taller, si sirve
+  y cuánto ha costado repararlo. Se adelantó a Extracurriculares por las quejas de la infraestructura. El equipo está por reparar
+  mientras tenga una falla abierta. El inventario oficial (qué hay y quién es el responsable) es de **Activo Fijo**: aquí no se duplica.
+  Falta que diga si ellos lo llevan en un sistema de la Universidad o lo llevarían en este.
 - **Por acordar:** protección de datos personales, que le van a pedir (propuesta en la sección 11 del plan). La Universidad sí tiene
   aviso de privacidad publicado; falta saber si sigue vigente y si alcanza para este sistema.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
@@ -69,8 +73,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - La idea de **Dolibarr**: módulos que el administrador enciende y apaga, y permisos por grupo y por persona. Módulos arriba.
 - No clonar el sistema de constancias: este crece a partir de él, pero es otro.
 - «Un sistema muy similar a Dolibarr, pero con mi toque, mi estilo y académico»: ERP, CRM, SIS, LMS y BI, siempre como módulos. Dirige
-  la FIME, de 100 trabajadores: quiere que les facilite la vida a ellos, a los docentes, a la dirección y a los externos, y que se note. Calificaciones, servicio social, prácticas, tutorías y el horario
-  del alumno **se quedan en la UAdeC**.
+  la FIME, de 100 trabajadores: quiere que les facilite la vida a ellos, a los docentes, a la dirección y a los externos, y que se note.
+  Quiere un sistema integral: la mejor administración de los cursos, las materias y todo lo que la Universidad no haga ya.
+  Calificaciones, servicio social, prácticas, tutorías y el horario del alumno **se quedan en la UAdeC**.
 - **Ciberseguridad** y robustez en todo: Semgrep y lo nuevo que sirva.
 - Está en desarrollo, sin usuarios reales: no hace falta cuidar compatibilidad con versiones anteriores.
 - Al final lo instala otra persona en **Hostinger**. Railway es solo para enseñarlo.

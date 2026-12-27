@@ -71,11 +71,14 @@ MODULOS = (
     Modulo(
         clave="mantenimiento",
         nombre="Mantenimiento",
-        descripcion="Fallas de las instalaciones: reportarlas, atenderlas y seguirlas.",
+        descripcion="Las fallas, de que se reportan a que se terminan, y el equipo.",
         rutas=("/api/mantenimiento",),
         permisos=(
             ("usa_mantenimiento", "Entrar: reportar fallas y seguir las suyas"),
-            ("mantenimiento", "Atender: ver y mover las fallas de todos"),
+            (
+                "mantenimiento",
+                "Atender: ver y mover las fallas de todos, y llevar el equipo",
+            ),
         ),
         de_fabrica=True,
     ),
