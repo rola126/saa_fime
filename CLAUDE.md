@@ -80,11 +80,14 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   Un solo catálogo de lo que se vende y lo que se compra (el mismo de Pagos), proveedores y órdenes de compra con los pasos de
   Dolibarr (por autorizar → autorizada → pedida → recibida), con su hoja en PDF, los números de parte (el nuestro y el del proveedor) y la recepción confirmada
   producto por producto, aunque llegue en partes, con fotos de evidencia, opcionales, si fue un servicio (no siempre hay
-  un antes). Falta que diga si la Universidad pide su propio formato. Sin existencias todavía.
+  un antes). Falta que diga si la Universidad pide su propio formato. Existencias, solo de los insumos (abajo).
 - **Hecho, falta su visto bueno:** la **limpieza** (27 de diciembre de 2026: «que los docentes metan órdenes de limpieza»): «Pedir limpieza», en
   la misma lista que las fallas. Los docentes entran con el grupo «Docentes», que no les da nada más. Falta que diga si la atiende otra persona.
 - **Hecho, falta su visto bueno:** «Rutinas (TPM)» (la persona lo pidió ese día, `/rutinas`, `backend/mantenimiento/rutinas.py`): lo que se limpia
   y se revisa cada tanto, encargado a alguien. Se marca punto por punto; lo que sale mal queda reportado solo, y se mide si se hace a tiempo.
+- **Hecho, falta su visto bueno:** «Insumos» de limpieza y mantenimiento (`/insumos`, `backend/mantenimiento/insumos.py`), que pidió «así como lo hace
+  Dolibarr»: existencias por almacén, movimientos, límite de alerta, lo que viene en camino, reposición que llena la solicitud de compra e
+  inventario físico. Lo que se confirma en Compras entra solo. Falta que diga qué insumos controla y en qué almacenes.
 - **Hecho, falta su visto bueno:** «Equipo y talleres», dentro de Mantenimiento (sección 3 del plan): qué hay en cada taller, si sirve
   y cuánto ha costado repararlo. Se adelantó a Extracurriculares por las quejas de la infraestructura. El equipo está por reparar
   mientras tenga una falla abierta. El inventario oficial (qué hay y quién es el responsable) es de **Activo Fijo**: aquí no se duplica.

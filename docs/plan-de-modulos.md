@@ -213,15 +213,16 @@ motivo.
 **Límites:** el equipo se captura uno por uno, y las materias son texto libre hasta que exista su módulo. El costo se escribe a
 mano: no sale de la orden de compra.
 
-**Lo que falta:** insumos con existencia, entradas, salidas y un aviso cuando quedan pocos.
-
-**Notas técnicas:** los insumos salen del mismo catálogo de Productos y compras (sección 10): cada recepción confirmada
-sería una entrada.
+**Insumos, hecho (27 de diciembre de 2026), falta su visto bueno.** La persona lo pidió «así como lo hace Dolibarr», y de ahí se tomó:
+existencias por almacén, movimientos que no se borran, límite de alerta y cantidad deseada, lo que viene en camino, la reposición que
+propone cuánto pedir y el inventario físico. El catálogo es el de Productos y compras (sección 10), y cada recepción confirmada es una
+entrada. **Se dejó fuera:** el valor de lo que hay, lotes y caducidades, código de barras, convertir solo de caja a pieza, decir qué
+insumos se usaron en cada falla y subirlos desde Excel: se agregan uno por uno.
 
 **Activo Fijo lleva su lista en un sistema de la Universidad** (lo confirmó ese día): aquí no va el responsable de cada equipo.
 
-**Por confirmar:** qué columnas trae esa lista, para subirla de una vez; qué insumos se controlan y dónde se
-guardan.
+**Por confirmar:** qué columnas trae esa lista, para subirla de una vez; qué insumos se controlan, en qué almacenes, y si alguien más que
+quien atiende mantenimiento los entrega.
 
 ## 4. Materias y horarios
 
@@ -370,7 +371,7 @@ antes de que llegue lleva su motivo. La factura y el pago no se borran: se anula
 (`backend/pagos/entradas_y_salidas.py`): qué falta autorizar, qué entró, qué salió y qué no cuadra. Solo se consulta y lleva su permiso aparte
 (`ve_cuentas`): quien autoriza no valida ni concilia, y no ve qué alumno pagó en esos totales.
 
-**Se dejó fuera, por ahora:** preguntarle al SAT sin una persona, comprobar que el papel que se sube sea de esa factura, el comprobante de vigencia de los complementos de pago, los días de crédito, registrar de una vez un pago que cubre varias facturas (se anota en cada una con la misma clave), existencias (sección 3), comprar una misma cosa pedida en dos órdenes, cambiar una solicitud ya enviada (se
+**Se dejó fuera, por ahora:** preguntarle al SAT sin una persona, comprobar que el papel que se sube sea de esa factura, el comprobante de vigencia de los complementos de pago, los días de crédito, registrar de una vez un pago que cubre varias facturas (se anota en cada una con la misma clave), existencias de lo que no es insumo (sección 3), comprar una misma cosa pedida en dos órdenes, cambiar una solicitud ya enviada (se
 cierra y se hace otra) y avisarle por correo a quien pidió.
 
 **Por confirmar:** a qué RFC tienen que venir las facturas, para no aceptar la de otro; si la Universidad pide su propio formato o folio; si hay cosas con IVA y sin IVA en una misma orden.

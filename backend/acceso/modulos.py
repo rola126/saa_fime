@@ -71,7 +71,7 @@ MODULOS = (
     Modulo(
         clave="mantenimiento",
         nombre="Mantenimiento",
-        descripcion="Fallas, limpieza, rutinas (TPM) y el equipo de los talleres.",
+        descripcion="Fallas, limpieza, rutinas (TPM), equipo de talleres e insumos.",
         rutas=("/api/mantenimiento",),
         permisos=(
             (
@@ -80,7 +80,7 @@ MODULOS = (
             ),
             (
                 "mantenimiento",
-                "Atender: ver y mover lo que piden todos, y llevar el equipo",
+                "Atender: lo que piden todos, las rutinas, el equipo y los insumos",
             ),
         ),
         de_fabrica=True,

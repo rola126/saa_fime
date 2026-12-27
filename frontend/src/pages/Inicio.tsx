@@ -7,6 +7,7 @@ import type {
   Evento,
   Falla,
   FichaDePago,
+  Insumo,
   OrdenDeCompra,
   Pagina,
   PeticionDeDatos,
@@ -20,7 +21,7 @@ import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import { Tendencia } from '../components/administracion/Graficas'
 import { Interruptor } from '../components/Circuito'
-import { manejaCompras, usa } from '../modulos'
+import { atiendeMantenimiento, manejaCompras, usa } from '../modulos'
 import { diasDesde, haceCuanto, hoyEnTexto } from '../utils/fecha'
 
 const CADA_MINUTO = 60_000
@@ -87,6 +88,7 @@ export default function Inicio() {
   const pagos = usa(perfil, 'pagos')
   const compras = usa(perfil, 'compras')
   const compra = perfil !== null && manejaCompras(perfil)
+  const atiende = perfil !== null && atiendeMantenimiento(perfil)
   const rastrea = perfil?.es_admin || perfil?.permisos?.confirma_pagos
   const veReportes = tramites && (perfil?.es_admin || perfil?.permisos?.ve_reportes)
   const emite = tramites && perfil?.permisos?.emite !== false
@@ -103,14 +105,17 @@ export default function Inicio() {
     CADA_MINUTO,
   )
   const equipo = useDatos<Pagina<Equipo>>(
-    mantenimiento && (perfil?.es_admin || perfil?.permisos?.mantenimiento)
-      ? '/mantenimiento/equipos/?estado=por_reparar'
-      : null,
+    mantenimiento && atiende ? '/mantenimiento/equipos/?estado=por_reparar' : null,
     ERROR,
     CADA_MINUTO,
   )
   const rutinas = useDatos<Pagina<Rutina>>(
     mantenimiento ? '/mantenimiento/rutinas/?estado=tocan' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
+  const insumos = useDatos<Pagina<Insumo>>(
+    mantenimiento && atiende ? '/mantenimiento/insumos/?estado=por_pedir' : null,
     ERROR,
     CADA_MINUTO,
   )
@@ -165,6 +170,7 @@ export default function Inicio() {
     cobrar,
     fallas,
     rutinas,
+    insumos,
     fichas,
     solicitudes,
     peticiones,
@@ -251,6 +257,15 @@ export default function Inicio() {
             valor={rutinas.datos.count}
             texto="Rutinas por hacer"
             nota="Limpiar y revisar, para que no falle"
+            atencion
+          />
+        )}
+        {insumos.datos && insumos.datos.count > 0 && (
+          <Ramal
+            a="/insumos?estado=por_pedir"
+            valor={insumos.datos.count}
+            texto="Insumos por pedir"
+            nota="Quedan pocos"
             atencion
           />
         )}

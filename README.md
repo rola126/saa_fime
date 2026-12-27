@@ -6,7 +6,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Trámites**: constancias y otros documentos **100 % digitales** (PDF sin firma ni impresión) que cualquiera
   puede verificar en un portal público, con control de pago (pagado / no pagado / beca) y sincronización con la
   web de la FIME.
-- **Mantenimiento**: fallas de las instalaciones y la limpieza que se pide, hasta que se terminan, las rutinas para que no fallen (TPM) y el equipo de cada taller.
+- **Mantenimiento**: fallas de las instalaciones y la limpieza que se pide, hasta que se terminan, las rutinas para que no fallen (TPM), el equipo de cada taller y los insumos.
 - **Pagos**: fichas de pago, validar que se pagaron y conciliarlas con el banco.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos.
 - **Materias y horarios**: las materias de cada plan, los grupos del semestre y quién da cada una (el horario, después).
@@ -29,7 +29,7 @@ docentes, insumos, cursos y badges. Cada parte llegará como un módulo; **todav
 ```
 backend/    API REST (Django + Django REST Framework + JWT)
   constancias/     Trámites, personas y configuración
-  mantenimiento/   Fallas y su seguimiento, y el equipo de los talleres
+  mantenimiento/   Fallas, limpieza, rutinas, equipo de los talleres e insumos
   pagos/           Fichas de pago, validarlas, conciliarlas y los precios
   solicitudes/     La página de los alumnos y lo que piden en ella
   compras/         Órdenes de compra, proveedores y el catálogo completo
@@ -470,6 +470,13 @@ y no se repite mientras no se arregle. La siguiente se cuenta desde el día en q
 Quien no atiende solo ve las suyas. Por lugar sale cuántas van atrasadas y qué tanto se hicieron a tiempo en 30 días. Una rutina no se
 borra: se pausa. Las de un equipo de baja dejan de tocar.
 
+**Insumos**, como las existencias de Dolibarr (solo quien atiende). Un insumo es un producto del catálogo de Compras con su unidad, su
+almacén, el límite para avisar y cuánto debe haber. **Lo que hay es la suma de sus movimientos**, por almacén: entró, salió (con para qué
+o quién se lo llevó), se cambió de almacén o se contó. No se borran: se corrigen contando. No sale más de lo que hay. Lo que se confirma en
+Compras entra solo, y si esa entrega se deshace, sale; si se compró en otra unidad (por caja), no se suma y queda anotado para hacerlo a
+mano. Al llegar al límite, contando lo que ya se pidió y viene en camino, avisa en Inicio y propone cuánto pedir; con «Pedir lo que falta»
+sale la solicitud de compra ya llena. «Hacer inventario» es el conteo de todo un almacén.
+
 ### Pagos
 
 Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siempre valida una persona**:
@@ -818,6 +825,9 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/mantenimiento/rutinas/`, `GET/PATCH …/{id}/` | Rutinas: listar (`estado`: `tocan` o `pausadas`, `lugar`, `q`) y ver las que le tocan; programarlas y cambiarlas, **quien atiende mantenimiento** |
 | `POST /api/mantenimiento/rutinas/{id}/hacer/` | Quedó hecha: `toca` (el día que veía), `mal` (`punto`, `falla`, `urgente`) y `nota`. Contesta cuáles se reportaron |
 | `GET /api/mantenimiento/rutinas/resumen/`, `GET …/personas/` | **Quien atiende mantenimiento**: cómo va cada lugar, y a quién se le puede encargar |
+| `GET/POST /api/mantenimiento/insumos/`, `GET/PATCH …/{id}/` | **Quien atiende mantenimiento**: listar (`estado`: `por_pedir` o `sin_uso`, `tipo`, `almacen`, `q`), agregar y cambiar |
+| `POST /api/mantenimiento/insumos/{id}/mover/` | **Quien atiende mantenimiento**: `tipo` (`entrada`, `salida`, `traslado` o `conteo`), `cantidad`, `almacen`, `destino` y `nota` |
+| `GET/POST /api/mantenimiento/insumos/inventario/`, `GET …/resumen/` | **Quien atiende mantenimiento**: lo que hay en un `almacen` y lo que se contó (`contados`); los almacenes y lo que conviene pedir |
 | `GET/POST /api/mantenimiento/equipos/`, `GET/PATCH …/{id}/`, `GET …/resumen/` | Equipo de los talleres: listar (`q`, `lugar`, `estado`: `sirve`, `por_reparar` o `baja`) y ver; agregarlo (`falla`: lo que tiene, si no sirve), cambiarlo y el resumen por taller, **quien atiende mantenimiento** |
 | `POST /api/mantenimiento/equipos/{id}/baja/`, `…/alta/` | **Quien atiende mantenimiento**: darlo de baja con su `motivo` y volver a usarlo |
 | `GET/POST /api/horarios/materias/`, `PATCH/DELETE …/{id}/` | Las materias de un `plan`. Cambiarlas, como todo lo de este módulo, **quien arma horarios** |

@@ -2,7 +2,7 @@
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
@@ -12,14 +12,18 @@ from rest_framework.response import Response
 from constancias.gestion import busca_nombre
 from constancias.models import permisos_de
 
-from . import rutinas
-from .models import Avance, Equipo, Rutina, Solicitud
+from . import insumos, rutinas
+from .models import Avance, Equipo, Insumo, Movimiento, Rutina, Solicitud
 from .serializers import (
     AtenderSerializer,
     BajaSerializer,
+    ContarSerializer,
     EquipoDetalleSerializer,
     EquipoSerializer,
     HacerSerializer,
+    InsumoDetalleSerializer,
+    InsumoSerializer,
+    MoverSerializer,
     RutinaDetalleSerializer,
     RutinaSerializer,
     SolicitudDetalleSerializer,
@@ -286,3 +290,92 @@ class RutinaViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
             if permisos_de(u).usa_mantenimiento
         ]
         return Response(sorted(personas, key=lambda p: p["nombre"].casefold()))
+
+
+class InsumoViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
+    """Lo que hay en los almacenes; es de quien atiende mantenimiento."""
+
+    lookup_value_regex = r"\d+"
+    http_method_names = ["get", "post", "patch", "head", "options"]
+    permission_classes = [AtiendeMantenimiento]
+
+    def get_serializer_class(self):
+        """La lista no carga los movimientos."""
+        if self.action in ("list", "create"):
+            return InsumoSerializer
+        return InsumoDetalleSerializer
+
+    def get_queryset(self):
+        """Todos; en la lista, lo que se busca."""
+        qs = Insumo.objects.con_existencias()
+        if self.action != "list":
+            return qs
+        params = self.request.query_params
+        if params.get("estado") == "por_pedir":
+            qs = Insumo.objects.por_pedir()
+        else:
+            qs = qs.filter(activo=params.get("estado") != "sin_uso")
+        if tipo := params.get("tipo", ""):
+            qs = qs.filter(tipo=tipo)
+        if almacen := params.get("almacen", ""):
+            qs = self._del_almacen(qs, almacen)
+        if texto := params.get("q", "").strip()[:60]:
+            qs = qs.filter(
+                busca_nombre("producto__nombre", texto)
+                | Q(producto__numero__icontains=texto)
+            )
+        return qs
+
+    @staticmethod
+    def _del_almacen(qs, almacen):
+        """Los que entran ahí, y los que alguna vez se llevaron."""
+        otros = Movimiento.objects.filter(almacen=almacen).values("insumo")
+        return qs.filter(Q(almacen=almacen) | Q(pk__in=otros))
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        """Contesta ya con lo que hay."""
+        serializer.instance = self.get_queryset().get(pk=serializer.save().pk)
+
+    @action(detail=True, methods=["post"])
+    def mover(self, request, pk=None):
+        """Entró, salió, se cambió de almacén o se contó."""
+        entrada = MoverSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        insumos.mover(self.get_object(), request.user, **entrada.validated_data)
+        return Response(self.get_serializer(self.get_object()).data)
+
+    @action(detail=False, methods=["get", "post"])
+    def inventario(self, request):
+        """Lo que hay en un almacén según el sistema, y lo que se contó de verdad."""
+        if request.method == "POST":
+            entrada = ContarSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            n = insumos.contar(request.user, **entrada.validated_data)
+            almacen = entrada.validated_data["almacen"]
+            return Response({"contados": n, "nombre": almacen})
+        almacen = request.query_params.get("almacen", "")
+        suyos = self._del_almacen(Insumo.objects.filter(activo=True), almacen)
+        aqui = Sum("movimientos__cantidad", filter=Q(movimientos__almacen=almacen))
+        lista = suyos.annotate(aqui=aqui).values_list(
+            "pk", "producto__nombre", "unidad", "aqui"
+        )
+        campos = ("id", "nombre", "unidad", "hay")
+        return Response(
+            [dict(zip(campos, [*i[:3], str(i[3] or 0)], strict=True)) for i in lista]
+        )
+
+    @action(detail=False)
+    def resumen(self, request):
+        """Los almacenes que hay y todo lo que conviene pedir."""
+        almacenes = Insumo.objects.values_list("almacen", flat=True)
+        otros = Movimiento.objects.values_list("almacen", flat=True)
+        pedir = InsumoSerializer(
+            Insumo.objects.por_pedir(), many=True, context=self.get_serializer_context()
+        )
+        return Response(
+            {
+                "almacenes": sorted({*almacenes, *otros}, key=str.casefold),
+                "por_pedir": pedir.data,
+            }
+        )

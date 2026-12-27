@@ -121,6 +121,23 @@ export const GUIAS: Record<string, Guia> = {
     ],
     saber: ['El inventario oficial y sus responsables los sigue llevando Activo Fijo.'],
   },
+  '/insumos': {
+    para: 'Saber cuánto hay de lo que se gasta en limpieza y mantenimiento, quién se lo llevó y qué falta pedir. Trabaja como Dolibarr.',
+    pasos: [
+      '«Agregar insumo»: qué es, en qué unidad se gasta, en qué almacén está, cuánto hay hoy, con cuánto avisar y cuánto debe haber.',
+      'Cuando alguien se lleve algo, ábrelo y anota cuánto y para qué. Ahí mismo se anota lo que entró sin pasar por Compras o lo que se cambió de almacén.',
+      'Al llegar al límite sale en tu Inicio y arriba de la lista. «Pedir lo que falta» llena la solicitud de compra con lo que conviene pedir de cada uno: revísala y mándala.',
+      'Cuando se confirma en Compras que llegó, entra solo a su almacén.',
+      '«Hacer inventario»: cuenta lo que hay de verdad en un almacén y escríbelo. Queda lo contado y cuánto faltaba o sobraba.',
+    ],
+    saber: [
+      'Solo lo ve quien atiende mantenimiento.',
+      'Lo que ya se pidió cuenta como «en camino», para no pedirlo dos veces.',
+      'Si se compra por caja y se gasta por pieza, no se suma solo: al llegar sale en sus movimientos para que anotes cuántas son.',
+      'Un movimiento no se borra. Si te equivocaste, usa «Se contó y se corrige».',
+      'Es la misma lista de Productos y servicios de Compras: el nombre se cambia allá.',
+    ],
+  },
   '/pagos': {
     para: 'Hacer las fichas con las que se paga y validar que ya se pagaron.',
     pasos: [
@@ -464,7 +481,7 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
   },
   {
     quien: 'Mantenimiento e intendencia',
-    hace: 'Atienden las fallas y la limpieza que se pide, programan las rutinas y llevan el equipo de los talleres.',
+    hace: 'Atienden las fallas y la limpieza que se pide, programan las rutinas y llevan el equipo de los talleres y los insumos.',
     permisos: 'Mantenimiento: entrar y atender. Ya viene en el grupo «Mantenimiento».',
   },
   {

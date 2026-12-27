@@ -643,6 +643,53 @@ export interface RutinasPorLugar {
   a_tiempo: number | null
 }
 
+/** Algo que se gasta; las cantidades llegan como texto. */
+export interface Insumo {
+  id: number
+  nombre: string
+  tipo: 'limpieza' | 'mantenimiento'
+  unidad: string
+  /** A dónde entra lo que se compra. */
+  almacen: string
+  /** Avisar cuando queden. */
+  minimo: string
+  /** Cuánto debe haber. */
+  deseado: string
+  activo: boolean
+  hay: string
+  por_llegar: string
+  /** Lo que conviene pedir. */
+  falta: string
+}
+
+export const TIPO_DE_MOVIMIENTO = {
+  salida: 'Salió',
+  entrada: 'Entró',
+  traslado: 'Se cambió de almacén',
+  conteo: 'Se contó',
+}
+
+export interface InsumoDetalle extends Insumo {
+  almacenes: { almacen: string; hay: string }[]
+  /** Lo que salió en los últimos 30 días. */
+  usado: string
+  movimientos: {
+    id: number
+    tipo: keyof typeof TIPO_DE_MOVIMIENTO
+    /** Con signo. */
+    cantidad: string
+    almacen: string
+    nota: string
+    usuario: string
+    fecha: string
+  }[]
+}
+
+export interface ResumenInsumos {
+  almacenes: string[]
+  por_pedir: Insumo[]
+}
+
 export interface Equipo {
   id: number
   nombre: string

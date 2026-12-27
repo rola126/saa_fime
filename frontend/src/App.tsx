@@ -25,6 +25,7 @@ import Adeudos from './pages/Adeudos'
 import HistorialPagos from './pages/HistorialPagos'
 import Inicio from './pages/Inicio'
 import Lista from './pages/Lista'
+import Insumos from './pages/Insumos'
 import Login from './pages/Login'
 import Docentes from './pages/Docentes'
 import EntradasYSalidas from './pages/EntradasYSalidas'
@@ -65,6 +66,7 @@ export default function App() {
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="rutinas/:id?" element={<Rutinas />} />
             <Route path="equipos/:id?" element={<Equipos />} />
+            <Route path="insumos/:id?" element={<Insumos />} />
             <Route path="grupos/:id?" element={<GruposEscolares />} />
             <Route path="docentes" element={<Docentes />} />
             <Route path="materias" element={<Materias />} />

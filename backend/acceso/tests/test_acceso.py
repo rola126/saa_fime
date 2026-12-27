@@ -207,9 +207,9 @@ class BitacoraTest(ConUsuarios):
     def test_un_modulo_nuevo_queda_anotado_aunque_nadie_le_ponga_nombre(self):
         falla = {"titulo": "Foco", "lugar": "A1", "categoria": "electrico"}
         with mock.patch("acceso.bitacora.ACCIONES", {}):
-            self.como(self.sec).post("/api/mantenimiento/", falla, format="json")
+            r = self.como(self.sec).post("/api/mantenimiento/", falla, format="json")
         e = Evento.objects.get()
-        self.assertEqual((e.accion, e.objeto), ("POST solicitud-list", "M-0001"))
+        self.assertEqual((e.accion, e.objeto), ("POST solicitud-list", r.data["folio"]))
 
     def test_solo_la_ve_el_administrador_y_se_puede_buscar(self):
         self.entrar(clave="mala")

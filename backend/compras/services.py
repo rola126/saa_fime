@@ -12,6 +12,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.serializers import ValidationError
 
 from constancias.models import permisos_de
+from mantenimiento import insumos
 from pagos.models import Concepto, Tercero
 
 from . import cfdi, conciliacion
@@ -53,10 +54,13 @@ def _proveedor(nombre: str) -> Tercero:
     return proveedor
 
 
-def _producto(nombre: str, unidad: str, numero: str) -> Concepto:
+def producto_para_comprar(
+    nombre: str, unidad: str, numero: str = "", campo: str = "renglones"
+) -> Concepto:
     """El de ese nombre; se agrega al catálogo la primera vez, solo para comprar.
 
-    ``numero`` es el nuestro: si ya tenía, se queda el del catálogo.
+    ``numero`` es el nuestro: si ya tenía, se queda el del catálogo. ``campo`` es en
+    cuál se escribió, para que el error salga ahí.
     """
     iguales = Concepto.objects.filter(nombre__iexact=nombre)
     producto = iguales.order_by("-se_compra", "id").first()
@@ -67,11 +71,11 @@ def _producto(nombre: str, unidad: str, numero: str) -> Concepto:
             f"«{producto}» no está marcado para comprar. El administrador lo cambia en "
             "Productos y servicios."
         )
-        raise ValidationError({"renglones": msg})
+        raise ValidationError({campo: msg})
     if numero and not producto.numero:
         if otro := Concepto.objects.filter(numero__iexact=numero).first():
             msg = f"El número de parte {numero} ya es de «{otro}»."
-            raise ValidationError({"renglones": msg})
+            raise ValidationError({campo: msg})
         producto.numero = numero
     producto.save()
     return producto
@@ -150,7 +154,7 @@ def guardar(
     orden.save()
     _comprobar_pedidos(renglones)
     for r in renglones:
-        producto = _producto(r["nombre"], r["unidad"], r["numero"])
+        producto = producto_para_comprar(r["nombre"], r["unidad"], r["numero"])
         datos = {**r, "numero": producto.numero}
         Renglon.objects.create(orden=orden, producto=producto, **datos)
     return orden
@@ -244,11 +248,12 @@ def recibir(
         orden=orden, fecha=fecha, remision=remision, notas=notas, recibio=usuario
     )
     Foto.objects.bulk_create(Foto(recepcion=recepcion, archivo=f) for f in fotos)
-    Recibido.objects.bulk_create(
+    recibidos = Recibido.objects.bulk_create(
         Recibido(recepcion=recepcion, renglon=r, cantidad=llego[r.pk])
         for r in falta
         if r.pk in llego
     )
+    insumos.de_una_compra(recibidos, usuario)
     if completa or cerrar:
         orden.recibida = fecha
         orden.save()

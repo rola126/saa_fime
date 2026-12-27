@@ -21,6 +21,7 @@ const admin = (p: Perfil) => p.es_admin
 /** Ve las órdenes y lo que piden todos; quien solo pide, lo suyo. */
 export const manejaCompras = (p: Perfil) =>
   p.es_admin || p.permisos?.maneja_compras || p.permisos?.autoriza_compras
+export const atiendeMantenimiento = (p: Perfil) => p.es_admin || p.permisos?.mantenimiento
 export const ponePrecios = (p: Perfil) => p.es_admin || p.permisos?.pone_precios
 const configura = (p: Perfil) => p.es_admin || p.permisos?.configura
 
@@ -47,6 +48,7 @@ const AREAS: Area[] = [
       { a: '/mantenimiento', texto: 'Fallas y limpieza' },
       { a: '/rutinas', texto: 'Rutinas (TPM)' },
       { a: '/equipos', texto: 'Equipo y talleres' },
+      { a: '/insumos', texto: 'Insumos', ve: atiendeMantenimiento },
     ],
   },
   {

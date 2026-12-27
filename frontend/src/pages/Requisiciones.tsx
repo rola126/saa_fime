@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
@@ -15,7 +15,7 @@ import { Campo, MarcoDeFormulario } from '../components/administracion/Formulari
 import Panel from '../components/administracion/Panel'
 import { manejaCompras } from '../modulos'
 import { conHora, haceCuanto } from '../utils/fecha'
-import { cantidad } from '../utils/pesos'
+import { cantidad, cuanto } from '../utils/pesos'
 import { sinAcentos } from '../utils/texto'
 
 const FILTROS = [
@@ -48,9 +48,6 @@ const CAMINO: Record<Requerido['situacion'], [texto: string, contactos: Contacto
   recibida: ['Llegó', ['cerrado', 'cerrado', 'cerrado', 'cerrado', 'cerrado']],
   descartada: ['No se va a comprar', ['cerrado', 'fundido', 'apagado', 'apagado', 'apagado']],
 }
-
-const cuanto = (r: { cantidad: string; unidad: string }) =>
-  `${cantidad(r.cantidad)} ${r.unidad}`.trim()
 
 /** Lo que cada área necesita; `/requisiciones/nueva` y `/requisiciones/:id` abren su panel. */
 export default function Requisiciones() {
@@ -175,8 +172,10 @@ function FormRequisicion({ onGuardada, onCancelar }: FormProps) {
     '/compras/productos/',
     'No se pudo cargar la lista de productos.',
   )
-  const [motivo, setMotivo] = useState('')
-  const [renglones, setRenglones] = useState([RENGLON])
+  // Viene de Insumos: ya se sabe qué falta y cuánto.
+  const traidos = (useLocation().state as { faltan?: (typeof RENGLON)[] } | null)?.faltan
+  const [motivo, setMotivo] = useState(traidos ? 'Reponer lo que se acaba en el almacén' : '')
+  const [renglones, setRenglones] = useState(traidos ?? [RENGLON])
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
   const [guardando, setGuardando] = useState(false)
   const seCompran = productos.datos?.filter((p) => p.se_compra)
@@ -442,13 +441,13 @@ function Camino({ de: r, compra }: { de: Requerido; compra: boolean }) {
   return (
     <li>
       <strong>{r.nombre}</strong>
-      <span className="sub">{cuanto(r)}</span>
+      <span className="sub">{cuanto(r.cantidad, r.unidad)}</span>
       <CircuitoCorto contactos={contactos} />
       <span>{incompleto ? 'Se cerró sin que llegara todo' : texto}</span>
       {c && (
         <span className="sub">
           {compra ? <Link to={`/compras/${c.orden}`}>{c.folio}</Link> : c.folio}, {c.proveedor}:{' '}
-          {cuanto(c)} de {c.nombre}
+          {cuanto(c.cantidad, c.unidad)} de {c.nombre}
           {Number(c.recibido) > 0 && `. Llegó ${cantidad(c.recibido)} de ${cantidad(c.cantidad)}`}
         </span>
       )}

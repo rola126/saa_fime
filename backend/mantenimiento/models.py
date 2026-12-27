@@ -1,8 +1,14 @@
-"""El equipo de los talleres, las fallas, lo que se pide de limpieza y su avance."""
+"""El equipo de los talleres, las fallas, la limpieza, las rutinas y los insumos."""
+
+from decimal import Decimal
 
 from django.conf import settings
 from django.db import models
-from django.db.models.functions import Upper
+from django.db.models import Exists, F, OuterRef, Q
+from django.db.models.functions import Coalesce, Upper
+
+from compras.models import Recibido, Renglon, Requerido
+from pagos.models import Concepto
 
 
 class EquipoQuerySet(models.QuerySet):
@@ -205,3 +211,111 @@ class Avance(models.Model):
 
     def __str__(self):
         return f"{self.solicitud_id}: {self.estado}"
+
+
+def _suma(qs) -> Coalesce:
+    """La suma de sus cantidades, para una subconsulta."""
+    suma = qs.order_by().annotate(n=models.Func("cantidad", function="SUM"))
+    return Coalesce(
+        models.Subquery(suma.values("n")),
+        Decimal(0),
+        output_field=models.DecimalField(max_digits=12, decimal_places=2),
+    )
+
+
+class InsumoQuerySet(models.QuerySet):
+    """Cuánto hay, cuánto viene en camino y qué hay que pedir."""
+
+    def con_existencias(self):
+        """``por_llegar``: lo que ya se pidió, tenga o no su orden."""
+        unidad = OuterRef("unidad")
+        misma = Q(unidad__iexact=unidad) | Q(unidad="")
+        producto = OuterRef("producto")
+        vivos = Renglon.objects.filter(orden__cancelada=None)
+        en_orden = vivos.filter(misma, producto=producto, orden__recibida=None)
+        llego = Recibido.objects.filter(
+            Q(renglon__unidad__iexact=unidad) | Q(renglon__unidad=""),
+            renglon__producto=producto,
+            renglon__orden__cancelada=None,
+            renglon__orden__recibida=None,
+        )
+        sin_orden = Requerido.objects.filter(
+            ~Exists(vivos.filter(requerido=OuterRef("pk"))),
+            misma,
+            nombre__iexact=OuterRef("producto__nombre"),
+            motivo="",
+        )
+        return self.select_related("producto").annotate(
+            hay=_suma(Movimiento.objects.filter(insumo=OuterRef("pk"))),
+            por_llegar=_suma(en_orden) - _suma(llego) + _suma(sin_orden),
+        )
+
+    def por_pedir(self):
+        """Ya se llegó al límite, contando lo que viene en camino."""
+        return self.con_existencias().filter(
+            activo=True, minimo__gte=F("hay") + F("por_llegar")
+        )
+
+
+class Insumo(models.Model):
+    """Algo que se gasta. Su nombre es el del catálogo de Compras, que es uno solo."""
+
+    class Tipo(models.TextChoices):
+        """Para qué se usa."""
+
+        LIMPIEZA = "limpieza", "Limpieza"
+        MANTENIMIENTO = "mantenimiento", "Mantenimiento"
+
+    producto = models.OneToOneField(
+        Concepto, on_delete=models.PROTECT, related_name="insumo"
+    )
+    tipo = models.CharField(max_length=13, choices=Tipo.choices)
+    # En la que se gasta: se puede comprar por caja.
+    unidad = models.CharField(max_length=20)
+    almacen = models.CharField("a dónde entra lo que se compra", max_length=120)
+    minimo = models.DecimalField("avisar cuando queden", max_digits=8, decimal_places=2)
+    deseado = models.DecimalField("cuánto debe haber", max_digits=8, decimal_places=2)
+    activo = models.BooleanField(default=True)
+
+    objects = InsumoQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["producto__nombre"]
+
+    def __str__(self):
+        return self.producto.nombre
+
+
+class Movimiento(models.Model):
+    """Lo que entró o salió de un almacén. No se cambia: se corrige con otro."""
+
+    class Tipo(models.TextChoices):
+        """Por qué cambió."""
+
+        ENTRADA = "entrada", "Entró"
+        SALIDA = "salida", "Salió"
+        TRASLADO = "traslado", "Se cambió de almacén"
+        CONTEO = "conteo", "Se contó"
+
+    insumo = models.ForeignKey(
+        Insumo, on_delete=models.PROTECT, related_name="movimientos"
+    )
+    tipo = models.CharField(max_length=8, choices=Tipo.choices)
+    # Con signo: lo que hay es su suma.
+    cantidad = models.DecimalField(max_digits=10, decimal_places=2)
+    almacen = models.CharField(max_length=120)
+    nota = models.CharField(max_length=300, blank=True)
+    # Si entró solo, al confirmar una compra.
+    recibido = models.ForeignKey(
+        Recibido, on_delete=models.CASCADE, null=True, related_name="+"
+    )
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self):
+        return f"{self.cantidad} {self.insumo}"

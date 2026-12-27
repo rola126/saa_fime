@@ -27,7 +27,7 @@ import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
 import { conHora, haceCuanto, soloDia } from '../utils/fecha'
-import { cantidad, pesos } from '../utils/pesos'
+import { cantidad, cuanto, pesos } from '../utils/pesos'
 import { sinAcentos } from '../utils/texto'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
@@ -139,7 +139,7 @@ function pasosDe(o: OrdenDeCompra): Paso[] {
         <>
           {r.recibidos.map((x) => (
             <p key={x.nombre}>
-              {cantidad(x.cantidad)} {x.unidad} de {x.nombre}
+              {cuanto(x.cantidad, x.unidad)} de {x.nombre}
             </p>
           ))}
           {r.notas && <p className="texto-libre">{r.notas}</p>}
@@ -634,7 +634,7 @@ function Orden({ id, onCambio, onCerrar }: OrdenProps) {
                   <li key={r.id}>
                     {r.nombre}
                     <span className="sub">
-                      {cantidad(r.cantidad)} {r.unidad} × {pesos(r.costo)} = {pesos(r.importe)}
+                      {cuanto(r.cantidad, r.unidad)} × {pesos(r.costo)} = {pesos(r.importe)}
                     </span>
                     {r.numero && <span className="sub">N.º nuestro: {r.numero}</span>}
                     {r.numero_proveedor && (

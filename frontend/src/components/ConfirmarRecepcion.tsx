@@ -6,7 +6,7 @@ import type { ErroresDeFormulario } from '../api/errores'
 import { MENSAJE_FOTO_ILEGIBLE, TICKET_LADO_MAX, reducirFoto } from '../api/foto'
 import type { RenglonDeOrden } from '../api/types'
 import { comoCampo } from '../utils/fecha'
-import { cantidad } from '../utils/pesos'
+import { cuanto } from '../utils/pesos'
 import { Campo, Casilla } from './administracion/Formulario'
 
 const MAXIMO_FOTOS = 5 // las mismas que acepta el servidor
@@ -111,7 +111,7 @@ export default function ConfirmarRecepcion({
           <Campo
             key={r.id}
             etiqueta={r.nombre}
-            ayuda={`Se ${r.falta === 1 ? 'espera' : 'esperan'} ${cantidad(String(r.falta))} ${r.unidad}`}
+            ayuda={`Se ${r.falta === 1 ? 'espera' : 'esperan'} ${cuanto(String(r.falta), r.unidad)}`}
           >
             <input
               type="number"
