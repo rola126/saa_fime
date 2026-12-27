@@ -24,7 +24,7 @@ from constancias.serializers import PeriodoSerializer
 from constancias.services import pdf_de
 from privacidad import services as privacidad
 
-from . import adeudos, banco, conciliacion, services
+from . import adeudos, banco, conciliacion, pagados, services
 from .ficha import SIN_CUENTA, cuenta_configurada, generar_ficha
 from .models import (
     Concepto,
@@ -59,6 +59,7 @@ from .serializers import (
     TerceroSerializer,
     UnoDelLoteSerializer,
 )
+from .views_adeudos import del_archivo, en_excel
 
 
 class PonePrecios(IsAuthenticated):
@@ -103,6 +104,13 @@ class ConciliaPagos(IsAuthenticated):
 def _quien(ficha: Ficha) -> str:
     """Quién usó el código de esa ficha, para la bitácora."""
     return f"{ficha.tipo} {ficha.pagador.matricula}".strip()
+
+
+def _anotar_pago(request, pago: Pago) -> None:
+    """De los que se validan juntos, uno por uno: así cada ficha se encuentra."""
+    detalle = f"clave: {pago.clave}; fecha: {pago.fecha}; monto: {pago.monto}"
+    quien = request.user.get_username()
+    anotar(quien, "Validó un pago", pago.ficha, detalle, request)
 
 
 def _pdf_del_recibo(ficha: Ficha, forma: str) -> HttpResponse:
@@ -326,12 +334,27 @@ class FichaViewSet(
                 errores[str(datos.get("ficha"))] = error.detail
                 continue
             conciliacion.ligar(pago)
-            # Uno por uno: así cada ficha se encuentra en la bitácora.
-            detalle = f"clave: {pago.clave}; fecha: {pago.fecha}; monto: {pago.monto}"
-            quien = request.user.get_username()
-            anotar(quien, "Validó un pago", ficha, detalle, request)
+            _anotar_pago(request, pago)
             validadas.append(ficha.pk)
         return Response({"validadas": validadas, "errores": errores})
+
+    @action(detail=False, permission_classes=[ConfirmaPagos])
+    def machote(self, request):
+        """El Excel de los que deben, para ponerles la fecha y el folio de su pago."""
+        return en_excel(pagados.los_que_deben(), "machote_pagos.xlsx")
+
+    @action(
+        detail=False,
+        methods=["post"],
+        permission_classes=[ConfirmaPagos],
+        parser_classes=[MultiPartParser],
+    )
+    def importar(self, request):
+        """Valida a los que ya pagaron por fuera; si algo está mal, a ninguno."""
+        pagos, ya_estaban = del_archivo(request, pagados.importar)
+        for pago in pagos:
+            _anotar_pago(request, pago)
+        return Response({"nuevos": len(pagos), "ya_estaban": ya_estaban})
 
     @action(detail=True, methods=["post"], permission_classes=[ConfirmaPagos])
     def rechazar(self, request, pk=None):

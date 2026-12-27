@@ -8,9 +8,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Cómo quiere seguir** (27 de diciembre de 2026): no está revisando paso por paso. Pidió **avanzar y dejarle un manual** de qué hace
   cada sección y cómo se usa; si algo no le gusta, pide cambios. El manual está en el sistema (`/manual`, textos en
   `frontend/src/manual.ts`): **se actualiza con cada cambio de una pantalla**.
-- **Enero de 2027 es una prueba, no el arranque** (27 de diciembre de 2026): quiere que funcione como está, pero es muy pronto para
-  capacitar gente. Antes de empezarla se saca un respaldo aparte, para poder borrarla después
-  (`docs/despliegue-vps.md`, «Hacer una prueba y luego borrarla»).
+- **Enero de 2027 es una prueba en paralelo, no el arranque** (27 de diciembre de 2026): con pagos de alumnos **de verdad**, al mismo
+  tiempo que se cobra como siempre. Nada de eso se borra. Quiere que funcione como está, pero es muy pronto para capacitar gente. A quien
+  pague por el camino de siempre, caja lo anota con un Excel que ya trae a los que deben (Pagos, `backend/pagos/pagados.py`).
 
 - **Hecho:** el cascarón (inicio, menú por módulos, usuarios, grupos, permisos, bitácora, entrada en dos pasos), Trámites y
   Mantenimiento (fallas).

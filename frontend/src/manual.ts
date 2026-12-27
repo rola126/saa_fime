@@ -105,6 +105,7 @@ export const GUIAS: Record<string, Guia> = {
       'Quien paga avisa desde su celular con el código de la ficha. También puedes anotar su aviso tú, en ventanilla.',
       'Caja abre «Por validar», compara con el ticket o la clave de rastreo y valida. «Validar varios» sirve cuando son muchos.',
       'Si no cuadra, se rechaza con un motivo: el alumno lo lee y avisa otra vez.',
+      'Si pagaron por el camino de siempre, sin avisar aquí: abajo, en «Los que ya pagaron sin avisar aquí», descarga el machote. Ya trae a todos los que deben; ponle la fecha y el folio a quien ya pagó y súbelo.',
       'Guarda ahí el recibo oficial de la Universidad: su número y su PDF. «Sin recibo» dice cuáles faltan.',
     ],
     saber: [

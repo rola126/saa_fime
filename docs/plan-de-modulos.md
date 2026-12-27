@@ -60,7 +60,7 @@ paso 2 propone sobre todo por el folio del ticket o la clave de rastreo, la matr
 | 3 | Depósitos sin identificar o por devolver, y documentos por elaborar | Pendiente |
 
 **Adeudos** (lo pidió la persona el 26 de diciembre de 2026: «eso es lo más importante», para poder arrancar enero – junio 2027; el 27
-aclaró que en enero será una prueba, todavía no definitiva).
+aclaró que en enero será una prueba en paralelo, todavía no definitiva).
 Cada semestre todos los alumnos pagan su cuota interna (400 pesos, que después puede subir) para poder hacer su horario; las quintas
 oportunidades, los exámenes especiales, los reingresos y las bajas se cobran a quien le toca. La secretaria hace el cargo y el
 alumno lo paga. Algunos deben cuotas pasadas: se cargan a mano o en Excel, y a los demás se les dice que ya no deben nada de lo
@@ -88,6 +88,10 @@ y deja la lista y el precio puestos; una persona la revisa y la carga.
 
 **Fichas por carrera** (27 de diciembre de 2026): la cuota se carga sola, pero hacer 1,200 fichas de una en una era la fila de
 enero. Salen juntas en papelitos (`backend/pagos/papelitos.py`, la misma hoja que los códigos), sin repetir la de quien ya la tiene.
+
+**En paralelo** (27 de diciembre de 2026): en enero se prueba con pagos de verdad mientras se sigue cobrando como siempre. Para que las
+dos cuentas digan lo mismo, caja descarga la lista de los que deben, le pone fecha y folio a quien ya pagó por el otro camino y la sube
+(`backend/pagos/pagados.py`). Solo quien valida pagos puede hacerlo.
 
 **Por confirmar:** si a los externos, que no tienen matrícula, también se les permite pagar en parcialidades, y si hay recargo
 por pagar tarde (hoy no).

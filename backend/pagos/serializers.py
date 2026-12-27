@@ -552,12 +552,17 @@ class LoteSerializer(serializers.Serializer):
     )
 
 
-class UnoDelLoteSerializer(serializers.Serializer):
+class DepositadoSerializer(serializers.Serializer):
+    """Con qué folio y qué día se depositó."""
+
+    clave = FolioField()
+    fecha = serializers.DateField(validators=[_no_futura])
+
+
+class UnoDelLoteSerializer(DepositadoSerializer):
     """Se depositó justo lo de la ficha: si no, se valida abriéndola."""
 
     ficha = serializers.PrimaryKeyRelatedField(queryset=Ficha.objects.all())
-    clave = FolioField()
-    fecha = serializers.DateField(validators=[_no_futura])
 
 
 class GuardarReciboSerializer(serializers.Serializer):

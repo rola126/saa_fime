@@ -530,6 +530,9 @@ a quien repite o lleva más semestres que su plan también le toca, una vez por 
    cuánto le falta. Va una ficha a la vez. Si depositó otra cantidad, se le descuenta lo que de verdad pagó.
    El **estado de cuenta** de cada quien, en PDF, dice lo que debe y lo que ha pagado: se abre desde su cuenta, y el alumno desde su
    página. Es informativo y sale con lo de ese día; para algo oficial está la constancia de no adeudo.
+   A quien pagó **por el camino de siempre**, sin ficha ni aviso, caja lo anota en Pagos → «Los que ya pagaron sin avisar aquí»: el
+   machote ya trae a todos los que deben, y a quien pagó se le pone la fecha del depósito y su folio. Al subirlo se le hace su ficha (o
+   se usa la que ya tenía) y queda validada; si un mismo depósito pagó varias cosas, van en una sola. Subirlo otra vez no repite nada.
 5. Lo que no debía se le **quita** (ya no es alumno, pidió su baja o se cargó por error). Lo que sí debe pero se le perdona se
    **condona**, y eso solo lo hace el administrador. Nada se borra: queda quién fue y por qué. Lo pagado o en revisión no se toca.
 
@@ -817,6 +820,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/pagos/fichas/{id}/fotos/`, `GET/DELETE …/fotos/{foto}/` | Foto del ticket del banco (`foto` en base64); no se quita si el pago ya está validado |
 | `POST /api/pagos/fichas/{id}/rechazar/` | **Quien valida pagos**: no acepta el aviso; `motivo`, que lee el alumno |
 | `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien valida pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
+| `GET /api/pagos/fichas/machote/`, `POST …/importar/` | **Quien valida pagos**: el Excel de todo lo que se debe; con la fecha y el folio de quienes ya pagaron, lo sube (`archivo`, 5 MB) y quedan validados. Si un renglón está mal, ninguno |
 | `POST /api/pagos/fichas/varios/` | **Quien valida pagos**: hasta 50 `pagos` (`ficha`, `clave`, `fecha`), por el monto exacto de cada ficha. Devuelve las `validadas` y, por ficha, los `errores` |
 | `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra, y `para` quién; crear y cambiar, `pone_precios` |
 | `GET /api/pagos/cuentas/`, `GET …/{matricula}/`, `GET …/excel/`, `GET …/cuotas/` | Lo que debe cada alumno: `estado` (`deben`, `al_corriente`, `sin_revisar`), `cobro` (ciclo y concepto: quién falta de ese), `q` y `page`; su cuenta completa; la lista en Excel; y el histórico de cuotas en Excel |

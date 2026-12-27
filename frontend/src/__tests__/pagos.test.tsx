@@ -621,6 +621,21 @@ describe('Fichas de pago', () => {
     abrir('/pagos?estado=por_rastrear')
     await screen.findByRole('link', { name: FICHA.alumno.nombre })
     expect(screen.queryByRole('button', { name: 'Validar varios' })).toBeNull()
+    expect(screen.queryByText('Los que ya pagaron sin avisar aquí')).toBeNull()
+  })
+
+  it('caja sube a los que ya pagaron por el camino de siempre', async () => {
+    perfil = { modulos: ['pagos'], permisos: { ...NADA, confirma_pagos: true } }
+    const enviadas = abrir('/pagos', FICHA, (metodo, ruta) =>
+      metodo === 'POST' && ruta.endsWith('/importar/') ? [{ nuevos: 3, ya_estaban: 1 }] : undefined,
+    )
+    fireEvent.click(await screen.findByText('Cargar desde Excel'))
+    fireEvent.change(screen.getByLabelText('Archivo de Excel'), {
+      target: { files: [new File(['x'], 'pagos.xlsx')] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Cargar pagos' }))
+    expect(await screen.findByText('Pagos validados: 3. Ya estaban: 1.')).toBeInTheDocument()
+    expect(enviadas.map((e) => e.ruta)).toEqual(['/pagos/fichas/importar/'])
   })
 
   it('un egresado sale como exalumno, por su matrícula o por su nombre', async () => {

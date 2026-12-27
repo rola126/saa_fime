@@ -72,11 +72,23 @@ class PonePlazo(IsAuthenticated):
         )
 
 
-def _excel(contenido: bytes, nombre: str) -> HttpResponse:
+def en_excel(contenido: bytes, nombre: str) -> HttpResponse:
     """Para descargarlo."""
     respuesta = HttpResponse(contenido, content_type=EXCEL)
     respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
     return respuesta
+
+
+def del_archivo(request, importar):
+    """Lo que da ``importar`` con el Excel que se subió, o qué filas están mal."""
+    archivo = request.FILES.get("archivo")
+    if archivo is None or archivo.size > TAMANO_MAXIMO:
+        msg = "Elige el archivo de Excel (máximo 5 MB)."
+        raise ValidationError({"archivo": [msg]})
+    try:
+        return importar(request.user, archivo.read())
+    except empleados.MachoteInvalidoError as error:
+        raise ValidationError({"archivo": error.errores}) from error
 
 
 def _lista(nombre: str, titulos: dict[str, int], filas) -> HttpResponse:
@@ -93,7 +105,7 @@ def _lista(nombre: str, titulos: dict[str, int], filas) -> HttpResponse:
     salida = io.BytesIO()
     libro.save(salida)
     archivo = f"{nombre.lower()}_{timezone.localdate()}.xlsx"
-    return _excel(salida.getvalue(), archivo)
+    return en_excel(salida.getvalue(), archivo)
 
 
 class CuentaViewSet(
@@ -262,21 +274,14 @@ class AdeudoViewSet(viewsets.GenericViewSet):
     @action(detail=False)
     def machote(self, request):
         """El Excel vacío para llenar."""
-        return _excel(
+        return en_excel(
             empleados.machote("Adeudos", adeudos.COLUMNAS), "machote_adeudos.xlsx"
         )
 
     @action(detail=False, methods=["post"], parser_classes=[MultiPartParser])
     def importar(self, request):
         """Un adeudo por renglón."""
-        archivo = request.FILES.get("archivo")
-        if archivo is None or archivo.size > TAMANO_MAXIMO:
-            msg = "Elige el archivo de Excel (máximo 5 MB)."
-            raise ValidationError({"archivo": [msg]})
-        try:
-            return Response(adeudos.importar(request.user, archivo.read()))
-        except empleados.MachoteInvalidoError as error:
-            raise ValidationError({"archivo": error.errores}) from error
+        return Response(del_archivo(request, adeudos.importar))
 
     @action(detail=True, methods=["post"])
     def cancelar(self, request, pk=None):

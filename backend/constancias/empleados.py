@@ -22,6 +22,7 @@ from .padron import (
     _texto,
 )
 from .pdf import caracteres_no_imprimibles
+from .reportes import _agregar
 
 # (título de la columna, campo, ancho, formato de Excel)
 # El expediente va como texto para que Excel no le quite los ceros de la izquierda.
@@ -71,8 +72,8 @@ def tabla(contenido: bytes, columnas, opcionales=()) -> tuple[list, int, dict]:
     raise MachoteInvalidoError([msg])
 
 
-def machote(nombre: str = "Empleados", columnas=COLUMNAS) -> bytes:
-    """El Excel vacío, con sus columnas, listo para llenar."""
+def machote(nombre: str = "Empleados", columnas=COLUMNAS, filas=()) -> bytes:
+    """El Excel con sus columnas, listo para llenar; vacío, o con lo que ya se sabe."""
     libro = openpyxl.Workbook()
     hoja = libro.active
     hoja.title = nombre
@@ -81,6 +82,8 @@ def machote(nombre: str = "Empleados", columnas=COLUMNAS) -> bytes:
         columna = hoja.column_dimensions[get_column_letter(numero)]
         columna.width = ancho
         columna.number_format = formato
+    for fila in filas:
+        _agregar(hoja, fila)
     hoja.freeze_panes = "A2"
     salida = io.BytesIO()
     libro.save(salida)

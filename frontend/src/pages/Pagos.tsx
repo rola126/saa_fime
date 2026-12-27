@@ -16,6 +16,7 @@ import type {
 } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
+import CargarExcel from '../components/CargarExcel'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
 import type { Contacto, Paso } from '../components/Circuito'
 import DocumentoDePago from '../components/DocumentoDePago'
@@ -317,6 +318,26 @@ export default function Pagos() {
             </div>
           )}
           <Paginacion pagina={pagina} total={datos.count} onCambio={setPagina} />
+        </>
+      )}
+      {confirma && (
+        <>
+          <h2>Los que ya pagaron sin avisar aquí</h2>
+          <CargarExcel<{ nuevos: number; ya_estaban: number }>
+            que="pagos"
+            ruta="/pagos/fichas/"
+            onCargado={({ nuevos, ya_estaban }) => {
+              avisar(
+                `Pagos validados: ${nuevos}.${ya_estaban ? ` Ya estaban: ${ya_estaban}.` : ''}`,
+              )
+              recargar()
+            }}
+          >
+            El machote ya trae a todos los que deben. A quien ya pagó ponle la fecha del depósito y
+            el folio de su ticket o su clave de rastreo; a los demás déjalos como están. Al subirlo
+            quedan validados y dejan de deber. Si un renglón está mal, no se guarda ninguno y te
+            dice cuál; si lo subes otra vez, nada se repite.
+          </CargarExcel>
         </>
       )}
       {id === 'nueva' && (

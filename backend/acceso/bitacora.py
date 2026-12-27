@@ -33,6 +33,7 @@ ACCIONES = {
     ("ficha-documento", "POST"): "Eligió el documento de una ficha",
     ("ficha-confirmar", "POST"): "Validó un pago",
     ("ficha-rechazar", "POST"): "Rechazó el aviso de un pago",
+    ("ficha-machote", "GET"): "Descargó la lista de los que deben, para anotar pagos",
     ("ficha-anular", "POST"): "Anuló la validación de un pago",
     ("ficha-recibo", "POST"): "Guardó el recibo oficial de un pago",
     ("ficha-recibo", "DELETE"): "Quitó el recibo oficial de un pago",
@@ -137,6 +138,7 @@ SIN_ANOTAR = {
     "adeudo-fichas",
     "admin:logout",
     "ficha-varios",
+    "ficha-importar",
     "portal-codigo",
     "portal-entrar",
     "portal-contrasena",
@@ -144,7 +146,7 @@ SIN_ANOTAR = {
     "solicitud-alumno-hojas",
 }
 # Sacan muchos datos de una vez.
-LECTURAS = {"reporte-excel", "cuenta-excel", "cuenta-cuotas"}
+LECTURAS = {"reporte-excel", "cuenta-excel", "cuenta-cuotas", "ficha-machote"}
 # Abren los datos de una persona: queda quién los vio.
 # shortcut: las listas y las búsquedas también traen nombres y no se anotan; hacerlo si
 # lo pide el documento de seguridad.

@@ -161,17 +161,17 @@ docker compose up -d --wait
 La base se hace de nuevo a propósito: si el sistema se actualizó después del respaldo, encima de la que ya existe quedarían tablas
 de más y no arrancaría.
 
-### Hacer una prueba y luego borrarla
+### Usarlo en paralelo con lo de siempre
 
-En la prueba la cuota se carga a **todos** los activos. Si después no se borra, quien no la haya pagado en el sistema la seguirá
-debiendo el ciclo que sigue, y no podrá pedir otros servicios. Por eso, antes de empezar:
+En enero de 2027 el sistema se prueba al mismo tiempo que se cobra como siempre, con pagos de verdad: lo que se haga **no se borra**.
+La cuota se carga a **todos** los activos, así que también hay que anotar a quien pague por el otro camino; si no, la seguirá debiendo
+el ciclo que sigue y no podrá pedir otros servicios. Caja lo hace en Pagos → «Los que ya pagaron sin avisar aquí».
+
+Antes de empezar, un respaldo aparte, por si algo sale mal en los primeros días (en `respaldo` se borran los de más de 14 días):
 
 ```bash
 sh docker/respaldar.sh ~/antes-de-la-prueba
 ```
-
-Va en otra carpeta porque en `respaldo` se borran los de más de 14 días. Al terminar, ese respaldo se restaura como arriba. Se pierde
-todo lo que se hizo desde entonces: si en la prueba hubo pagos de verdad, no se borra.
 
 ## Pasar los datos del sistema de constancias
 
