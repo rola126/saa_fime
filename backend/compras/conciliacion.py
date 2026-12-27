@@ -3,7 +3,8 @@
 De la cuenta solo salen pagos, y todo pago lleva su factura, aunque a veces llegue
 después. Por eso una salida solo se concilia con un pago registrado en una orden; si no
 lo hay, eso es lo que falta. Como con los ingresos, el sistema propone y una persona
-confirma.
+confirma. La devolución de un depósito es lo único que no lleva factura, y se liga desde
+el depósito (``pagos.conciliacion.devolver``).
 """
 
 from collections import Counter
@@ -14,8 +15,10 @@ from django.db.models import Max
 from django.utils import timezone
 from rest_framework.serializers import ValidationError
 
+from pagos import conciliacion as lo_que_entra
 from pagos.banco import Movimiento
 from pagos.conciliacion import del_nombre, en, guardar, palabras_de, suma, trae
+from pagos.models import Deposito
 
 from .models import Egreso, Salida
 
@@ -100,6 +103,9 @@ def conciliar(salida: Salida, usuario, *, pago: Egreso) -> None:
 @transaction.atomic
 def deshacer(salida: Salida) -> None:
     """Vuelve a quedar por conciliar; el pago sigue registrado en su orden."""
+    if salida.devuelve:
+        lo_que_entra.deshacer(salida.devuelve)
+        return
     Egreso.objects.filter(salida=salida).update(salida=None)
     Salida.objects.filter(pk=salida.pk).update(conciliado=None, conciliado_por=None)
 
@@ -142,6 +148,9 @@ def estado(desde: date | None = None, hasta: date | None = None) -> dict:
     for s, (pago, porque) in propuestas.items():
         if pago and veces[pago] > 1 and porque != "clave":
             propuestas[s] = (None, "varias")
+    devolver = Deposito.objects.filter(
+        conciliado=None, apartado=Deposito.Apartado.POR_DEVOLVER
+    ).values_list("monto", "fecha")
     return {
         "ultimo": Salida.objects.aggregate(ultimo=Max("fecha"))["ultimo"],
         "banco": suma(salidas),
@@ -155,6 +164,9 @@ def estado(desde: date | None = None, hasta: date | None = None) -> dict:
                 "descripcion": s.descripcion,
                 "propuesta": pago,
                 "porque": porque,
+                "es_devolucion": any(
+                    s.monto == monto and s.fecha >= dia for monto, dia in devolver
+                ),
             }
             for s, (pago, porque) in propuestas.items()
         ],

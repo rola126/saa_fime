@@ -489,10 +489,20 @@ class MovimientoDelBanco(models.Model):
 class Deposito(MovimientoDelBanco):
     """Lo que entró a la cuenta.
 
-    Se concilia con el pago que comprueba o, si no tiene ficha, diciendo qué fue.
+    Se concilia con el pago que comprueba o, si no tiene ficha, diciendo qué fue. Si ya
+    se buscó y no se puede, se aparta; el que se devuelve se cierra con su salida.
     """
+
+    class Apartado(models.TextChoices):
+        """Por qué no se concilia todavía."""
+
+        SIN_IDENTIFICAR = "sin_identificar", "Sin identificar"
+        POR_DEVOLVER = "por_devolver", "Por devolver"
 
     pago = models.OneToOneField(
         Pago, on_delete=models.PROTECT, null=True, related_name="deposito"
     )
     concepto = models.CharField(max_length=200, blank=True)  # qué fue, si no hay pago
+    # Al conciliarlo se vacía; el devuelto lo conserva, con a quién y por qué.
+    apartado = models.CharField(max_length=15, choices=Apartado, blank=True)
+    nota = models.CharField(max_length=300, blank=True)

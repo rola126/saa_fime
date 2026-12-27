@@ -46,6 +46,7 @@ const ESTADO: Estado = {
   },
   no_cuadra: {
     depositos: { pagos: 1, total: '400.00', desde: '2027-01-08' },
+    por_devolver: NADA,
     validados: NADA,
     sin_recibo: { pagos: 6, total: '480.00', desde: '2027-01-05' },
     salidas: NADA,
@@ -105,7 +106,6 @@ it('dice qué falta autorizar, qué entró, qué salió y qué no cuadra', async
 })
 
 it('sin compras ni movimientos del banco, lo dice y no inventa ceros', async () => {
-  const { depositos, validados } = ESTADO.no_cuadra
   const vacio = { ...NADA, por_conciliar: NADA, de_que: [] }
   abrir(
     { ...SECRETARIO, modulos: ['pagos'] },
@@ -113,7 +113,7 @@ it('sin compras ni movimientos del banco, lo dice y no inventa ceros', async () 
       ultimo: null,
       entro: vacio,
       salio: null,
-      no_cuadra: { depositos: { ...depositos, ...NADA }, validados, sin_recibo: NADA },
+      no_cuadra: { depositos: NADA, por_devolver: NADA, validados: NADA, sin_recibo: NADA },
     },
   )
   expect(await screen.findByText(/Todavía no se sube ningún movimiento/)).toBeInTheDocument()

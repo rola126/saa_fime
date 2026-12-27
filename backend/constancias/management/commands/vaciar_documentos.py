@@ -42,13 +42,13 @@ from solicitudes.models import Cuenta, Solicitud
 # De los que dependen a los que protegen: así ningún borrado choca con PROTECT.
 BORRAR = (
     (FotoTicket, "fotos de tickets"),
+    (Salida, "pagos que salieron del banco"),
     (Deposito, "depósitos del banco"),
     (ReciboOficial, "recibos oficiales"),
     (Pago, "pagos validados"),
     (Ficha, "fichas de pago"),
     (Adeudo, "adeudos"),
     (CuentaRevisada, "cuentas revisadas"),
-    (Salida, "pagos que salieron del banco"),
     (Egreso, "pagos a proveedores"),
     (Complemento, "complementos de pago"),
     (Factura, "facturas de proveedores"),

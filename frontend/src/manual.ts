@@ -190,12 +190,17 @@ export const GUIAS: Record<string, Guia> = {
     pasos: [
       'Baja del banco los movimientos en Excel o texto (el PDF no sirve) y súbelos aquí.',
       'En «Lo que entró» el sistema propone de quién es cada depósito. Si es suyo, «Conciliar»; si no, busca de quién es.',
+      'Si ya buscaste y no aparece, en «Buscar de quién es» elige «Ya busqué y no se sabe de quién es». Pasa a «Sin identificar», donde se queda a la vista aunque cambies las fechas.',
+      'Si hay que regresarlo (pagó dos veces, o no era para la Facultad), elige «Hay que devolverlo» y escribe a quién y por qué. Cuando el dinero salga del banco y subas los movimientos, lígalo con su salida.',
       'En «Lo que salió», cada salida se liga con el pago de una orden de compra.',
       '«Solo validados» son los pagos que alguien revisó pero todavía no aparecen en el banco.',
     ],
     saber: [
       'Puedes subir las mismas fechas varias veces: no se repite nada.',
       'Una conciliación equivocada se deshace, y la ficha sigue validada.',
+      'Lo que está sin identificar se sigue comparando solo: si alguien avisa que pagó o le hacen su ficha y coincide, el sistema lo propone ahí.',
+      'Si el depósito trae la matrícula de un alumno que no tiene ficha, te dice quién es para que se la hagan.',
+      'El sistema no mueve dinero: la devolución se hace en el banco. Lo que está por devolver no se le puede acreditar a nadie hasta que digas que ya no se devuelve.',
     ],
   },
   '/corte': {

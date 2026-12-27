@@ -614,6 +614,11 @@ Lo ya validado se concilia solo cuando coinciden día, monto y folio. Lo que sig
 conciliación equivocada se puede deshacer: la ficha sigue validada. Cada pago guarda como evidencia el renglón del banco, el
 archivo, quién lo subió y quién lo concilió.
 
+Un depósito que ya se buscó y no aparece se **aparta** (`Deposito.apartado`): «sin identificar» se ve siempre, sea de la fecha que sea,
+y se sigue comparando con las fichas y avisos que lleguen; «por devolver» dice a quién y por qué, no se le acredita a nadie, y se cierra
+con la salida del banco del mismo monto con la que se regresó (`Salida.devuelve`), lo único que sale sin factura. Si el depósito trae la
+matrícula de un alumno sin ficha por ese monto, dice quién es. Lo devuelto no cuenta como ingreso.
+
 **Lo que salió** se ve ahí mismo, con el módulo de Compras encendido. De la cuenta no sale efectivo: solo pagos, y cada uno lleva
 su factura. Por eso una salida solo se concilia con un pago registrado en la factura de una orden, del mismo monto; si no lo hay,
 dice «Falta su factura» y se queda por conciliar. El pago se propone por su clave o número, por el nombre del proveedor o, si no hay
@@ -882,8 +887,9 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/pagos/adeudos/deshacer/` | **Quien carga adeudos**: quitar a todos lo que se cargó de una vez (`cargado`, la hora que da el resumen) |
 | `GET /api/pagos/alumnos/{matricula}/` | Nombre del alumno, para no hacerle la ficha a otro, y cómo se le cobra (`tipo`: `alumno`, o `exalumno` si egresó o causó baja) |
 | `GET/POST /api/pagos/conciliacion/` | **Quien concilia**: los ingresos del banco contra los pagos entre `desde` y `hasta`, y subir los movimientos (`archivo`, multipart, 5 MB) |
-| `GET /api/pagos/depositos/` | **Quien valida pagos**: los ya conciliados entre `desde` y `hasta` (`page`) |
-| `POST /api/pagos/depositos/{id}/conciliar/`, `…/deshacer/` | **Quien valida pagos**: de qué `ficha` es ese ingreso (y `motivo` si no cuadra) o, si no tiene ficha, `concepto`: qué fue. Si la ficha no estaba validada, la valida. Deshacer no quita la validación |
+| `GET /api/pagos/depositos/` | **Quien concilia**: los ya conciliados entre `desde` y `hasta` (`page`) |
+| `POST /api/pagos/depositos/{id}/conciliar/`, `…/deshacer/` | **Quien concilia**: de qué `ficha` es ese ingreso (y `motivo` si no cuadra) o, si no tiene ficha, `concepto`: qué fue. Si la ficha no estaba validada, la valida. Deshacer no quita la validación |
+| `POST /api/pagos/depositos/{id}/apartar/`, `…/devolver/` | **Quien concilia**: `como` queda (`sin_identificar` o `por_devolver`) y su `nota` (a quién y por qué, si se devuelve); y con qué `salida` del banco se regresó |
 | `GET /api/pagos/corte/` | **Quien valida pagos**: lo cobrado entre `desde` y `hasta` (días de depósito, inclusivos; opcionales): `conciliado` y `validado` aparte, igual en `por_concepto`, en `por_tipo` y en `por_mes` con sus `dias` |
 | `GET /api/pagos/entradas-y-salidas/` | **Quien ve las cuentas** (`ve_cuentas`): lo que dice el banco entre `desde` y `hasta` (opcionales): `entro` por concepto y `salio` por proveedor, cada uno con lo que falta `por_conciliar`; y `no_cuadra`, de cualquier fecha. Con Compras apagado, `salio` va vacío |
 | `GET /api/pagos/terceros/` | Los clientes sin matrícula ya registrados (`q`; los primeros 10) |

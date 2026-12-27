@@ -47,6 +47,7 @@ from .models import (
 from .serializers import (
     AlumnoSerializer,
     AnularSerializer,
+    ApartarSerializer,
     AvisoAlumnoSerializer,
     AvisoPublicoSerializer,
     AvisoSerializer,
@@ -54,6 +55,7 @@ from .serializers import (
     ConciliadoSerializer,
     ConciliarSerializer,
     ConfirmarSerializer,
+    DevolverSerializer,
     DocumentoSerializer,
     EnlaceSerializer,
     FichaSerializer,
@@ -604,6 +606,22 @@ class DepositoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         conciliacion.conciliar(
             self.get_object(), request.user, **entrada.validated_data
         )
+        return Response(self.get_serializer(self.get_object()).data)
+
+    @action(detail=True, methods=["post"])
+    def apartar(self, request, pk=None):
+        """Ya se buscó y no se sabe de quién es, o hay que devolverlo."""
+        entrada = ApartarSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        conciliacion.apartar(self.get_object(), **entrada.validated_data)
+        return Response(self.get_serializer(self.get_object()).data)
+
+    @action(detail=True, methods=["post"])
+    def devolver(self, request, pk=None):
+        """Ya se regresó: con la salida del banco que lo comprueba."""
+        entrada = DevolverSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        conciliacion.devolver(self.get_object(), request.user, **entrada.validated_data)
         return Response(self.get_serializer(self.get_object()).data)
 
     @action(detail=True, methods=["post"])

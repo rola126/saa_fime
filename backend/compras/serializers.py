@@ -420,10 +420,14 @@ class SalidaSerializer(serializers.ModelSerializer):
 
     conciliado_por = serializers.StringRelatedField()
     pago = serializers.SerializerMethodField()
+    # A quién y por qué, si con ella se regresó un depósito.
+    devuelve = serializers.CharField(source="devuelve.nota", default="")
 
     class Meta:
         model = Salida
-        fields = ["id", "fecha", "monto", "descripcion", "pago", "conciliado_por"]
+        fields = [
+            "id", "fecha", "monto", "descripcion", "pago", "devuelve", "conciliado_por",
+        ]  # fmt: skip
 
     def get_pago(self, salida) -> dict | None:
         """Como lo ve el banco: uno solo, aunque pague varias facturas."""

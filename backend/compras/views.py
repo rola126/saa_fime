@@ -470,9 +470,8 @@ class SalidaViewSet(mixins.ListModelMixin, _AccionesDeCompra):
 
     def get_queryset(self):
         """Todas; en la lista, las conciliadas de ese periodo."""
-        qs = Salida.objects.select_related("conciliado_por").prefetch_related(
-            "pagos__orden__proveedor", "pagos__factura"
-        )
+        qs = Salida.objects.select_related("conciliado_por", "devuelve")
+        qs = qs.prefetch_related("pagos__orden__proveedor", "pagos__factura")
         if self.action != "list":
             return qs
         return qs.filter(en(**self._periodo())).exclude(conciliado=None)

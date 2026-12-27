@@ -83,9 +83,17 @@ export default function Salidas({ periodo }: { periodo: Periodo }) {
               deQue="Qué se pagó"
               periodo={periodo}
               cuantos={datos.conciliado.pagos}
-              nombre={(s) => `${s.pago.proveedor}, factura ${s.pago.facturas}`}
-              enlace={(s) => (compra ? `/compras/${s.pago.orden}` : null)}
-              deshecho={() => 'El pago sigue registrado en su orden.'}
+              nombre={(s) =>
+                s.pago
+                  ? `${s.pago.proveedor}, factura ${s.pago.facturas}`
+                  : `Devuelto: ${s.devuelve}`
+              }
+              enlace={(s) => (compra && s.pago ? `/compras/${s.pago.orden}` : null)}
+              deshecho={(s) =>
+                s.pago
+                  ? 'El pago sigue registrado en su orden.'
+                  : 'El depósito vuelve a estar por devolver.'
+              }
               onCambio={recargar}
             />
           )}
@@ -160,6 +168,11 @@ function Salida({ salida: s, pagos, compra, onCambio }: SalidaProps) {
     <tr>
       <Renglon titulo="Salida" de={s} />
       <td data-label="Qué se pagó">
+        {s.es_devolucion && (
+          <span className="sub">
+            Hay un depósito por devolver de este monto: si es ese, lígalos en «Lo que entró».
+          </span>
+        )}
         {pagos.length === 0 && (
           <>
             <strong>Falta su factura.</strong>

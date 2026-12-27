@@ -17,6 +17,8 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework.serializers import ValidationError
 
+from compras.models import Salida
+from constancias.models import Alumno
 from constancias.padron import _sin_acentos
 
 from . import services
@@ -25,6 +27,8 @@ from .models import Deposito, Ficha, MovimientoDelBanco, Pago
 
 TARDANZA = timedelta(days=30)
 FOLIO_MINIMO = 5  # uno más corto sale por casualidad en cualquier renglón
+YA_SE_CONCILIO = "Eso ya se concilió. Vuelve a cargar la página."
+POR_DEVOLVER = Deposito.Apartado.POR_DEVOLVER
 
 
 def guardar(modelo, movimientos: list[Movimiento], archivo: str, usuario) -> int:
@@ -108,11 +112,11 @@ def ligar(pago: Pago) -> None:
     """Si el banco ya trae el depósito de ese pago, con su folio, lo deja conciliado."""
     libres = Deposito.objects.filter(
         conciliado=None, fecha=pago.fecha, monto=pago.monto
-    )
+    ).exclude(apartado=POR_DEVOLVER)
     suyo = next((d for d in libres if trae(d, pago.clave)), None)
     if suyo:
         Deposito.objects.filter(pk=suyo.pk, conciliado=None).update(
-            pago=pago, conciliado=timezone.now()
+            pago=pago, conciliado=timezone.now(), apartado="", nota=""
         )
 
 
@@ -135,7 +139,9 @@ def conciliar(
     deposito = Deposito.objects.select_for_update().get(pk=deposito.pk)
     pago = ficha and ficha.pago
     if deposito.conciliado or (pago and hasattr(pago, "deposito")):
-        msg = "Eso ya se concilió. Vuelve a cargar la página."
+        raise ValidationError({"detail": YA_SE_CONCILIO})
+    if deposito.apartado == POR_DEVOLVER:
+        msg = "Está por devolver: si ya no se devuelve, dilo primero."
         raise ValidationError({"detail": msg})
     if ficha:
         if pago is None:
@@ -155,11 +161,42 @@ def conciliar(
     deposito.concepto = concepto
     deposito.conciliado = timezone.now()
     deposito.conciliado_por = usuario
+    deposito.apartado = deposito.nota = ""
     deposito.save()
 
 
+def apartar(deposito: Deposito, *, como: str, nota: str) -> None:
+    """Ya se buscó y no se sabe de quién es, o hay que regresarlo."""
+    libre = Deposito.objects.filter(pk=deposito.pk, conciliado=None)
+    if not libre.update(apartado=como, nota=nota):
+        raise ValidationError({"detail": YA_SE_CONCILIO})
+
+
+@transaction.atomic
+def devolver(deposito: Deposito, usuario, *, salida: Salida) -> None:
+    """Ya se regresó: lo dice el renglón del banco con el que salió."""
+    deposito = Deposito.objects.select_for_update().get(pk=deposito.pk)
+    salida = Salida.objects.select_for_update().get(pk=salida.pk)
+    if deposito.conciliado or salida.conciliado:
+        raise ValidationError({"detail": YA_SE_CONCILIO})
+    if deposito.apartado != POR_DEVOLVER:
+        raise ValidationError({"detail": "Primero di que hay que devolverlo."})
+    if salida.monto != deposito.monto or salida.fecha < deposito.fecha:
+        msg = "Tiene que ser del mismo monto y haber salido después."
+        raise ValidationError({"detail": msg})
+    salida.devuelve = deposito
+    for renglon in (deposito, salida):
+        renglon.conciliado = timezone.now()
+        renglon.conciliado_por = usuario
+        renglon.save()
+
+
+@transaction.atomic
 def deshacer(deposito: Deposito) -> None:
     """Vuelve a quedar por conciliar. Si era de una ficha, sigue validada."""
+    Salida.objects.filter(devuelve=deposito).update(
+        devuelve=None, conciliado=None, conciliado_por=None
+    )
     Deposito.objects.filter(pk=deposito.pk).update(
         pago=None, concepto="", conciliado=None, conciliado_por=None
     )
@@ -186,18 +223,18 @@ def _de_quien(deposito: Deposito, candidatas: list[dict]) -> tuple:
     dia, monto = deposito.fecha, deposito.monto
     # Lo ya validado solo puede ser este depósito si es del mismo monto.
     posibles = [c for c in candidatas if not c["validado"] or c["monto"] == monto]
-    iguales = [
-        c
-        for c in posibles
-        if c["monto"] == monto and (c["validado"] or c["creada"] <= dia)
-    ]
+    del_monto = [c for c in posibles if c["monto"] == monto]
+    iguales = [c for c in del_monto if c["validado"] or c["creada"] <= dia]
+
+    def de_matricula(cuales: list[dict]) -> list[dict]:
+        return [c for c in cuales if c["matricula"] and c["matricula"] in palabras]
+
     for porque, suyas in (
         ("folio", [c for c in posibles if trae(deposito, c["folio"])]),
         ("referencia", [c for c in posibles if trae(deposito, c["ficha"].referencia)]),
-        (
-            "matricula",
-            [c for c in iguales if c["matricula"] and c["matricula"] in palabras],
-        ),
+        ("matricula", de_matricula(iguales)),
+        # Depositó sin ficha y se la hicieron después.
+        ("matricula", de_matricula(del_monto)),
         ("nombre", [c for c in iguales if c["nombre"] and c["nombre"] <= palabras]),
         ("validado", [c for c in iguales if c["validado"] == dia]),
         # Lo único que queda de un depósito en ventanilla: el monto y los días.
@@ -215,6 +252,30 @@ def _de_quien(deposito: Deposito, candidatas: list[dict]) -> tuple:
         if suyas:
             return None, "varias"
     return None, ""
+
+
+def _alumnos_en(depositos: list[Deposito]) -> dict[int, dict]:
+    """El alumno cuya matrícula trae cada depósito, tenga o no una ficha por pagar."""
+    numeros = {d.pk: {p for p in palabras_de(d) if p.isdecimal()} for d in depositos}
+    hallados = dict(
+        Alumno.objects.filter(matricula__in=set().union(*numeros.values())).values_list(
+            "matricula", "nombre"
+        )
+    )
+    return {
+        pk: {"matricula": suyas[0], "nombre": hallados[suyas[0]]}
+        for pk, trae_estos in numeros.items()
+        if len(suyas := [n for n in trae_estos if n in hallados]) == 1
+    }
+
+
+def _salidas_para(deposito: Deposito, salidas: list[Salida]) -> list[dict]:
+    """Con cuáles pudo devolverse: del mismo monto, ese día o después."""
+    return [
+        {"id": s.pk, "fecha": s.fecha, "descripcion": s.descripcion}
+        for s in salidas
+        if s.monto == deposito.monto and s.fecha >= deposito.fecha
+    ]
 
 
 def suma(consulta) -> dict:
@@ -244,7 +305,13 @@ def estado(desde: date | None = None, hasta: date | None = None) -> dict:
     """Cómo va la conciliación de un periodo, por el día del banco."""
     periodo = en(desde, hasta)
     depositos = Deposito.objects.filter(periodo)
-    libres = list(depositos.filter(conciliado=None))
+    falta = depositos.filter(conciliado=None)
+    # Lo apartado se ve siempre, aunque no sea de esas fechas: si no, se olvida.
+    apartados = Deposito.objects.filter(conciliado=None).exclude(apartado="")
+    devolver_estos = list(apartados.filter(apartado=POR_DEVOLVER))
+    sin_dueno = list(apartados.exclude(apartado=POR_DEVOLVER))
+    # Un sin identificar sigue buscando dueño: su ficha o su aviso pueden llegar luego.
+    libres = [*falta.filter(apartado=""), *sin_dueno]
     sin_banco = (
         Pago.objects.filter(anulado=None, deposito=None)
         .select_related("ficha__alumno", "ficha__tercero")
@@ -254,7 +321,8 @@ def estado(desde: date | None = None, hasta: date | None = None) -> dict:
     candidatas = []
     if libres:
         # Quien paga tarde y no avisa se encuentra; las más viejas, en su ficha.
-        antes, despues = libres[-1].fecha - TARDANZA, libres[0].fecha + TARDANZA
+        dias = [d.fecha for d in libres]
+        antes, despues = min(dias) - TARDANZA, max(dias) + TARDANZA
         por_validar = (
             Ficha.objects.exclude(pagos__in=Pago.objects.filter(anulado=None))
             .filter(Q(avisada__isnull=False) | Q(vence__date__gte=antes))
@@ -272,22 +340,38 @@ def estado(desde: date | None = None, hasta: date | None = None) -> dict:
     for d, (ficha, porque) in propuestas.items():
         if veces[ficha] > 1 and porque in ("validado", "monto"):
             propuestas[d] = (None, "varias")
+    alumnos = _alumnos_en([d for d in libres if not propuestas[d.pk][1]])
+    salidas = list(
+        Salida.objects.filter(
+            conciliado=None, monto__in={d.monto for d in devolver_estos}
+        )
+    )
+
+    def renglon(d: Deposito) -> dict:
+        propuesta, porque = propuestas.get(d.pk, (None, ""))
+        return {
+            "id": d.pk,
+            "fecha": d.fecha,
+            "monto": str(d.monto),
+            "descripcion": d.descripcion,
+            "propuesta": propuesta,
+            "porque": porque,
+            "alumno": alumnos.get(d.pk),
+            "apartado": d.apartado,
+            "nota": d.nota,
+        }
+
     return {
         "ultimo": Deposito.objects.aggregate(ultimo=Max("fecha"))["ultimo"],
         "banco": suma(depositos),
         "conciliado": suma(depositos.exclude(conciliado=None)),
-        "falta": suma(depositos.filter(conciliado=None)),
+        "falta": suma(falta.filter(apartado="")),
+        "apartado": suma(falta.exclude(apartado="")),
         "validado": suma(sin_banco.filter(periodo)),
-        "por_conciliar": [
-            {
-                "id": d.pk,
-                "fecha": d.fecha,
-                "monto": str(d.monto),
-                "descripcion": d.descripcion,
-                "propuesta": propuestas[d.pk][0],
-                "porque": propuestas[d.pk][1],
-            }
-            for d in libres
+        "por_conciliar": [renglon(d) for d in libres if not d.apartado],
+        "sin_identificar": [renglon(d) for d in sin_dueno],
+        "por_devolver": [
+            {**renglon(d), "salidas": _salidas_para(d, salidas)} for d in devolver_estos
         ],
         "fichas": [_de_ficha(c["ficha"], c["pago"]) for c in candidatas],
         "sin_conciliar": [_de_ficha(p.ficha, p) for p in sin_banco.filter(periodo)],

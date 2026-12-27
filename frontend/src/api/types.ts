@@ -1225,6 +1225,7 @@ export interface EntradasYSalidas {
   /** De cualquier fecha. */
   no_cuadra: {
     depositos: Pendiente
+    por_devolver: Pendiente
     validados: Pendiente
     sin_recibo: Pendiente
     salidas?: Pendiente
@@ -1260,6 +1261,18 @@ export interface DepositoLibre extends RenglonDelBanco {
   /** La ficha que parece ser la suya. */
   propuesta: number | null
   porque: 'folio' | 'referencia' | 'matricula' | 'nombre' | 'validado' | 'monto' | 'varias' | ''
+  /** El de la matrícula que trae el depósito, si no hay ficha que proponer. */
+  alumno: { matricula: string; nombre: string } | null
+  apartado: Apartado | ''
+  nota: string
+}
+
+/** Ya se buscó y no se sabe de quién es, o hay que regresarlo. */
+export type Apartado = 'sin_identificar' | 'por_devolver'
+
+/** Con qué salidas del banco pudo regresarse. */
+export interface DepositoPorDevolver extends DepositoLibre {
+  salidas: { id: number; fecha: string; descripcion: string }[]
 }
 
 /** Un ingreso ya conciliado: de qué ficha es o, si no tiene, qué fue. */
@@ -1267,6 +1280,9 @@ export interface DepositoConciliado extends RenglonDelBanco {
   ficha: number | null
   alumno: string
   concepto: string
+  /** Si se devolvió, a quién y por qué. */
+  apartado: Apartado | ''
+  nota: string
   conciliado_por: string | null
 }
 
@@ -1277,9 +1293,14 @@ export interface Conciliacion {
   banco: Cobrado
   conciliado: Cobrado
   falta: Cobrado
+  /** Lo apartado de esas fechas. */
+  apartado: Cobrado
   /** Lo que solo se validó: su depósito no está en el banco. */
   validado: Cobrado
   por_conciliar: DepositoLibre[]
+  /** Los apartados, de cualquier fecha. */
+  sin_identificar: DepositoLibre[]
+  por_devolver: DepositoPorDevolver[]
   /** De dónde se elige: lo que falta validar y lo validado que falta conciliar. */
   fichas: FichaCorta[]
   sin_conciliar: FichaCorta[]
@@ -1301,10 +1322,15 @@ export interface SalidaLibre extends RenglonDelBanco {
   /** El pago que parece ser. */
   propuesta: number | null
   porque: 'clave' | 'proveedor' | 'monto' | 'varias' | ''
+  /** Hay un depósito por devolver de ese monto. */
+  es_devolucion: boolean
 }
 
 export interface SalidaConciliada extends RenglonDelBanco {
-  pago: PagoEnBanco
+  /** Vacío si con ella se devolvió un depósito. */
+  pago: PagoEnBanco | null
+  /** A quién y por qué se le devolvió. */
+  devuelve: string
   conciliado_por: string | null
 }
 

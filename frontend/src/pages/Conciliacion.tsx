@@ -1,16 +1,18 @@
 import { useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
-import { erroresDeFormulario, listaDeErrores } from '../api/errores'
+import { erroresDeFormulario, listaDeErrores, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { alReves, consultaReporte, periodoDe } from '../api/reportes'
 import type { Periodo } from '../api/reportes'
 import type {
+  Apartado,
   CargaDelBanco,
   Conciliacion as Estado,
   DepositoConciliado,
   DepositoLibre,
+  DepositoPorDevolver,
   FichaCorta,
 } from '../api/types'
 import { useDatos } from '../api/useDatos'
@@ -35,6 +37,8 @@ const PORQUE: Record<DepositoLibre['porque'], string> = {
   '': 'No se sabe de quién es.',
 }
 const AJENO = 'ajeno' // lo que se elige si el ingreso no tiene ficha
+const esApartado = (elegida: string): elegida is Apartado =>
+  elegida === 'sin_identificar' || elegida === 'por_devolver'
 
 /** Los movimientos del banco: lo que entró, con su ficha, y lo que salió, con su factura. */
 export default function Conciliacion() {
@@ -107,24 +111,16 @@ function Entradas({ periodo }: { periodo: Periodo }) {
                 <Cifra de="Ingresos" cobrado={datos.banco} />
                 <Cifra de="Conciliado" cobrado={datos.conciliado} />
                 <Cifra de="Por conciliar" cobrado={datos.falta} />
+                {datos.apartado.pagos > 0 && <Cifra de="Apartado" cobrado={datos.apartado} />}
               </div>
               {datos.por_conciliar.length === 0 ? (
                 <p className="vacio">No falta conciliar ninguno en estas fechas.</p>
               ) : (
-                <table className="tabla-responsiva en-bloque">
-                  <thead>
-                    <tr>
-                      <th>Depósito</th>
-                      <th>Monto</th>
-                      <th>De quién es</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {datos.por_conciliar.map((d) => (
-                      <Deposito key={d.id} deposito={d} fichas={datos.fichas} onCambio={recargar} />
-                    ))}
-                  </tbody>
-                </table>
+                <Tabla>
+                  {datos.por_conciliar.map((d) => (
+                    <Deposito key={d.id} deposito={d} fichas={datos.fichas} onCambio={recargar} />
+                  ))}
+                </Tabla>
               )}
               {datos.conciliado.pagos > 0 && (
                 <Conciliados<DepositoConciliado>
@@ -134,13 +130,43 @@ function Entradas({ periodo }: { periodo: Periodo }) {
                   deQue="De quién es"
                   periodo={periodo}
                   cuantos={datos.conciliado.pagos}
-                  nombre={(d) => d.alumno || d.concepto}
+                  nombre={(d) => d.alumno || d.concepto || `Devuelto: ${d.nota}`}
                   enlace={(d) => (d.ficha ? `/pagos/${d.ficha}` : null)}
                   deshecho={(d) =>
-                    d.ficha ? 'La ficha sigue validada: si no se pagó, anúlala.' : ''
+                    d.ficha
+                      ? 'La ficha sigue validada: si no se pagó, anúlala.'
+                      : d.apartado && 'Vuelve a estar por devolver.'
                   }
                   onCambio={recargar}
                 />
+              )}
+              {datos.sin_identificar.length > 0 && (
+                <>
+                  <h2>Sin identificar</h2>
+                  <p className="ayuda">
+                    De cualquier fecha. El sistema los sigue comparando: si llega el aviso o la
+                    ficha de alguien que coincida, lo propone aquí.
+                  </p>
+                  <Tabla>
+                    {datos.sin_identificar.map((d) => (
+                      <Deposito key={d.id} deposito={d} fichas={datos.fichas} onCambio={recargar} />
+                    ))}
+                  </Tabla>
+                </>
+              )}
+              {datos.por_devolver.length > 0 && (
+                <>
+                  <h2>Por devolver</h2>
+                  <p className="ayuda">
+                    De cualquier fecha. El dinero se regresa desde el banco, no desde aquí: cuando
+                    subas los movimientos, liga cada uno con su salida.
+                  </p>
+                  <Tabla>
+                    {datos.por_devolver.map((d) => (
+                      <PorDevolver key={d.id} deposito={d} onCambio={recargar} />
+                    ))}
+                  </Tabla>
+                </>
               )}
             </>
           )}
@@ -186,6 +212,21 @@ function Entradas({ periodo }: { periodo: Periodo }) {
         </div>
       )}
     </>
+  )
+}
+
+function Tabla({ children }: { children: ReactNode }) {
+  return (
+    <table className="tabla-responsiva en-bloque">
+      <thead>
+        <tr>
+          <th>Depósito</th>
+          <th>Monto</th>
+          <th>De quién es</th>
+        </tr>
+      </thead>
+      <tbody>{children}</tbody>
+    </table>
   )
 }
 
@@ -264,6 +305,7 @@ function Deposito({ deposito: d, fichas, onCambio }: DepositoProps) {
   const [elegida, setElegida] = useState('')
   const [motivo, setMotivo] = useState('')
   const [concepto, setConcepto] = useState('')
+  const [nota, setNota] = useState(d.nota)
   const [errores, setErrores] = useState(SIN_ERRORES)
   const [guardando, setGuardando] = useState(false)
   const avisar = useAvisar()
@@ -271,6 +313,19 @@ function Deposito({ deposito: d, fichas, onCambio }: DepositoProps) {
   // Lo ya validado solo puede ser este depósito si es del mismo monto.
   const validadas = fichas.filter((f) => f.validado && f.monto === d.monto)
   const propuesta = fichas.find((f) => f.id === d.propuesta)
+
+  async function apartar(como: Apartado) {
+    setGuardando(true)
+    setErrores(SIN_ERRORES)
+    try {
+      await api.post(`/pagos/depositos/${d.id}/apartar/`, { como, nota })
+      avisar(como === 'por_devolver' ? 'Quedó por devolver.' : 'Quedó sin identificar.')
+      onCambio()
+    } catch (e) {
+      setErrores(erroresDeFormulario(e))
+      setGuardando(false)
+    }
+  }
 
   async function conciliar(cuerpo: { ficha: number; motivo: string } | { concepto: string }) {
     setGuardando(true)
@@ -295,8 +350,15 @@ function Deposito({ deposito: d, fichas, onCambio }: DepositoProps) {
     <tr>
       <Renglon titulo="Depósito" de={d} />
       <td data-label="De quién es">
+        {d.nota && <div>{d.nota}</div>}
         {propuesta && !buscando && <strong>{enTexto(propuesta)}</strong>}
-        {!buscando && (
+        {!buscando && d.alumno && (
+          <span className="sub">
+            Trae la matrícula de {d.alumno.nombre}, {d.alumno.matricula}, pero no hay una ficha suya
+            por ese monto: búscala por su nombre o pide que se la hagan.
+          </span>
+        )}
+        {!buscando && !d.alumno && (
           <span className="sub">
             {PORQUE[propuesta || !d.propuesta ? d.porque : '']}
             {propuesta && !propuesta.validado && ' Falta validarlo: al conciliarlo queda validado.'}
@@ -308,6 +370,7 @@ function Deposito({ deposito: d, fichas, onCambio }: DepositoProps) {
             aria-label="Conciliar el depósito"
             onSubmit={(e) => {
               e.preventDefault()
+              if (esApartado(elegida)) return void apartar(elegida)
               void conciliar(elegida === AJENO ? { concepto } : { ficha: Number(elegida), motivo })
             }}
           >
@@ -324,6 +387,8 @@ function Deposito({ deposito: d, fichas, onCambio }: DepositoProps) {
               >
                 <option value="">Elige la ficha</option>
                 <option value={AJENO}>No tiene ficha</option>
+                <option value="sin_identificar">Ya busqué y no se sabe de quién es</option>
+                <option value="por_devolver">Hay que devolverlo</option>
                 <Opciones titulo="Ya validados" fichas={validadas} />
                 <Opciones titulo="Por validar" fichas={porValidar} />
               </select>
@@ -335,6 +400,21 @@ function Deposito({ deposito: d, fichas, onCambio }: DepositoProps) {
                   maxLength={200}
                   onChange={(e) => setConcepto(e.target.value)}
                   required
+                />
+              </Campo>
+            )}
+            {esApartado(elegida) && (
+              <Campo
+                etiqueta={
+                  elegida === 'por_devolver' ? '¿A quién y por qué?' : '¿Qué se sabe? (opcional)'
+                }
+                error={errores.campos.nota}
+              >
+                <input
+                  value={nota}
+                  maxLength={300}
+                  onChange={(e) => setNota(e.target.value)}
+                  required={elegida === 'por_devolver'}
                 />
               </Campo>
             )}
@@ -350,7 +430,7 @@ function Deposito({ deposito: d, fichas, onCambio }: DepositoProps) {
             )}
             <div className="acciones">
               <button className="btn" disabled={guardando}>
-                Conciliar
+                {esApartado(elegida) ? 'Apartar' : 'Conciliar'}
               </button>
               <button
                 type="button"
@@ -386,6 +466,73 @@ function Deposito({ deposito: d, fichas, onCambio }: DepositoProps) {
             {errores.general || errores.campos.clave}
           </p>
         )}
+      </td>
+    </tr>
+  )
+}
+
+/** Un depósito que hay que regresar: se cierra con la salida del banco que lo comprueba. */
+function PorDevolver({
+  deposito: d,
+  onCambio,
+}: {
+  deposito: DepositoPorDevolver
+  onCambio: () => void
+}) {
+  const [guardando, setGuardando] = useState(false)
+  const avisar = useAvisar()
+
+  async function hacer(que: string, cuerpo: object, listo: string) {
+    setGuardando(true)
+    try {
+      await api.post(`/pagos/depositos/${d.id}/${que}/`, cuerpo)
+      avisar(listo)
+      onCambio()
+    } catch (e) {
+      avisar(primerMensaje(e), 'error')
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <tr>
+      <Renglon titulo="Depósito" de={d} />
+      <td data-label="De quién es">
+        <strong>{d.nota}</strong>
+        {d.salidas.length === 0 && (
+          <span className="sub">
+            Todavía no hay una salida del banco de ese monto en los movimientos que se han subido.
+          </span>
+        )}
+        {d.salidas.map((s) => (
+          <p className="acciones" key={s.id}>
+            <span>
+              Salió el {soloDia(s.fecha)}: {s.descripcion}
+            </span>
+            <button
+              className="btn pequeno"
+              disabled={guardando}
+              onClick={() => void hacer('devolver', { salida: s.id }, 'Quedó como devuelto.')}
+            >
+              Sí, con esa se devolvió
+            </button>
+          </p>
+        ))}
+        <p className="acciones">
+          <button
+            className="btn secundario pequeno"
+            disabled={guardando}
+            onClick={() =>
+              void hacer(
+                'apartar',
+                { como: 'sin_identificar', nota: d.nota },
+                'Ya no se devuelve: quedó sin identificar.',
+              )
+            }
+          >
+            Ya no se devuelve
+          </button>
+        </p>
       </td>
     </tr>
   )

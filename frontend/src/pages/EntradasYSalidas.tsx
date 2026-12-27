@@ -30,6 +30,13 @@ const PENDIENTES: {
     es: 'banco',
   },
   {
+    clave: 'por_devolver',
+    que: 'Depósitos por devolver',
+    quien: 'Contabilidad los liga con la salida del banco cuando se regresan.',
+    a: '/conciliacion',
+    es: 'banco',
+  },
+  {
     clave: 'validados',
     que: 'Pagos validados que no están en el banco',
     quien: 'Caja los validó, y los movimientos de ese día ya se subieron.',

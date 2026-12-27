@@ -65,6 +65,8 @@ ACCIONES = {
     ("cuenta-revisar-a-todos", "POST"): "Marcó como revisado lo anterior de todos",
     ("pagos-conciliacion", "POST"): "Subió movimientos del banco",
     ("deposito-conciliar", "POST"): "Concilió un depósito",
+    ("deposito-apartar", "POST"): "Apartó un depósito",
+    ("deposito-devolver", "POST"): "Anotó que se devolvió un depósito",
     ("deposito-deshacer", "POST"): "Deshizo una conciliación",
     ("solicitud-alumno-emitir", "POST"): "Hizo un documento pedido en línea",
     ("solicitud-alumno-rechazar", "POST"): "Rechazó una solicitud en línea",

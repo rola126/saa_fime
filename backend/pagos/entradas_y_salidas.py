@@ -10,7 +10,7 @@ from django.db.models import Max, Min, Q, Sum, Value
 
 from compras.models import Egreso, Orden, Salida
 
-from .conciliacion import en, suma
+from .conciliacion import POR_DEVOLVER, en, suma
 from .models import Deposito, Pago
 from .services import _por_concepto
 
@@ -39,8 +39,13 @@ def _entro(periodo: Q) -> dict:
     pagos = Pago.objects.filter(deposito__in=depositos).annotate(en_banco=Value(True))
     sabidos = [(c.nombre, fila["conciliado"]) for c, fila in _por_concepto(pagos)]
     sin_ficha = depositos.filter(pago=None).exclude(conciliado=None)
-    if otros := sin_ficha.aggregate(total=Sum("monto"))["total"]:
-        sabidos.append(("Otros ingresos, sin ficha", otros))
+    # Lo que se devolvió no fue un ingreso: se dice aparte.
+    for nombre, cuales in (
+        ("Otros ingresos, sin ficha", sin_ficha.exclude(apartado=POR_DEVOLVER)),
+        ("Depósitos que se devolvieron", sin_ficha.filter(apartado=POR_DEVOLVER)),
+    ):
+        if total := cuales.aggregate(total=Sum("monto"))["total"]:
+            sabidos.append((nombre, total))
     return _lado(depositos, sabidos)
 
 
@@ -49,8 +54,12 @@ def _salio(periodo: Q) -> dict:
     salidas = Salida.objects.filter(periodo)
     pagado = Egreso.objects.filter(salida__in=salidas).order_by()
     por_proveedor = pagado.values_list("orden__proveedor", "orden__proveedor__nombre")
-    sabidos = por_proveedor.annotate(total=Sum("monto"))
-    return _lado(salidas, [(nombre, total) for _, nombre, total in sabidos])
+    por_proveedor = por_proveedor.annotate(total=Sum("monto"))
+    sabidos = [(nombre, total) for _, nombre, total in por_proveedor]
+    devueltas = salidas.exclude(devuelve=None)
+    if total := devueltas.aggregate(total=Sum("monto"))["total"]:
+        sabidos.append(("Depósitos que se devolvieron", total))
+    return _lado(salidas, sabidos)
 
 
 def _no_cuadra(ultimo: date | None, *, compras: bool) -> dict:
@@ -58,8 +67,10 @@ def _no_cuadra(ultimo: date | None, *, compras: bool) -> dict:
     # El último día del banco puede venir a medias: lo de ese día todavía no se cuenta.
     ya_debia_salir = Q(fecha__lt=ultimo) if ultimo else Q(pk=None)
     validados = Pago.objects.filter(anulado=None)
+    depositos = Deposito.objects.filter(conciliado=None)
     pendientes = {
-        "depositos": _pendiente(Deposito.objects.filter(conciliado=None)),
+        "depositos": _pendiente(depositos.exclude(apartado=POR_DEVOLVER)),
+        "por_devolver": _pendiente(depositos.filter(apartado=POR_DEVOLVER)),
         "validados": _pendiente(validados.filter(ya_debia_salir, deposito=None)),
         "sin_recibo": _pendiente(validados.filter(recibo=None)),
     }

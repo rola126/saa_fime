@@ -9,6 +9,7 @@ from django.test import SimpleTestCase
 from django.utils import timezone
 
 from acceso.models import Evento
+from compras.models import Salida
 from constancias.models import Alumno
 from pagos import banco
 from pagos.models import Deposito, Ficha, Pago
@@ -376,6 +377,114 @@ class ConciliacionTest(BaseDePagos):
         self.assertEqual(self.cliente(self.conta).post(ruta).status_code, 200)
         self.assertEqual(self.situaciones(ficha), (["validada"], "80.00", "0.00"))
         self.assertEqual(self.estado()["falta"]["pagos"], 1)
+
+    def hacer(self, que, deposito, usuario=None, **datos):
+        ruta = f"{DEPOSITOS}{deposito.pk}/{que}/"
+        return self.cliente(usuario or self.conta).post(ruta, datos, format="json")
+
+    def test_sin_identificar_se_ve_siempre_y_sigue_buscando_a_su_dueno(self):
+        self.subir_banco((60, "DEPOSITO 25059812", "80"), (0, "EFECTIVO", "90"))
+        viejo = Deposito.objects.get(monto=80)
+        r = self.hacer("apartar", viejo, como="sin_identificar", nota="Nadie sabe")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertTrue(Evento.objects.filter(accion="Apartó un depósito").exists())
+
+        hoy = {"desde": HOY.isoformat(), "hasta": HOY.isoformat()}
+        estado = self.estado(**hoy)
+        self.assertEqual([d["monto"] for d in estado["por_conciliar"]], ["90.00"])
+        (apartado,) = estado["sin_identificar"]  # aunque no sea de esas fechas
+        self.assertEqual((apartado["id"], apartado["nota"]), (viejo.pk, "Nadie sabe"))
+        # Todavía no tiene ficha, pero el depósito dice quién es.
+        self.assertEqual(
+            apartado["alumno"], {"matricula": "25059812", "nombre": "Ana Peña Ruiz"}
+        )
+        todo = self.estado()
+        self.assertEqual(todo["falta"], {"pagos": 1, "total": "90.00"})
+        self.assertEqual(todo["apartado"], {"pagos": 1, "total": "80.00"})
+
+        # Le hacen su ficha después: se propone sola y se concilia como cualquiera.
+        ficha = self.ficha()
+        (apartado,) = self.estado(**hoy)["sin_identificar"]
+        self.assertEqual(
+            (apartado["propuesta"], apartado["porque"]), (ficha["id"], "matricula")
+        )
+        self.assertIsNone(apartado["alumno"])
+        self.assertEqual(self.conciliar(viejo, ficha).status_code, 200)
+        viejo.refresh_from_db()
+        self.assertEqual((viejo.apartado, viejo.nota), ("", ""))
+        self.assertEqual(self.estado()["sin_identificar"], [])
+
+    def test_si_trae_dos_matriculas_no_se_dice_de_quien_es(self):
+        self.subir_banco((0, "25059812 Y 25059813", "80"), (0, "FOLIO 999", "90"))
+        alumnos = [d["alumno"] for d in self.estado()["por_conciliar"]]
+        self.assertEqual(alumnos, [None, None])
+
+    def test_lo_que_se_va_a_devolver_no_se_concilia_con_nadie(self):
+        ficha = self.ficha()
+        self.subir_banco((0, "SPEI TICKET-1", "80"))
+        deposito = Deposito.objects.get()
+        r = self.hacer("apartar", deposito, como="por_devolver")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["nota"]))
+        self.assertEqual(self.hacer("apartar", deposito, como="otra").status_code, 400)
+        r = self.hacer("apartar", deposito, como="por_devolver", nota="Pagó dos veces")
+        self.assertEqual(r.status_code, 200)
+
+        estado = self.estado()
+        self.assertEqual((estado["por_conciliar"], estado["fichas"]), ([], []))
+        self.assertEqual(estado["por_devolver"][0]["nota"], "Pagó dos veces")
+        self.assertIn("por devolver", self.conciliar(deposito, ficha).data["detail"])
+        self.confirmar(ficha, clave="TICKET-1")  # ni solo, por su folio
+        deposito.refresh_from_db()
+        self.assertIsNone(deposito.pago)
+        # Siempre no: vuelve a buscar dueño.
+        self.hacer("apartar", deposito, como="sin_identificar")
+        self.assertEqual(self.conciliar(deposito, ficha).status_code, 200)
+        r = self.hacer("apartar", deposito, como="sin_identificar")
+        self.assertEqual(r.status_code, 400)  # ya se concilió
+
+    def test_se_cierra_con_la_salida_del_banco_y_se_puede_deshacer(self):
+        self.subir_banco(
+            (5, "SPEI DE ANA", "80"), (5, "OTRO", "80"),
+            (9, "ANTES", "", "80"), (1, "DEVOLUCION", "", "80"), (1, "X", "", "81"),
+        )  # fmt: skip
+        deposito, otro = Deposito.objects.order_by("pk")
+        salidas = {s.descripcion: s for s in Salida.objects.all()}
+        buena = salidas["DEVOLUCION"]
+        r = self.hacer("devolver", deposito, salida=buena.pk)
+        self.assertIn("Primero", r.data["detail"])
+        for d in (deposito, otro):
+            self.hacer("apartar", d, como="por_devolver", nota="A Ana, pagó de más")
+        for d in self.estado()["por_devolver"]:
+            self.assertEqual([s["id"] for s in d["salidas"]], [buena.pk])
+        for nombre in ("ANTES", "X"):
+            r = self.hacer("devolver", deposito, salida=salidas[nombre].pk)
+            self.assertEqual(r.status_code, 400)
+        r = self.hacer("devolver", deposito, self.caja, salida=buena.pk)
+        self.assertEqual(r.status_code, 403)
+        r = self.hacer("devolver", deposito, salida=buena.pk)
+        self.assertEqual(r.status_code, 200, r.data)
+        # Con una salida no se devuelven dos depósitos.
+        r = self.hacer("devolver", otro, salida=buena.pk)
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(Pago.objects.exists())
+        fila = self.conciliados().data["results"][0]
+        self.assertEqual(
+            (fila["apartado"], fila["nota"]), ("por_devolver", "A Ana, pagó de más")
+        )
+
+        self.assertEqual(self.hacer("deshacer", deposito).status_code, 200)
+        buena.refresh_from_db()
+        self.assertEqual((buena.devuelve, buena.conciliado), (None, None))
+        self.assertEqual(len(self.estado()["por_devolver"]), 2)
+
+    def test_vaciar_las_pruebas_borra_tambien_lo_devuelto(self):
+        self.subir_banco((1, "A", "80"), (0, "B", "", "80"))
+        deposito = Deposito.objects.get()
+        self.hacer("apartar", deposito, como="por_devolver", nota="A Ana")
+        r = self.hacer("devolver", deposito, salida=Salida.objects.get().pk)
+        self.assertEqual(r.status_code, 200)
+        call_command("vaciar_documentos", "--confirmar", stdout=StringIO())
+        self.assertFalse(Deposito.objects.exists() or Salida.objects.exists())
 
     def test_vaciar_las_pruebas_tambien_borra_los_depositos(self):
         self.subir_banco((0, "EFECTIVO", "80"))

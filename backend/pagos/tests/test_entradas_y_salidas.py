@@ -96,7 +96,8 @@ class EntradasYSalidasTest(BaseDePagos):
         # Compras está apagado: ni lo que salió ni sus pendientes.
         self.assertIsNone(datos["salio"])
         self.assertEqual(
-            list(datos["no_cuadra"]), ["depositos", "validados", "sin_recibo"]
+            list(datos["no_cuadra"]),
+            ["depositos", "por_devolver", "validados", "sin_recibo"],
         )
 
     def test_a_quien_se_le_pago_y_lo_que_salio_sin_explicacion(self):
@@ -125,6 +126,45 @@ class EntradasYSalidasTest(BaseDePagos):
         )
         # Las tres órdenes se pagaron y no tienen factura.
         self.assertEqual(pendientes["sin_factura"], {"pagos": 3})
+
+    def test_lo_devuelto_sale_de_los_dos_lados_y_no_como_ingreso(self):
+        self.modulo_de_compras()
+        Permisos.objects.filter(usuario=self.conta).update(usa_compras=True)
+        self.banco((3, "ANA", "80"), (3, "RARO", "50"), (1, "A ANA", "", "80"))
+        ana, raro = Deposito.objects.order_by("-monto")
+        conta = self.cliente(self.conta)
+
+        def hacer(que, deposito, **datos):
+            r = conta.post(f"{DEPOSITOS}{deposito.pk}/{que}/", datos, format="json")
+            self.assertEqual(r.status_code, 200, r.data)
+
+        hacer("apartar", raro, como="sin_identificar")
+        hacer("apartar", ana, como="por_devolver", nota="A Ana, pagó dos veces")
+        datos = self.ver()["no_cuadra"]
+        self.assertEqual(
+            datos["depositos"], {"pagos": 1, "total": "50.00", "desde": hace(3)}
+        )
+        self.assertEqual(
+            datos["por_devolver"], {"pagos": 1, "total": "80.00", "desde": hace(3)}
+        )
+        ruta = "/api/compras/salidas/"
+        (salida,) = conta.get(f"{ruta}estado/").data["por_conciliar"]
+        self.assertTrue(salida["es_devolucion"])
+
+        hacer("devolver", ana, salida=salida["id"])
+        datos = self.ver()
+        devuelto = {"nombre": "Depósitos que se devolvieron", "total": "80.00"}
+        for lado in ("entro", "salio"):
+            self.assertEqual(datos[lado]["de_que"], [devuelto])
+            self.suma_lo_mismo(datos[lado])
+        self.assertEqual(datos["no_cuadra"]["por_devolver"]["pagos"], 0)
+        (hecha,) = conta.get(ruta).data["results"]
+        self.assertEqual(
+            (hecha["pago"], hecha["devuelve"]), (None, "A Ana, pagó dos veces")
+        )
+        # Se deshace desde cualquiera de los dos lados.
+        self.assertEqual(conta.post(f"{ruta}{hecha['id']}/deshacer/").status_code, 200)
+        self.assertEqual(self.ver()["no_cuadra"]["por_devolver"]["pagos"], 1)
 
     def test_solo_falta_en_el_banco_lo_de_dias_que_ya_se_subieron(self):
         self.modulo_de_compras()

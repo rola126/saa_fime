@@ -13,11 +13,12 @@ from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from acceso.models import EstadoModulo
-from compras.models import Complemento, Egreso, Factura, Orden, Renglon
+from compras.models import Complemento, Egreso, Factura, Orden, Renglon, Salida
 from constancias.models import Alumno, Permisos
 from pagos.auditoria import _nombre_seguro
 from pagos.models import (
     Concepto,
+    Deposito,
     Ficha,
     FotoTicket,
     Pago,
@@ -32,6 +33,8 @@ CUENTA = {
     "numero": "0123456789",
     "clabe": "072000000000000009",
 }
+
+HOJAS = ["Resumen", "Ingresos", "Depósitos sin ficha", "Lo que no cuadra"]
 
 
 @override_settings(CUENTA=CUENTA)
@@ -168,6 +171,16 @@ class AuditoriaYSpeiTest(TestCase):
         url = "/api/pagos/auditoria.zip?desde=2027-01-01&hasta=2027-01-31"
         self.assertEqual(self.cliente(self.sec).get(url).status_code, 403)
 
+        dia = {"fecha": date(2027, 1, 12), "orden": 0, "subido_por": self.conta}
+        Deposito.objects.create(monto=30, **dia)
+        Deposito.objects.create(monto=20, concepto="Apoyo", **dia)
+        devuelto = Deposito.objects.create(
+            monto=10, apartado="por_devolver", nota="A Ana", **dia
+        )
+        Salida.objects.create(
+            monto=10, devuelve=devuelto, **{**dia, "fecha": date(2027, 1, 15)}
+        )
+
         EstadoModulo.objects.update_or_create(
             clave="compras", defaults={"activo": False}
         )
@@ -176,7 +189,16 @@ class AuditoriaYSpeiTest(TestCase):
         with zipfile.ZipFile(io.BytesIO(r_caja.content)) as zf:
             nombres = set(zf.namelist())
             wb = openpyxl.load_workbook(io.BytesIO(zf.read("indice.xlsx")))
-            self.assertEqual(wb.sheetnames, ["Resumen", "Ingresos", "Lo que no cuadra"])
+            self.assertEqual(wb.sheetnames, HOJAS)
+            filas = list(wb["Depósitos sin ficha"].values)[1:]
+            self.assertEqual(
+                [(f[1], f[3], f[4]) for f in filas],
+                [
+                    ("30.00", "Por conciliar", None),
+                    ("20.00", "Apoyo", None),
+                    ("10.00", "Por devolver: A Ana", "2027-01-15"),
+                ],
+            )
             carpeta = "ingresos/2027-01-10_270125059812015"
             self.assertIn(f"{carpeta}/ficha-270125059812015.pdf", nombres)
             self.assertIn(f"{carpeta}/recibo-UADEC-77.pdf", nombres)
@@ -191,9 +213,7 @@ class AuditoriaYSpeiTest(TestCase):
         with zipfile.ZipFile(io.BytesIO(r_conta.content)) as zf:
             nombres = set(zf.namelist())
             wb = openpyxl.load_workbook(io.BytesIO(zf.read("indice.xlsx")))
-            self.assertEqual(
-                wb.sheetnames, ["Resumen", "Ingresos", "Egresos", "Lo que no cuadra"]
-            )
+            self.assertEqual(wb.sheetnames, [*HOJAS[:2], "Egresos", *HOJAS[2:]])
             oc = self.orden.folio
             for sufijo in (
                 f"orden-{oc}.pdf",

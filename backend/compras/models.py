@@ -12,7 +12,7 @@ from django.db.models import Exists, F, OuterRef, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from pagos.models import Concepto, MovimientoDelBanco, Tercero
+from pagos.models import Concepto, Deposito, MovimientoDelBanco, Tercero
 
 CENTAVO = Decimal("0.01")
 USUARIO = {
@@ -458,8 +458,13 @@ class Factura(Evidencia):
 class Salida(MovimientoDelBanco):
     """Lo que salió de la cuenta: siempre es un pago, y todo pago lleva su factura.
 
-    Con una sola transferencia se pueden pagar varias facturas del mismo proveedor.
+    Con una sola transferencia se pueden pagar varias facturas del mismo proveedor. Lo
+    único sin factura es regresar un depósito que no era de la Facultad.
     """
+
+    devuelve = models.OneToOneField(
+        Deposito, on_delete=models.PROTECT, null=True, related_name="devolucion"
+    )
 
 
 class Complemento(models.Model):

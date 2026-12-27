@@ -6,6 +6,7 @@ from decimal import Decimal
 from django.utils import timezone
 from rest_framework import serializers
 
+from compras.models import Salida
 from constancias import foto as fotografia
 from constancias.models import LARGO_CODIGO, Alumno, Documento
 from constancias.padron import TAMANO_MAXIMO
@@ -125,7 +126,7 @@ class DepositoSerializer(serializers.ModelSerializer):
 
 
 class ConciliadoSerializer(serializers.ModelSerializer):
-    """Un depósito ya conciliado: de qué ficha es, o qué fue."""
+    """Un depósito ya conciliado: de qué ficha es, qué fue o por qué se devolvió."""
 
     ficha = serializers.IntegerField(source="pago.ficha_id", default=None)
     alumno = serializers.CharField(source="pago.ficha.pagador.nombre", default="")
@@ -135,7 +136,7 @@ class ConciliadoSerializer(serializers.ModelSerializer):
         model = Deposito
         fields = [
             "id", "fecha", "monto", "descripcion", "ficha", "alumno", "concepto",
-            "conciliado", "conciliado_por",
+            "apartado", "nota", "conciliado", "conciliado_por",
         ]  # fmt: skip
 
 
@@ -629,3 +630,22 @@ class ConciliarSerializer(serializers.Serializer):
         if ("ficha" in attrs) == ("concepto" in attrs):
             raise serializers.ValidationError("Di de qué ficha es o qué fue.")
         return attrs
+
+
+class ApartarSerializer(serializers.Serializer):
+    """No se sabe de quién es, o hay que devolverlo y entonces se dice a quién."""
+
+    como = serializers.ChoiceField(Deposito.Apartado)
+    nota = serializers.CharField(max_length=300, allow_blank=True, default="")
+
+    def validate(self, attrs):
+        """Sin saber a quién y por qué no se regresa dinero."""
+        if attrs["como"] == Deposito.Apartado.POR_DEVOLVER and not attrs["nota"]:
+            raise serializers.ValidationError({"nota": "Escribe a quién y por qué."})
+        return attrs
+
+
+class DevolverSerializer(serializers.Serializer):
+    """Con qué salida del banco se regresó."""
+
+    salida = serializers.PrimaryKeyRelatedField(queryset=Salida.objects.all())

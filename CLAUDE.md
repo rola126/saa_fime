@@ -11,6 +11,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Siempre un plan** (27 de diciembre de 2026): quiere el plan de todos los módulos, los que hay, los que faltan y los que se proponen
   para mejorar la FIME, documentado para saber dónde continuar. Está al principio de `docs/plan-de-modulos.md`: **se pone al día al
   terminar cada trabajo**, y al cerrar se le da y se ve con ella en qué seguir. Lo que se propone no se hace hasta que lo elija.
+  Las fechas del plan son para la Facultad: programar no espera a enero («se puede avanzar ya», dijo ese día).
 - **Enero de 2027 es una prueba en paralelo, no el arranque** (27 de diciembre de 2026): con pagos de alumnos **de verdad**, al mismo
   tiempo que se cobra como siempre. Nada de eso se borra. Quiere que funcione como está, pero es muy pronto para capacitar gente. A quien
   pague por el camino de siempre, caja lo anota con un Excel que ya trae a los que deben (Pagos, `backend/pagos/pagados.py`).
@@ -53,7 +54,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   Hecho el 2, la conciliación. **Validar no es conciliar**, y van separados en todo el módulo: validar es que una persona
   revisó que se pagó (libera la constancia); conciliar, que el depósito ya está en la cuenta. Se suben los movimientos del
   banco (Excel o texto), el sistema propone de quién es cada ingreso y una persona lo concilia; el renglón del banco queda
-  como evidencia. Lo que sale del banco se concilia ahí mismo, con las compras (abajo). Falta probarla con un archivo real de
+  como evidencia. Lo que sale del banco se concilia ahí mismo, con las compras (abajo). Lo que ya se buscó y no se sabe de quién es, o hay
+  que devolver, se aparta ahí y no se pierde de vista (falta que diga quién autoriza devolver). Falta probarla con un archivo real de
   Banorte (no se conocen sus columnas) y su visto bueno.
   Para sus auditorías necesita el **recibo oficial** y las evidencias de cada pago (factura no). El recibo lo hacen en un
   sistema de la Universidad: aquí se guarda su número y su PDF, y «Sin recibo» dice cuáles faltan. El cobro es

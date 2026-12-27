@@ -266,6 +266,27 @@ def generar_carpeta(
                 filas_egresos,
             )
 
+        sin_ficha = Deposito.objects.filter(
+            pago=None, fecha__range=(desde, hasta)
+        ).select_related("devolucion")
+        _hoja(
+            libro,
+            "Depósitos sin ficha",
+            ["Fecha", "Monto", "Como lo escribió el banco", "Qué fue", "Se devolvió"],
+            [
+                [
+                    str(d.fecha),
+                    f"{d.monto:.2f}",
+                    d.descripcion,
+                    d.concepto
+                    or ": ".join(filter(None, [d.get_apartado_display(), d.nota]))
+                    or "Por conciliar",
+                    str(d.devolucion.fecha) if hasattr(d, "devolucion") else "",
+                ]
+                for d in sin_ficha
+            ],
+        )
+
         filas_pendientes = [
             [
                 clave,

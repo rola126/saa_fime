@@ -822,6 +822,9 @@ describe('Conciliación', () => {
     descripcion: 'SPEI MBAN01',
     propuesta: 1,
     porque: 'folio',
+    alumno: null,
+    apartado: '',
+    nota: '',
   }
   const SIN_DUENO = { ...DEPOSITO, id: 8, monto: '75.00', propuesta: null, porque: '' }
   const ESTADO = {
@@ -829,8 +832,11 @@ describe('Conciliación', () => {
     banco: { pagos: 3, total: '235.00' },
     conciliado: { pagos: 1, total: '80.00' },
     falta: { pagos: 2, total: '155.00' },
+    apartado: { pagos: 0, total: '0.00' },
     validado: { pagos: 1, total: '80.00' },
     por_conciliar: [DEPOSITO, SIN_DUENO],
+    sin_identificar: [] as object[],
+    por_devolver: [] as object[],
     fichas: [ANA, LUIS, EVA],
     sin_conciliar: [EVA],
   }
@@ -911,6 +917,72 @@ describe('Conciliación', () => {
     conciliar()
     await waitFor(() => expect(enviadas).toHaveLength(3))
     expect(enviadas[2].cuerpo).toEqual({ concepto: 'Apoyo de rectoría' })
+  })
+
+  it('aparta lo que no se sabe de quién es, y para devolver pide a quién y por qué', async () => {
+    perfil = CAJA
+    const enviadas = abrir('/conciliacion', FICHA, () => [ESTADO])
+    fireEvent.click(await screen.findByRole('button', { name: 'Buscar de quién es' }))
+    escribir('Ficha de pago', 'sin_identificar')
+    expect(screen.queryByRole('button', { name: 'Conciliar' })).toBeNull()
+    escribir('Ficha de pago', 'por_devolver')
+    const nota = screen.getByLabelText('¿A quién y por qué?')
+    expect(nota).toBeRequired()
+    fireEvent.change(nota, { target: { value: 'A Ana, pagó dos veces' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Apartar' }))
+    await screen.findByText('Quedó por devolver.')
+    expect(enviadas).toEqual([
+      {
+        ruta: '/pagos/depositos/8/apartar/',
+        cuerpo: { como: 'por_devolver', nota: 'A Ana, pagó dos veces' },
+      },
+    ])
+  })
+
+  it('lo apartado sale aparte: se propone a su dueño, o se liga con la salida del banco', async () => {
+    perfil = CAJA
+    const apartado = { ...SIN_DUENO, id: 20, monto: '61.00', apartado: 'sin_identificar' }
+    const devolver = { ...apartado, monto: '63.00', apartado: 'por_devolver', nota: 'A Luis' }
+    const enviadas = abrir('/conciliacion', FICHA, () => [
+      {
+        ...ESTADO,
+        apartado: { pagos: 4, total: '249.00' },
+        sin_identificar: [
+          {
+            ...apartado,
+            nota: 'Nadie sabe',
+            alumno: { matricula: '25059814', nombre: 'Eva Ríos' },
+          },
+          { ...apartado, id: 21, monto: '62.00', propuesta: 2, porque: 'matricula' },
+        ],
+        por_devolver: [
+          { ...devolver, id: 22, salidas: [] },
+          {
+            ...devolver,
+            id: 23,
+            monto: '64.00',
+            salidas: [{ id: 5, fecha: '2026-12-24', descripcion: 'SPEI LUIS' }],
+          },
+        ],
+      },
+    ])
+    expect(await screen.findByText('Apartado: 4')).toBeInTheDocument()
+    expect(fila('$61.00').getByText('Nadie sabe')).toBeInTheDocument()
+    expect(fila('$61.00').getByText(/matrícula de Eva Ríos, 25059814/)).toBeInTheDocument()
+    expect(fila('$62.00').getByRole('button', { name: 'Sí, es suyo' })).toBeInTheDocument()
+    expect(fila('$63.00').getByText(/Todavía no hay una salida/)).toBeInTheDocument()
+    fireEvent.click(fila('$63.00').getByRole('button', { name: 'Ya no se devuelve' }))
+    await screen.findByText('Ya no se devuelve: quedó sin identificar.')
+    expect(fila('$64.00').getByText('Salió el 24 dic 2026: SPEI LUIS')).toBeInTheDocument()
+    fireEvent.click(fila('$64.00').getByRole('button', { name: 'Sí, con esa se devolvió' }))
+    await screen.findByText('Quedó como devuelto.')
+    expect(enviadas).toEqual([
+      {
+        ruta: '/pagos/depositos/22/apartar/',
+        cuerpo: { como: 'sin_identificar', nota: 'A Luis' },
+      },
+      { ruta: '/pagos/depositos/23/devolver/', cuerpo: { salida: 5 } },
+    ])
   })
 
   it('lo ya conciliado se ve al abrirlo, y se puede deshacer', async () => {

@@ -11,7 +11,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 | Orden | Cuándo | Qué | Por qué ahí |
 |---|---|---|---|
 | **1** | Antes de los pagos de enero | La **prueba de ataques** ya se hizo (`README.md`, «Seguridad»), el **cifrado de respaldos** (`RESPALDO_CLAVE_CIFRADO`) y el **sello HMAC** (`SELLO_CLAVE`) ya están implementados: falta que la persona diga quién guarda las claves y adónde va la copia | En enero hay pagos de verdad |
-| **2** | Enero – febrero de 2027 | **Adeudos y Pagos** en la prueba: corregir lo que salga, leer un archivo real de Banorte, y los depósitos sin identificar | Es lo más urgente de la persona |
+| **2** | Enero – febrero de 2027 | **Adeudos y Pagos** en la prueba: corregir lo que salga y leer un archivo real de Banorte. Los depósitos sin identificar ya están | Es lo más urgente de la persona |
 | **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B): **hechos**, llegan apagados; falta probarlos con la Facultad | Responden a infraestructura y burocracia |
 | **4** | Marzo – mayo de 2027 | **Materias y horarios**, pasos 2 a 4 (sección 4) | Pilotos desde mayo, para agosto |
 | **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C): **hecho**, llega apagado; falta visto bueno con datos reales | Muestra el comparativo del semestre |
@@ -30,7 +30,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 |---|---|---|
 | **La base** | Usuarios, grupos, permisos, bitácora, entrada en dos pasos, respaldo diario (opcional cifrado AES-256), manual, alumnos, empleados, cuentas docentes masivas, buscador universal (`Ctrl+K`), expediente 360° del alumno y lista de arranque en Inicio | Copia cifrada fuera de la computadora y custodia de las claves |
 | **Trámites** | Constancias y otros documentos con QR, sello HMAC opcional (`SELLO_CLAVE`), reportes, vacaciones | Definir `SELLO_CLAVE` en producción y custodiarla |
-| **Pagos** (sección 1) | Adeudos por ciclo, fichas, avisar el pago (copiar CLABE/monto en un toque), visor de tickets con zoom y rotación, validar varios con filtros y rechazo en línea, aviso rápido por WhatsApp, conciliar, corte de caja, estado de cuenta, entradas y salidas, y carpeta de auditoría en ZIP | Depósitos sin identificar; cargar solas las quintas, cuando haya de dónde tomarlas |
+| **Pagos** (sección 1) | Adeudos por ciclo, fichas, avisar el pago (copiar CLABE/monto en un toque), visor de tickets con zoom y rotación, validar varios con filtros y rechazo en línea, aviso rápido por WhatsApp, conciliar (con lo que no se sabe de quién es y lo que hay que devolver), corte de caja, estado de cuenta, entradas y salidas, y carpeta de auditoría en ZIP | Documentos ya pagados que falta entregar; cargar solas las quintas, cuando haya de dónde tomarlas |
 | **Solicitudes** (sección 6) | La página de los alumnos (pestañas para celular, manifest PWA, reportes de fallas con QR y buzón de Atención) y la de los externos | Avisar por correo; que un externo también pida ahí |
 | **Mantenimiento** (sección 3) | Fallas (incluye reportes de alumnos con foto y QR del equipo), limpieza, rutinas (TPM con hoja PDF imprimible, respetan recesos del calendario), equipo de talleres e insumos, ambos con carga desde Excel | Pruebas en uso real |
 | **Compras** (sección 10) | Pedir, autorizar, ordenar, recibir, factura y pago al proveedor | Comisiones del banco; revisar el RFC de las facturas |
@@ -117,7 +117,7 @@ Nada de esto detiene el trabajo, pero destraba lo que viene. De lo más útil a 
 3. Qué **insumos** se controlan y en qué almacenes.
 4. **Horario de atención** y cuánto tarda la revisión de un pago, para decírselo al alumno.
 5. Si a los **externos** se les permite pagar en partes, y si hay **recargo** por pagar tarde (hoy no).
-6. Qué se hace con las **comisiones del banco**, y a qué **RFC** deben venir las facturas.
+6. Quién autoriza **devolver** un depósito, qué se hace con las **comisiones del banco**, y a qué **RFC** deben venir las facturas.
 7. Si a la **limpieza** la atiende otra persona.
 8. Quién guarda la **clave del respaldo** cifrado, y en dónde va la copia.
 9. Que la **Unidad de Transparencia** revise el aviso de privacidad y los plazos.
@@ -161,7 +161,8 @@ paso 2 propone sobre todo por el folio del ticket o la clave de rastreo, la matr
 | 1 | El recibo oficial de cada pago; fichas de alumnos, exalumnos y externos, con varios servicios y cantidades | Hecho; falta el visto bueno |
 | 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona concilia; lo solo validado, aparte | Hecho con archivos inventados; falta probarlo con uno de Banorte |
 | **Adeudos** | Lo que debe cada alumno de cada ciclo: cuota interna (se carga sola), quintas y especiales, reingresos, bajas y lo de antes; quién va al corriente, y qué ciclos ha pagado cada quien | Hecho; falta el visto bueno |
-| 3 | Depósitos sin identificar o por devolver, y documentos por elaborar | Pendiente |
+| 3 | Depósitos sin identificar y por devolver, dentro de Conciliación | Hecho; falta el visto bueno |
+| 3 | Documentos por elaborar: lo ya pagado que falta entregar | Pendiente |
 
 **Adeudos** (lo pidió la persona el 26 de diciembre de 2026: «eso es lo más importante», para poder arrancar enero – junio 2027; el 27
 aclaró que en enero será una prueba en paralelo, todavía no definitiva).
@@ -218,6 +219,14 @@ juntos los que cuadran.
 por su título y, si no se encuentran, el sistema dice qué títulos vio. El lector está en `backend/pagos/banco.py`. Aquí solo entran los
 ingresos; los egresos los pidió para la contabilidad (sección 9).
 
+**Depósitos sin identificar y por devolver**, hecho (27 de diciembre de 2026), falta su visto bueno. Las reglas son las de su portal. Lo que
+ya se buscó y no se sabe de quién es se aparta, con lo que se haya averiguado: se ve siempre, sea de la fecha que sea, y se sigue
+comparando con cada ficha y cada aviso nuevos. Si trae la matrícula de alguien sin ficha, dice de quién es. Lo que hay que regresar lleva a
+quién y por qué, no se le acredita a nadie, y se cierra con el renglón del banco con el que salió. Es la única salida que no lleva
+factura. No cuenta como ingreso, y todo queda en la carpeta de auditoría («Depósitos sin ficha»). **Límite:** se devuelve completo, en una
+sola salida del mismo monto. **Por confirmar:** quién autoriza una devolución (hoy la anota contabilidad, y el dinero se mueve en el
+banco), y si la Facultad puede regresarla de esa cuenta.
+
 **Auditorías** (lo dijo ese día): cada ingreso necesita su **recibo oficial** y sus evidencias; factura no. La evidencia ya queda
 junta en la ficha: el renglón del banco, la foto del ticket, quién validó, quién concilió, la constancia y el recibo oficial.
 El recibo **se hace en un sistema de la Universidad**; aquí solo se guardan su número y su PDF, y la lista «Sin recibo» dice
@@ -246,7 +255,7 @@ planeó al principio; donde dice «recibo» u «orden» es la ficha.
 - **Confirmar pagos:** buscar por referencia o matrícula y cotejar fecha, monto y clave contra el estado de cuenta. Si algo no
   cuadra, pide el motivo. Se puede anular, y queda registrado.
 - **Depósitos:** los del banco por día, con su total, y los que no corresponden a ninguna orden (duplicado, sin identificar,
-  por devolver).
+  por devolver). Ya están, en Conciliación.
 - **Sin pagar:** cuánto falta por cobrar, por concepto y por alumno. Ya está, en Adeudos.
 - **Documentos por elaborar:** lo ya pagado que falta entregar.
 - **Conceptos y precios:** el administrador y, con su permiso (`pone_precios`), el secretario administrativo.
@@ -266,8 +275,8 @@ coteja; lo conciliado, caja no lo anula.
 
 **Notas técnicas:**
 
-- El paso 1 está en `backend/pagos/` y `frontend/src/pages/Pagos.tsx`. Para el 3, tomar del portal `apartar_deposito` y
-  `depositos_por_dia` (`conciliacion.py`), `elaboracion.py` y `sin_pagar.py`, con sus pruebas.
+- El paso 1 está en `backend/pagos/` y `frontend/src/pages/Pagos.tsx`. Para lo que falta del 3, tomar del portal
+  `elaboracion.py`, con sus pruebas.
 - No hay campo de estado: «por pagar», «vencida» y «pagada» salen del pago y del plazo. Los días festivos no se descuentan.
 - Usar el `Alumno` de este sistema (`constancias.Alumno`). Su matrícula admite 20 caracteres y la referencia solo 8 dígitos:
   si no cabe, avisar en lugar de fallar.
