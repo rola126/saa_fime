@@ -265,7 +265,7 @@ de compra.
 se pide y se paga**; al pagar no hay otra autorización. De cada factura se guardan **el PDF y el XML** (lo pidió ese día); los datos salen del XML. **No todas se pagan igual**
 (lo explicó ese día): unas son de contado (PUE) y otras se hacen al entregar y se pagan después o en parcialidades (PPD); en estas, cada pago
 espera el complemento que manda el proveedor, y se concilia con su factura. **Cada factura lleva
-su comprobante de vigencia del SAT**, porque se lo piden (27 de diciembre de 2026): lo saca una persona, con la página ya llena, y se guarda con la factura. Por lo mismo, lo facturado no pasa de lo autorizado sin quien autoriza, y pagar
+su comprobante de vigencia del SAT**, porque se lo piden (lo dijo ese día): lo saca una persona, con la página ya llena, y se guarda con la factura. Por lo mismo, lo facturado no pasa de lo autorizado sin quien autoriza, y pagar
 antes de que llegue lleva su motivo. La factura y el pago no se borran: se anulan.
 
 **Conciliar con el banco esos pagos**, hecho (sección 9). **Lo que sigue:** la pantalla del secretario: qué falta autorizar, qué entró, qué salió y qué no cuadra.
