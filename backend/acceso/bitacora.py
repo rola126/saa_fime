@@ -50,6 +50,7 @@ ACCIONES = {
     ("orden-deshacer", "POST"): "Quitó la última recepción de una compra",
     ("orden-cancelar", "POST"): "Canceló una orden de compra",
     ("orden-facturar", "POST"): "Guardó la factura de un proveedor",
+    ("orden-verificar", "POST"): "Guardó el comprobante de vigencia de una factura",
     ("orden-anular-factura", "POST"): "Anuló la factura de un proveedor",
     ("orden-pagar", "POST"): "Registró un pago a un proveedor",
     ("orden-complementar", "POST"): "Guardó un complemento de pago",

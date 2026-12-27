@@ -36,6 +36,7 @@ const FILTROS = [
   ['por_pedir', 'Por pedir'],
   ['por_recibir', 'Por recibir'],
   ['sin_factura', 'Sin factura'],
+  ['sin_vigencia', 'Sin vigencia'],
   ['por_pagar', 'Por pagar'],
   ['sin_complemento', 'Sin complemento'],
   ['pagada', 'Pagadas'],
@@ -74,8 +75,9 @@ const Situacion = ({ de: o }: { de: OrdenDeCompra }) => (
 )
 const sinComplemento = (o: OrdenDeCompra) =>
   o.facturas.some((f) => f.pagos.some((p) => p.espera_complemento))
+const sinVigencia = (o: OrdenDeCompra) => o.facturas.some((f) => !f.anulado && !f.verificada)
 const terminada = (o: OrdenDeCompra) =>
-  o.recibida !== null && o.cuenta === 'pagada' && !sinComplemento(o)
+  o.recibida !== null && o.cuenta === 'pagada' && !sinVigencia(o) && !sinComplemento(o)
 
 function pasosDe(o: OrdenDeCompra): Paso[] {
   const quien = (usuario: string | null, fecha: string) => (
@@ -168,6 +170,8 @@ function pasosDe(o: OrdenDeCompra): Paso[] {
     })
   if (o.cuenta !== 'sin_factura') pasos.push({ contacto: 'cerrado', titulo: 'Facturada' })
   else if (o.recibida) pasos.push({ contacto: 'abierto', titulo: 'Falta su factura' })
+  if (sinVigencia(o))
+    pasos.push({ contacto: 'abierto', titulo: 'Falta el comprobante de vigencia de la factura' })
   if (o.cuenta === 'por_pagar')
     pasos.push({
       contacto: 'abierto',

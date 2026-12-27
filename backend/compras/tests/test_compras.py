@@ -38,8 +38,10 @@ def un_xml(folio="A-1", total="730.80", fecha=None, uuid=None, **atributos) -> b
     }
     escritos = " ".join(f'{campo}="{valor}"' for campo, valor in datos.items())
     return f"""<?xml version="1.0" encoding="UTF-8"?>
-<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" Version="4.0" {escritos}>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" Version="4.0" {escritos}
+  Sello="LARGO+Final8/==">
   <cfdi:Emisor Rfc="{rfc}" Nombre="ACEROS INVENTADOS"/>
+  <cfdi:Receptor Rfc="XAXX010101000"/>
   <cfdi:Complemento>
     <tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital"
       UUID="{uuid or uuid4()}"/>
@@ -821,6 +823,44 @@ class ComprasTest(BaseDeCompras):
         # Sin folio del proveedor, se conoce por el fiscal.
         r = self.facturar(self.autorizada(), folio="", uuid=fiscal.replace("5F", "6F"))
         self.assertEqual(r.data["facturas"][0]["folio"], "6F0C2E1A")
+
+    def test_cada_factura_lleva_su_comprobante_de_vigencia(self):
+        uuid = "5F0C2E1A-0000-4000-8000-00000000ABCD"
+        orden = self.facturar(self.recibida(), uuid=uuid).data
+        factura = orden["facturas"][0]
+        # Se le pregunta al SAT con los datos del XML, sin copiar nada.
+        self.assertEqual(
+            factura["enlace_sat"],
+            "https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx"
+            f"?id={uuid}&re=AAA010101AAA&rr=XAXX010101000&tt=730.80&fe=inal8%2F%3D%3D",
+        )
+        self.assertEqual(self.buscar(estado="sin_vigencia"), [orden["folio"]])
+        ruta = f"{RUTA}{orden['id']}/facturas/{factura['id']}/vigencia/"
+        self.assertEqual(self.cliente(self.jefa).get(ruta).status_code, 404)
+
+        suya = {"factura": factura["id"]}
+        for usuario, datos, estado in (
+            (self.jefa, suya, 403),
+            (None, {**suya, "archivo": b"<html>"}, 400),
+            (None, {"factura": 0}, 400),
+            (None, suya, 200),
+            (None, {**suya, "archivo": PDF + b" nuevo"}, 200),  # se vuelve a pedir
+        ):
+            with self.subTest(datos=datos, estado=estado):
+                r = self.subir(orden, "verificar", usuario, **datos)
+                self.assertEqual(r.status_code, estado, r.data)
+        self.assertEqual(r.data["facturas"][0]["verificada_por"], str(self.pide))
+        self.assertEqual(self.buscar(estado="sin_vigencia"), [])
+        self.assertEqual(self.cliente(self.jefa).get(ruta).content, PDF + b" nuevo")
+        self.assertEqual(self.cliente(self.area).get(ruta).status_code, 403)
+        # Una anulada ya no lo necesita, ni lo recibe.
+        self.cliente(self.pide).post(
+            f"{RUTA}{orden['id']}/anular_factura/",
+            {"id": factura["id"], "motivo": "Salió cancelada"},
+            format="json",
+        )
+        r = self.subir(orden, "verificar", **suya)
+        self.assertEqual(r.status_code, 400)
 
     def complementar(self, orden, xml, usuario=None):
         subido = SimpleUploadedFile("complemento.xml", xml)

@@ -47,6 +47,7 @@ from .serializers import (
     RecibirSerializer,
     RequisicionSerializer,
     SalidaSerializer,
+    VerificarSerializer,
 )
 
 
@@ -258,6 +259,7 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
             "recepciones__recibidos__renglon",
             "recepciones__fotos",
             "facturas__guardada_por",
+            "facturas__verificada_por",
             "facturas__anulado_por",
             "facturas__pagos__pagado_por",
             "facturas__pagos__anulado_por",
@@ -354,6 +356,18 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
         permission_classes=[PagaCompras],
         parser_classes=[MultiPartParser],
     )
+    def verificar(self, request, pk=None):
+        """Guarda el comprobante de vigencia de una de sus facturas."""
+        datos = self._entrada(VerificarSerializer)
+        services.verificar(self.get_object(), request.user, **datos)
+        return self._respuesta(pk)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[PagaCompras],
+        parser_classes=[MultiPartParser],
+    )
     def pagar(self, request, pk=None):
         """Anota un pago de una de sus facturas, con su comprobante."""
         datos = self._entrada(PagarSerializer)
@@ -404,6 +418,15 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
         con_xml = Factura.objects.exclude(xml=None)
         encontrada = get_object_or_404(con_xml, pk=factura, orden=pk)
         return _xml(encontrada.xml, f"factura-{factura}")
+
+    @action(
+        detail=True, methods=["get"], url_path=r"facturas/(?P<factura>\d+)/vigencia"
+    )
+    def vigencia(self, request, pk=None, factura=None):
+        """Su comprobante de vigencia."""
+        verificadas = Factura.objects.exclude(vigencia=None)
+        encontrada = get_object_or_404(verificadas, pk=factura, orden=pk)
+        return _archivo(bytes(encontrada.vigencia), f"vigencia-{factura}")
 
     @action(detail=True, methods=["get"], url_path=r"pagos/(?P<pago>\d+)")
     def comprobante(self, request, pk=None, pago=None):

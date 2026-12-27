@@ -30,7 +30,7 @@ interface Props {
 
 type Haciendo =
   | { que: 'facturar' }
-  | { que: 'pagar'; factura: FacturaDeCompra }
+  | { que: 'verificar' | 'pagar'; factura: FacturaDeCompra }
   | { que: 'complementar'; pago: number }
   | { que: 'anular'; tipo: 'factura' | 'pago'; id: number }
 
@@ -96,7 +96,17 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
             </span>
             {f.metodo && <span className="sub">{METODO_PAGO[f.metodo]}</span>}
             {f.folio_fiscal && <span className="sub">Folio fiscal {f.folio_fiscal}</span>}
+            {f.verificada && (
+              <span className="sub">
+                Su vigencia la guardó {f.verificada_por}, {conHora(f.verificada)}
+              </span>
+            )}
             {!f.anulado && Number(f.saldo) > 0 && <span>Faltan por pagar {pesos(f.saldo)}</span>}
+            {!f.anulado && !f.verificada && (
+              <p>
+                <strong>Falta su comprobante de vigencia.</strong> Conviene sacarlo antes de pagar.
+              </p>
+            )}
             <div className="acciones">
               {paga && !f.anulado && Number(f.saldo) > 0 && (
                 <button className="btn" onClick={() => setHaciendo({ que: 'pagar', factura: f })}>
@@ -114,6 +124,19 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
                   Bajar el XML
                 </button>
               )}
+              {f.verificada && (
+                <button className="btn secundario" onClick={() => ver(`facturas/${f.id}/vigencia`)}>
+                  Ver la vigencia
+                </button>
+              )}
+              {paga && !f.anulado && (
+                <button
+                  className="btn secundario"
+                  onClick={() => setHaciendo({ que: 'verificar', factura: f })}
+                >
+                  {f.verificada ? 'Volver a verificar' : 'Verificar en el SAT'}
+                </button>
+              )}
               {paga && !f.anulado && f.pagos.every((p) => p.anulado) && (
                 <button
                   className="btn secundario"
@@ -124,6 +147,16 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
               )}
             </div>
             {anular('factura', f.id)}
+            {haciendo?.que === 'verificar' && haciendo.factura.id === f.id && (
+              <FormVigencia
+                factura={f}
+                guardar={async (datos) => {
+                  await api.postForm(`${ruta}verificar/`, datos)
+                  listo(`Quedó guardada la vigencia de la factura ${f.folio}.`)
+                }}
+                onVolver={volver}
+              />
+            )}
             {haciendo?.que === 'pagar' && haciendo.factura.id === f.id && (
               <FormPago
                 orden={o}
@@ -338,6 +371,51 @@ function FormXml({ titulo, ayuda, guardar, onVolver }: FormXmlProps) {
             <input
               type="file"
               accept="application/pdf"
+              onChange={(e) => setArchivo(e.target.files?.[0])}
+              required
+            />
+          </Campo>
+        </>
+      )}
+    </Marco>
+  )
+}
+
+type FormVigenciaProps = Omit<FormProps, 'orden'> & { factura: FacturaDeCompra }
+
+/** El SAT pide copiar un código de una imagen: por eso lo hace una persona. */
+function FormVigencia({ factura, guardar, onVolver }: FormVigenciaProps) {
+  const [archivo, setArchivo] = useState<File>()
+  return (
+    <Marco
+      titulo={`Verificar la factura ${factura.folio} en el SAT`}
+      boton="Guardar"
+      guardar={async () => guardar(await comoFormulario({ factura: String(factura.id) }, archivo))}
+      onVolver={onVolver}
+    >
+      {(errores) => (
+        <>
+          <p>
+            Abre la página del SAT: ya lleva los datos de la factura. Copia el código que te pide e
+            imprime el resultado como PDF. Si dice <strong>Cancelado</strong>, no la pagues: anúlala
+            y pide otra al proveedor.
+          </p>
+          <a
+            className="btn secundario"
+            href={factura.enlace_sat || 'https://verificacfdi.facturaelectronica.sat.gob.mx/'}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Abrir la página del SAT
+          </a>
+          <Campo
+            etiqueta="El comprobante de vigencia"
+            ayuda="El PDF, o una foto."
+            error={errores.archivo}
+          >
+            <input
+              type="file"
+              accept={ARCHIVOS}
               onChange={(e) => setArchivo(e.target.files?.[0])}
               required
             />

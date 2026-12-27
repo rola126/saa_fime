@@ -264,12 +264,13 @@ de compra.
 **Factura y pago del proveedor**, hecho. La persona lo decidió el 26 de diciembre de 2026: **la compra la aprueba una sola persona, y con eso
 se pide y se paga**; al pagar no hay otra autorización. De cada factura se guardan **el PDF y el XML** (lo pidió ese día); los datos salen del XML. **No todas se pagan igual**
 (lo explicó ese día): unas son de contado (PUE) y otras se hacen al entregar y se pagan después o en parcialidades (PPD); en estas, cada pago
-espera el complemento que manda el proveedor, y se concilia con su factura. Por lo mismo, lo facturado no pasa de lo autorizado sin quien autoriza, y pagar
+espera el complemento que manda el proveedor, y se concilia con su factura. **Cada factura lleva
+su comprobante de vigencia del SAT**, porque se lo piden (27 de diciembre de 2026): lo saca una persona, con la página ya llena, y se guarda con la factura. Por lo mismo, lo facturado no pasa de lo autorizado sin quien autoriza, y pagar
 antes de que llegue lleva su motivo. La factura y el pago no se borran: se anulan.
 
 **Conciliar con el banco esos pagos**, hecho (sección 9). **Lo que sigue:** la pantalla del secretario: qué falta autorizar, qué entró, qué salió y qué no cuadra.
 
-**Se dejó fuera, por ahora:** preguntar al SAT si la factura sigue vigente, los días de crédito, registrar de una vez un pago que cubre varias facturas (se anota en cada una con la misma clave), existencias (sección 3), comprar una misma cosa pedida en dos órdenes, cambiar una solicitud ya enviada (se
+**Se dejó fuera, por ahora:** preguntarle al SAT sin una persona, comprobar que el papel que se sube sea de esa factura, el comprobante de vigencia de los complementos de pago, los días de crédito, registrar de una vez un pago que cubre varias facturas (se anota en cada una con la misma clave), existencias (sección 3), comprar una misma cosa pedida en dos órdenes, cambiar una solicitud ya enviada (se
 cierra y se hace otra) y avisarle por correo a quien pidió.
 
 **Por confirmar:** a qué RFC tienen que venir las facturas, para no aceptar la de otro; si la Universidad pide su propio formato o folio; si hay cosas con IVA y sin IVA en una misma orden.
@@ -283,6 +284,11 @@ Obligados](https://www.diputados.gob.mx/LeyesBiblio/pdf/LGPDPPSO.pdf), nueva des
 [de Coahuila](https://www.congresocoahuila.gob.mx/transparencia/03/Leyes_Coahuila/coa251.pdf). Los textos legales los da la Universidad;
 el sistema los enseña y guarda la prueba.
 
+**La Universidad sí tiene aviso**, aunque la persona creía que no: [el general](https://www.uadec.mx/aviso-de-privacidad/) y [el integral y el
+simplificado](https://www.uadec.mx/transparencia/acceso-a-la-informacion/53-aviso-de-privacidad-y-derechos-arco/), que su página de transparencia marca «en ajuste
+y actualización». Según el buscador (no se pudieron abrir desde aquí), el general cita una ley estatal anterior a la de protección de datos de 2017, y los derechos ARCO
+se piden en persona, en la Unidad de Transparencia o en la dependencia.
+
 **Ya ayuda:** permisos por persona, entrada en dos pasos, bitácora de cambios, y cuentas y dirección aparte para los alumnos.
 
 **Primera versión, por acordar:**
@@ -294,7 +300,8 @@ el sistema los enseña y guarda la prueba.
 4. **Cuánto se guarda cada cosa** (fotos, tickets, alumnos que ya no están) y borrarlo al vencer.
 5. **Respaldos cifrados:** hoy quien se lleve uno tiene todo.
 
-**Por confirmar con la Unidad de Transparencia de la Universidad:** su aviso de privacidad vigente, quién atiende las solicitudes, los plazos
+**Por confirmar con la Unidad de Transparencia de la Universidad:** si ese aviso sigue vigente y alcanza para este
+sistema o hace falta uno propio, quién atiende las solicitudes, los plazos
 para guardar y borrar, y si pide un documento de seguridad del sistema.
 
 ## Cuándo está terminado un módulo

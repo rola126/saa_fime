@@ -2,17 +2,19 @@
 
 Hay dos formas de pagar una factura. ``PUE``: de una vez. ``PPD``: después o en partes;
 se hace al entregar y, por cada pago, el proveedor manda su **complemento de pago**, que
-dice de qué factura fue y cuánto. Nada de esto le pregunta al SAT si siguen vigentes.
+dice de qué factura fue y cuánto. Si siguen vigentes solo lo dice el SAT, en su página.
 """
 
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from urllib.parse import urlencode
 from uuid import UUID
 
 from defusedxml.ElementTree import fromstring
 
 CENTAVO = Decimal("0.01")
+SAT = "https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx"
 MONTO_MAXIMO = Decimal("99999999.99")
 NO_ES = "No es el XML de {}. Pídeselo al proveedor: lo manda junto con el PDF."
 # Mal escrito, con una fecha o un monto imposibles, o con trampas para el servidor.
@@ -35,6 +37,7 @@ class Cfdi:
     metodo: str
     rfc: str
     emisor: str
+    enlace_sat: str
 
 
 @dataclass(frozen=True)
@@ -84,9 +87,10 @@ def leer(contenido: bytes) -> Cfdi:
     msg = NO_ES.format("una factura")
     try:
         raiz, fiscal = _abrir(contenido)
-        emisor = raiz.find("{*}Emisor")
-        if emisor is None:
+        emisor, receptor = raiz.find("{*}Emisor"), raiz.find("{*}Receptor")
+        if emisor is None or receptor is None:
             raise CfdiInvalidoError(msg)
+        rfc, total = emisor.get("Rfc", "").strip().upper(), _pesos(raiz.get("Total"))
         serie_y_folio = "-".join(filter(None, (raiz.get("Serie"), raiz.get("Folio"))))
         cfdi = Cfdi(
             contenido=contenido,
@@ -94,10 +98,21 @@ def leer(contenido: bytes) -> Cfdi:
             folio=(serie_y_folio or fiscal[:8])[:40],
             folio_fiscal=fiscal,
             fecha=_dia(raiz.get("Fecha")),
-            total=_pesos(raiz.get("Total")),
+            total=total,
             metodo=raiz.get("MetodoPago", "")[:3],
-            rfc=emisor.get("Rfc", "").strip().upper(),
+            rfc=rfc,
             emisor=emisor.get("Nombre", "")[:200],
+            # El mismo que lleva el código QR de la factura.
+            enlace_sat=f"{SAT}?"
+            + urlencode(
+                {
+                    "id": fiscal,
+                    "re": rfc,
+                    "rr": receptor.get("Rfc", "")[:13],
+                    "tt": total,
+                    "fe": raiz.get("Sello", "")[-8:],
+                }
+            ),
         )
     except MAL_HECHO as error:
         raise CfdiInvalidoError(msg) from error

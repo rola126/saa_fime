@@ -724,6 +724,11 @@ export interface FacturaDeCompra extends Evidencia {
   saldo: string
   guardada_por: string
   guardada: string
+  /** La página del SAT, ya con los datos de esta factura. */
+  enlace_sat: string
+  /** Cuándo se guardó lo que contestó el SAT; nulo si falta. */
+  verificada: string | null
+  verificada_por: string | null
   pagos: PagoAProveedor[]
 }
 

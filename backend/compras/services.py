@@ -305,8 +305,28 @@ def facturar(orden: Orden, usuario, *, xml: cfdi.Cfdi, archivo: bytes) -> None:
         total=xml.total,
         archivo=archivo,
         xml=xml.contenido,
+        enlace_sat=xml.enlace_sat,
         guardada_por=usuario,
     )
+
+
+def _la_factura(orden: Orden, factura: int) -> Factura:
+    """La que se vio en pantalla, si no la anularon mientras."""
+    for f in orden.vigentes:
+        if f.pk == factura:
+            return f
+    msg = "Esa factura ya no está. Cierra la orden y vuelve a abrirla."
+    raise ValidationError({"detail": msg})
+
+
+@transaction.atomic
+def verificar(orden: Orden, usuario, *, factura: int, archivo: bytes) -> None:
+    """Guarda el comprobante de vigencia; cuenta el último, que es el que vale."""
+    verificada = _la_factura(_apartar(orden, *YA_AUTORIZADA), factura)
+    verificada.vigencia = archivo
+    verificada.verificada_por = usuario
+    verificada.verificada = timezone.now()
+    verificada.save(update_fields=["vigencia", "verificada_por", "verificada"])
 
 
 @transaction.atomic
@@ -314,10 +334,7 @@ def pagar(orden: Orden, usuario, *, factura: int, **datos) -> None:
     """Anota lo que se le pagó al proveedor; no necesita otra autorización."""
     orden = _apartar(orden, *YA_AUTORIZADA)
     _comprobar_dia(datos["fecha"], timezone.localdate(orden.autorizada), "autorizó")
-    pagada = next((f for f in orden.vigentes if f.pk == factura), None)
-    if pagada is None:
-        msg = "Esa factura ya no está. Cierra la orden y vuelve a abrirla."
-        raise ValidationError({"detail": msg})
+    pagada = _la_factura(orden, factura)
     if datos["monto"] > pagada.saldo:
         msg = f"De esa factura faltan por pagar ${pagada.saldo:,.2f}."
         raise ValidationError({"monto": msg})

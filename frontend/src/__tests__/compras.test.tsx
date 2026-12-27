@@ -105,6 +105,9 @@ const FACTURA: FacturaDeCompra = {
   saldo: '730.80',
   guardada_por: 'sec',
   guardada: ORDEN.creada,
+  enlace_sat: 'https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id=5F0C2E1A',
+  verificada: ORDEN.creada,
+  verificada_por: 'sec',
   motivo_anulacion: '',
   anulado_por: null,
   anulado: null,
@@ -701,6 +704,35 @@ describe('Factura y pago', () => {
     abrir('/compras/7', { ...POR_PAGAR, facturas: [{ ...FACTURA, saldo: '0.00', pagos }] })
     await screen.findByText('Conciliado: salió del banco el 27 dic 2026.')
     expect(screen.queryByRole('button', { name: 'Anular el pago' })).not.toBeInTheDocument()
+  })
+
+  it('cada factura lleva su comprobante de vigencia', async () => {
+    autoriza = false
+    const orden = (verificada: string | null): OrdenDeCompra => ({
+      ...POR_PAGAR,
+      cuenta: 'pagada',
+      facturas: [{ ...FACTURA, saldo: '0.00', pagos: [PAGO], verificada }],
+    })
+    const enviadas = abrir('/compras/7', orden(null))
+    await screen.findByText('Falta su comprobante de vigencia.')
+    expect(screen.getByText('Recibida y pagada').closest('li')).not.toHaveClass('cerrado')
+    fireEvent.click(screen.getByRole('button', { name: 'Verificar en el SAT' }))
+    expect(screen.getByRole('link', { name: 'Abrir la página del SAT' })).toHaveAttribute(
+      'href',
+      FACTURA.enlace_sat,
+    )
+    elegir('El comprobante de vigencia')
+    fireEvent.submit(screen.getByRole('form', { name: 'Verificar la factura F-88 en el SAT' }))
+    await screen.findByText('Quedó guardada la vigencia de la factura F-88.')
+    expect(enviadas).toEqual([
+      { ruta: '/ordenes/7/verificar/', cuerpo: { factura: '5', archivo: papel } },
+    ])
+    cleanup()
+    vi.restoreAllMocks()
+    abrir('/compras/7', orden(ORDEN.creada))
+    expect(await screen.findByRole('button', { name: 'Ver la vigencia' })).toBeInTheDocument()
+    expect(screen.queryByText('Falta su comprobante de vigencia.')).not.toBeInTheDocument()
+    expect(screen.getByText('Recibida y pagada').closest('li')).toHaveClass('cerrado')
   })
 
   it('la que no es de contado espera el complemento de cada pago', async () => {

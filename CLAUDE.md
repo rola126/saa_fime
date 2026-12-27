@@ -3,7 +3,7 @@
 Sistema interno de la FIME Unidad Norte (UAdeC, Monclova): un solo sistema y un solo usuario para todos los procesos de la
 facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En qué vamos» al terminar cada trabajo**.
 
-## En qué vamos (26 de diciembre de 2026)
+## En qué vamos (27 de diciembre de 2026)
 
 - **Hecho:** el cascarón (inicio, menú por módulos, usuarios, grupos, permisos, bitácora, entrada en dos pasos), Trámites y
   Mantenimiento (fallas).
@@ -48,14 +48,15 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   pidió, hizo o cambió**, salvo el administrador. En Pagos, caja valida y contabilidad concilia: son permisos aparte. **La aprueba una sola
   persona, y con eso se pide y se paga**: al pagar no hay otra autorización. La contadora guarda la factura del proveedor (su XML
   y su PDF; los datos salen del XML, que también dice si es de
-  contado o se paga después; en estas, cada pago espera el complemento del proveedor) y registra su pago, con su comprobante. **De la cuenta no sale efectivo, solo pagos, y todo lo que sale lleva
+  contado o se paga después; en estas, cada pago espera el complemento del proveedor), le pone su comprobante de vigencia del SAT, que le piden, y registra su pago, con su comprobante. **De la cuenta no sale efectivo, solo pagos, y todo lo que sale lleva
   factura; lo que entra, no** (regla de la persona): en Conciliación, «Lo que salió» se liga con esos pagos, y lo que no tiene
   uno se queda por conciliar. Falta que diga qué hacer con las comisiones que cobra el banco. **Sigue:** la pantalla del secretario.
   Un solo catálogo de lo que se vende y lo que se compra (el mismo de Pagos), proveedores y órdenes de compra con los pasos de
   Dolibarr (por autorizar → autorizada → pedida → recibida), con su hoja en PDF, los números de parte (el nuestro y el del proveedor) y la recepción confirmada
   producto por producto, aunque llegue en partes, con fotos de evidencia, opcionales, si fue un servicio (no siempre hay
   un antes). Falta que diga si la Universidad pide su propio formato. Sin existencias todavía.
-- **Por acordar:** protección de datos personales, que le van a pedir (propuesta en la sección 11 del plan).
+- **Por acordar:** protección de datos personales, que le van a pedir (propuesta en la sección 11 del plan). La Universidad sí tiene
+  aviso de privacidad publicado; falta saber si sigue vigente y si alcanza para este sistema.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
 

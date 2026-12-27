@@ -168,12 +168,13 @@ class FacturaSerializer(serializers.ModelSerializer):
 
     saldo = serializers.DecimalField(max_digits=12, decimal_places=2)
     guardada_por = serializers.StringRelatedField()
+    verificada_por = serializers.StringRelatedField()
     anulado_por = serializers.StringRelatedField()
     pagos = EgresoSerializer(many=True)
 
     class Meta:
         model = Factura
-        exclude = ["orden", "archivo", "xml"]
+        exclude = ["orden", "archivo", "xml", "vigencia"]
 
 
 class NuevaOrdenSerializer(serializers.ModelSerializer):
@@ -371,6 +372,13 @@ class FacturarSerializer(serializers.Serializer):
     """La factura del proveedor: del XML salen su folio, su fecha y su total."""
 
     xml = CfdiField(cfdi.leer)
+    archivo = EvidenciaField()
+
+
+class VerificarSerializer(serializers.Serializer):
+    """Lo que contestó el SAT de una de sus facturas."""
+
+    factura = serializers.IntegerField()
     archivo = EvidenciaField()
 
 

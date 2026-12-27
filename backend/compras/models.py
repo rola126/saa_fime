@@ -55,6 +55,7 @@ class OrdenQuerySet(models.QuerySet):
             "por_pedir": [viva, Q(autorizada__isnull=False, pedida=None)],
             "por_recibir": [viva, Q(pedida__isnull=False, recibida=None)],
             "sin_factura": [llego, ~con_factura],
+            "sin_vigencia": [Exists(facturas.filter(verificada=None))],
             "por_pagar": [debe],
             "sin_complemento": [Exists(sin_complemento)],
             "pagada": [llego, con_factura, ~debe],
@@ -408,6 +409,11 @@ class Factura(Evidencia):
     total = models.DecimalField("total con IVA", max_digits=10, decimal_places=2)
     guardada_por = models.ForeignKey(**USUARIO)
     guardada = models.DateTimeField(default=timezone.now)
+    # Lo que contestó el SAT al preguntarle si la factura sigue vigente.
+    enlace_sat = models.CharField(max_length=300, blank=True)
+    vigencia = models.BinaryField(null=True, editable=False)  # PDF, o foto en JPEG
+    verificada_por = models.ForeignKey(**USUARIO, null=True)
+    verificada = models.DateTimeField(null=True)
 
     class Meta:
         ordering = ["id"]
