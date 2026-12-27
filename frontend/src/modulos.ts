@@ -45,6 +45,7 @@ const AREAS: Area[] = [
     nombre: 'Mantenimiento',
     enlaces: [
       { a: '/mantenimiento', texto: 'Fallas y limpieza' },
+      { a: '/rutinas', texto: 'Rutinas (TPM)' },
       { a: '/equipos', texto: 'Equipo y talleres' },
     ],
   },

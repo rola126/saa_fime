@@ -31,6 +31,7 @@ import EntradasYSalidas from './pages/EntradasYSalidas'
 import Equipos from './pages/Equipos'
 import GruposEscolares from './pages/GruposEscolares'
 import Mantenimiento from './pages/Mantenimiento'
+import Rutinas from './pages/Rutinas'
 import Manual from './pages/Manual'
 import Materias from './pages/Materias'
 import Pagos from './pages/Pagos'
@@ -62,6 +63,7 @@ export default function App() {
             <Route path="reportes" element={<Reportes />} />
             <Route path="datos-personales/:id?" element={<DatosPersonales />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
+            <Route path="rutinas/:id?" element={<Rutinas />} />
             <Route path="equipos/:id?" element={<Equipos />} />
             <Route path="grupos/:id?" element={<GruposEscolares />} />
             <Route path="docentes" element={<Docentes />} />

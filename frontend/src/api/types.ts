@@ -592,6 +592,57 @@ export interface FallaDetalle extends Falla {
   }[]
 }
 
+/** Cada cuántos días. */
+export const CADA = {
+  1: 'Cada día',
+  7: 'Cada semana',
+  14: 'Cada dos semanas',
+  30: 'Cada mes',
+  91: 'Cada tres meses',
+  182: 'Cada seis meses',
+  365: 'Cada año',
+}
+
+/** Lo que se limpia y se revisa cada tanto (TPM). */
+export interface Rutina {
+  id: number
+  titulo: string
+  lugar: string
+  equipo: number | null
+  equipo_nombre: string | null
+  categoria: keyof typeof CATEGORIA_FALLA
+  /** Uno por renglón. */
+  puntos: string
+  cada: number
+  cada_texto: string
+  toca: string
+  /** Nulo: quien atiende mantenimiento. */
+  quien: number | null
+  quien_nombre: string | null
+  activa: boolean
+}
+
+export interface RutinaDetalle extends Rutina {
+  /** Lo que ya se reportó de cada punto y sigue sin arreglarse. */
+  fallas: { punto: string; folio: string }[]
+  revisiones: {
+    id: number
+    tocaba: string
+    fecha: string
+    usuario: string
+    mal: string
+    nota: string
+  }[]
+}
+
+export interface RutinasPorLugar {
+  lugar: string
+  total: number
+  atrasadas: number
+  /** Por ciento de los últimos 30 días; nulo si no ha tocado ninguna. */
+  a_tiempo: number | null
+}
+
 export interface Equipo {
   id: number
   nombre: string

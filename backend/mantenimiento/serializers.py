@@ -1,8 +1,19 @@
 """Serializadores de mantenimiento."""
 
+from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Avance, Equipo, Solicitud
+from .models import Avance, Equipo, Revision, Rutina, Solicitud
+
+
+def como_ya_se_escribio(lugar: str, *otros) -> str:
+    """Así un mismo lugar no sale dos veces en los resúmenes."""
+    lugar = " ".join(lugar.split())
+    for qs in otros:
+        if ya := qs.filter(lugar__iexact=lugar).first():
+            return ya.lugar
+    return lugar
 
 
 class _Persona(serializers.Field):
@@ -113,10 +124,8 @@ class EquipoSerializer(_ConCosto):
         return Equipo.objects.exclude(pk=self.instance.pk if self.instance else None)
 
     def validate_lugar(self, lugar) -> str:
-        """Como ya se escribió: así un taller no sale dos veces en el resumen."""
-        lugar = " ".join(lugar.split())
-        ya = self._otros().filter(lugar__iexact=lugar).first()
-        return ya.lugar if ya else lugar
+        """Como ya se escribió."""
+        return como_ya_se_escribio(lugar, self._otros())
 
     def validate_numero(self, numero) -> str:
         """El número de inventario es de uno solo."""
@@ -146,3 +155,108 @@ class BajaSerializer(serializers.Serializer):
     """Por qué ya no se usa."""
 
     motivo = serializers.CharField(max_length=300)
+
+
+class RutinaSerializer(serializers.ModelSerializer):
+    """Qué se hace, dónde, cada cuánto y quién."""
+
+    nombre = serializers.CharField(source="__str__", read_only=True)
+    categoria = serializers.ChoiceField(Solicitud.Categoria.choices)
+    equipo = serializers.PrimaryKeyRelatedField(
+        queryset=Equipo.objects.filter(baja=None), required=False, allow_null=True
+    )
+    equipo_nombre = serializers.CharField(
+        source="equipo.nombre", default=None, read_only=True
+    )
+    quien = serializers.PrimaryKeyRelatedField(
+        queryset=get_user_model().objects.filter(is_active=True),
+        required=False,
+        allow_null=True,
+    )
+    quien_nombre = _Persona(source="quien")
+    cada_texto = serializers.CharField(source="get_cada_display", read_only=True)
+
+    class Meta:
+        model = Rutina
+        fields = [
+            "id", "nombre", "titulo", "lugar", "equipo", "equipo_nombre", "categoria",
+            "puntos", "cada", "cada_texto", "toca", "quien", "quien_nombre", "activa",
+        ]  # fmt: skip
+
+    def validate_toca(self, toca):
+        """La que ya va atrasada se puede corregir; una nueva no nace atrasada."""
+        ya = self.instance and self.instance.toca == toca
+        if toca < timezone.localdate() and not ya:
+            msg = "Pon un día de hoy en adelante."
+            raise serializers.ValidationError(msg)
+        return toca
+
+    def validate_puntos(self, puntos) -> str:
+        """Uno por renglón, sin repetir ni dejar vacíos."""
+        limpios = [" ".join(p.split()) for p in puntos.splitlines()]
+        limpios = list(dict.fromkeys(p for p in limpios if p))
+        largo = Solicitud._meta.get_field("punto").max_length
+        if any(len(p) > largo for p in limpios):
+            msg = f"Cada renglón puede llevar hasta {largo} letras."
+            raise serializers.ValidationError(msg)
+        return "\n".join(limpios)
+
+    def validate(self, attrs):
+        """El lugar del equipo manda; y al volver a programarla, no nace atrasada."""
+        equipo = attrs.get("equipo", self.instance and self.instance.equipo)
+        if equipo:
+            attrs["lugar"] = equipo.lugar
+        elif "lugar" in attrs:
+            attrs["lugar"] = como_ya_se_escribio(
+                attrs["lugar"], Equipo.objects, Rutina.objects
+            )
+        vuelve = self.instance and not self.instance.activa and attrs.get("activa")
+        if vuelve and "toca" not in attrs:
+            attrs["toca"] = max(self.instance.toca, timezone.localdate())
+        return attrs
+
+
+class RevisionSerializer(serializers.ModelSerializer):
+    """Una vez que se hizo."""
+
+    usuario = _Persona()
+
+    class Meta:
+        model = Revision
+        fields = ["id", "tocaba", "fecha", "usuario", "mal", "nota"]
+
+
+class RutinaDetalleSerializer(RutinaSerializer):
+    """La rutina con lo que falta arreglar y las últimas veces que se hizo."""
+
+    revisiones = serializers.SerializerMethodField()
+    fallas = serializers.SerializerMethodField()
+
+    class Meta(RutinaSerializer.Meta):
+        fields = [*RutinaSerializer.Meta.fields, "revisiones", "fallas"]
+
+    def get_revisiones(self, rutina) -> list[dict]:
+        """Las diez últimas."""
+        ultimas = rutina.revisiones.select_related("usuario")[:10]
+        return RevisionSerializer(ultimas, many=True).data
+
+    def get_fallas(self, rutina) -> list[dict]:
+        """Lo que ya se reportó de cada punto y sigue sin arreglarse."""
+        abiertas = rutina.fallas.filter(estado__in=Solicitud.ABIERTAS)
+        return [{"punto": f.punto, "folio": f.folio} for f in abiertas]
+
+
+class _MalSerializer(serializers.Serializer):
+    """Un punto que salió mal y qué tiene."""
+
+    punto = serializers.CharField(max_length=120)
+    falla = serializers.CharField(max_length=120, allow_blank=True, default="")
+    urgente = serializers.BooleanField(default=False)
+
+
+class HacerSerializer(serializers.Serializer):
+    """Lo que manda quien la hizo; ``toca`` es el día que veía en su pantalla."""
+
+    toca = serializers.DateField()
+    mal = _MalSerializer(many=True, required=False, default=list)
+    nota = serializers.CharField(max_length=2000, allow_blank=True, default="")

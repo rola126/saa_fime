@@ -1,5 +1,6 @@
 """API de mantenimiento (prefijo ``/api/mantenimiento/``)."""
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -11,12 +12,16 @@ from rest_framework.response import Response
 from constancias.gestion import busca_nombre
 from constancias.models import permisos_de
 
-from .models import Avance, Equipo, Solicitud
+from . import rutinas
+from .models import Avance, Equipo, Rutina, Solicitud
 from .serializers import (
     AtenderSerializer,
     BajaSerializer,
     EquipoDetalleSerializer,
     EquipoSerializer,
+    HacerSerializer,
+    RutinaDetalleSerializer,
+    RutinaSerializer,
     SolicitudDetalleSerializer,
     SolicitudSerializer,
 )
@@ -160,7 +165,8 @@ class EquipoViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
     def perform_update(self, serializer):
         """Lo que falla se reporta aparte: aquí solo cambian sus datos."""
         serializer.validated_data.pop("falla", None)
-        serializer.save()
+        equipo = serializer.save()
+        equipo.rutinas.update(lugar=equipo.lugar)
 
     @action(detail=False)
     def resumen(self, request):
@@ -208,3 +214,75 @@ class EquipoViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
         """Fue un error, o se vuelve a usar."""
         Equipo.objects.filter(pk=pk).update(baja=None, motivo_baja="")
         return Response(self.get_serializer(self.get_object()).data)
+
+
+class RutinaViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
+    """Quien atiende las programa y las ve todas; los demás, las que les tocan."""
+
+    lookup_value_regex = r"\d+"
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_permissions(self):
+        """Hacer la suya no necesita permiso aparte."""
+        suyo = self.action in ("list", "retrieve", "hacer")
+        return [IsAuthenticated() if suyo else AtiendeMantenimiento()]
+
+    def get_serializer_class(self):
+        """La lista no carga el historial."""
+        if self.action in ("list", "create"):
+            return RutinaSerializer
+        return RutinaDetalleSerializer
+
+    def get_queryset(self):
+        """Las que puede ver; primero lo más atrasado."""
+        qs = Rutina.objects.select_related("equipo", "quien")
+        if not permisos_de(self.request.user).mantenimiento:
+            qs = qs.filter(quien=self.request.user)
+        if self.action != "list":
+            return qs
+        params = self.request.query_params
+        vigentes = Rutina.objects.vigentes()
+        estado = params.get("estado", "")
+        if estado == "pausadas":
+            qs = qs.exclude(pk__in=vigentes)
+        else:
+            qs = qs.filter(pk__in=vigentes)
+        if estado == "tocan":
+            qs = qs.filter(toca__lte=timezone.localdate())
+        if lugar := params.get("lugar", ""):
+            qs = qs.filter(lugar=lugar)
+        if texto := params.get("q", "").strip()[:60]:
+            qs = qs.filter(
+                busca_nombre("titulo", texto)
+                | busca_nombre("lugar", texto)
+                | busca_nombre("equipo__nombre", texto)
+                | busca_nombre("quien__first_name", texto)
+                | busca_nombre("quien__last_name", texto)
+                | Q(quien__username__icontains=texto)
+            )
+        return qs
+
+    @action(detail=True, methods=["post"])
+    def hacer(self, request, pk=None):
+        """Quedó hecha: se programa la siguiente y se reporta lo que salió mal."""
+        rutina = self.get_object()
+        entrada = HacerSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        nuevas = rutinas.hacer(rutina, request.user, **entrada.validated_data)
+        datos = self.get_serializer(self.get_object()).data
+        return Response({**datos, "reportadas": [f.folio for f in nuevas]})
+
+    @action(detail=False)
+    def resumen(self, request):
+        """Por lugar: cuántas hay, cuántas van atrasadas y cuántas se hacen a tiempo."""
+        return Response(rutinas.resumen())
+
+    @action(detail=False)
+    def personas(self, request):
+        """A quiénes se les puede encargar: los que entran al módulo."""
+        personas = [
+            {"id": u.pk, "nombre": u.get_full_name() or u.get_username()}
+            for u in get_user_model().objects.filter(is_active=True)
+            if permisos_de(u).usa_mantenimiento
+        ]
+        return Response(sorted(personas, key=lambda p: p["nombre"].casefold()))

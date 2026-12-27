@@ -83,6 +83,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   un antes). Falta que diga si la Universidad pide su propio formato. Sin existencias todavía.
 - **Hecho, falta su visto bueno:** la **limpieza** (27 de diciembre de 2026: «que los docentes metan órdenes de limpieza»): «Pedir limpieza», en
   la misma lista que las fallas. Los docentes entran con el grupo «Docentes», que no les da nada más. Falta que diga si la atiende otra persona.
+- **Hecho, falta su visto bueno:** «Rutinas (TPM)» (la persona lo pidió ese día, `/rutinas`, `backend/mantenimiento/rutinas.py`): lo que se limpia
+  y se revisa cada tanto, encargado a alguien. Se marca punto por punto; lo que sale mal queda reportado solo, y se mide si se hace a tiempo.
 - **Hecho, falta su visto bueno:** «Equipo y talleres», dentro de Mantenimiento (sección 3 del plan): qué hay en cada taller, si sirve
   y cuánto ha costado repararlo. Se adelantó a Extracurriculares por las quejas de la infraestructura. El equipo está por reparar
   mientras tenga una falla abierta. El inventario oficial (qué hay y quién es el responsable) es de **Activo Fijo**: aquí no se duplica.

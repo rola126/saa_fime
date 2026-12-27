@@ -2278,6 +2278,11 @@ label.casilla-linea {
   margin: 0.3rem 0;
 }
 
+.bien-o-mal {
+  display: flex;
+  gap: 1.5rem;
+}
+
 .opcion input {
   width: auto;
   min-height: 0;

@@ -407,12 +407,15 @@ def cargas(usuario) -> list[dict]:
     ]
 
 
+@transaction.atomic
 def deshacer(usuario, cargado) -> int:
     """Se equivocaron de lista o de precio: queda como si no se hubiera cargado."""
-    quitados = (
-        _por_deshacer(usuario)
-        .filter(cargado=cargado)
-        .update(cancelado=timezone.now(), cancelado_por=usuario, motivo=DESHECHO)
+    suyos = _por_deshacer(usuario).filter(cargado=cargado)
+    # Como al hacer una ficha: si alguien la está haciendo, se espera y ya no se quita.
+    alumnos = Alumno.objects.filter(pk__in=suyos.values("alumno")).order_by("pk")
+    list(alumnos.select_for_update().values_list("pk"))
+    quitados = suyos.update(
+        cancelado=timezone.now(), cancelado_por=usuario, motivo=DESHECHO
     )
     if not quitados:
         msg = "Eso ya se deshizo, o todos tienen su ficha. Vuelve a cargar la página."

@@ -95,6 +95,22 @@ export const GUIAS: Record<string, Guia> = {
       'Los docentes entran con el grupo «Docentes»: solo reportan fallas y piden limpieza. Cada quien ve solo lo suyo.',
     ],
   },
+  '/rutinas': {
+    para: 'Limpiar y revisar cada tanto, antes de que algo falle (TPM), y saber si de verdad se hace.',
+    pasos: [
+      '«Programar una rutina»: qué se hace, dónde, qué se revisa, cada cuánto y quién. «Empezar con» trae cinco ya escritas: aula, taller (5S), máquina, clima y extintores.',
+      'Para la de una máquina, ábrela en «Equipo y talleres» y usa «Programar una rutina».',
+      'A quien le toca le sale en su Inicio. La abre y marca cada punto: bien o mal.',
+      'De lo que está mal escribe qué tiene, y queda reportado en «Fallas y limpieza» sin hacer nada más.',
+      '«Quedó hecha» programa la siguiente.',
+    ],
+    saber: [
+      'Encárgale a cada docente la rutina de su taller: solo ve las suyas. Si no pones a nadie, es de quien atiende mantenimiento.',
+      'Lo que ya está reportado no se reporta otra vez mientras no se arregle.',
+      'Arriba sale, por lugar, cuántas van atrasadas y qué tanto se hicieron a tiempo en los últimos 30 días.',
+      'En vacaciones, usa «Pausar». Al volver a programarla no sale atrasada.',
+    ],
+  },
   '/equipos': {
     para: 'Qué equipo hay en cada taller, si sirve y cuánto ha costado repararlo.',
     pasos: [
@@ -443,12 +459,12 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
   },
   {
     quien: 'Docentes',
-    hace: 'Reportan fallas y piden limpieza, y ven en qué va lo suyo.',
+    hace: 'Reportan fallas, piden limpieza y hacen la rutina de su taller, si se les encarga. Ven solo lo suyo.',
     permisos: 'Mantenimiento: entrar. Ya viene en el grupo «Docentes».',
   },
   {
     quien: 'Mantenimiento e intendencia',
-    hace: 'Atienden las fallas y la limpieza que se pide, y llevan el equipo de los talleres.',
+    hace: 'Atienden las fallas y la limpieza que se pide, programan las rutinas y llevan el equipo de los talleres.',
     permisos: 'Mantenimiento: entrar y atender. Ya viene en el grupo «Mantenimiento».',
   },
   {

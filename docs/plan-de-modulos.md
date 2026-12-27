@@ -8,7 +8,7 @@ en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de
 | Orden | Módulo | Para qué | Qué se aprovecha |
 |---|---|---|---|
 | Hecho | Trámites | Constancias y otros documentos | — |
-| Hecho | Mantenimiento (fallas y limpieza) | Reportar una falla o pedir limpieza, y seguirla | — |
+| Hecho | Mantenimiento (fallas, limpieza y rutinas) | Reportar una falla o pedir limpieza, y seguirla; y las rutinas para que no falle (TPM) | — |
 | **1** | **Pagos de alumnos** | Lo que deben de cada semestre, fichas, validar que se pagaron y conciliar con el banco. **Primero: se prueba en enero – junio 2027** | `servicios_alumnos-_fime` |
 | **2** | **Materias y horarios** (sección 4) | Las materias de cada plan, quién da cada una y el horario de cada semestre. Para **agosto de 2027**, con pilotos desde mayo | `sistema-horarios` |
 | 3 | Extracurriculares | Actividades, asistencia, horas y el reporte avanzado | `sistema-ae` |
@@ -196,6 +196,12 @@ fallas, con su propio botón y sin preguntar el tipo. Los docentes entran con el
 atiende otra persona que no deba ver las fallas; hoy es un solo permiso, y la lista se puede ver separada. Sus cuentas se crean una por
 una en Usuarios.
 
+**Rutinas (TPM)** (las pidió la persona el 27 de diciembre de 2026: «para limpieza y mantenimiento algo de TPM»). Del TPM se tomó lo que
+le sirve a una facultad: cada quien cuida su equipo (la rutina se le encarga al docente de ese taller), lo preventivo tiene fecha, lo que
+sale mal se reporta en el momento y se mide si se cumple. No se tomó la medida de producción de las fábricas (OEE). **Límites:** no conoce
+días festivos ni vacaciones (se pausa a mano), y si se cambia cada cuánto toca, los 30 días anteriores se miden con lo nuevo.
+**Por confirmar:** si quiere la foto de cómo quedó, y la hoja impresa para pegarla en el taller.
+
 **Hecho (26 de diciembre de 2026), falta su visto bueno: Equipo y talleres.** Qué hay en cada taller, su número de inventario y
 las materias que lo usan. La falla se reporta desde el equipo, y está por reparar mientras tenga una abierta. Cada avance puede
 llevar lo que costó. Arriba sale, por taller, cuánto hay, cuánto falta reparar y lo gastado. No se borra: se da de baja con su
@@ -207,8 +213,7 @@ motivo.
 **Límites:** el equipo se captura uno por uno, y las materias son texto libre hasta que exista su módulo. El costo se escribe a
 mano: no sale de la orden de compra.
 
-**Lo que falta:** órdenes programadas (preventivo), sin que haya una falla; e insumos con existencia, entradas, salidas y un aviso
-cuando quedan pocos.
+**Lo que falta:** insumos con existencia, entradas, salidas y un aviso cuando quedan pocos.
 
 **Notas técnicas:** los insumos salen del mismo catálogo de Productos y compras (sección 10): cada recepción confirmada
 sería una entrada.

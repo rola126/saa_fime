@@ -13,6 +13,7 @@ import type {
   Requisicion,
   ResumenAlumnos,
   ResumenReporte,
+  Rutina,
   SolicitudEnLinea,
 } from '../api/types'
 import { useDatos } from '../api/useDatos'
@@ -108,6 +109,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const rutinas = useDatos<Pagina<Rutina>>(
+    mantenimiento ? '/mantenimiento/rutinas/?estado=tocan' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const fichas = useDatos<Pagina<FichaDePago>>(
     pagos ? `/pagos/fichas/?estado=${rastrea ? 'por_rastrear' : 'por_pagar'}` : null,
     ERROR,
@@ -158,6 +164,7 @@ export default function Inicio() {
   const error = [
     cobrar,
     fallas,
+    rutinas,
     fichas,
     solicitudes,
     peticiones,
@@ -236,6 +243,15 @@ export default function Inicio() {
               urgente ? 'Hay urgentes' : fallas.datos.count ? 'Ninguna urgente' : 'Nada pendiente'
             }
             atencion={urgente}
+          />
+        )}
+        {rutinas.datos && rutinas.datos.count > 0 && (
+          <Ramal
+            a="/rutinas"
+            valor={rutinas.datos.count}
+            texto="Rutinas por hacer"
+            nota="Limpiar y revisar, para que no falle"
+            atencion
           />
         )}
         {equipo.datos && (

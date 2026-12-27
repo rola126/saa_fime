@@ -6,7 +6,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Trámites**: constancias y otros documentos **100 % digitales** (PDF sin firma ni impresión) que cualquiera
   puede verificar en un portal público, con control de pago (pagado / no pagado / beca) y sincronización con la
   web de la FIME.
-- **Mantenimiento**: fallas de las instalaciones y la limpieza que se pide, hasta que se terminan, y el equipo de cada taller.
+- **Mantenimiento**: fallas de las instalaciones y la limpieza que se pide, hasta que se terminan, las rutinas para que no fallen (TPM) y el equipo de cada taller.
 - **Pagos**: fichas de pago, validar que se pagaron y conciliarlas con el banco.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos.
 - **Materias y horarios**: las materias de cada plan, los grupos del semestre y quién da cada una (el horario, después).
@@ -463,6 +463,13 @@ con su motivo (no se borra). **Está por reparar mientras tenga una falla abiert
 puede poner cuánto costó, y arriba sale, por taller, cuánto equipo hay, cuánto falta reparar y lo gastado. Los costos solo los
 ve quien atiende.
 
+**Rutinas (TPM)**: lo que se limpia y se revisa cada tanto, antes de que falle. Quien atiende la programa (qué se hace, dónde o en qué
+equipo, los puntos que se revisan, cada cuánto y quién la hace), en blanco o a partir de cinco propuestas: aula, taller (5S), máquina,
+clima y extintores. A quien le toca le sale en su Inicio y marca cada punto, bien o mal; **lo que está mal queda reportado como falla**
+y no se repite mientras no se arregle. La siguiente se cuenta desde el día en que se hizo y, si cae en fin de semana, pasa al lunes.
+Quien no atiende solo ve las suyas. Por lugar sale cuántas van atrasadas y qué tanto se hicieron a tiempo en 30 días. Una rutina no se
+borra: se pausa. Las de un equipo de baja dejan de tocar.
+
 ### Pagos
 
 Llega apagado: se enciende en Módulos. El banco no avisa nada, así que **siempre valida una persona**:
@@ -808,6 +815,9 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/auth/login/`, `/api/auth/refresh/` | JWT (acceso 15 min, renovación 8 h). El login lleva `username`, `password` y `codigo`; sin `codigo` contesta `{"falta_codigo": true, "configurar": …}` (la clave y el QR, solo si aún no tiene app) |
 | `GET/POST /api/mantenimiento/`, `GET /api/mantenimiento/{id}/` | Fallas y limpieza (`categoria`: `limpieza`): listar (`estado`, `tipo`: `fallas` o `limpieza`, `q`), reportar y ver con su historial |
 | `POST /api/mantenimiento/{id}/atender/` | **Quien atiende mantenimiento**: `estado`, `responsable`, `nota` (obligatoria para cerrar) y `costo` |
+| `GET/POST /api/mantenimiento/rutinas/`, `GET/PATCH …/{id}/` | Rutinas: listar (`estado`: `tocan` o `pausadas`, `lugar`, `q`) y ver las que le tocan; programarlas y cambiarlas, **quien atiende mantenimiento** |
+| `POST /api/mantenimiento/rutinas/{id}/hacer/` | Quedó hecha: `toca` (el día que veía), `mal` (`punto`, `falla`, `urgente`) y `nota`. Contesta cuáles se reportaron |
+| `GET /api/mantenimiento/rutinas/resumen/`, `GET …/personas/` | **Quien atiende mantenimiento**: cómo va cada lugar, y a quién se le puede encargar |
 | `GET/POST /api/mantenimiento/equipos/`, `GET/PATCH …/{id}/`, `GET …/resumen/` | Equipo de los talleres: listar (`q`, `lugar`, `estado`: `sirve`, `por_reparar` o `baja`) y ver; agregarlo (`falla`: lo que tiene, si no sirve), cambiarlo y el resumen por taller, **quien atiende mantenimiento** |
 | `POST /api/mantenimiento/equipos/{id}/baja/`, `…/alta/` | **Quien atiende mantenimiento**: darlo de baja con su `motivo` y volver a usarlo |
 | `GET/POST /api/horarios/materias/`, `PATCH/DELETE …/{id}/` | Las materias de un `plan`. Cambiarlas, como todo lo de este módulo, **quien arma horarios** |

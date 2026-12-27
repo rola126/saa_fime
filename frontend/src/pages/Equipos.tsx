@@ -364,6 +364,9 @@ function Ficha({ id, atiende, onGuardado, onCerrar }: FichaProps) {
             )}
             {atiende && !e.baja && (
               <>
+                <Link className="btn secundario" to="/rutinas/nueva" state={{ equipo: e }}>
+                  Programar una rutina
+                </Link>
                 <button className="btn secundario" onClick={() => setHaciendo('editar')}>
                   Editar
                 </button>

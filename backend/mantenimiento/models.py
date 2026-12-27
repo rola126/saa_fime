@@ -47,6 +47,79 @@ class Equipo(models.Model):
         return f"{self.nombre} ({self.lugar})"
 
 
+class RutinaQuerySet(models.QuerySet):
+    """Las que se tienen que hacer."""
+
+    def vigentes(self):
+        """Ni pausadas ni de un equipo que ya no se usa."""
+        return self.filter(
+            models.Q(equipo=None) | models.Q(equipo__baja=None), activa=True
+        )
+
+
+class Rutina(models.Model):
+    """Lo que se limpia y se revisa cada tanto, para que no falle (TPM)."""
+
+    class Cada(models.IntegerChoices):
+        """En días."""
+
+        DIA = 1, "Cada día"
+        SEMANA = 7, "Cada semana"
+        QUINCENA = 14, "Cada dos semanas"
+        MES = 30, "Cada mes"
+        TRIMESTRE = 91, "Cada tres meses"
+        SEMESTRE = 182, "Cada seis meses"
+        ANIO = 365, "Cada año"
+
+    titulo = models.CharField("qué se hace", max_length=120)
+    lugar = models.CharField(max_length=120)
+    equipo = models.ForeignKey(
+        Equipo, on_delete=models.PROTECT, null=True, blank=True, related_name="rutinas"
+    )
+    categoria = models.CharField(max_length=12)  # las de Solicitud
+    puntos = models.TextField("qué se revisa, uno por renglón", max_length=2000)
+    cada = models.PositiveSmallIntegerField("cada cuánto", choices=Cada.choices)
+    toca = models.DateField("cuándo toca")
+    # Nulo: quien atiende mantenimiento. Con su nombre, él la ve y la hace.
+    quien = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    activa = models.BooleanField(default=True)
+
+    objects = RutinaQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["toca", "lugar", "id"]
+
+    def __str__(self):
+        return f"{self.titulo} ({self.lugar})"
+
+
+class Revision(models.Model):
+    """Una vez que se hizo la rutina: quién, cuándo y qué salió mal."""
+
+    rutina = models.ForeignKey(
+        Rutina, on_delete=models.CASCADE, related_name="revisiones"
+    )
+    tocaba = models.DateField()
+    fecha = models.DateTimeField(auto_now_add=True)
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    mal = models.TextField("los puntos que salieron mal", blank=True)
+    nota = models.TextField(max_length=2000, blank=True)
+
+    class Meta:
+        ordering = ["-fecha", "-id"]
+
+    def __str__(self):
+        return f"{self.rutina_id}: {self.tocaba}"
+
+
 class Solicitud(models.Model):
     """Una falla que alguien reportó, o la limpieza que pidió."""
 
@@ -77,6 +150,15 @@ class Solicitud(models.Model):
     equipo = models.ForeignKey(
         Equipo, on_delete=models.PROTECT, null=True, blank=True, related_name="fallas"
     )
+    # Si salió al hacer una rutina, de cuál y en qué punto: así no se reporta dos veces.
+    rutina = models.ForeignKey(
+        Rutina,
+        on_delete=models.PROTECT,
+        null=True,
+        editable=False,
+        related_name="fallas",
+    )
+    punto = models.CharField(max_length=120, blank=True, editable=False)
     categoria = models.CharField(max_length=12, choices=Categoria.choices)
     urgente = models.BooleanField(default=False)
     detalle = models.TextField(max_length=2000, blank=True)
