@@ -58,13 +58,15 @@ class ModulosTest(TestCase):
         """Una pantalla nueva es de un módulo, o se anota aquí a propósito."""
         base = (
             "/api/auth/",
+            "/api/buscar/",
+            "/api/expediente/",
             "/api/verificar/",
             "/api/carreras",
             *(
                 f"/api/gestion/{x}"
                 for x in (
-                    "usuarios", "grupos", "modulos", "bitacora", "carreras",
-                    "planes", "alumnos", "empleados",
+                    "arranque", "usuarios", "grupos", "modulos", "bitacora",
+                    "carreras", "planes", "alumnos", "empleados",
                 )
             ),
         )  # fmt: skip

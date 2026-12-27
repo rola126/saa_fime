@@ -175,6 +175,60 @@ MODULOS = (
             ),
         ),
     ),
+    Modulo(
+        clave="laboratorios",
+        nombre="Laboratorios",
+        descripcion=(
+            "Préstamos de herramienta y equipo de talleres, con control de devolución."
+        ),
+        rutas=("/api/laboratorios",),
+        permisos=(
+            (
+                "usa_laboratorios",
+                "Entrar: prestar y recibir herramienta y equipo de talleres",
+            ),
+            (
+                "maneja_laboratorios",
+                "Administrar: catálogo de material y resolver adeudos de material",
+            ),
+        ),
+    ),
+    Modulo(
+        clave="comunicacion",
+        nombre="Calendario y avisos",
+        descripcion=(
+            "Calendario interno de la Facultad y avisos oficiales por carrera o área."
+        ),
+        rutas=("/api/comunicacion",),
+        permisos=(
+            (
+                "usa_comunicacion",
+                "Entrar: ver el calendario interno y los avisos oficiales",
+            ),
+            (
+                "publica_comunicacion",
+                "Publicar: agregar y editar fechas del calendario y avisos",
+            ),
+        ),
+    ),
+    Modulo(
+        clave="capacitacion",
+        nombre="Capacitación",
+        descripcion=(
+            "Cursos, certificaciones, PRODEP/SNI y seguridad del personal y docentes."
+        ),
+        rutas=("/api/capacitacion",),
+        permisos=(
+            (
+                "usa_capacitacion",
+                "Entrar: ver capacitaciones y certificaciones del personal",
+            ),
+            (
+                "maneja_capacitacion",
+                "Administrar: registrar capacitaciones, constancias y descargar Excel",
+            ),
+        ),
+    ),
 )
 
 

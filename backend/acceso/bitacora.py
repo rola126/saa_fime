@@ -26,10 +26,12 @@ ACCIONES = {
     ("equipo-detail", "PATCH"): "Cambió los datos de un equipo",
     ("equipo-baja", "POST"): "Dio de baja un equipo",
     ("equipo-alta", "POST"): "Volvió a poner en uso un equipo",
+    ("equipo-importar", "POST"): "Cargó equipos desde Excel",
     ("insumo-list", "POST"): "Agregó un insumo",
     ("insumo-detail", "PATCH"): "Cambió un insumo",
     ("insumo-mover", "POST"): "Movió un insumo",
     ("insumo-inventario", "POST"): "Hizo el inventario de un almacén",
+    ("insumo-importar", "POST"): "Cargó insumos desde Excel",
     ("rutina-list", "POST"): "Programó una rutina de mantenimiento",
     ("rutina-detail", "PATCH"): "Cambió una rutina de mantenimiento",
     ("rutina-hacer", "POST"): "Hizo una rutina de mantenimiento",
@@ -56,6 +58,7 @@ ACCIONES = {
     ("adeudo-deshacer", "POST"): "Deshizo una carga de adeudos",
     ("cuenta-excel", "GET"): "Descargó la lista de adeudos",
     ("cuenta-cuotas", "GET"): "Descargó el histórico de cuotas",
+    ("pagos-auditoria", "GET"): "Descargó la carpeta de auditoría",
     ("cuenta-ficha", "POST"): "Hizo la ficha de lo que debe un alumno",
     ("cuenta-revisado", "POST"): "Marcó como revisado lo anterior de un alumno",
     ("cuenta-revisado", "DELETE"): "Quitó lo revisado de un alumno",
@@ -126,12 +129,30 @@ ACCIONES = {
     ("gestion-alumno-clasificar", "POST"): "Clasificó alumnos",
     ("gestion-alumno-padron-importar", "POST"): "Cargó el padrón de alumnos",
     ("gestion-empleado-importar", "POST"): "Cargó la lista de empleados",
+    ("gestion-empleado-cuentas-docentes", "POST"): "Creó cuentas de docentes",
     ("gestion-puesto-list", "POST"): "Creó un puesto",
     ("gestion-puesto-detail", "PATCH"): "Cambió un puesto",
     ("gestion-puesto-detail", "DELETE"): "Borró un puesto",
     ("gestion-vacaciones-list", "POST"): "Creó un periodo de vacaciones",
     ("gestion-vacaciones-detail", "PATCH"): "Cambió un periodo de vacaciones",
     ("gestion-vacaciones-detail", "DELETE"): "Borró un periodo de vacaciones",
+    ("material-lab-list", "POST"): "Agregó material de laboratorio",
+    ("material-lab-detail", "PATCH"): "Cambió material de laboratorio",
+    ("prestamo-lab-list", "POST"): "Registró un préstamo de laboratorio",
+    ("prestamo-lab-devolver", "POST"): "Registró la devolución de material",
+    ("prestamo-lab-resolver", "POST"): "Resolvió una incidencia de laboratorio",
+    ("evento-calendario-list", "POST"): "Agregó una fecha al calendario",
+    ("evento-calendario-detail", "PATCH"): "Cambió una fecha del calendario",
+    ("evento-calendario-detail", "DELETE"): "Borró una fecha del calendario",
+    ("aviso-oficial-list", "POST"): "Publicó un aviso oficial",
+    ("aviso-oficial-detail", "PATCH"): "Cambió un aviso oficial",
+    ("aviso-oficial-detail", "DELETE"): "Borró un aviso oficial",
+    ("capacitacion-list", "POST"): "Registró una capacitación",
+    ("capacitacion-detail", "PATCH"): "Cambió una capacitación",
+    ("capacitacion-detail", "DELETE"): "Borró una capacitación",
+    ("capacitacion-constancia", "POST"): "Subió la constancia de una capacitación",
+    ("capacitacion-constancia", "DELETE"): "Quitó la constancia de una capacitación",
+    ("capacitacion-excel", "GET"): "Descargó el Excel de capacitación",
     ("admin:login", "POST"): "Entró al panel avanzado",
 }
 # No cambian nada, o ya se anotan aparte (la entrada, varios pagos, las hojas).
@@ -154,12 +175,20 @@ SIN_ANOTAR = {
     "solicitud-alumno-hojas",
 }
 # Sacan muchos datos de una vez.
-LECTURAS = {"reporte-excel", "cuenta-excel", "cuenta-cuotas", "ficha-machote"}
+LECTURAS = {
+    "reporte-excel",
+    "cuenta-excel",
+    "cuenta-cuotas",
+    "ficha-machote",
+    "pagos-auditoria",
+    "capacitacion-excel",
+}
 # Abren los datos de una persona: queda quién los vio.
 # shortcut: las listas y las búsquedas también traen nombres y no se anotan; hacerlo si
 # lo pide el documento de seguridad.
 CONSULTAS = {
     "alumno-detail": "Vio los datos de un alumno",
+    "expediente-alumno": "Vio el expediente de un alumno",
     "pagos-alumno": "Vio los datos de un alumno",
     "empleado-detail": "Vio los datos de un empleado",
     "pagos-historial": "Vio lo que ha pagado una persona",

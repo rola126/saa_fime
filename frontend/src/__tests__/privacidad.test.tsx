@@ -135,6 +135,7 @@ describe('Lo que piden sobre sus datos', () => {
         privacidad: { ...PAGINA.privacidad, peticiones: [{ ...PETICION, id: 4 }, suya] },
       },
     })
+    fireEvent.click(await screen.findByRole('tab', { name: 'Mis datos' }))
     expect(await screen.findByText('ana@x.mx')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Pedir algo sobre mis datos'))
     escribir('¿Qué quieres pedir?', 'rectificacion')

@@ -82,7 +82,12 @@ export default function Avisar() {
             ) : (
               !ficha.avisada &&
               ficha.situacion !== 'pagada' && (
-                <FormAviso codigo={normalizarCodigo(codigo)} onAvisado={setFicha} />
+                <>
+                  {ficha.cuenta && ficha.situacion === 'por_pagar' && (
+                    <DatosTransferencia cuenta={ficha.cuenta} monto={ficha.monto} />
+                  )}
+                  <FormAviso codigo={normalizarCodigo(codigo)} onAvisado={setFicha} />
+                </>
               )
             )}
           </>
@@ -226,6 +231,66 @@ function Avance({ ficha, codigo }: { ficha: AvisoDePago; codigo: string }) {
         ]}
       />
     </div>
+  )
+}
+
+interface DatosTransferenciaProps {
+  cuenta: NonNullable<AvisoDePago['cuenta']>
+  monto: string
+}
+
+/** Datos para transferir por SPEI con botones de un toque para copiar. */
+function DatosTransferencia({ cuenta, monto }: DatosTransferenciaProps) {
+  const [copiado, setCopiado] = useState<'clabe' | 'monto' | ''>('')
+  const [error, setError] = useState('')
+  const montoExacto = Number(monto).toFixed(2)
+
+  async function copiar(que: 'clabe' | 'monto', valor: string) {
+    setError('')
+    try {
+      await navigator.clipboard.writeText(valor)
+      setCopiado(que)
+      window.setTimeout(() => setCopiado(''), 2500)
+    } catch {
+      setError(`Este navegador no deja copiarlo. Escribe: ${valor}`)
+    }
+  }
+
+  return (
+    <section className="datos-spei" aria-labelledby="titulo-spei">
+      <h2 id="titulo-spei">Datos para transferir (SPEI)</h2>
+      <dl className="datos">
+        <dt>Beneficiario</dt>
+        <dd>{cuenta.beneficiario}</dd>
+        <dt>Cuenta</dt>
+        <dd>{cuenta.numero}</dd>
+        <dt>CLABE</dt>
+        <dd>{cuenta.clabe}</dd>
+        <dt>Monto exacto</dt>
+        <dd>{pesos(monto)}</dd>
+      </dl>
+      <div className="acciones">
+        <button
+          type="button"
+          className="btn secundario pequeno"
+          onClick={() => void copiar('clabe', cuenta.clabe)}
+        >
+          {copiado === 'clabe' ? 'CLABE copiada' : 'Copiar CLABE'}
+        </button>
+        <button
+          type="button"
+          className="btn secundario pequeno"
+          onClick={() => void copiar('monto', montoExacto)}
+        >
+          {copiado === 'monto' ? 'Monto copiado' : 'Copiar monto exacto'}
+        </button>
+      </div>
+      {error && (
+        <p className="ayuda" role="status">
+          {error}
+        </p>
+      )}
+    </section>
   )
 }
 

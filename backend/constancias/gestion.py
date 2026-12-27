@@ -9,6 +9,8 @@ porque los documentos ya emitidos dependen de ellos.
 
 import logging
 import re
+import secrets
+import string
 import unicodedata
 
 from django.contrib.auth import get_user_model
@@ -1255,3 +1257,61 @@ class EmpleadoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             raise serializers.ValidationError({"archivo": error.errores}) from error
         logger.info("Empleados cargados por %s: %s", request.user, resultado)
         return Response(resultado)
+
+    @action(detail=False, methods=["post"], url_path="cuentas-docentes")
+    @transaction.atomic
+    def cuentas_docentes(self, request):
+        """Crea cuentas con el grupo «Docentes» para empleados que aún no tienen."""
+        usuario_model = get_user_model()
+        grupo, _ = GrupoPermisos.objects.get_or_create(
+            nombre="Docentes", defaults={"usa_mantenimiento": True}
+        )
+        qs = Empleado.objects.order_by("nombre", "expediente")
+        pedidos = request.data.get("expedientes")
+        if isinstance(pedidos, list) and pedidos:
+            qs = qs.filter(expediente__in=[str(e).strip() for e in pedidos])
+        existentes = {
+            u.lower() for u in usuario_model.objects.values_list("username", flat=True)
+        }
+        alfabeto = string.ascii_letters + string.digits
+        creadas = []
+        ya_existian = 0
+        for emp in qs:
+            if emp.expediente.lower() in existentes:
+                ya_existian += 1
+                continue
+            clave = self._clave_docente(alfabeto, emp.expediente)
+            usuario = usuario_model.objects.create_user(
+                username=emp.expediente,
+                password=clave,
+                first_name=emp.nombre[:150],
+            )
+            permisos = Permisos.objects.create(usuario=usuario)
+            permisos.grupos.add(grupo)
+            existentes.add(emp.expediente.lower())
+            creadas.append(
+                {
+                    "expediente": emp.expediente,
+                    "nombre": emp.nombre,
+                    "username": usuario.username,
+                    "password": clave,
+                }
+            )
+        return Response({"creadas": creadas, "ya_existian": ya_existian})
+
+    @staticmethod
+    def _clave_docente(alfabeto: str, expediente: str) -> str:
+        """Genera una contraseña aleatoria de 12+ caracteres que pasa las reglas."""
+        while True:
+            clave = (
+                secrets.choice(string.ascii_uppercase)
+                + secrets.choice(string.ascii_lowercase)
+                + secrets.choice(string.digits)
+                + "-"
+                + "".join(secrets.choice(alfabeto) for _ in range(9))
+            )
+            try:
+                validate_password(clave, user=get_user_model()(username=expediente))
+            except DjangoValidationError:
+                continue
+            return clave

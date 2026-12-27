@@ -14,12 +14,31 @@ ULTIMO_MES_ENERO_JUNIO = 7  # julio se cuenta con enero – junio
 SEMESTRE = r"^20\d{2}-[12]$"  # «2027-1», enero – junio; «2027-2», agosto – diciembre
 
 
+def es_inhabil(dia: date) -> bool:
+    """True si ``dia`` cae en inhábil o vacaciones del calendario interno."""
+    from acceso.modulos import encendidos
+
+    if "comunicacion" not in encendidos():
+        return False
+    from comunicacion.models import EventoCalendario
+
+    return EventoCalendario.objects.filter(
+        categoria__in=(
+            EventoCalendario.Categoria.INHABIL,
+            EventoCalendario.Categoria.VACACIONES,
+        ),
+        inicio__lte=dia,
+        fin__gte=dia,
+    ).exists()
+
+
 def habiles_despues(dia: date, faltan: int) -> date:
     """El día en que se cumplen esos días hábiles, sin contar el primero."""
-    # shortcut: no conoce días festivos; agregar un calendario si hace falta.
-    while faltan:
+    for _ in range(3660):
+        if not faltan:
+            return dia
         dia += timedelta(days=1)
-        if dia.weekday() < 5:  # noqa: PLR2004
+        if dia.weekday() < 5 and not es_inhabil(dia):  # noqa: PLR2004
             faltan -= 1
     return dia
 

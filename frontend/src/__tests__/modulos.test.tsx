@@ -112,6 +112,7 @@ describe('Inicio', () => {
     expect(pedidas.map((p) => p.ruta.split('?')[0])).toEqual([
       '/api/gestion/alumnos/resumen/',
       '/api/gestion/bitacora/',
+      '/api/gestion/arranque/',
     ])
     expect(screen.queryByRole('link', { name: 'Nuevo documento' })).not.toBeInTheDocument()
   })

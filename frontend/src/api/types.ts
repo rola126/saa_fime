@@ -160,6 +160,9 @@ export interface Perfil {
     maneja_compras?: boolean
     autoriza_compras?: boolean
     arma_horarios?: boolean
+    maneja_laboratorios?: boolean
+    publica_comunicacion?: boolean
+    maneja_capacitacion?: boolean
   }
 }
 
@@ -172,6 +175,9 @@ export interface Permisos {
   usa_compras: boolean
   usa_horarios: boolean
   usa_privacidad: boolean
+  usa_laboratorios: boolean
+  usa_comunicacion: boolean
+  usa_capacitacion: boolean
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -205,6 +211,12 @@ export interface Permisos {
   autoriza_compras: boolean
   /** Materias, grupos y quién da cada una; verlo va con entrar. */
   arma_horarios: boolean
+  /** Administrar catálogo de material y resolver adeudos de laboratorio. */
+  maneja_laboratorios: boolean
+  /** Publicar fechas del calendario interno y avisos oficiales. */
+  publica_comunicacion: boolean
+  /** Registrar capacitaciones, constancias PDF y descargar Excel. */
+  maneja_capacitacion: boolean
   /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
   quitados?: Interruptor[]
   documentos_quitados?: number[]
@@ -1328,6 +1340,8 @@ export interface AvisoDePago extends Pick<
   documento: { nombre: string; listo: boolean } | null
   /** Si ya puede descargar su recibo oficial. */
   recibo: boolean
+  /** Datos bancarios para transferir mientras la ficha siga por pagar. */
+  cuenta?: { beneficiario: string; numero: string; clabe: string } | null
 }
 
 /** En qué va lo que pidió un alumno en su página. */
@@ -1426,6 +1440,31 @@ export interface PaginaDeAlumno {
   fichas: FichaDeAlumno[]
   /** Lo demás que se le ofrece, según sea alumno o exalumno. */
   servicios: Servicio[]
+  /** Préstamos de laboratorios cuando el módulo está encendido. */
+  prestamos?: {
+    id: number
+    material: string
+    taller: string
+    cantidad: number
+    fecha_limite: string
+    estado: string
+  }[]
+  /** Avisos vigentes segmentados cuando Calendario y avisos está encendido. */
+  avisos?: {
+    id: number
+    titulo: string
+    cuerpo: string
+    prioridad: 'normal' | 'importante'
+    hasta: string
+  }[]
+  /** Próximas fechas (30 días) cuando Calendario y avisos está encendido. */
+  eventos?: {
+    id: number
+    titulo: string
+    categoria: string
+    inicio: string
+    fin: string
+  }[]
 }
 
 /** Su página antes de entrar. */
@@ -1476,4 +1515,141 @@ export interface Docente {
   /** A la semana, en el semestre que se pide. */
   horas: number
   clases: { grupo: number; grupo_texto: string; materia: string; horas: number }[]
+}
+
+export interface MaterialLab {
+  id: number
+  nombre: string
+  taller: string
+  codigo: string
+  equipo: number | null
+  equipo_nombre: string
+  total: number
+  prestados: number
+  disponibles: number
+  notas: string
+  activo: boolean
+}
+
+export interface PrestamoLab {
+  id: number
+  material: number
+  material_nombre: string
+  taller: string
+  cantidad: number
+  persona_tipo: 'alumno' | 'empleado'
+  persona_clave: string
+  persona_nombre: string
+  fecha_prestamo: string
+  fecha_limite: string
+  estado: 'prestado' | 'devuelto' | 'danado' | 'extraviado' | 'resuelto'
+  vencido: boolean
+  prestado_por: string
+  recibido_por: string | null
+  fecha_devolucion: string | null
+  notas: string
+  nota_devolucion: string
+}
+
+export interface ResumenLaboratorios {
+  talleres: string[]
+  en_prestamo: number
+  vencidos: number
+  incidencias: number
+}
+
+export type CategoriaEvento =
+  'inhabil' | 'vacaciones' | 'cuota' | 'examen' | 'academia' | 'acreditacion' | 'evento'
+
+export const ETIQUETA_EVENTO: Record<CategoriaEvento, string> = {
+  inhabil: 'Día inhábil',
+  vacaciones: 'Vacaciones',
+  cuota: 'Plazo de cuota',
+  examen: 'Exámenes',
+  academia: 'Academia',
+  acreditacion: 'Acreditación',
+  evento: 'Evento',
+}
+
+export type PublicoComunicacion = 'todos' | 'alumnos' | 'personal' | 'docentes'
+
+export const ETIQUETA_PUBLICO: Record<PublicoComunicacion, string> = {
+  todos: 'Todos',
+  alumnos: 'Alumnos',
+  personal: 'Personal',
+  docentes: 'Docentes',
+}
+
+export interface EventoCalendario {
+  id: number
+  titulo: string
+  categoria: CategoriaEvento
+  inicio: string
+  fin: string
+  descripcion: string
+  publico: PublicoComunicacion
+  creado_por: string
+  creado: string
+}
+
+export interface AvisoOficial {
+  id: number
+  titulo: string
+  cuerpo: string
+  prioridad: 'normal' | 'importante'
+  desde: string
+  hasta: string
+  publico: PublicoComunicacion
+  carrera: number | null
+  carrera_nombre: string
+  semestre: number | null
+  activo: boolean
+  creado_por: string
+  creado: string
+}
+
+export interface PortadaComunicacion {
+  avisos: AvisoOficial[]
+  eventos: EventoCalendario[]
+}
+
+export type TipoCapacitacion =
+  'curso' | 'certificacion' | 'prodep' | 'sni' | 'diplomado' | 'seguridad' | 'otro'
+
+export const ETIQUETA_CAPACITACION: Record<TipoCapacitacion, string> = {
+  curso: 'Curso',
+  certificacion: 'Certificación',
+  prodep: 'Perfil PRODEP',
+  sni: 'SNI',
+  diplomado: 'Diplomado',
+  seguridad: 'Seguridad en talleres',
+  otro: 'Otro',
+}
+
+export interface RegistroCapacitacion {
+  id: number
+  empleado: number
+  empleado_nombre: string
+  empleado_expediente: string
+  tipo: TipoCapacitacion
+  nombre: string
+  institucion: string
+  horas: number
+  fecha: string
+  vence: string | null
+  vigencia: 'sin_vencer' | 'vigente' | 'por_vencer' | 'vencida'
+  notas: string
+  con_constancia: boolean
+  constancia_nombre: string
+  registrado_por: string
+  creado: string
+}
+
+export interface ResumenCapacitacion {
+  total: number
+  vencidas: number
+  por_vencer: number
+  horas_anio: number
+  empleados_anio: number
+  por_tipo: Record<string, number>
 }

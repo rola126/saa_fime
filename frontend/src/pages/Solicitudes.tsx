@@ -6,6 +6,7 @@ import type { ErroresDeFormulario } from '../api/errores'
 import type { Pagina, SolicitudEnLinea } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
+import AvisoWhatsapp from '../components/AvisoWhatsapp'
 import HojasPorCarrera from '../components/HojasPorCarrera'
 import type { DeCarrera } from '../components/HojasPorCarrera'
 import Paginacion from '../components/Paginacion'
@@ -171,6 +172,18 @@ function Solicitud({ id, onCerrar, onRechazada }: SolicitudProps) {
             <Link className="btn secundario" to={`/documento/${s.documento}`}>
               Abrir el documento
             </Link>
+          )}
+          {s.situacion === 'lista' && (
+            <AvisoWhatsapp
+              titulo="Avisar que ya está listo"
+              mensaje={`Hola ${s.alumno.nombre}, tu documento «${s.tipo}» ya está listo para descargarse en tu página de alumno: ${direccionAlumnos(perfil)}/alumnos`}
+            />
+          )}
+          {s.situacion === 'rechazada' && (
+            <AvisoWhatsapp
+              titulo="Avisar el motivo del rechazo"
+              mensaje={`Hola ${s.alumno.nombre}, no se pudo hacer tu solicitud de «${s.tipo}». Motivo: ${s.rechazo}. Puedes volver a revisarlo en ${direccionAlumnos(perfil)}/alumnos`}
+            />
           )}
           {s.situacion === 'pedida' && (
             <>

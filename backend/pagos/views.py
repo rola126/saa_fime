@@ -24,7 +24,15 @@ from constancias.serializers import PeriodoSerializer
 from constancias.services import pdf_de
 from privacidad import services as privacidad
 
-from . import adeudos, banco, conciliacion, entradas_y_salidas, pagados, services
+from . import (
+    adeudos,
+    auditoria,
+    banco,
+    conciliacion,
+    entradas_y_salidas,
+    pagados,
+    services,
+)
 from .ficha import SIN_CUENTA, cuenta_configurada, generar_ficha
 from .models import (
     Concepto,
@@ -496,6 +504,37 @@ class CorteView(APIView):
         entrada = PeriodoSerializer(data=request.query_params)
         entrada.is_valid(raise_exception=True)
         return Response(services.corte(**entrada.validated_data))
+
+
+class AuditoriaZipView(APIView):
+    """Descarga el paquete ZIP de evidencias e índice Excel de un periodo."""
+
+    permission_classes = [ConfirmaPagos | ConciliaPagos | VeCuentas]
+
+    def get(self, request):
+        """Incluye egresos si Compras está encendido y el usuario los puede ver."""
+        entrada = PeriodoSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        hoy = timezone.localdate()
+        desde = entrada.validated_data.get("desde") or hoy.replace(day=1)
+        hasta = entrada.validated_data.get("hasta") or hoy
+        permisos = permisos_de(request.user)
+        incluir_compras = "compras" in encendidos() and (
+            request.user.is_staff
+            or permisos.concilia_pagos
+            or permisos.ve_cuentas
+            or permisos.maneja_compras
+            or permisos.autoriza_compras
+        )
+        url_aviso = request.build_absolute_uri(f"{settings.DIRECCION_ALUMNOS}/avisar")
+        contenido = auditoria.generar_carpeta(
+            desde, hasta, incluir_compras=incluir_compras, url_aviso=url_aviso
+        )
+        respuesta = HttpResponse(contenido, content_type="application/zip")
+        nombre = f"auditoria-{desde}-{hasta}.zip"
+        respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+        respuesta["Cache-Control"] = "private, no-store"
+        return respuesta
 
 
 class ConciliacionView(APIView):

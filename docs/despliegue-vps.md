@@ -138,17 +138,20 @@ cada día, después de la medianoche, y otro antes de cada versión que cambie l
 docker compose exec web ls -lhR /respaldos
 ```
 
-**Un respaldo que vive solo en el servidor no sirve si el servidor se pierde.** Cada semana, saca uno a la carpeta `respaldo`:
+**Un respaldo que vive solo en el servidor no sirve si el servidor se pierde.** Cada semana, saca uno a la carpeta `respaldo` (si
+defines `RESPALDO_CLAVE_CIFRADO`, sale ya cifrado como `.dump.enc` con AES-256 y se borra la copia sin cifrar):
 
 ```bash
-sh docker/respaldar.sh
+RESPALDO_CLAVE_CIFRADO='tu-clave-larga-guardada-en-gestor' sh docker/respaldar.sh
 ```
 
 Y descárgalo a una computadora o disco que no esté siempre conectado:
 
 ```powershell
-scp "root@IP-DEL-VPS:/root/saa_fime/respaldo/db-*.dump" .
+scp "root@IP-DEL-VPS:/root/saa_fime/respaldo/db-*.dump*" .
 ```
+
+Guarda la clave en un gestor de contraseñas (por separado del respaldo): sin ella **no se puede restaurar**.
 
 Además, activa las copias del propio VPS en el panel de Hostinger si el plan las ofrece. Los respaldos tienen
 **datos personales de alumnos**: guárdalos cifrados o bajo llave, nunca en una carpeta compartida o sincronizada
@@ -160,7 +163,7 @@ Para usar uno de los que se hicieron solos, primero se saca a la carpeta `respal
 docker compose cp web:/respaldos/. respaldo
 ```
 
-Y se restaura:
+Y se restaura (si está cifrado `.dump.enc`, primero se descifra con `openssl`):
 
 ```bash
 docker compose stop web
@@ -168,6 +171,13 @@ docker compose exec -T db dropdb -U constancias --force constancias
 docker compose exec -T db createdb -U constancias constancias
 docker compose exec -T db pg_restore -U constancias -d constancias --no-owner --exit-on-error < respaldo/db-AAAAMMDD-HHMMSS.dump
 docker compose up -d --wait
+```
+
+Si la copia es `.dump.enc`:
+
+```bash
+openssl enc -d -aes-256-cbc -pbkdf2 -in respaldo/db-AAAAMMDD-HHMMSS.dump.enc -pass env:RESPALDO_CLAVE_CIFRADO \
+  | docker compose exec -T db pg_restore -U constancias -d constancias --no-owner --exit-on-error
 ```
 
 La base se hace de nuevo a propósito: si el sistema se actualizó después del respaldo, encima de la que ya existe quedarían tablas

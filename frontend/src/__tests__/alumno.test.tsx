@@ -185,6 +185,7 @@ describe('La página de los alumnos', () => {
     const cuota = { ...DEBIDO, limite: '2027-01-17' }
     abrir([{ ...PAGINA, debe: [cuota] }])
     expect(await screen.findByText('Tienes hasta el 17 ene 2027 para pagarla.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: /Mis trámites/ }))
     expect(screen.getByRole('button', { name: 'Pedirlo' })).toBeEnabled()
   })
 
@@ -198,6 +199,7 @@ describe('La página de los alumnos', () => {
 
   it('abre su estado de cuenta, si se llevan los pagos aquí', async () => {
     abrir([{ ...PAGINA, estado_de_cuenta: true }])
+    fireEvent.click(await screen.findByRole('tab', { name: /Por pagar/ }))
     expect(await screen.findByRole('link', { name: 'Abrir mi estado de cuenta' })).toHaveAttribute(
       'href',
       '/api/portal/cuenta/',
@@ -206,6 +208,7 @@ describe('La página de los alumnos', () => {
 
   it('si ya se revisó y no debe, se lo dice', async () => {
     abrir([{ ...PAGINA, al_corriente: true }])
+    fireEvent.click(await screen.findByRole('tab', { name: /Por pagar/ }))
     expect(screen.queryByRole('link', { name: 'Abrir mi estado de cuenta' })).toBeNull()
     expect(await screen.findByText('Vas al corriente: no debes nada.')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Lo que debes' })).toBeNull()
@@ -225,14 +228,16 @@ describe('La página de los alumnos', () => {
         servicios: [{ id: 9, nombre: 'Curso de verano', precio: '500.00' }],
       },
     ])
-    await screen.findByText('Falta que la pagues.')
     const destino = (name: string) => screen.getByRole('link', { name }).getAttribute('href')
+    // lo que le cargó otra persona, primero lo valida (pestaña Por pagar)
+    await screen.findByText('Falta que digas si está bien lo que se te cobra.')
+    expect(destino('Credencial')).toBe('/avisar/ABCDEFGHJKMN')
+    // sus trámites y servicios (pestaña Mis trámites)
+    fireEvent.click(screen.getByRole('tab', { name: /Mis trámites/ }))
+    await screen.findByText('Falta que la pagues.')
     expect(destino('Abrir mi ficha de pago')).toBe('/avisar/ZYXW')
     expect(destino('Descargarlo')).toBe('/api/portal/documentos/QRST/')
     expect(screen.getByText(/No se pudo hacer: Falta tu credencial/)).toBeInTheDocument()
-    // lo que le cargó otra persona, primero lo valida
-    expect(destino('Credencial')).toBe('/avisar/ABCDEFGHJKMN')
-    expect(screen.getByText('Falta que digas si está bien lo que se te cobra.')).toBeInTheDocument()
     expect(screen.getByText('Curso de verano')).toBeInTheDocument()
   })
 

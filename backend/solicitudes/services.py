@@ -65,9 +65,17 @@ def servicios_para(perfil: str) -> list[dict]:
 
 def pedir(alumno: Alumno, tipo: TipoDocumento, campos: dict) -> Solicitud:
     """Deja su solicitud para la secretaria; una a la vez de cada documento."""
+    from laboratorios.services import adeudos_de_material
+
     exigir_cuotas(alumno)
     if tipo.sin_adeudos and (debe := lo_que_debe(alumno)):
         msg = f"Debes {'; '.join(debe)}. Pídelo cuando tu pago ya esté validado."
+        raise ValidationError({"tipo": msg})
+    if tipo.sin_adeudos and (material := adeudos_de_material(alumno)):
+        msg = (
+            f"Tienes material pendiente en laboratorios: {'; '.join(material)}. "
+            "Devuélvelo o resuélvelo para poder pedirlo."
+        )
         raise ValidationError({"tipo": msg})
     suyas = Solicitud.objects.filter(alumno=alumno, tipo=tipo, rechazo="")
     # Si se canceló el que se le hizo, su solicitud volvió a la lista.

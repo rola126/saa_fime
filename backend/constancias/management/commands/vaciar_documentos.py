@@ -25,6 +25,7 @@ from constancias.models import (
     TipoDocumento,
 )
 from horarios.models import Clase, Grupo
+from laboratorios.models import Prestamo
 from pagos.models import (
     Adeudo,
     CuentaRevisada,
@@ -58,6 +59,7 @@ BORRAR = (
     (FotoDocumento, "fotografías"),
     (ArchivoPdf, "archivos PDF emitidos"),
     (Documento, "documentos"),
+    (Prestamo, "préstamos de laboratorios"),
     (Alumno, "alumnos"),
     (Clase, "materias con docente"),
     (Grupo, "grupos del semestre"),

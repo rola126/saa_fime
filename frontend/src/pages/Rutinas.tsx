@@ -99,6 +99,7 @@ export default function Rutinas() {
     atiende ? '/mantenimiento/rutinas/resumen/' : null,
     'No se pudo cargar cómo va cada lugar.',
   )
+  const receso = useDatos<{ inhabil: boolean }>('/mantenimiento/rutinas/receso/', '')
   const lugares = resumen.datos ?? []
   const cerrar = () => void navegar('/rutinas')
 
@@ -124,6 +125,12 @@ export default function Rutinas() {
           ? 'Lo que se limpia y se revisa cada tanto, para que no falle (TPM). Lo que sale mal queda reportado solo. «A tiempo» cuenta los últimos 30 días.'
           : 'Lo que te toca limpiar y revisar. Si algo sale mal, aquí mismo queda reportado.'}
       </p>
+      {receso.datos?.inhabil && (
+        <p className="aviso" role="status">
+          Hoy es día inhábil o vacaciones según el calendario interno: las rutinas en receso no se
+          cuentan como atrasadas.
+        </p>
+      )}
       {resumen.error && <p className="error">{resumen.error}</p>}
       {lugares.length > 0 && (
         <table className="tabla-montos">

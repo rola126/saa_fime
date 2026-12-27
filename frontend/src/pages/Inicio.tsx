@@ -11,8 +11,11 @@ import type {
   OrdenDeCompra,
   Pagina,
   PeticionDeDatos,
+  PortadaComunicacion,
   Requisicion,
   ResumenAlumnos,
+  ResumenCapacitacion,
+  ResumenLaboratorios,
   ResumenReporte,
   Rutina,
   SolicitudEnLinea,
@@ -22,7 +25,7 @@ import { useAuth } from '../auth/AuthContext'
 import { Tendencia } from '../components/administracion/Graficas'
 import { Interruptor } from '../components/Circuito'
 import { atiendeMantenimiento, manejaCompras, usa } from '../modulos'
-import { diasDesde, haceCuanto, hoyEnTexto } from '../utils/fecha'
+import { diasDesde, haceCuanto, hoyEnTexto, soloDia } from '../utils/fecha'
 
 const CADA_MINUTO = 60_000
 const ERROR = 'No se pudo cargar todo el resumen. Revisa la conexión.'
@@ -164,6 +167,26 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const arranque = useDatos<{
+    completados: number
+    total: number
+    pasos: { clave: string; texto: string; donde: string; ruta: string; hecho: boolean }[]
+  }>(perfil?.es_admin ? '/gestion/arranque/' : null, ERROR, CADA_MINUTO)
+  const labs = useDatos<ResumenLaboratorios>(
+    usa(perfil, 'laboratorios') ? '/laboratorios/material/resumen/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
+  const cap = useDatos<ResumenCapacitacion>(
+    usa(perfil, 'capacitacion') ? '/capacitacion/registros/resumen/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
+  const agenda = useDatos<PortadaComunicacion>(
+    usa(perfil, 'comunicacion') ? '/comunicacion/portada/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const respaldo = respaldos.datos?.results[0]?.fecha
   const sinRespaldo = respaldo ? diasDesde(respaldo) : 0
   const error = [
@@ -180,6 +203,9 @@ export default function Inicio() {
     reporte,
     alumnos,
     respaldos,
+    labs,
+    cap,
+    agenda,
   ].find((d) => d.error)?.error
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
 
@@ -216,6 +242,28 @@ export default function Inicio() {
         </div>
       </div>
       {error && <p className="error">{error}</p>}
+      {arranque.datos?.pasos && arranque.datos.pasos.length > 0 && (
+        <details
+          className="arranque"
+          open={arranque.datos.completados < arranque.datos.total || undefined}
+        >
+          <summary>
+            <strong>
+              Lista de arranque: {arranque.datos.completados} de {arranque.datos.total}
+            </strong>
+          </summary>
+          <ul className="lista-arranque">
+            {arranque.datos.pasos.map((p) => (
+              <li key={p.clave} className={p.hecho ? 'hecho' : 'falta'}>
+                <span className={`etiqueta ${p.hecho ? 'pagado' : 'pendiente'}`}>
+                  {p.hecho ? 'Listo' : 'Falta'}
+                </span>{' '}
+                <span>{p.texto}</span> <Link to={p.ruta}>{p.donde}</Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {!perfil?.es_admin && perfil?.modulos.length === 0 && (
         <p className="vacio">
           Todavía no puedes entrar a ningún módulo. Pídele al administrador que te agregue a un
@@ -358,7 +406,74 @@ export default function Inicio() {
             atencion={!respaldo || sinRespaldo > 1}
           />
         )}
+        {labs.datos && (
+          <Ramal
+            a="/laboratorios"
+            valor={labs.datos.en_prestamo + labs.datos.incidencias}
+            texto="Material en préstamo"
+            nota={
+              labs.datos.vencidos > 0
+                ? `${labs.datos.vencidos} vencido(s)`
+                : labs.datos.incidencias > 0
+                  ? `${labs.datos.incidencias} dañado(s) o extraviado(s)`
+                  : 'Sin vencimientos'
+            }
+            atencion={labs.datos.vencidos > 0 || labs.datos.incidencias > 0}
+          />
+        )}
+        {cap.datos && cap.datos.vencidas + cap.datos.por_vencer > 0 && (
+          <Ramal
+            a="/capacitacion"
+            valor={cap.datos.vencidas + cap.datos.por_vencer}
+            texto="Certificaciones por revisar"
+            nota={`${cap.datos.vencidas} vencida(s), ${cap.datos.por_vencer} por vencer`}
+            atencion
+          />
+        )}
       </ul>
+      {agenda.datos && (agenda.datos.avisos.length > 0 || agenda.datos.eventos.length > 0) && (
+        <div className="reparto">
+          {agenda.datos.avisos.length > 0 && (
+            <section>
+              <div className="encabezado-seccion">
+                <h2>Avisos oficiales</h2>
+                <Link to="/avisos">Ver todos</Link>
+              </div>
+              {agenda.datos.avisos.map((a) => (
+                <article
+                  key={a.id}
+                  className={
+                    a.prioridad === 'importante' ? 'aviso-oficial importante' : 'aviso-oficial'
+                  }
+                >
+                  <h3>{a.titulo}</h3>
+                  <p className="texto-libre">{a.cuerpo}</p>
+                </article>
+              ))}
+            </section>
+          )}
+          {agenda.datos.eventos.length > 0 && (
+            <section>
+              <div className="encabezado-seccion">
+                <h2>Próximas fechas</h2>
+                <Link to="/calendario">Ver calendario</Link>
+              </div>
+              <ul className="derivaciones">
+                {agenda.datos.eventos.map((ev) => (
+                  <li key={ev.id}>
+                    <strong>{ev.titulo}</strong>
+                    <span>
+                      {ev.inicio === ev.fin
+                        ? soloDia(ev.inicio)
+                        : `${soloDia(ev.inicio)} – ${soloDia(ev.fin)}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      )}
       <div className="reparto">
         {cobrar.datos && (
           <Pendientes

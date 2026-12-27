@@ -338,7 +338,15 @@ describe('Fichas de pago', () => {
       URL.revokeObjectURL = vi.fn()
       abrir('/pagos/1', { ...f, situacion, fotos: [7] })
       const imagen = await screen.findByRole('img', { name: /Foto 1 del ticket/ })
-      expect(imagen.closest('a')).toHaveAttribute('href', 'blob:ticket')
+      expect(imagen).toHaveAttribute('src', 'blob:ticket')
+      fireEvent.click(imagen.closest('button')!)
+      expect(screen.getByRole('link', { name: 'Abrir aparte' })).toHaveAttribute(
+        'href',
+        'blob:ticket',
+      )
+      expect(screen.getByRole('button', { name: 'Acercar (+)' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Rotar ↻' })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
       expect(screen.queryAllByRole('button', { name: 'Quitar la foto 1' })).toHaveLength(quitar)
     },
   )

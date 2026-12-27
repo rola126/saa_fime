@@ -21,5 +21,15 @@ docker compose exec -T db pg_dump -U constancias --format=custom constancias > "
 docker compose exec -T db pg_restore --list < "$archivo" > /dev/null
 chmod 600 "$archivo"
 
-find "$destino" -name 'db-*.dump' -mtime +"$dias" -delete
+if [ -n "${RESPALDO_CLAVE_CIFRADO:-}" ]; then
+    cifrado="$archivo.enc"
+    openssl enc -aes-256-cbc -pbkdf2 -salt -in "$archivo" -out "$cifrado" -pass env:RESPALDO_CLAVE_CIFRADO
+    openssl enc -d -aes-256-cbc -pbkdf2 -in "$cifrado" -pass env:RESPALDO_CLAVE_CIFRADO \
+        | docker compose exec -T db pg_restore --list > /dev/null
+    chmod 600 "$cifrado"
+    rm -f "$archivo"
+    archivo="$cifrado"
+fi
+
+find "$destino" -name 'db-*.dump*' -mtime +"$dias" -delete
 echo "$(date '+%F %T') respaldo listo: $archivo ($(du -h "$archivo" | cut -f1))"

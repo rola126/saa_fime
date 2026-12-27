@@ -19,9 +19,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TZ=America/Monterrey
 
 WORKDIR /app/backend
-# postgresql-client trae pg_dump, que usa «manage.py respaldar» cuando la base es Postgres.
+# postgresql-client trae pg_dump y openssl cifra los respaldos opcionales.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends postgresql-client \
+    && apt-get install -y --no-install-recommends postgresql-client openssl \
     && rm -rf /var/lib/apt/lists/*
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt

@@ -659,12 +659,20 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
         return attrs
 
     def _sin_adeudos(self, registrado: Alumno | None, *, revisada: bool) -> None:
-        """Para decir que no debe nada: ni hoy ni, ya revisado, de antes."""
+        """Para decir que no debe nada: ni hoy, ni de material, ni de antes."""
+        from laboratorios.services import adeudos_de_material
+
         if "pagos" not in encendidos():
             msg = "Para saber si debe algo, el administrador enciende Pagos."
             raise serializers.ValidationError({"general": msg})
         if debe := registrado and lo_que_debe(registrado):
             msg = f"Debe {'; '.join(debe)}. Se le hace cuando lo pague."
+            raise serializers.ValidationError({"alumno": {"matricula": msg}})
+        if material := registrado and adeudos_de_material(registrado):
+            msg = (
+                f"Tiene material pendiente en laboratorios: {'; '.join(material)}. "
+                "Se le hace cuando se devuelva o se resuelva."
+            )
             raise serializers.ValidationError({"alumno": {"matricula": msg}})
         if hasattr(registrado, "cuenta_revisada"):
             return

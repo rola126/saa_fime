@@ -8,7 +8,7 @@ from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from PIL import Image
 from rest_framework.test import APIClient
@@ -50,7 +50,7 @@ SEPARADOS = ("conciliado", "validado")
 SPEI = {"forma": "spei", "folio": "MBAN 01", "fecha": "2026-12-20"}
 
 
-class ReferenciaTest(SimpleTestCase):
+class ReferenciaTest(TestCase):
     def test_ejemplo_acordado(self):
         self.assertEqual(generar(2027, 5, "25059812", 1), "270525059812015")
         self.assertEqual(generar(2027, 5, "123456", 1)[4:12], "00123456")

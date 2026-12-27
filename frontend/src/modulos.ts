@@ -105,6 +105,27 @@ const AREAS: Area[] = [
     enlaces: [{ a: '/datos-personales', texto: 'Datos personales' }],
   },
   {
+    clave: 'laboratorios',
+    nombre: 'Talleres',
+    enlaces: [
+      { a: '/laboratorios', texto: 'Préstamos' },
+      { a: '/laboratorios/material', texto: 'Material prestable' },
+    ],
+  },
+  {
+    clave: 'comunicacion',
+    nombre: 'Agenda',
+    enlaces: [
+      { a: '/calendario', texto: 'Calendario' },
+      { a: '/avisos', texto: 'Avisos oficiales' },
+    ],
+  },
+  {
+    clave: 'capacitacion',
+    nombre: 'Capacitación',
+    enlaces: [{ a: '/capacitacion', texto: 'Capacitación' }],
+  },
+  {
     clave: 'personas',
     nombre: 'Personas',
     base: true,
@@ -153,6 +174,9 @@ export const NINGUNO: Permisos = {
   usa_compras: false,
   usa_horarios: false,
   usa_privacidad: false,
+  usa_laboratorios: false,
+  usa_comunicacion: false,
+  usa_capacitacion: false,
   todos_los_documentos: false,
   documentos: [],
   puede_cancelar: false,
@@ -171,6 +195,9 @@ export const NINGUNO: Permisos = {
   maneja_compras: false,
   autoriza_compras: false,
   arma_horarios: false,
+  maneja_laboratorios: false,
+  publica_comunicacion: false,
+  maneja_capacitacion: false,
   quitados: [],
   documentos_quitados: [],
 }

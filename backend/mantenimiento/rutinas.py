@@ -7,7 +7,7 @@ from django.db.models import Prefetch
 from django.utils import timezone
 from rest_framework.serializers import ValidationError
 
-from constancias.periodos import habiles_despues
+from constancias.periodos import es_inhabil, habiles_despues
 
 from .models import Revision, Rutina, Solicitud
 
@@ -24,7 +24,7 @@ def _perdidas(rutina: Rutina, toca: date, hasta: date) -> int:
     # shortcut: usa el «cada cuánto» de ahora; guardarlo en cada una si cambia mucho.
     desde, veces = timezone.localdate() - PARA_MEDIR, 0
     while toca < hasta:
-        veces += toca >= desde
+        veces += toca >= desde and not es_inhabil(toca)
         toca = siguiente(toca, rutina.cada)
     return veces
 
@@ -75,6 +75,7 @@ def hacer(rutina: Rutina, usuario, *, toca, mal, nota) -> list[Solicitud]:
 def resumen() -> list[dict]:
     """Por lugar: cuántas hay, cuántas van atrasadas y qué tanto se hacen a tiempo."""
     hoy = timezone.localdate()
+    en_receso = es_inhabil(hoy)
     lugares: dict[str, dict] = {}
     vigentes = Rutina.objects.vigentes().order_by("lugar", "id")
     hechas = Revision.objects.filter(fecha__date__gte=hoy - PARA_MEDIR)
@@ -83,7 +84,7 @@ def resumen() -> list[dict]:
             r.lugar, {"lugar": r.lugar, "total": 0, "atrasadas": 0, "bien": 0, "de": 0}
         )
         suyo["total"] += 1
-        suyo["atrasadas"] += r.toca < hoy
+        suyo["atrasadas"] += r.toca < hoy and not en_receso and not es_inhabil(r.toca)
         suyo["de"] += _perdidas(r, r.toca, hoy)
         for v in r.revisiones.all():
             tarde = _perdidas(r, v.tocaba, timezone.localdate(v.fecha))

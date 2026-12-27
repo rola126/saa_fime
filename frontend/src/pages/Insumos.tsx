@@ -7,6 +7,7 @@ import { TIPO_DE_MOVIMIENTO } from '../api/types'
 import type { Insumo, InsumoDetalle, Pagina, ResumenInsumos } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
+import CargarExcel from '../components/CargarExcel'
 import Paginacion from '../components/Paginacion'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
@@ -98,6 +99,18 @@ export default function Insumos() {
         Lo que se gasta en limpieza y mantenimiento: cuánto hay, quién se lo llevó y qué falta
         pedir. Lo que se confirma en Compras entra solo.
       </p>
+      <CargarExcel<{ nuevos: number; actualizados: number }>
+        que="insumos"
+        ruta="/mantenimiento/insumos/"
+        onCargado={(r) => {
+          avisar(`Insumos: ${r.nuevos} nuevos, ${r.actualizados} actualizados.`)
+          recargar()
+          resumen.recargar()
+        }}
+      >
+        Descarga el machote, llénalo (Tipo: «limpieza» o «mantenimiento») y súbelo. La existencia
+        inicial solo se suma cuando el insumo es nuevo.
+      </CargarExcel>
       {(resumen.error || error) && <p className="error">{resumen.error || error}</p>}
       {faltan.length > 0 && (
         <div className="aviso alerta">

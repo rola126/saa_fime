@@ -295,7 +295,38 @@ const YA_NO: Partial<Record<EstadoAlumno, string>> = {
   baja: 'Estás de baja',
 }
 
+type PestanaAlumno = 'pagar' | 'tramites' | 'avisos' | 'datos'
+
+const ESTADO_PRESTAMO_ALUMNO: Record<string, string> = {
+  prestado: 'En préstamo',
+  devuelto: 'Devuelto',
+  danado: 'Dañado',
+  extraviado: 'Extraviado',
+  resuelto: 'Resuelto',
+}
+
 function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
+  const tienePorPagar = datos.debe.length > 0 || datos.fichas.length > 0
+  const [pestana, setPestana] = useState<PestanaAlumno>(tienePorPagar ? 'pagar' : 'tramites')
+  const conteoPagar = datos.debe.length + datos.fichas.length
+  const avisos = datos.avisos ?? []
+  const eventos = datos.eventos ?? []
+  const prestamos = datos.prestamos ?? []
+  const importantes = avisos.filter((a) => a.prioridad === 'importante')
+  const conExtra = avisos.length > 0 || eventos.length > 0 || prestamos.length > 0
+  const pestanas: { id: PestanaAlumno; etiqueta: string }[] = [
+    { id: 'pagar', etiqueta: conteoPagar ? `Por pagar (${conteoPagar})` : 'Por pagar' },
+    {
+      id: 'tramites',
+      etiqueta: datos.solicitudes.length
+        ? `Mis trámites (${datos.solicitudes.length})`
+        : 'Mis trámites',
+    },
+    ...(conExtra ? [{ id: 'avisos' as const, etiqueta: 'Avisos y talleres' }] : []),
+    ...(datos.privacidad ? [{ id: 'datos' as const, etiqueta: 'Mis datos' }] : []),
+  ]
+  const actual = pestanas.some((p) => p.id === pestana) ? pestana : pestanas[0].id
+
   return (
     <main className="contenido medio">
       <div className="encabezado-seccion">
@@ -313,55 +344,149 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
           lo que todavía se te ofrece.
         </p>
       )}
-      {datos.debe.length > 0 && <Debe datos={datos} onCambio={onCambio} onSalir={onSalir} />}
-      {datos.al_corriente && <p className="aviso">Vas al corriente: no debes nada.</p>}
-      {datos.estado_de_cuenta && (
-        <p>
-          <a
-            className="btn secundario"
-            href={urlApi('/portal/cuenta/')}
-            target="_blank"
-            rel="noreferrer"
+      {importantes.map((a) => (
+        <article key={a.id} className="aviso-oficial importante">
+          <h3>
+            <span className="etiqueta beca">Importante</span> {a.titulo}
+          </h3>
+          <p className="texto-libre">{a.cuerpo}</p>
+        </article>
+      ))}
+      <div className="pestanas" role="tablist" aria-label="Secciones de tu página">
+        {pestanas.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            role="tab"
+            aria-selected={actual === p.id}
+            className={actual === p.id ? 'chip activo' : 'chip'}
+            onClick={() => setPestana(p.id)}
           >
-            Abrir mi estado de cuenta
-          </a>
-        </p>
+            {p.etiqueta}
+          </button>
+        ))}
+      </div>
+      {actual === 'pagar' && (
+        <div role="tabpanel" aria-label="Por pagar">
+          {datos.debe.length > 0 && <Debe datos={datos} onCambio={onCambio} onSalir={onSalir} />}
+          {datos.al_corriente && <p className="aviso">Vas al corriente: no debes nada.</p>}
+          {!datos.debe.length && !datos.al_corriente && !datos.fichas.length && (
+            <p className="vacio">No tienes pagos pendientes.</p>
+          )}
+          {datos.estado_de_cuenta && (
+            <p>
+              <a
+                className="btn secundario"
+                href={urlApi('/portal/cuenta/')}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Abrir mi estado de cuenta
+              </a>
+            </p>
+          )}
+          {datos.fichas.length > 0 && (
+            <section>
+              <h2>Tus otros pagos</h2>
+              <p className="ayuda">
+                Te los cargó la Facultad: revisa que estén bien antes de pagar.
+              </p>
+              <ul className="derivaciones">
+                {datos.fichas.map((f) => (
+                  <li key={f.codigo}>
+                    <Link to={`/avisar/${f.codigo}`}>{f.concepto}</Link>
+                    <span>{pesos(f.monto)}</span>
+                    <span className="entero">{comoVa(f)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       )}
-      <Pedir datos={datos} onCambio={onCambio} onSalir={onSalir} />
-      {datos.solicitudes.length > 0 && (
-        <section>
-          <h2>Lo que has pedido</h2>
-          <ul className="derivaciones con-circuito">
-            {datos.solicitudes.map((s) => (
-              <Pedido key={s.id} de={s} />
-            ))}
-          </ul>
-        </section>
+      {actual === 'tramites' && (
+        <div role="tabpanel" aria-label="Mis trámites">
+          <Pedir datos={datos} onCambio={onCambio} onSalir={onSalir} />
+          {datos.solicitudes.length > 0 && (
+            <section>
+              <h2>Lo que has pedido</h2>
+              <ul className="derivaciones con-circuito">
+                {datos.solicitudes.map((s) => (
+                  <Pedido key={s.id} de={s} />
+                ))}
+              </ul>
+            </section>
+          )}
+          {datos.servicios.length > 0 && (
+            <section>
+              <h2>Otros servicios</h2>
+              <p className="ayuda">Pídelos en la ventanilla de tu secretaria.</p>
+              <ListaDeServicios servicios={datos.servicios} />
+            </section>
+          )}
+        </div>
       )}
-      {datos.fichas.length > 0 && (
-        <section>
-          <h2>Tus otros pagos</h2>
-          <p className="ayuda">Te los cargó la Facultad: revisa que estén bien antes de pagar.</p>
-          <ul className="derivaciones">
-            {datos.fichas.map((f) => (
-              <li key={f.codigo}>
-                <Link to={`/avisar/${f.codigo}`}>{f.concepto}</Link>
-                <span>{pesos(f.monto)}</span>
-                <span className="entero">{comoVa(f)}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {actual === 'avisos' && conExtra && (
+        <div role="tabpanel" aria-label="Avisos y talleres">
+          {avisos.length > 0 && (
+            <section>
+              <h2>Avisos vigentes</h2>
+              {avisos.map((a) => (
+                <article
+                  key={a.id}
+                  className={
+                    a.prioridad === 'importante' ? 'aviso-oficial importante' : 'aviso-oficial'
+                  }
+                >
+                  <h3>{a.titulo}</h3>
+                  <p className="texto-libre">{a.cuerpo}</p>
+                  <p className="ayuda">Vigente hasta el {soloDia(a.hasta)}</p>
+                </article>
+              ))}
+            </section>
+          )}
+          {eventos.length > 0 && (
+            <section>
+              <h2>Próximas fechas</h2>
+              <ul className="derivaciones">
+                {eventos.map((ev) => (
+                  <li key={ev.id}>
+                    <strong>{ev.titulo}</strong>
+                    <span>
+                      {ev.inicio === ev.fin
+                        ? soloDia(ev.inicio)
+                        : `${soloDia(ev.inicio)} – ${soloDia(ev.fin)}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {prestamos.length > 0 && (
+            <section>
+              <h2>Material de laboratorios</h2>
+              <ul className="derivaciones">
+                {prestamos.map((p) => (
+                  <li key={p.id}>
+                    <strong>
+                      {p.cantidad} × {p.material}
+                    </strong>
+                    <span>{p.taller}</span>
+                    <span className="entero">
+                      {ESTADO_PRESTAMO_ALUMNO[p.estado] ?? p.estado}. Límite:{' '}
+                      {soloDia(p.fecha_limite)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       )}
-      {datos.servicios.length > 0 && (
-        <section>
-          <h2>Otros servicios</h2>
-          <p className="ayuda">Pídelos en la ventanilla de tu secretaria.</p>
-          <ListaDeServicios servicios={datos.servicios} />
-        </section>
-      )}
-      {datos.privacidad && (
-        <TusDatos suyos={datos.privacidad} onCambio={onCambio} onSalir={onSalir} />
+      {actual === 'datos' && datos.privacidad && (
+        <div role="tabpanel" aria-label="Mis datos">
+          <TusDatos suyos={datos.privacidad} onCambio={onCambio} onSalir={onSalir} />
+        </div>
       )}
     </main>
   )

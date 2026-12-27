@@ -137,3 +137,94 @@ class RespaldarPostgresTest(TestCase):
         )
         with sin_cliente, self.assertRaisesMessage(CommandError, "pg_dump"):
             correr(carpeta=str(self.carpeta))
+
+    def test_cifra_con_clave_en_el_entorno_y_borra_el_archivo_plano(self):
+        llamadas = []
+
+        def falso_run(comando, **kw):
+            llamadas.append((comando, kw))
+            if comando[0] == "pg_dump":
+                Path(
+                    next(a for a in comando if a.startswith("--file="))[7:]
+                ).write_bytes(b"PGDMP")
+            elif comando[0] == "openssl":
+                salida = Path(comando[comando.index("-out") + 1])
+                salida.write_bytes(b"CIFRADO")
+            return subprocess.CompletedProcess(comando, 0, "", "")
+
+        class FalsoPopen:
+            def __init__(self, comando, **kw):
+                llamadas.append((comando, kw))
+                self.stdout = mock.MagicMock()
+                self.stderr = mock.MagicMock()
+                self.stderr.read.return_value = b""
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def wait(self):
+                return 0
+
+        self.con_postgres(falso_run)
+        with (
+            mock.patch.dict(
+                os.environ, {"RESPALDO_CLAVE_CIFRADO": "clave-larga-de-prueba"}
+            ),
+            mock.patch(
+                "constancias.management.commands.respaldar.subprocess.Popen",
+                FalsoPopen,
+            ),
+        ):
+            ruta = Path(correr(carpeta=str(self.carpeta), cifrar=True))
+        self.assertTrue(ruta.name.endswith(".dump.enc"))
+        self.assertTrue(ruta.exists())
+        self.assertFalse(ruta.with_suffix("").exists())
+        ssl_cmd, ssl_kw = next(c for c in llamadas if c[0][0] == "openssl")
+        self.assertIn("env:RESPALDO_CLAVE_CIFRADO", ssl_cmd)
+        self.assertFalse(any("clave-larga-de-prueba" in parte for parte in ssl_cmd))
+        self.assertEqual(
+            ssl_kw["env"]["RESPALDO_CLAVE_CIFRADO"], "clave-larga-de-prueba"
+        )
+        self.assertEqual(Evento.objects.get().detalle, str(ruta))
+
+    def test_cifrar_sin_clave_falla_y_borra_el_volcado_plano(self):
+        def falso(comando, **kw):
+            if comando[0] == "pg_dump":
+                Path(
+                    next(a for a in comando if a.startswith("--file="))[7:]
+                ).write_bytes(b"PGDMP")
+            return subprocess.CompletedProcess(comando, 0, "", "")
+
+        self.con_postgres(falso)
+        entorno = {k: v for k, v in os.environ.items() if k != "RESPALDO_CLAVE_CIFRADO"}
+        with (
+            mock.patch.dict(os.environ, entorno, clear=True),
+            self.assertRaisesMessage(CommandError, "RESPALDO_CLAVE_CIFRADO"),
+        ):
+            correr(carpeta=str(self.carpeta), cifrar=True)
+        self.assertEqual(list(self.carpeta.iterdir()), [])
+        self.assertEqual(Evento.objects.get().accion, "No se pudo respaldar el sistema")
+
+    def test_cifrar_sin_openssl_explica_que_falta(self):
+        def falso(comando, **kw):
+            if comando[0] == "pg_dump":
+                Path(
+                    next(a for a in comando if a.startswith("--file="))[7:]
+                ).write_bytes(b"PGDMP")
+            return subprocess.CompletedProcess(comando, 0, "", "")
+
+        self.con_postgres(falso)
+        which = mock.patch(
+            "constancias.management.commands.respaldar.shutil.which",
+            side_effect=lambda nombre: None if nombre == "openssl" else "/usr/bin/x",
+        )
+        with (
+            which,
+            mock.patch.dict(os.environ, {"RESPALDO_CLAVE_CIFRADO": "clave-prueba"}),
+            self.assertRaisesMessage(CommandError, "openssl"),
+        ):
+            correr(carpeta=str(self.carpeta), cifrar=True)
+        self.assertEqual(list(self.carpeta.iterdir()), [])

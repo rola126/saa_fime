@@ -1,0 +1,406 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { urlApi } from '../api/client'
+import { ETIQUETA_ESTADO } from '../api/types'
+import type { EstadoAlumno } from '../api/types'
+import { useDatos } from '../api/useDatos'
+import { useAuth } from '../auth/AuthContext'
+import PagoBadge from '../components/PagoBadge'
+import { usa } from '../modulos'
+import { conHora, soloDia } from '../utils/fecha'
+import { pesos } from '../utils/pesos'
+
+export interface ExpedienteDatos {
+  alumno: {
+    matricula: string
+    nombre: string
+    carrera: string
+    plan: string
+    semestre: number | null
+    estado: EstadoAlumno
+    situacion: string
+    correo: string
+  }
+  pagos?: {
+    total_debe: string
+    revisado: boolean
+    pendientes: {
+      id: number
+      concepto: string
+      de: string
+      saldo: string
+      limite: string | null
+      situacion: string
+    }[]
+    total_pagado: string
+    conciliado: string
+    ultimos_pagos: {
+      ficha: number
+      referencia: string
+      concepto: string
+      fecha: string
+      monto: string
+      conciliado: boolean
+      recibo: string
+    }[]
+    fichas_activas: {
+      id: number
+      referencia: string
+      concepto: string
+      monto: string
+      situacion: string
+      vence: string
+    }[]
+  }
+  documentos?: {
+    folio: string | null
+    codigo: string
+    tipo: string
+    fecha: string
+    estado_pago: 'pagado' | 'pendiente' | 'beca' | 'gratis'
+    cancelado: boolean
+  }[]
+  solicitudes?: {
+    id: number
+    tipo: string
+    creada: string
+    situacion: string
+    rechazo: string
+  }[]
+  prestamos?: {
+    id: number
+    material: string
+    taller: string
+    cantidad: number
+    fecha_prestamo: string
+    fecha_limite: string
+    estado: string
+  }[]
+}
+
+const SITUACION_SOL: Record<string, string> = {
+  pedida: 'Por atender',
+  por_pagar: 'Hecha, falta el pago',
+  lista: 'Lista para descargar',
+  rechazada: 'Rechazada',
+}
+
+const ESTADO_PRESTAMO: Record<string, string> = {
+  prestado: 'En préstamo',
+  devuelto: 'Devuelto',
+  danado: 'Dañado',
+  extraviado: 'Extraviado',
+  resuelto: 'Resuelto',
+}
+
+type Pestana = 'resumen' | 'pagos' | 'documentos' | 'solicitudes' | 'laboratorios'
+
+/** Vista 360° de un alumno: reúne solo la información de los módulos permitidos. */
+export default function Expediente() {
+  const { matricula = '' } = useParams()
+  const { perfil } = useAuth()
+  const [pestana, setPestana] = useState<Pestana>('resumen')
+  const { datos, error } = useDatos<ExpedienteDatos>(
+    matricula ? `/expediente/${encodeURIComponent(matricula)}/` : null,
+    'No se pudo cargar el expediente del alumno.',
+  )
+
+  if (error) return <p className="error">{error}</p>
+  if (!datos) return <p className="centrado">Cargando expediente…</p>
+
+  const { alumno } = datos
+  const pestanas: { id: Pestana; etiqueta: string }[] = [
+    { id: 'resumen', etiqueta: 'Resumen' },
+    ...(datos.pagos ? [{ id: 'pagos' as const, etiqueta: 'Adeudos y pagos' }] : []),
+    ...(datos.documentos
+      ? [{ id: 'documentos' as const, etiqueta: `Documentos (${datos.documentos.length})` }]
+      : []),
+    ...(datos.solicitudes
+      ? [{ id: 'solicitudes' as const, etiqueta: `Solicitudes (${datos.solicitudes.length})` }]
+      : []),
+    ...(datos.prestamos
+      ? [{ id: 'laboratorios' as const, etiqueta: `Laboratorios (${datos.prestamos.length})` }]
+      : []),
+  ]
+  const emite = usa(perfil, 'tramites') && perfil?.permisos?.emite !== false
+  const usaPagos = usa(perfil, 'pagos')
+
+  return (
+    <>
+      <div className="encabezado-seccion">
+        <h1>{alumno.nombre}</h1>
+        <div className="acciones">
+          {emite && (
+            <Link className="btn" to={`/emitir?matricula=${encodeURIComponent(alumno.matricula)}`}>
+              Nuevo documento
+            </Link>
+          )}
+          {usaPagos && (
+            <Link
+              className="btn secundario"
+              to={`/adeudos/${encodeURIComponent(alumno.matricula)}`}
+            >
+              Ver cuenta en Adeudos
+            </Link>
+          )}
+          {usaPagos && (
+            <Link
+              className="btn secundario"
+              to={`/pagos/nueva?matricula=${encodeURIComponent(alumno.matricula)}`}
+            >
+              Nueva ficha
+            </Link>
+          )}
+          {usaPagos && (
+            <a
+              className="btn secundario"
+              href={urlApi(`/pagos/cuentas/${encodeURIComponent(alumno.matricula)}/pdf/`)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Estado de cuenta PDF
+            </a>
+          )}
+        </div>
+      </div>
+
+      <p className="ayuda">
+        Matrícula <strong>{alumno.matricula}</strong> ·{' '}
+        {[
+          alumno.carrera,
+          alumno.plan && `Plan ${alumno.plan}`,
+          alumno.semestre && `${alumno.semestre}.º semestre`,
+          ETIQUETA_ESTADO[alumno.estado] ?? alumno.estado,
+          alumno.correo,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </p>
+
+      <div className="pestanas" role="tablist" aria-label="Secciones del expediente">
+        {pestanas.map((p) => (
+          <button
+            key={p.id}
+            role="tab"
+            type="button"
+            aria-selected={pestana === p.id}
+            className={pestana === p.id ? 'chip activo' : 'chip'}
+            onClick={() => setPestana(p.id)}
+          >
+            {p.etiqueta}
+          </button>
+        ))}
+      </div>
+
+      {pestana === 'resumen' && (
+        <div role="tabpanel" aria-label="Resumen">
+          <div className="cifras">
+            {datos.pagos && (
+              <>
+                <div className="cifra">
+                  <strong>{pesos(datos.pagos.total_debe)}</strong>
+                  <span>
+                    {Number(datos.pagos.total_debe) > 0
+                      ? 'debe actualmente'
+                      : datos.pagos.revisado
+                        ? 'al corriente'
+                        : 'sin adeudos (falta revisar anterior)'}
+                  </span>
+                </div>
+                <div className="cifra">
+                  <strong>{pesos(datos.pagos.total_pagado)}</strong>
+                  <span>total pagado (conciliado: {pesos(datos.pagos.conciliado)})</span>
+                </div>
+              </>
+            )}
+            {datos.documentos && (
+              <div className="cifra">
+                <strong>{datos.documentos.length}</strong>
+                <span>documentos recientes</span>
+              </div>
+            )}
+            {datos.solicitudes && (
+              <div className="cifra">
+                <strong>{datos.solicitudes.filter((s) => s.situacion === 'pedida').length}</strong>
+                <span>solicitudes por atender</span>
+              </div>
+            )}
+            {datos.prestamos && (
+              <div className="cifra">
+                <strong>
+                  {
+                    datos.prestamos.filter((p) =>
+                      ['prestado', 'danado', 'extraviado'].includes(p.estado),
+                    ).length
+                  }
+                </strong>
+                <span>materiales pendientes en laboratorio</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {pestana === 'pagos' && datos.pagos && (
+        <div role="tabpanel" aria-label="Adeudos y pagos">
+          <h2>Adeudos por cobrar</h2>
+          {datos.pagos.pendientes.length === 0 ? (
+            <p className="vacio">Sin adeudos pendientes.</p>
+          ) : (
+            <table className="tabla-responsiva">
+              <thead>
+                <tr>
+                  <th>Concepto</th>
+                  <th>Ciclo / detalle</th>
+                  <th>Saldo</th>
+                  <th>Límite</th>
+                </tr>
+              </thead>
+              <tbody>
+                {datos.pagos.pendientes.map((a) => (
+                  <tr key={a.id}>
+                    <td data-label="Concepto">{a.concepto}</td>
+                    <td data-label="Detalle">{a.de || '—'}</td>
+                    <td data-label="Saldo">{pesos(a.saldo)}</td>
+                    <td data-label="Límite">{a.limite ? soloDia(a.limite) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {datos.pagos.fichas_activas.length > 0 && (
+            <>
+              <h2>Fichas activas</h2>
+              <ul className="derivaciones">
+                {datos.pagos.fichas_activas.map((f) => (
+                  <li key={f.id}>
+                    <Link to={`/pagos/${f.id}`}>Ficha {f.referencia}</Link>
+                    <span>{pesos(f.monto)}</span>
+                    <span className="entero">{f.concepto}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <h2>Últimos pagos validados</h2>
+          {datos.pagos.ultimos_pagos.length === 0 ? (
+            <p className="vacio">Todavía no hay pagos registrados con ficha.</p>
+          ) : (
+            <table className="tabla-responsiva">
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Concepto</th>
+                  <th>Monto</th>
+                  <th>Estado</th>
+                  <th>Recibo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {datos.pagos.ultimos_pagos.map((p) => (
+                  <tr key={`${p.ficha}-${p.referencia}`}>
+                    <td data-label="Fecha">{soloDia(p.fecha)}</td>
+                    <td data-label="Concepto">
+                      <Link to={`/pagos/${p.ficha}`}>{p.concepto}</Link>
+                    </td>
+                    <td data-label="Monto">{pesos(p.monto)}</td>
+                    <td data-label="Estado">{p.conciliado ? 'Conciliado' : 'Validado'}</td>
+                    <td data-label="Recibo">{p.recibo || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {pestana === 'documentos' && datos.documentos && (
+        <div role="tabpanel" aria-label="Documentos">
+          {datos.documentos.length === 0 ? (
+            <p className="vacio">Sin documentos emitidos.</p>
+          ) : (
+            <table className="tabla-responsiva">
+              <thead>
+                <tr>
+                  <th>Folio</th>
+                  <th>Tipo</th>
+                  <th>Fecha</th>
+                  <th>Pago</th>
+                </tr>
+              </thead>
+              <tbody>
+                {datos.documentos.map((d) => (
+                  <tr key={d.codigo}>
+                    <td data-label="Folio">
+                      <Link to={`/documento/${d.folio ?? d.codigo}`}>{d.folio ?? d.codigo}</Link>
+                    </td>
+                    <td data-label="Tipo">
+                      {d.tipo}{' '}
+                      {d.cancelado && <span className="etiqueta cancelado">Cancelado</span>}
+                    </td>
+                    <td data-label="Fecha">{conHora(d.fecha)}</td>
+                    <td data-label="Pago">
+                      <PagoBadge estado={d.estado_pago} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {pestana === 'solicitudes' && datos.solicitudes && (
+        <div role="tabpanel" aria-label="Solicitudes">
+          {datos.solicitudes.length === 0 ? (
+            <p className="vacio">Sin solicitudes en línea.</p>
+          ) : (
+            <ul className="derivaciones">
+              {datos.solicitudes.map((s) => (
+                <li key={s.id}>
+                  <Link to={`/solicitudes/${s.id}`}>{s.tipo}</Link>
+                  <span>{conHora(s.creada)}</span>
+                  <span className="entero">
+                    {SITUACION_SOL[s.situacion] ?? s.situacion}
+                    {s.rechazo && `. ${s.rechazo}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {pestana === 'laboratorios' && datos.prestamos && (
+        <div role="tabpanel" aria-label="Laboratorios">
+          {datos.prestamos.length === 0 ? (
+            <p className="vacio">Sin préstamos de laboratorio registrados.</p>
+          ) : (
+            <table className="tabla-responsiva">
+              <thead>
+                <tr>
+                  <th>Material</th>
+                  <th>Taller</th>
+                  <th>Cantidad</th>
+                  <th>Límite</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {datos.prestamos.map((p) => (
+                  <tr key={p.id}>
+                    <td data-label="Material">{p.material}</td>
+                    <td data-label="Taller">{p.taller}</td>
+                    <td data-label="Cantidad">{p.cantidad}</td>
+                    <td data-label="Límite">{soloDia(p.fecha_limite)}</td>
+                    <td data-label="Estado">{ESTADO_PRESTAMO[p.estado] ?? p.estado}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </>
+  )
+}

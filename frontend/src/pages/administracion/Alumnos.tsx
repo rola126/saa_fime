@@ -242,6 +242,9 @@ export default function Alumnos() {
                         ` · ${a.documentos} ${a.documentos === 1 ? 'documento' : 'documentos'}`}
                     </div>
                   </div>
+                  <Link to={`/expediente/${a.matricula}`} aria-label={`Expediente de ${a.nombre}`}>
+                    Expediente
+                  </Link>
                   {usa(perfil, 'pagos') && (
                     <Link to={`/pagos/alumno/${a.matricula}`} aria-label={`Pagos de ${a.nombre}`}>
                       Pagos

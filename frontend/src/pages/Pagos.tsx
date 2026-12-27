@@ -16,6 +16,7 @@ import type {
 } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
+import AvisoWhatsapp from '../components/AvisoWhatsapp'
 import CargarExcel from '../components/CargarExcel'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
 import type { Contacto, Paso } from '../components/Circuito'
@@ -30,6 +31,7 @@ import type { RenglonEscrito } from '../components/RenglonesDeFicha'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
+import { direccionAlumnos } from '../utils/direccion'
 import { comoCampo, conHora, haceCuanto, soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 import { sinAcentos } from '../utils/texto'
@@ -280,6 +282,10 @@ export default function Pagos() {
               onValidadas={(n) => {
                 if (n) avisar(n === 1 ? 'Quedó validado 1 pago.' : `Quedaron validados ${n} pagos.`)
                 setPagina(1)
+                recargar()
+              }}
+              onRechazada={() => {
+                avisar('Se rechazó el aviso de pago.')
                 recargar()
               }}
             />
@@ -537,6 +543,7 @@ interface FichaProps {
 
 /** La ficha con su recorrido y, para quien valida, los datos del pago. */
 function Ficha({ id, confirma, concilia, onCambio, onGuardada, onCerrar }: FichaProps) {
+  const { perfil } = useAuth()
   const {
     datos: f,
     error,
@@ -595,12 +602,17 @@ function Ficha({ id, confirma, concilia, onCambio, onGuardada, onCerrar }: Ficha
             <dt>Número de ficha</dt>
             <dd>{f.referencia}</dd>
           </dl>
-          <p>
+          <p className="acciones">
             <Link
               to={f.tercero ? `/pagos/cliente/${f.tercero}` : `/pagos/alumno/${f.alumno.matricula}`}
             >
               Ver todo lo que ha pagado
             </Link>
+            {!f.tercero && f.alumno.matricula && (
+              <Link to={`/expediente/${encodeURIComponent(f.alumno.matricula)}`}>
+                Ver expediente
+              </Link>
+            )}
           </p>
           <p className="acciones">
             {f.situacion === 'por_pagar' && (
@@ -659,6 +671,12 @@ function Ficha({ id, confirma, concilia, onCambio, onGuardada, onCerrar }: Ficha
             </p>
           )}
           {f.situacion !== 'vencida' && <EnviarEnlace ficha={f} />}
+          {f.rechazo && f.situacion !== 'pagada' && (
+            <AvisoWhatsapp
+              titulo="Avisar que se rechazó su comprobante"
+              mensaje={`Hola ${f.alumno.nombre}, no se pudo validar tu pago de ${f.concepto} (${pesos(f.monto)}). Motivo: ${f.rechazo}. Vuelve a avisar aquí: ${direccionAlumnos(perfil)}/avisar/${f.codigo}`}
+            />
+          )}
           {!f.tercero && <DocumentoDePago ficha={f} onCambio={cambio} />}
           {vigente && (
             <ReciboOficial ficha={f} recibo={vigente.recibo} guarda={confirma} onCambio={cambio} />

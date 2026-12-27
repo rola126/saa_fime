@@ -18,10 +18,13 @@ export function MarcarTicket({ id }: { id: string }) {
   )
 }
 
-/** Una foto guardada; se trae con la sesión y al tocarla se abre grande. */
+/** Una foto guardada; se trae con la sesión y al tocarla se abre con zoom y rotación. */
 export function Cara({ ruta, nombre }: { ruta: string; nombre: string }) {
   const [url, setUrl] = useState('')
   const [error, setError] = useState(false)
+  const [abierta, setAbierta] = useState(false)
+  const [zoom, setZoom] = useState(1)
+  const [giro, setGiro] = useState(0)
 
   useEffect(() => {
     let creada = ''
@@ -42,12 +45,97 @@ export function Cara({ ruta, nombre }: { ruta: string; nombre: string }) {
     }
   }, [ruta])
 
+  useEffect(() => {
+    if (!abierta) return
+    function tecla(e: KeyboardEvent) {
+      if (e.key === 'Escape') setAbierta(false)
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [abierta])
+
+  function restablecer() {
+    setZoom(1)
+    setGiro(0)
+  }
+
   if (error) return <span className="error">No se pudo abrir: {nombre}.</span>
   if (!url) return <span className="ayuda">Abriendo la foto…</span>
   return (
-    <a href={url} target="_blank" rel="noreferrer">
-      <img src={url} alt={`${nombre}: ábrela en grande`} />
-    </a>
+    <>
+      <button
+        type="button"
+        className="cara-boton"
+        aria-label={`Ver ${nombre} en grande`}
+        onClick={() => {
+          restablecer()
+          setAbierta(true)
+        }}
+      >
+        <img src={url} alt={`${nombre}: ábrela en grande`} />
+      </button>
+      {abierta && (
+        <div
+          className="visor-foto-fondo"
+          role="dialog"
+          aria-modal="true"
+          aria-label={nombre}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAbierta(false)
+          }}
+        >
+          <div className="visor-foto-marco">
+            <div className="visor-foto-controles">
+              <strong>{nombre}</strong>
+              <button
+                type="button"
+                className="btn secundario pequeno"
+                onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+              >
+                Alejar (−)
+              </button>
+              <button
+                type="button"
+                className="btn secundario pequeno"
+                onClick={() => setZoom((z) => Math.min(4, Number((z + 0.25).toFixed(2))))}
+              >
+                Acercar (+)
+              </button>
+              <button
+                type="button"
+                className="btn secundario pequeno"
+                onClick={() => setGiro((g) => (g - 90) % 360)}
+              >
+                Rotar ↺
+              </button>
+              <button
+                type="button"
+                className="btn secundario pequeno"
+                onClick={() => setGiro((g) => (g + 90) % 360)}
+              >
+                Rotar ↻
+              </button>
+              <button type="button" className="btn secundario pequeno" onClick={restablecer}>
+                Restablecer
+              </button>
+              <a className="btn secundario pequeno" href={url} target="_blank" rel="noreferrer">
+                Abrir aparte
+              </a>
+              <button type="button" className="btn pequeno" onClick={() => setAbierta(false)}>
+                Cerrar
+              </button>
+            </div>
+            <div className="visor-foto-lienzo">
+              <img
+                src={url}
+                alt={nombre}
+                style={{ transform: `scale(${zoom}) rotate(${giro}deg)` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 

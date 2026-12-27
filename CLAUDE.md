@@ -20,8 +20,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Se sigue como en desarrollo** (27 de diciembre de 2026: «Olvida la HP»): ningún plan ni ninguna decisión depende de esa computadora,
   donde lo prueba (`docker-compose.yml` con `DOMINIO` = la IP y una tarea de `cron` que baja `develop` cada minuto).
 - **Respaldos:** el sistema se respalda solo, cada día y antes de cada versión que cambie la base (`docker/entrypoint.sh`, volumen
-  `respaldos`, 14 días). El administrador ve en Inicio los días que van sin respaldo. Antes de usarlo de verdad falta guardar una copia,
-  cifrada, en otro lado.
+  `respaldos`, 14 días). El administrador ve en Inicio los días que van sin respaldo. Ya soporta cifrado AES-256-CBC con PBKDF2
+  (`RESPALDO_CLAVE_CIFRADO` en `docker/respaldar.sh` y `python manage.py respaldar --cifrar` / `RESPALDO_CIFRAR=1`), comprobando
+  el descifrado antes de borrar el archivo plano. Falta definir quién guarda la clave y adónde se saca la copia fuera del servidor.
 - Si se recarga la página mientras el servidor reinicia, la sesión se conserva y sale un aviso para reintentar.
 - **Trámites** ya se pulió, paso a paso y directo en `develop`: permisos por pestaña,
   «Configurar» sin ser administrador, quitar a una persona lo que da su grupo, la búsqueda y los filtros de Documentos, ver
@@ -104,7 +105,23 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Hecho, falta su visto bueno:** «Protección de datos» (sección 11 del plan), que le van a pedir: el aviso de privacidad y quién lo leyó, lo
   que cada alumno pide sobre sus datos (verlos, corregirlos, borrarlos) con su día límite, todo lo suyo en un Excel, y en la bitácora
   quién vio los datos de alguien. **Antes de encenderlo**, la Unidad de Transparencia debe revisar el texto, que es una propuesta, y los
-  plazos. Falta acordar cuánto se guarda cada cosa y cifrar los respaldos que salgan de la computadora.
+  plazos. Falta acordar cuánto se guarda cada cosa, quién guarda la clave y adónde se saca la copia cifrada.
+- **Mejoras de UX, auditoría y tres módulos nuevos (27 de diciembre de 2026, falta su visto bueno):**
+  - **Base y operación:** buscador universal (`Ctrl+K`, `/api/buscar/`, solo módulos activos/permitidos), expediente 360° del alumno
+    (`/expediente/<matrícula>`, anotado en bitácora), lista de arranque en Inicio para el administrador (`/api/gestion/arranque/`),
+    creación masiva de cuentas del grupo «Docentes» (`/api/gestion/empleados/cuentas-docentes/`, CSV/impresión de un solo uso), y
+    carga desde Excel para equipo e insumos en Mantenimiento.
+  - **Experiencia móvil y caja:** `manifest.webmanifest` para instalar la web de alumnos, pestañas en `/alumnos`, botones de un toque
+    «Copiar CLABE» y «Copiar monto exacto» en `/avisar`, visor de tickets con zoom y rotación, filtros y rechazo en línea en «Validar
+    varios», aviso rápido por WhatsApp sin guardar teléfonos (`AvisoWhatsapp.tsx`) y **carpeta de auditoría en ZIP** (`/api/pagos/auditoria.zip`,
+    `indice.xlsx` + evidencias de ingresos y egresos).
+  - **Tres módulos nuevos (llegan apagados, permisos nacen en `False`):**
+    1. **Laboratorios** (`backend/laboratorios/`, `/laboratorios`, `/laboratorios/material`): catálogo prestable, préstamos/devoluciones
+       a alumnos o empleados, daño → falla automática en Mantenimiento, y bloqueo para constancia de no adeudo (también en Excel ARCO).
+    2. **Calendario y avisos** (`backend/comunicacion/`, `/calendario`, `/avisos`): fechas internas (festivos/vacaciones descuentan días
+       hábiles y evitan atrasos en rutinas TPM) y avisos oficiales segmentados por público, carrera y semestre.
+    3. **Capacitación** (`backend/capacitacion/`, `/capacitacion`): cursos, certificaciones, PRODEP/SNI y seguridad del personal,
+       constancias PDF, alertas a 60 días y exportación a Excel para acreditaciones.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir ahí la prueba de ataques (la hecha con `DEBUG` apagado, el
   27 de diciembre de 2026, está en `README.md`, «Seguridad»); sellar los PDF con una clave (HMAC).
 

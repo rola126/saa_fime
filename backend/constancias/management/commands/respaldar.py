@@ -43,6 +43,12 @@ class Command(BaseCommand):
             default=14,
             help="Cuántos días se conservan los respaldos viejos de esa carpeta (14).",
         )
+        parser.add_argument(
+            "--cifrar",
+            action="store_true",
+            help="Cifra el respaldo con AES-256 (PBKDF2) usando la variable "
+            "RESPALDO_CLAVE_CIFRADO del entorno y borra el archivo sin cifrar.",
+        )
 
     def handle(self, *args, **options):
         """Hace el respaldo y escribe su ruta como última línea."""
@@ -52,9 +58,13 @@ class Command(BaseCommand):
         os.chmod(carpeta, 0o700)  # noqa: S103 - solo el dueño
         sello = datetime.now().strftime("%Y%m%d-%H%M%S")
         destino = carpeta / f"{PREFIJO}{sello}.dump"
+        cifrar = options["cifrar"] or os.environ.get("RESPALDO_CIFRAR") == "1"
         try:
             self._postgres(destino)
+            if cifrar:
+                destino = self._cifrar(destino)
         except CommandError as error:
+            destino.unlink(missing_ok=True)
             self._anotar("No se pudo respaldar el sistema", str(error))
             raise
         os.chmod(destino, 0o600)
@@ -110,6 +120,95 @@ class Command(BaseCommand):
             raise CommandError(
                 f"pg_dump falló: {(error.stderr or '').strip() or error}"
             ) from error
+
+    def _cifrar(self, origen: Path) -> Path:
+        """Cifra ``origen`` a ``.enc`` con AES-256-CBC y borra el archivo plano."""
+        clave = os.environ.get("RESPALDO_CLAVE_CIFRADO", "")
+        if not clave:
+            raise CommandError(
+                "Para cifrar el respaldo define RESPALDO_CLAVE_CIFRADO en el entorno."
+            )
+        if not shutil.which("openssl"):
+            raise CommandError(
+                "No se encontró openssl. La imagen de Docker lo trae; en otra "
+                "instalación, instálalo para poder cifrar respaldos."
+            )
+        cifrado = origen.with_name(f"{origen.name}.enc")
+        entorno = {**os.environ, "RESPALDO_CLAVE_CIFRADO": clave}
+        try:
+            # nosemgrep
+            subprocess.run(  # noqa: S603  # nosec B603
+                [  # noqa: S607
+                    "openssl",
+                    "enc",
+                    "-aes-256-cbc",
+                    "-pbkdf2",
+                    "-salt",
+                    "-in",
+                    str(origen),
+                    "-out",
+                    str(cifrado),
+                    "-pass",
+                    "env:RESPALDO_CLAVE_CIFRADO",
+                ],
+                env=entorno,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self._comprobar_cifrado(cifrado, entorno)
+        except subprocess.CalledProcessError as error:
+            cifrado.unlink(missing_ok=True)
+            raise CommandError(
+                f"openssl falló al cifrar: {(error.stderr or '').strip() or error}"
+            ) from error
+        origen.unlink(missing_ok=True)
+        return cifrado
+
+    def _comprobar_cifrado(self, cifrado: Path, entorno: dict[str, str]) -> None:
+        """Comprueba que el archivo cifrado se descifra y ``pg_restore`` lo lee."""
+        # nosemgrep
+        with subprocess.Popen(  # noqa: S603  # nosec B603
+            [  # noqa: S607
+                "openssl",
+                "enc",
+                "-d",
+                "-aes-256-cbc",
+                "-pbkdf2",
+                "-in",
+                str(cifrado),
+                "-pass",
+                "env:RESPALDO_CLAVE_CIFRADO",
+            ],
+            env=entorno,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        ) as descifra:
+            # nosemgrep
+            revisa = subprocess.run(  # noqa: S603  # nosec B603
+                ["pg_restore", "--list"],  # noqa: S607
+                stdin=descifra.stdout,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if descifra.stdout:
+                descifra.stdout.close()
+            err_ssl = (
+                descifra.stderr.read().decode(errors="replace").strip()
+                if descifra.stderr
+                else ""
+            )
+            if descifra.wait() != 0:
+                cifrado.unlink(missing_ok=True)
+                raise CommandError(
+                    f"No se pudo comprobar el descifrado: {err_ssl or 'error'}"
+                )
+            if revisa.returncode != 0:
+                cifrado.unlink(missing_ok=True)
+                raise CommandError(
+                    f"El respaldo cifrado no es válido: {revisa.stderr.strip()}"
+                )
 
     def _borrar_viejos(self, carpeta: Path, dias: int) -> None:
         """Borra los respaldos (``db-*``) de esa carpeta con más de ``dias`` días."""

@@ -491,12 +491,13 @@ class AvisoPublicoSerializer(serializers.ModelSerializer):
     concepto = serializers.CharField()
     documento = serializers.SerializerMethodField()
     recibo = serializers.SerializerMethodField()
+    cuenta = serializers.SerializerMethodField()
 
     class Meta:
         model = Ficha
         fields = [
             "referencia", "concepto", "monto", "vence", "avisada", "situacion",
-            "documento", "rechazo", "recibo", "revisada", "objecion",
+            "documento", "rechazo", "recibo", "revisada", "objecion", "cuenta",
         ]  # fmt: skip
 
     def get_documento(self, ficha) -> dict | None:
@@ -510,6 +511,20 @@ class AvisoPublicoSerializer(serializers.ModelSerializer):
     def get_recibo(self, ficha) -> bool:
         """Si ya puede descargar su recibo oficial."""
         return services.recibos_de(ficha).filter(pdf__isnull=False).exists()
+
+    def get_cuenta(self, ficha) -> dict | None:
+        """Datos bancarios para transferir mientras la ficha siga por pagar."""
+        from django.conf import settings
+
+        from .ficha import cuenta_configurada
+
+        if ficha.situacion != "por_pagar" or not cuenta_configurada():
+            return None
+        return {
+            "beneficiario": settings.CUENTA["beneficiario"],
+            "numero": settings.CUENTA["numero"],
+            "clabe": settings.CUENTA["clabe"],
+        }
 
 
 class AvisoAlumnoSerializer(serializers.Serializer):

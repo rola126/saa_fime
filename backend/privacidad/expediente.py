@@ -9,6 +9,7 @@ from openpyxl.utils import get_column_letter
 
 from constancias.models import Alumno, Documento
 from constancias.reportes import _agregar, _encabezado
+from laboratorios.models import Prestamo
 from pagos.models import Adeudo, Ficha, FotoTicket, Pago
 from solicitudes.models import Cuenta, Solicitud
 
@@ -92,6 +93,22 @@ def _hojas(alumno: Alumno) -> dict:
                     "; ".join(f"{c}: {v}" for c, v in s.campos.items()), s.rechazo,
                 )
                 for s in Solicitud.objects.filter(**suyo).select_related("tipo")
+            ],
+        ),
+        "Laboratorios": (
+            ("Fecha", "Material", "Taller", "Cantidad", "Estado", "Notas"),
+            [
+                (
+                    _dia(p.fecha_prestamo),
+                    p.material.nombre,
+                    p.material.taller,
+                    p.cantidad,
+                    p.get_estado_display(),
+                    "; ".join(filter(None, [p.notas, p.nota_devolucion])),
+                )
+                for p in Prestamo.objects.filter(**suyo)
+                .select_related("material")
+                .order_by("fecha_prestamo")
             ],
         ),
         "Privacidad": (

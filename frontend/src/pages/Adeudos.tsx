@@ -890,6 +890,11 @@ function PanelCuenta({
               .filter(Boolean)
               .join('. ')}
           </p>
+          <p>
+            <Link to={`/expediente/${encodeURIComponent(c.matricula)}`}>
+              Ver expediente completo
+            </Link>
+          </p>
           {porCobrar.length > 0 && (
             <fieldset className="campo">
               <legend>Qué va a pagar</legend>

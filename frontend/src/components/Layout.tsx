@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext'
 import { areaDe, areasDe } from '../modulos'
 import Login from '../pages/Login'
 import Avisos from './administracion/Avisos'
+import BuscadorGlobal from './BuscadorGlobal'
 import Encabezado from './Encabezado'
 
 /** Estructura común de las pantallas privadas; redirige al login sin sesión. */
@@ -50,6 +51,7 @@ export default function Layout() {
               </Link>
             ))}
           </nav>
+          <BuscadorGlobal />
           <span className="usuario">{perfil.username}</span>
           <Link className="a-manual" to={manual}>
             Manual

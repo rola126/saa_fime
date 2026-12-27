@@ -14,13 +14,16 @@ export const GUIAS: Record<string, Guia> = {
   '/': {
     para: 'Lo que tienes pendiente hoy, en una sola pantalla.',
     pasos: [
-      'Cada número es algo que falta atender: documentos sin pagar, pagos por validar, fallas y limpieza, compras por autorizar.',
+      'Cada número es algo que falta atender: documentos sin pagar, pagos por validar, fallas y limpieza, compras por autorizar, material en préstamo o certificaciones por revisar.',
       'Toca un número y te lleva a su lista.',
+      'Arriba puedes usar el buscador universal (o presionar Ctrl+K) para encontrar alumnos, documentos, fichas, compras o fallas desde cualquier pantalla.',
     ],
     saber: [
       'Se actualiza solo cada minuto. Cada quien ve nada más lo de sus módulos.',
+      'El administrador ve también la «Lista de arranque» que se palomea sola al preparar el ciclo.',
+      'Si «Calendario y avisos» está encendido, aquí aparecen los avisos oficiales y las próximas fechas de la Facultad.',
       'El sistema se respalda solo cada día y antes de actualizarse, y guarda las copias de 14 días. El administrador ve en «Días sin respaldo» si algo falló; el motivo queda en la Bitácora.',
-      'Esas copias viven en la misma computadora que el sistema: sirven contra un error, no si se descompone. Para eso hay que guardar una en otro lado.',
+      'Las copias que salgan de la computadora pueden cifrarse con AES-256 (RESPALDO_CLAVE_CIFRADO). Guarda la clave en un gestor de contraseñas: sin ella no se pueden restaurar.',
     ],
   },
   '/documentos': {
@@ -108,13 +111,13 @@ export const GUIAS: Record<string, Guia> = {
       'Encárgale a cada docente la rutina de su taller: solo ve las suyas. Si no pones a nadie, es de quien atiende mantenimiento.',
       'Lo que ya está reportado no se reporta otra vez mientras no se arregle.',
       'Arriba sale, por lugar, cuántas van atrasadas y qué tanto se hicieron a tiempo en los últimos 30 días.',
-      'En vacaciones, usa «Pausar». Al volver a programarla no sale atrasada.',
+      'En vacaciones, usa «Pausar». Si «Calendario y avisos» está encendido, las rutinas en días inhábiles o vacaciones no se cuentan como atrasadas.',
     ],
   },
   '/equipos': {
     para: 'Qué equipo hay en cada taller, si sirve y cuánto ha costado repararlo.',
     pasos: [
-      'Agrega el equipo con su taller. Lo demás es opcional.',
+      'Agrega el equipo con su taller, o súbelo en lote con «Cargar desde Excel» usando el machote.',
       'Si algo falla, ábrelo y usa «Reportar una falla».',
       'Sale «Por reparar» mientras tenga una falla abierta: no se marca aparte.',
       'Si ya no se usa, «Dar de baja» con su motivo.',
@@ -124,7 +127,7 @@ export const GUIAS: Record<string, Guia> = {
   '/insumos': {
     para: 'Saber cuánto hay de lo que se gasta en limpieza y mantenimiento, quién se lo llevó y qué falta pedir. Trabaja como Dolibarr.',
     pasos: [
-      '«Agregar insumo»: qué es, en qué unidad se gasta, en qué almacén está, cuánto hay hoy, con cuánto avisar y cuánto debe haber.',
+      '«Agregar insumo», o súbelos juntos con «Cargar desde Excel» usando el machote: qué es, tipo (limpieza o mantenimiento), unidad, almacén, existencia inicial, mínimo y deseado.',
       'Cuando alguien se lleve algo, ábrelo y anota cuánto y para qué. Ahí mismo se anota lo que entró sin pasar por Compras o lo que se cambió de almacén.',
       'Al llegar al límite sale en tu Inicio y arriba de la lista. «Pedir lo que falta» llena la solicitud de compra con lo que conviene pedir de cada uno: revísala y mándala.',
       'Cuando se confirma en Compras que llegó, entra solo a su almacén.',
@@ -144,13 +147,14 @@ export const GUIAS: Record<string, Guia> = {
       '«Nueva ficha»: escribe la matrícula, o el nombre si es alguien de fuera, y elige uno o varios servicios.',
       'Imprímela, o «Mandarle su enlace» por WhatsApp o correo.',
       'Quien paga avisa desde su celular con el código de la ficha. También puedes anotar su aviso tú, en ventanilla.',
-      'Caja abre «Por validar», compara con el ticket o la clave de rastreo y valida. «Validar varios» sirve cuando son muchos.',
-      'Si no cuadra, se rechaza con un motivo: el alumno lo lee y avisa otra vez.',
+      'Caja abre «Por validar», compara con el ticket (puedes acercarlo y rotarlo) o la clave de rastreo y valida. En «Validar varios» puedes filtrar Solo SPEI o Solo ticket y rechazar sin salir.',
+      'Si no cuadra, se rechaza con un motivo: el alumno lo lee y también puedes usar el botón rápido de WhatsApp.',
       'Si pagaron por el camino de siempre, sin avisar aquí: abajo, en «Los que ya pagaron sin avisar aquí», descarga el machote. Ya trae a todos los que deben; ponle la fecha y el folio a quien ya pagó y súbelo.',
       'Guarda ahí el recibo oficial de la Universidad: su número y su PDF. «Sin recibo» dice cuáles faltan.',
     ],
     saber: [
       'La ficha vence a las 72 horas. La de la cuota interna sirve todo su plazo.',
+      'Desde cualquier ficha de alumno puedes abrir su «Ver expediente» completo.',
       'Cuotas, exámenes, bajas y reingresos se cobran desde Adeudos, no con una ficha suelta.',
       'Validar no es conciliar: validar es que alguien revisó que se pagó; conciliar, que el dinero ya está en el banco.',
       'Una validación equivocada se anula con su motivo. No se borra.',
@@ -162,7 +166,7 @@ export const GUIAS: Record<string, Guia> = {
       'La cuota interna se carga sola a todos los activos al empezar enero y agosto.',
       '«Imprimir las fichas de una carrera» saca de una vez la ficha de la cuota de cada alumno, ocho por hoja y por semestre, para recortarlas y repartirlas.',
       '«Cobrar a varios» carga lo mismo a todos o a los de una lista de matrículas, como una quinta oportunidad. Antes de guardar dice a quiénes y cuánto suma.',
-      'Para uno solo, búscalo, abre su cuenta y usa «Cargarle algo».',
+      'Para uno solo, búscalo, abre su cuenta (ahí está también «Ver expediente completo») y usa «Cargarle algo».',
       'Si te equivocaste de lista o de precio, «Deshacer algo que se cargó mal» lo quita a todos de una vez, y lo vuelves a cargar bien.',
       'Toca un cobro para ver quién falta de pagarlo, y elige la carrera para ver solo a los suyos. Esa lista se descarga en Excel.',
       'Si alguien causó baja o reingresó y no se le ha cobrado, sale un aviso. «Cobrar la baja» ya trae la lista puesta; «No le toca» quita el aviso.',
@@ -196,6 +200,7 @@ export const GUIAS: Record<string, Guia> = {
     pasos: [
       'Elige las fechas.',
       'Sale por concepto, por quién pagó, por mes y por día, con lo conciliado aparte de lo solo validado.',
+      'Usa «Descargar carpeta de auditoría (ZIP)» para bajar el índice en Excel junto con las fichas, tickets y recibos oficiales del periodo.',
     ],
     saber: ['Cuenta la fecha del depósito, no la del día en que se validó.'],
   },
@@ -205,6 +210,7 @@ export const GUIAS: Record<string, Guia> = {
       'Arriba están las compras que esperan autorización. Abre una para revisarla y autorizarla.',
       'Elige las fechas: dice cuánto entró al banco y de qué, y cuánto salió y a quién.',
       '«Lo que no cuadra» dice qué está pendiente, desde cuándo y quién lo arregla. Si puedes abrirlo, su nombre lleva a la lista.',
+      'Usa «Descargar carpeta de auditoría (ZIP)» para bajar todas las evidencias de ingresos y egresos con su índice en Excel.',
     ],
     saber: [
       'Aquí no se cambia nada: conciliar lo hace contabilidad, y validar, caja.',
@@ -230,6 +236,7 @@ export const GUIAS: Record<string, Guia> = {
     pasos: [
       'Abre una solicitud y usa «Hacer el documento»: ya viene lleno. Revisa la hoja y genérala.',
       'Si no se puede, recházala con un motivo: el alumno lo lee en su página.',
+      'Cuando ya esté lista o rechazada, puedes usar «Avisar por WhatsApp» con el mensaje listo (el celular no se guarda).',
       '«Dar su código a un alumno» sirve para crear su contraseña o cambiarla si la olvidó. Revisa antes su credencial.',
       '«Hojas de códigos» saca los papelitos de toda una carrera, para repartirlos.',
     ],
@@ -246,10 +253,61 @@ export const GUIAS: Record<string, Guia> = {
       'Abre la petición, haz lo que pide y contéstale. Para quien pide ver sus datos, «Descargar todo lo que hay de esta persona» baja un Excel.',
     ],
     saber: [
-      'Cada petición trae su día límite: 20 días hábiles, sin contar los días festivos. Confírmalo con la Unidad de Transparencia.',
+      'Cada petición trae su día límite: 20 días hábiles. Si «Calendario y avisos» está encendido, descuenta solos los días inhábiles y vacaciones.',
       'Contestar no cambia ningún dato: eso se hace en Alumnos. El nombre que corrijas ahí se queda; el correo y el semestre vienen del padrón, así que también hay que corregirlos en la Universidad.',
       'Si cambias el aviso, todos lo leen otra vez. El anterior se conserva.',
       'El aviso lo publica solo el administrador.',
+    ],
+  },
+  '/laboratorios': {
+    para: 'Prestar herramienta y equipo de talleres a alumnos o docentes y vigilar que regrese.',
+    pasos: [
+      '«Registrar préstamo»: elige el material disponible, cantidad, matrícula o expediente y fecha límite.',
+      'Cuando regrese, ábrelo y registra si llegó completo, dañado o extraviado. Si llegó dañado puedes abrir de una vez la falla en Mantenimiento.',
+      'Si quedó dañado o extraviado, quien administra el módulo lo marca como resuelto con su motivo.',
+    ],
+    saber: [
+      'Mientras un alumno tenga material en préstamo, dañado o extraviado, no se le puede emitir la constancia de no adeudo ni en ventanilla ni en su página.',
+    ],
+  },
+  '/laboratorios/material': {
+    para: 'Catálogo de herramientas, kits y equipo que se prestan en los talleres.',
+    pasos: [
+      'Quien administra laboratorios agrega el material con su taller, cantidad total y código opcional.',
+      'La columna «Disponibles» se calcula sola restando lo que está en préstamo o pendiente de resolver.',
+    ],
+    saber: ['Lo que ya no se presta se desactiva, no se borra, para conservar el historial.'],
+  },
+  '/calendario': {
+    para: 'Un solo calendario interno con días inhábiles, vacaciones, cuotas, exámenes, academias y acreditación.',
+    pasos: [
+      'Quien publica agrega o edita fechas indicando su categoría y a quién van dirigidas.',
+      'Las próximas fechas salen en el Inicio del personal y en la página de los alumnos.',
+    ],
+    saber: [
+      'Los días marcados como «Día inhábil» o «Vacaciones» se descuentan solos de los 20 días hábiles de Protección de datos y evitan que las rutinas TPM salgan atrasadas en receso.',
+    ],
+  },
+  '/avisos': {
+    para: 'Publicar avisos oficiales con vigencia, prioridad y destinatarios específicos.',
+    pasos: [
+      '«Publicar aviso»: escribe título, mensaje, fechas de vigencia y si va para todos, alumnos, personal o docentes.',
+      'Para alumnos puedes limitarlo a una carrera o a un semestre.',
+      'Los avisos marcados como «Importante» aparecen destacados arriba en la portada.',
+    ],
+    saber: [
+      'Los avisos vencidos o pausados dejan de mostrarse solos pero se conservan en el historial.',
+    ],
+  },
+  '/capacitacion': {
+    para: 'Llevar cursos, certificaciones, perfil PRODEP, SNI y capacitaciones de seguridad del personal y docentes.',
+    pasos: [
+      '«Registrar capacitación»: elige al empleado, el tipo, las horas y las fechas de obtención y vencimiento opcional.',
+      'Abre cualquier registro para subir o consultar su constancia en PDF (máximo 5 MB).',
+      'Usa «Descargar Excel» para armar rápido las carpetas de acreditación (CACEI / SEAES).',
+    ],
+    saber: [
+      'Las certificaciones vencidas o que vencen en los próximos 60 días se avisan en Inicio y en los filtros de arriba.',
     ],
   },
   '/requisiciones': {
@@ -331,14 +389,17 @@ export const GUIAS: Record<string, Guia> = {
       'Mantenlo al día: de aquí salen la cuota de cada ciclo, las bajas y los reingresos por cobrar.',
       'Sube siempre la lista completa, no solo los nuevos.',
       'Nadie se borra: sus documentos y sus pagos se conservan.',
+      'Pulsa «Expediente» en un alumno para ver en una sola pantalla sus adeudos, pagos, documentos, solicitudes y préstamos.',
     ],
   },
   '/administracion/empleados': {
-    para: 'Los trabajadores: para sus constancias y para elegir docentes.',
+    para: 'Los trabajadores: para sus constancias, para elegir docentes y para darles acceso.',
     pasos: [
       '«Descargar machote», llénalo y súbelo.',
       'Para corregir a uno, vuelve a subir su renglón: se actualiza por su expediente.',
+      '«Crear cuentas de docentes» genera las cuentas del grupo «Docentes» que faltan, con contraseña inicial única para imprimir o bajar en CSV.',
     ],
+    saber: ['Las contraseñas iniciales solo se muestran al crearlas: entrégalas en mano.'],
   },
   '/administracion/carreras': {
     para: 'Las carreras y sus planes de estudio.',
@@ -402,13 +463,16 @@ export const AFUERA: (Guia & { a: string; titulo: string })[] = [
     para: 'Cada alumno entra con su matrícula para pedir documentos, ver lo que debe y pagarlo.',
     pasos: [
       'La primera vez crea su contraseña con el código que le da su secretaria.',
-      'Arriba ve lo que debe: elige qué va a pagar y hace su ficha.',
-      'Pide su constancia, la paga y la descarga ahí mismo cuando se valida su pago.',
+      'En la pestaña «Por pagar» ve lo que debe: elige qué va a pagar y hace su ficha.',
+      'En «Mis trámites» pide su constancia, abre su ficha y la descarga ahí mismo cuando se valida su pago.',
+      'Si están encendidos, en «Avisos y talleres» consulta avisos oficiales, fechas próximas y el material de laboratorio que tiene prestado.',
+      'En «Mis datos» descarga todo lo que hay de él o pide que se corrija o se borre algo.',
       'Para una beca acude con su secretaria y lleva la convocatoria.',
-      'En «Tus datos», hasta abajo, descarga todo lo que hay de él o pide que se corrija o se borre algo.',
     ],
     saber: [
       'Quien egresa o causa baja conserva su cuenta, con las condiciones de un exalumno.',
+      'Los avisos marcados como importantes aparecen arriba, sin cambiar de pestaña.',
+      'Se puede agregar a la pantalla de inicio del celular como app web.',
       'Necesita encendido el módulo «Solicitudes en línea».',
     ],
   },
@@ -419,6 +483,7 @@ export const AFUERA: (Guia & { a: string; titulo: string })[] = [
     pasos: [
       'Escanea el QR de la ficha o escribe su código.',
       'Dice si lo que se le cobra está bien.',
+      'Para transferir por SPEI usa «Copiar CLABE» y «Copiar monto exacto».',
       'Escribe la clave de rastreo de su SPEI, o sube la foto de su ticket con su nombre o su firma.',
       'Ve «En revisión» hasta que caja lo valida. Si se rechaza, ahí lee por qué.',
     ],
@@ -470,7 +535,7 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
   },
   {
     quien: 'Secretario administrativo',
-    hace: 'Autoriza las compras, revisa qué entró, qué salió y qué no cuadra, y pone los precios y los días para pagar la cuota.',
+    hace: 'Autoriza las compras, revisa qué entró, qué salió y qué no cuadra, baja la carpeta de auditoría y pone los precios y los días para pagar la cuota.',
     permisos:
       'Compras: entrar y autorizar. Pagos: entrar, plazo, precios, y ver qué entró y qué salió.',
   },
@@ -483,6 +548,21 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
     quien: 'Mantenimiento e intendencia',
     hace: 'Atienden las fallas y la limpieza que se pide, programan las rutinas y llevan el equipo de los talleres y los insumos.',
     permisos: 'Mantenimiento: entrar y atender. Ya viene en el grupo «Mantenimiento».',
+  },
+  {
+    quien: 'Encargados de talleres y laboratorios',
+    hace: 'Prestan y reciben herramienta y equipo de talleres; quien administra lleva el catálogo y resuelve adeudos de material.',
+    permisos: 'Talleres (Laboratorios): entrar y, para quien lleva el catálogo, administrar.',
+  },
+  {
+    quien: 'Quien lleva la agenda y avisos',
+    hace: 'Publica fechas del calendario interno (festivos y vacaciones incluidos) y avisos oficiales por carrera o área.',
+    permisos: 'Agenda (Calendario y avisos): entrar y publicar.',
+  },
+  {
+    quien: 'Quien lleva capacitación',
+    hace: 'Registra cursos, certificaciones, PRODEP/SNI y constancias PDF del personal, y descarga el Excel para acreditaciones.',
+    permisos: 'Capacitación: entrar y administrar.',
   },
   {
     quien: 'Dirección',

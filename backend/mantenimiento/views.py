@@ -3,16 +3,19 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q, Sum
+from django.http import HttpResponse
 from django.utils import timezone
-from rest_framework import mixins, viewsets
+from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from constancias import empleados, padron
 from constancias.gestion import busca_nombre
 from constancias.models import permisos_de
 
-from . import insumos, rutinas
+from . import excel, insumos, rutinas
 from .models import Avance, Equipo, Insumo, Movimiento, Rutina, Solicitud
 from .serializers import (
     AtenderSerializer,
@@ -219,6 +222,29 @@ class EquipoViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
         Equipo.objects.filter(pk=pk).update(baja=None, motivo_baja="")
         return Response(self.get_serializer(self.get_object()).data)
 
+    @action(detail=False, methods=["get"])
+    def machote(self, request):
+        """Descarga el Excel vacío para cargar equipos."""
+        respuesta = HttpResponse(
+            excel.machote_equipos(),
+            content_type="application/vnd.openxmlformats-officedocument."
+            "spreadsheetml.sheet",
+        )
+        respuesta["Content-Disposition"] = 'attachment; filename="machote_equipos.xlsx"'
+        return respuesta
+
+    @action(detail=False, methods=["post"], parser_classes=[MultiPartParser])
+    def importar(self, request):
+        """Carga equipos desde un Excel."""
+        subido = request.FILES.get("archivo")
+        if subido is None or subido.size > padron.TAMANO_MAXIMO:
+            msg = "Elige el machote lleno (máximo 5 MB)."
+            raise serializers.ValidationError({"archivo": [msg]})
+        try:
+            return Response(excel.cargar_equipos(subido.read()))
+        except empleados.MachoteInvalidoError as error:
+            raise serializers.ValidationError({"archivo": error.errores}) from error
+
 
 class RutinaViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
     """Quien atiende las programa y las ve todas; los demás, las que les tocan."""
@@ -280,6 +306,13 @@ class RutinaViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
     def resumen(self, request):
         """Por lugar: cuántas hay, cuántas van atrasadas y cuántas se hacen a tiempo."""
         return Response(rutinas.resumen())
+
+    @action(detail=False, permission_classes=[IsAuthenticated])
+    def receso(self, request):
+        """Indica si hoy es día inhábil o vacaciones según el calendario interno."""
+        from constancias.periodos import es_inhabil
+
+        return Response({"inhabil": es_inhabil(timezone.localdate())})
 
     @action(detail=False)
     def personas(self, request):
@@ -357,8 +390,10 @@ class InsumoViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
         almacen = request.query_params.get("almacen", "")
         suyos = self._del_almacen(Insumo.objects.filter(activo=True), almacen)
         aqui = Sum("movimientos__cantidad", filter=Q(movimientos__almacen=almacen))
-        lista = suyos.annotate(aqui=aqui).values_list(
-            "pk", "producto__nombre", "unidad", "aqui"
+        lista = (
+            suyos.annotate(aqui=aqui)
+            .order_by("producto__nombre", "pk")
+            .values_list("pk", "producto__nombre", "unidad", "aqui")
         )
         campos = ("id", "nombre", "unidad", "hay")
         return Response(
@@ -379,3 +414,26 @@ class InsumoViewSet(mixins.UpdateModelMixin, _DeMantenimiento):
                 "por_pedir": pedir.data,
             }
         )
+
+    @action(detail=False, methods=["get"])
+    def machote(self, request):
+        """Descarga el Excel vacío para cargar insumos."""
+        respuesta = HttpResponse(
+            excel.machote_insumos(),
+            content_type="application/vnd.openxmlformats-officedocument."
+            "spreadsheetml.sheet",
+        )
+        respuesta["Content-Disposition"] = 'attachment; filename="machote_insumos.xlsx"'
+        return respuesta
+
+    @action(detail=False, methods=["post"], parser_classes=[MultiPartParser])
+    def importar(self, request):
+        """Carga insumos desde un Excel."""
+        subido = request.FILES.get("archivo")
+        if subido is None or subido.size > padron.TAMANO_MAXIMO:
+            msg = "Elige el machote lleno (máximo 5 MB)."
+            raise serializers.ValidationError({"archivo": [msg]})
+        try:
+            return Response(excel.cargar_insumos(subido.read(), request.user))
+        except empleados.MachoteInvalidoError as error:
+            raise serializers.ValidationError({"archivo": error.errores}) from error

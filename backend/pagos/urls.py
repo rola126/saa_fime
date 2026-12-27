@@ -5,6 +5,7 @@ from rest_framework.routers import SimpleRouter
 
 from .views import (
     AlumnoView,
+    AuditoriaZipView,
     AvisoDocumentoView,
     AvisoFichaView,
     AvisoReciboView,
@@ -45,6 +46,7 @@ urlpatterns = [
         name="pagos-entradas-y-salidas",
     ),
     path("corte/", CorteView.as_view(), name="pagos-corte"),
+    path("auditoria.zip", AuditoriaZipView.as_view(), name="pagos-auditoria"),
     path("avisos/<str:codigo>/", AvisoView.as_view(), name="pagos-aviso"),
     path("avisos/<str:codigo>/revision/", AvisoRevisionView.as_view()),
     path("avisos/<str:codigo>/ficha/", AvisoFichaView.as_view()),

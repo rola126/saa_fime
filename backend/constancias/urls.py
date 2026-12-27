@@ -6,7 +6,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from acceso.views import BitacoraView, LoginView, ModulosView, ModuloView
 
-from . import gestion, views
+from . import busqueda, gestion, views
 
 router = DefaultRouter()
 router.register("documentos", views.DocumentoViewSet, basename="documento")
@@ -36,6 +36,12 @@ urlpatterns = [
     path("auth/login/", LoginView.as_view(), name="login"),
     path("auth/refresh/", TokenRefreshView.as_view(), name="refresh"),
     path("auth/yo/", views.PerfilView.as_view(), name="perfil"),
+    path("buscar/", busqueda.BuscarView.as_view(), name="buscar"),
+    path(
+        "expediente/<str:matricula>/",
+        busqueda.ExpedienteAlumnoView.as_view(),
+        name="expediente-alumno",
+    ),
     path("verificar/<str:codigo>/", views.VerificarView.as_view(), name="verificar"),
     path(
         "verificar/<str:codigo>/foto/",
@@ -50,6 +56,7 @@ urlpatterns = [
         views.ReporteExcelView.as_view(),
         name="reporte-excel",
     ),
+    path("gestion/arranque/", busqueda.ArranqueView.as_view(), name="gestion-arranque"),
     path("gestion/bitacora/", BitacoraView.as_view(), name="bitacora"),
     path("gestion/modulos/", ModulosView.as_view(), name="modulos"),
     path("gestion/modulos/<str:clave>/", ModuloView.as_view(), name="modulo"),
@@ -59,6 +66,9 @@ urlpatterns = [
     path("compras/", include("compras.urls")),
     path("horarios/", include("horarios.urls")),
     path("privacidad/", include("privacidad.urls")),
+    path("laboratorios/", include("laboratorios.urls")),
+    path("comunicacion/", include("comunicacion.urls")),
+    path("capacitacion/", include("capacitacion.urls")),
     path("", include("solicitudes.urls")),
     path("", include(router.urls)),
 ]

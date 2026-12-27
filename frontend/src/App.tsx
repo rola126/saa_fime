@@ -21,6 +21,7 @@ import Corte from './pages/Corte'
 import DatosPersonales from './pages/DatosPersonales'
 import Detalle from './pages/Detalle'
 import Emitir from './pages/Emitir'
+import Expediente from './pages/Expediente'
 import Adeudos from './pages/Adeudos'
 import HistorialPagos from './pages/HistorialPagos'
 import Inicio from './pages/Inicio'
@@ -41,6 +42,11 @@ import Proveedores from './pages/Proveedores'
 import Requisiciones from './pages/Requisiciones'
 import Servicios from './pages/Servicios'
 import Solicitudes from './pages/Solicitudes'
+import AvisosOficiales from './pages/AvisosOficiales'
+import Calendario from './pages/Calendario'
+import Capacitacion from './pages/Capacitacion'
+import Laboratorios from './pages/Laboratorios'
+import MaterialesLaboratorio from './pages/MaterialesLaboratorio'
 import Verificar from './pages/Verificar'
 
 export default function App() {
@@ -58,11 +64,17 @@ export default function App() {
           <Route element={<Layout />}>
             <Route index element={<Inicio />} />
             <Route path="manual" element={<Manual />} />
+            <Route path="expediente/:matricula" element={<Expediente />} />
             <Route path="documentos" element={<Lista />} />
             <Route path="emitir" element={<Emitir />} />
             <Route path="documento/:folio" element={<Detalle />} />
             <Route path="reportes" element={<Reportes />} />
             <Route path="datos-personales/:id?" element={<DatosPersonales />} />
+            <Route path="laboratorios" element={<Laboratorios />} />
+            <Route path="laboratorios/material" element={<MaterialesLaboratorio />} />
+            <Route path="calendario" element={<Calendario />} />
+            <Route path="avisos" element={<AvisosOficiales />} />
+            <Route path="capacitacion" element={<Capacitacion />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="rutinas/:id?" element={<Rutinas />} />
             <Route path="equipos/:id?" element={<Equipos />} />

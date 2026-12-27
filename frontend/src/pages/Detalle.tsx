@@ -98,6 +98,16 @@ export default function Detalle() {
       <p>
         <span className="clave">{doc.tipo_clave}</span> <strong>{doc.tipo}</strong> —{' '}
         {doc.destinatario}
+        {doc.alumno && (
+          <>
+            {' '}
+            (
+            <Link to={`/expediente/${encodeURIComponent(doc.alumno.matricula)}`}>
+              Ver expediente
+            </Link>
+            )
+          </>
+        )}
         <br />
         Emitido por {doc.emitido_por} el {new Date(doc.fecha).toLocaleString('es-MX')} ·{' '}
         <PagoBadge estado={doc.estado_pago} />

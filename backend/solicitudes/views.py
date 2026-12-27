@@ -159,8 +159,82 @@ class PortalView(APIView):
                 "fichas": FichaDeAlumnoSerializer(
                     fichas[:RECIENTES] if con_pagos else [], many=True
                 ).data,
+                "prestamos": PortalView._prestamos(alumno),
+                **PortalView._comunicacion(alumno),
             }
         )
+
+    @staticmethod
+    def _prestamos(alumno) -> list[dict]:
+        if "laboratorios" not in encendidos():
+            return []
+        from laboratorios.models import Prestamo
+
+        qs = (
+            Prestamo.objects.filter(alumno=alumno)
+            .select_related("material")
+            .order_by("-fecha_prestamo")[:RECIENTES]
+        )
+        return [
+            {
+                "id": p.id,
+                "material": p.material.nombre,
+                "taller": p.material.taller,
+                "cantidad": p.cantidad,
+                "fecha_limite": p.fecha_limite,
+                "estado": p.estado,
+            }
+            for p in qs
+        ]
+
+    @staticmethod
+    def _comunicacion(alumno) -> dict:
+        if "comunicacion" not in encendidos():
+            return {"avisos": [], "eventos": []}
+        from datetime import timedelta
+
+        from comunicacion.models import AvisoOficial, EventoCalendario, Publico
+
+        hoy = timezone.localdate()
+        en_30 = hoy + timedelta(days=30)
+        avisos = (
+            AvisoOficial.objects.filter(
+                activo=True,
+                desde__lte=hoy,
+                hasta__gte=hoy,
+                publico__in=(Publico.TODOS, Publico.ALUMNOS),
+            )
+            .filter(Q(carrera=None) | Q(carrera__nombre=alumno.carrera))
+            .filter(Q(semestre=None) | Q(semestre=alumno.semestre))
+            .order_by("prioridad", "-desde", "-id")[:10]
+        )
+        eventos = EventoCalendario.objects.filter(
+            fin__gte=hoy,
+            inicio__lte=en_30,
+            publico__in=(Publico.TODOS, Publico.ALUMNOS),
+        ).order_by("inicio", "id")[:10]
+        return {
+            "avisos": [
+                {
+                    "id": a.id,
+                    "titulo": a.titulo,
+                    "cuerpo": a.cuerpo,
+                    "prioridad": a.prioridad,
+                    "hasta": a.hasta,
+                }
+                for a in avisos
+            ],
+            "eventos": [
+                {
+                    "id": e.id,
+                    "titulo": e.titulo,
+                    "categoria": e.categoria,
+                    "inicio": e.inicio,
+                    "fin": e.fin,
+                }
+                for e in eventos
+            ],
+        }
 
 
 class PortalInicioView(PortalView):

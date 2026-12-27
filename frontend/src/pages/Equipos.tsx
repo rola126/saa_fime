@@ -6,6 +6,7 @@ import type { ErroresDeFormulario } from '../api/errores'
 import type { Equipo, EquipoDetalle, Pagina, TallerResumen } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
+import CargarExcel from '../components/CargarExcel'
 import EstadoFallaBadge from '../components/EstadoFallaBadge'
 import Paginacion from '../components/Paginacion'
 import { useAvisar } from '../components/administracion/contextoAvisos'
@@ -76,6 +77,20 @@ export default function Equipos() {
         Qué equipo sirve y cuál falta reparar en cada taller. Si algo falla, ábrelo y repórtalo. El
         inventario oficial y sus responsables los lleva Activo Fijo.
       </p>
+      {atiende && (
+        <CargarExcel<{ nuevos: number; actualizados: number }>
+          que="equipos"
+          ruta="/mantenimiento/equipos/"
+          onCargado={(r) => {
+            avisar(`Equipos: ${r.nuevos} nuevos, ${r.actualizados} actualizados.`)
+            recargar()
+            resumen.recargar()
+          }}
+        >
+          Descarga el machote, llénalo con Nombre y Taller o laboratorio (lo demás es opcional) y
+          súbelo. Si el número de inventario ya existe, se actualiza.
+        </CargarExcel>
+      )}
       {resumen.error && <p className="error">{resumen.error}</p>}
       {talleres.length > 0 && (
         <table className="tabla-montos">

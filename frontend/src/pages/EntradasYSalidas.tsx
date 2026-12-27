@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { alReves, consultaReporte, periodoDe } from '../api/reportes'
+import { api } from '../api/client'
+import { primerMensaje } from '../api/errores'
+import { alReves, consultaReporte, guardarArchivo, periodoDe } from '../api/reportes'
 import type { Cobrado, EntradasYSalidas as Estado, OrdenDeCompra, Pagina } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import CamposPeriodo from '../components/administracion/CamposPeriodo'
+import { useAvisar } from '../components/administracion/contextoAvisos'
 import { manejaCompras, usa } from '../modulos'
 import { haceCuanto, soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
@@ -80,7 +83,9 @@ const PENDIENTES: {
 /** Para el secretario administrativo: qué falta autorizar, qué entró, qué salió y qué no cuadra. */
 export default function EntradasYSalidas() {
   const { perfil } = useAuth()
+  const avisar = useAvisar()
   const [periodo, setPeriodo] = useState(() => periodoDe('mes'))
+  const [bajando, setBajando] = useState(false)
   const { datos, error, enCurso } = useDatos<Estado>(
     alReves(periodo)
       ? null
@@ -88,6 +93,21 @@ export default function EntradasYSalidas() {
     'No se pudo cargar lo que entró y salió.',
     CADA_MINUTO,
   )
+
+  async function descargarAuditoria() {
+    setBajando(true)
+    try {
+      const q = consultaReporte(periodo.desde, periodo.hasta, '')
+      guardarArchivo(
+        await api.blob(`/pagos/auditoria.zip${q}`),
+        `auditoria-${periodo.desde}-${periodo.hasta}.zip`,
+      )
+    } catch (e) {
+      avisar(primerMensaje(e), 'error')
+    } finally {
+      setBajando(false)
+    }
+  }
   const autoriza =
     usa(perfil, 'compras') && (perfil?.es_admin || perfil?.permisos?.autoriza_compras)
   const abre = {
@@ -103,6 +123,17 @@ export default function EntradasYSalidas() {
       {autoriza && <PorAutorizar />}
       <h2>La cuenta del banco</h2>
       <CamposPeriodo periodo={periodo} onCambio={setPeriodo} />
+      {!alReves(periodo) && (
+        <p>
+          <button
+            className="btn secundario"
+            disabled={bajando}
+            onClick={() => void descargarAuditoria()}
+          >
+            {bajando ? 'Preparando carpeta…' : 'Descargar carpeta de auditoría (ZIP)'}
+          </button>
+        </p>
+      )}
       {error && <p className="error">{error}</p>}
       {datos && !alReves(periodo) && (
         <div className={enCurso ? 'resultado cargando' : 'resultado'}>

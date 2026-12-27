@@ -113,6 +113,9 @@ INSTALLED_APPS = [
     "compras",
     "horarios",
     "privacidad",
+    "laboratorios",
+    "comunicacion",
+    "capacitacion",
     "acceso",
 ]
 

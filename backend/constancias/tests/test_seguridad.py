@@ -185,7 +185,7 @@ class DominioDeAlumnosTest(TestCase):
         ):
             for ruta in (
                 "/alumnos", "/servicios", "/privacidad", "/avisar/ABCD",
-                "/verificar/ABCD",
+                "/verificar/ABCD", "/manifest.webmanifest",
             ):  # fmt: skip
                 with self.subTest(ruta):
                     self.assertEqual(self.abrir(ruta).status_code, 200)

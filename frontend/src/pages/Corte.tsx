@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { alReves, consultaReporte, periodoDe } from '../api/reportes'
+import { api } from '../api/client'
+import { primerMensaje } from '../api/errores'
+import { alReves, consultaReporte, guardarArchivo, periodoDe } from '../api/reportes'
 import type { Cobrado, CorteDePagos, Separado } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import CamposPeriodo from '../components/administracion/CamposPeriodo'
+import { useAvisar } from '../components/administracion/contextoAvisos'
 import { mesLargo, soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 
@@ -11,12 +14,30 @@ const cuantos = (n: number) => `${n} ${n === 1 ? 'pago' : 'pagos'}`
 
 /** Lo cobrado en un periodo, por concepto, por quién pagó y por mes: lo conciliado, aparte de lo validado. */
 export default function Corte() {
+  const avisar = useAvisar()
   const [periodo, setPeriodo] = useState(() => periodoDe('mes'))
+  const [bajando, setBajando] = useState(false)
   const { datos, error, enCurso } = useDatos<CorteDePagos>(
     alReves(periodo) ? null : `/pagos/corte/${consultaReporte(periodo.desde, periodo.hasta, '')}`,
     'No se pudo cargar el corte.',
     CADA_MINUTO,
   )
+
+  async function descargarAuditoria() {
+    setBajando(true)
+    try {
+      const q = consultaReporte(periodo.desde, periodo.hasta, '')
+      guardarArchivo(
+        await api.blob(`/pagos/auditoria.zip${q}`),
+        `auditoria-${periodo.desde}-${periodo.hasta}.zip`,
+      )
+    } catch (e) {
+      avisar(primerMensaje(e), 'error')
+    } finally {
+      setBajando(false)
+    }
+  }
+
   return (
     <>
       <h1>Corte de caja</h1>
@@ -27,6 +48,17 @@ export default function Corte() {
         fecha del depósito y sin lo anulado.
       </p>
       <CamposPeriodo periodo={periodo} onCambio={setPeriodo} />
+      {!alReves(periodo) && (
+        <p>
+          <button
+            className="btn secundario"
+            disabled={bajando}
+            onClick={() => void descargarAuditoria()}
+          >
+            {bajando ? 'Preparando carpeta…' : 'Descargar carpeta de auditoría (ZIP)'}
+          </button>
+        </p>
+      )}
       {error && <p className="error">{error}</p>}
       {datos && !alReves(periodo) && (
         <div className={enCurso ? 'resultado cargando' : 'resultado'}>

@@ -2392,3 +2392,219 @@ label.casilla-linea {
     break-after: avoid;
   }
 }
+
+/* --- Buscador universal --- */
+.buscador-global {
+  position: relative;
+  min-width: 9rem;
+  max-width: 15rem;
+  flex: 1 1 10rem;
+}
+
+.buscador-global input {
+  width: 100%;
+  min-height: 2.35rem;
+  padding: 0.3rem 0.6rem;
+  border: 2px solid var(--azul);
+  border-radius: var(--radio);
+  background: #fff;
+  color: var(--azul);
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+.buscador-resultados {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  min-width: 18rem;
+  max-height: 26rem;
+  overflow-y: auto;
+  z-index: 60;
+  padding: 0.5rem 0.75rem;
+  background: #fff;
+  border: 2px solid var(--azul);
+  border-radius: var(--radio);
+}
+
+.buscador-grupo + .buscador-grupo {
+  margin-top: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--borde);
+}
+
+.buscador-grupo strong {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--suave);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.buscador-grupo ul {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+}
+
+.buscador-grupo a {
+  display: block;
+  padding: 0.35rem 0.25rem;
+  text-decoration: none;
+  border-radius: var(--radio);
+}
+
+.buscador-grupo a:hover,
+.buscador-grupo a:focus-visible {
+  background: var(--fondo);
+}
+
+.buscador-grupo small {
+  display: block;
+  color: var(--suave);
+  font-size: 0.85rem;
+}
+
+/* --- Pestañas, lista de arranque y datos SPEI --- */
+.pestanas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 1rem 1.25rem;
+}
+
+.arranque {
+  margin-block: 1rem 1.25rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--azul);
+  background: #fff;
+}
+
+.arranque summary {
+  cursor: pointer;
+}
+
+.lista-arranque {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.lista-arranque li {
+  padding-block: 0.35rem;
+  border-top: 1px solid var(--borde);
+}
+
+.datos-spei {
+  margin-block: 1rem;
+  padding: 0.9rem 1rem;
+  border: 2px solid var(--azul);
+  border-left: 6px solid var(--oro);
+  background: #fff;
+}
+
+.datos-spei h2 {
+  margin-top: 0;
+}
+
+/* --- Visor modal de tickets con zoom y rotación --- */
+.cara-boton {
+  padding: 0;
+  border: 2px solid var(--azul);
+  background: transparent;
+  cursor: pointer;
+  display: inline-block;
+}
+
+.cara-boton img {
+  display: block;
+}
+
+.visor-foto-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(20, 42, 71, 0.85);
+}
+
+.visor-foto-marco {
+  display: flex;
+  flex-direction: column;
+  width: min(96vw, 64rem);
+  height: min(92vh, 52rem);
+  background: #fff;
+  border: 2px solid var(--azul);
+}
+
+.visor-foto-controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.6rem 0.8rem;
+  border-bottom: 2px solid var(--azul);
+  background: var(--fondo);
+}
+
+.visor-foto-controles strong {
+  margin-right: auto;
+}
+
+.visor-foto-lienzo {
+  flex: 1 1 auto;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background: #f5f7f8;
+}
+
+.visor-foto-lienzo img {
+  max-width: 100%;
+  max-height: 100%;
+  transform-origin: center center;
+}
+
+/* --- Rechazo en línea en Validar varios --- */
+.rechazo-inline {
+  margin-top: 0.6rem;
+  padding: 0.75rem;
+  border: 2px solid var(--error);
+  background: #fff;
+}
+
+/* --- Avisos oficiales --- */
+.aviso-oficial {
+  margin-block: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--azul);
+  background: #fff;
+}
+
+.aviso-oficial.importante {
+  border-left: 6px solid var(--oro);
+}
+
+.aviso-oficial h3,
+.aviso-oficial p {
+  margin-block: 0.25rem;
+}
+
+@media (max-width: 899px) {
+  .buscador-global {
+    display: none;
+  }
+}
+
+@media print {
+  .buscador-global,
+  .visor-foto-fondo {
+    display: none !important;
+  }
+}

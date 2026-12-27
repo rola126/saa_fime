@@ -501,6 +501,15 @@ class PermisosBase(models.Model):
     autoriza_compras = models.BooleanField(default=False)
     # Materias, grupos y quién da cada una; verlo va con entrar.
     arma_horarios = models.BooleanField(default=False)
+    # Laboratorios: prestar y recibir herramienta; administrar material y adeudos.
+    usa_laboratorios = models.BooleanField(default=False)
+    maneja_laboratorios = models.BooleanField(default=False)
+    # Calendario y avisos oficiales; publicar fechas y avisos.
+    usa_comunicacion = models.BooleanField(default=False)
+    publica_comunicacion = models.BooleanField(default=False)
+    # Capacitación y certificaciones del personal; administrar y exportar Excel.
+    usa_capacitacion = models.BooleanField(default=False)
+    maneja_capacitacion = models.BooleanField(default=False)
 
     class Meta:
         abstract = True

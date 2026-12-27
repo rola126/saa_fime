@@ -7,16 +7,21 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
   puede verificar en un portal público, con control de pago (pagado / no pagado / beca) y sincronización con la
   web de la FIME.
 - **Mantenimiento**: fallas de las instalaciones y la limpieza que se pide, hasta que se terminan, las rutinas para que no fallen (TPM), el equipo de cada taller y los insumos.
-- **Pagos**: fichas de pago, validar que se pagaron y conciliarlas con el banco.
-- **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos.
+- **Pagos**: fichas de pago, validar que se pagaron, conciliarlas con el banco y carpeta de auditoría en ZIP.
+- **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos (con pestañas y manifest para celular).
+- **Productos y compras**: solicitudes de compra, órdenes, recepciones, facturas XML/PDF y pagos a proveedores.
 - **Materias y horarios**: las materias de cada plan, los grupos del semestre y quién da cada una (el horario, después).
 - **Protección de datos**: el aviso de privacidad, quién lo leyó y lo que cada persona pide sobre sus datos.
+- **Laboratorios**: préstamos de herramienta y equipo de talleres, con bloqueo para no adeudo.
+- **Calendario y avisos**: calendario interno (incluyendo días inhábiles y vacaciones) y avisos oficiales segmentados.
+- **Capacitación**: cursos, certificaciones, PRODEP/SNI y constancias PDF del personal.
 
 **Personas** (padrón de estudiantes y empleados) y **Configuración** (módulos, usuarios, grupos de permisos y bitácora) son
 la base y no se apagan.
 
 **Inicio** junta lo pendiente de los módulos de cada quien: documentos sin pagar, fallas abiertas, solicitudes en línea,
-fichas por pagar y compras por autorizar.
+fichas por pagar, compras por autorizar, lista de arranque, préstamos vencidos, capacitaciones por vencer y avisos vigentes.
+El buscador universal (`Ctrl+K`) y el expediente 360° del alumno (`/expediente/<matrícula>`) solo muestran módulos encendidos y permitidos.
 
 **Manual** (`/manual`, arriba a la derecha) dice qué hace cada sección y cómo se usa. A cada quien le salen solo las suyas; al
 administrador, además, qué dejar listo antes de un ciclo y qué permisos darle a cada persona. Se puede imprimir o guardar en PDF. Sus
@@ -27,13 +32,16 @@ qué orden está en [docs/plan-de-modulos.md](docs/plan-de-modulos.md): **ahí s
 
 ```
 backend/    API REST (Django + Django REST Framework + JWT)
-  constancias/     Trámites, personas y configuración
-  mantenimiento/   Fallas, limpieza, rutinas, equipo de los talleres e insumos
-  pagos/           Fichas de pago, validarlas, conciliarlas y los precios
+  constancias/     Trámites, personas, configuración, buscador y expediente 360°
+  mantenimiento/   Fallas, limpieza, rutinas, equipo de los talleres e insumos (con Excel)
+  pagos/           Fichas de pago, validarlas, conciliarlas, precios y carpeta de auditoría ZIP
   solicitudes/     La página de los alumnos y lo que piden en ella
   compras/         Órdenes de compra, proveedores y el catálogo completo
   horarios/        Materias de cada plan, grupos del semestre y quién da cada una
   privacidad/      Aviso de privacidad y peticiones sobre datos personales
+  laboratorios/    Material prestable y préstamos de talleres y laboratorios
+  comunicacion/    Calendario interno (días inhábiles) y avisos oficiales segmentados
+  capacitacion/    Cursos, certificaciones, PRODEP/SNI y constancias PDF del personal
   acceso/          Entrada en dos pasos, bitácora y módulos
 frontend/   SPA responsiva (React + TypeScript + Vite)
 Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker
@@ -751,7 +759,7 @@ Llega apagado: se enciende en Módulos. Lo atiende quien tiene `usa_privacidad`,
 4. **Quién vio los datos de quién**: la bitácora anota quién abrió la ficha, los adeudos, los pagos o un documento de alguien, una vez por
    hora. Se busca por matrícula en Bitácora, «También quién vio datos». Las listas y las búsquedas no se anotan.
 
-Falta decidir cuánto tiempo se guarda cada cosa y cifrar los respaldos (`docs/plan-de-modulos.md`, sección 11).
+Falta decidir cuánto tiempo se guarda cada cosa, quién resguarda la clave y adónde sale la copia cifrada (`docs/plan-de-modulos.md`, sección 11).
 
 ### Padrón de estudiantes (pestaña Alumnos)
 
@@ -1122,4 +1130,6 @@ historial (Gitleaks) y librerías con vulnerabilidades conocidas (pip-audit, npm
 ## Respaldos
 
 Con Docker se hacen solos cada día (ver «VPS propio con Docker»); de vez en cuando hay que guardar uno fuera de esa computadora. Sin
-Docker, `python manage.py respaldar --carpeta <dónde>` (necesita `pg_dump`).
+Docker, `python manage.py respaldar --carpeta <dónde>` (necesita `pg_dump`). Para cifrarlos con AES-256-CBC (PBKDF2), define
+`RESPALDO_CLAVE_CIFRADO` en el entorno y usa `sh docker/respaldar.sh` o `python manage.py respaldar --cifrar` (o `RESPALDO_CIFRAR=1`;
+requiere `openssl`, ya incluido en la imagen de Docker). Ver [docs/despliegue-vps.md](docs/despliegue-vps.md#respaldos-obligatorio).

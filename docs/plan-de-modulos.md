@@ -10,7 +10,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 
 | Orden | Cuándo | Qué | Por qué ahí |
 |---|---|---|---|
-| **1** | Antes de los pagos de enero | La **prueba de ataques** ya se hizo (`README.md`, «Seguridad»). Falta un **respaldo cifrado** fuera de la computadora: espera a que la persona diga quién guarda la clave y en dónde va la copia | En enero hay pagos de verdad |
+| **1** | Antes de los pagos de enero | La **prueba de ataques** ya se hizo (`README.md`, «Seguridad») y el **cifrado de respaldos** ya está implementado (`RESPALDO_CLAVE_CIFRADO`): falta que la persona diga quién guarda la clave y en dónde va la copia | En enero hay pagos de verdad |
 | **2** | Enero – febrero de 2027 | **Adeudos y Pagos** en la prueba: corregir lo que salga, leer un archivo real de Banorte, y los depósitos sin identificar | Es lo más urgente de la persona |
 | **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B) | Son chicos, y responden a lo que se quejan los alumnos: infraestructura y burocracia |
 | **4** | Marzo – mayo de 2027 | **Materias y horarios**, pasos 2 a 4 (sección 4) | Pilotos desde mayo, para agosto |
@@ -28,14 +28,17 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 
 | Módulo | Qué hace hoy | Qué le falta |
 |---|---|---|
-| **La base** | Usuarios, grupos, permisos, bitácora, entrada en dos pasos, respaldo diario, manual, alumnos y empleados | Copia cifrada fuera; crear de una vez las cuentas de los docentes |
+| **La base** | Usuarios, grupos, permisos, bitácora, entrada en dos pasos, respaldo diario (opcional cifrado AES-256), manual, alumnos, empleados, cuentas docentes masivas, buscador universal (`Ctrl+K`), expediente 360° del alumno y lista de arranque en Inicio | Copia cifrada fuera de la computadora y custodia de la clave |
 | **Trámites** | Constancias y otros documentos con QR, reportes, vacaciones | Sellar los PDF con una clave |
-| **Pagos** (sección 1) | Adeudos por ciclo, fichas, avisar el pago, validar, conciliar, corte de caja, estado de cuenta, entradas y salidas | Depósitos sin identificar; cargar solas las quintas, cuando haya de dónde tomarlas |
-| **Solicitudes** (sección 6) | La página de los alumnos y la de los externos | Avisar por correo; que un externo también pida ahí |
-| **Mantenimiento** (sección 3) | Fallas, limpieza, rutinas (TPM), equipo de talleres e insumos | Que los alumnos reporten (propuesta A); subir listas desde Excel |
+| **Pagos** (sección 1) | Adeudos por ciclo, fichas, avisar el pago (copiar CLABE/monto en un toque), visor de tickets con zoom y rotación, validar varios con filtros y rechazo en línea, aviso rápido por WhatsApp, conciliar, corte de caja, estado de cuenta, entradas y salidas, y carpeta de auditoría en ZIP | Depósitos sin identificar; cargar solas las quintas, cuando haya de dónde tomarlas |
+| **Solicitudes** (sección 6) | La página de los alumnos (pestañas para celular y manifest PWA) y la de los externos | Avisar por correo; que un externo también pida ahí |
+| **Mantenimiento** (sección 3) | Fallas, limpieza, rutinas (TPM, respetan recesos del calendario), equipo de talleres e insumos, ambos con carga desde Excel | Que los alumnos reporten (propuesta A) |
 | **Compras** (sección 10) | Pedir, autorizar, ordenar, recibir, factura y pago al proveedor | Comisiones del banco; revisar el RFC de las facturas |
 | **Materias** (sección 4) | Materias de cada plan, grupos y quién da cada una | Pasos 2 a 5: equivalentes, salones, horario y encuesta |
-| **Privacidad** (sección 11) | Aviso, peticiones de cada alumno y quién vio sus datos | Que lo revise la Unidad de Transparencia; plazos para borrar |
+| **Privacidad** (sección 11) | Aviso, peticiones de cada alumno (incluye Excel con préstamos de laboratorio) y quién vio sus datos | Que lo revise la Unidad de Transparencia; plazos para borrar |
+| **Laboratorios** (sección 12) | Catálogo prestable, préstamos/devoluciones a alumnos o empleados, daño → falla automática en Mantenimiento y bloqueo para constancia de no adeudo | Pruebas en uso real (llega apagado) |
+| **Calendario y avisos** (sección 13) | Fechas internas (festivos/vacaciones descuentan días hábiles y pausan atraso de rutinas) y avisos oficiales segmentados por público, carrera y semestre | Pruebas en uso real (llega apagado) |
+| **Capacitación** (sección 14) | Cursos, certificaciones, PRODEP/SNI y seguridad del personal, constancias PDF, alertas a 60 días y Excel para acreditaciones | Pruebas en uso real (llega apagado) |
 
 ## Lo que falta y ya se acordó
 
@@ -510,6 +513,40 @@ se piden en persona, en la Unidad de Transparencia o en la dependencia.
 **Por confirmar con la Unidad de Transparencia de la Universidad:** si ese aviso sigue vigente y alcanza para este
 sistema o hace falta uno propio, si el texto propuesto está bien, quién atiende las solicitudes, los plazos para contestar, guardar
 y borrar, y si pide un documento de seguridad del sistema.
+
+## 12. Laboratorios y talleres
+
+**Hecho (27 de diciembre de 2026), falta su visto bueno** (módulo «Laboratorios», apagado; `backend/laboratorios/`, `/laboratorios` y `/laboratorios/material`).
+
+- **Catálogo prestable** por taller o laboratorio (opcionalmente ligado a un equipo de Mantenimiento), con código único y disponibilidad calculada desde los préstamos abiertos.
+- **Préstamos y devoluciones** a un alumno **o** a un empleado (nunca ambos): descuento atómico de disponibilidad, filtros por pendientes, vencidos, incidencias y devueltos.
+- **Daño o extravío**: si se devuelve dañado y se marca «Reportar falla», abre una solicitud automática en Mantenimiento (si ese módulo está encendido). Quien tiene `maneja_laboratorios` da por resuelta la incidencia.
+- **No adeudo**: con el módulo encendido, cualquier préstamo abierto, dañado o extraviado bloquea la constancia de no adeudo tanto en Trámites como en Solicitudes en línea. Los préstamos también aparecen en el expediente 360°, en la página del alumno y en el Excel de Protección de datos.
+- **Permisos:** `usa_laboratorios` (prestar, recibir y consultar) y `maneja_laboratorios` (administrar el catálogo y resolver incidencias).
+
+**Por confirmar:** qué talleres usarán primero el módulo, qué herramientas requieren préstamo registrado y si los alumnos verán un catálogo público.
+
+## 13. Calendario interno y avisos oficiales
+
+**Hecho (27 de diciembre de 2026), falta su visto bueno** (módulo «Calendario y avisos», apagado; `backend/comunicacion/`, `/calendario` y `/avisos`).
+
+- **Calendario interno**: fechas con categoría (académica, festivo, vacaciones, mantenimiento, junta, otro) y público (`todos`, `personal`, `docentes`, `alumnos`).
+- **Días inhábiles y recesos**: con el módulo encendido, los `festivo` y `vacaciones` se descuentan en `habiles_despues` (Trámites/Privacidad) y evitan que las rutinas de Mantenimiento cuenten atraso durante recesos (`/api/mantenimiento/rutinas/receso/`).
+- **Avisos oficiales**: con vigencia (`desde`/`hasta`), prioridad (los `importante` se destacan arriba en `/alumnos` sin cambiar de pestaña) y segmentación por público, carrera y semestre. Aparecen en Inicio del personal y en la página de los alumnos.
+- **Permisos:** `usa_comunicacion` (ver calendario y avisos) y `publica_comunicacion` (crear, editar y borrar).
+
+**Por confirmar:** el calendario oficial del ciclo 2027 para precargar festivos y vacaciones, y quién publica avisos por área.
+
+## 14. Capacitación y certificaciones
+
+**Hecho (27 de diciembre de 2026), falta su visto bueno** (módulo «Capacitación», apagado; `backend/capacitacion/`, `/capacitacion`).
+
+- **Registros por empleado/docente**: cursos, certificaciones, perfil PRODEP, SNI, seguridad en talleres u otros, con institución, horas, fecha de obtención y vencimiento opcional.
+- **Evidencia en PDF**: se sube y consulta la constancia (máximo 5 MB, validación `%PDF-`, nombre saneado y descarga segura).
+- **Alertas y acreditaciones**: resumen con horas del año, personal capacitado, constancias vencidas y por vencer en 60 días (también en Inicio), y exportación a Excel para carpetas de CACEI/SEAES.
+- **Permisos:** `usa_capacitacion` (consultar registros, resumen y constancias) y `maneja_capacitacion` (capturar, editar, borrar, subir/quitar PDF y descargar el Excel).
+
+**Por confirmar:** qué tipos de certificación pide cada carrera para su acreditación y quién resguarda las constancias actuales.
 
 ## Cuándo está terminado un módulo
 

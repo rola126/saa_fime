@@ -17,6 +17,10 @@ export default function Empleados() {
   const [archivo, setArchivo] = useState<File | null>(null)
   const [errores, setErrores] = useState<string[]>([])
   const [cargando, setCargando] = useState(false)
+  const [creandoCuentas, setCreandoCuentas] = useState(false)
+  const [credenciales, setCredenciales] = useState<
+    { expediente: string; nombre: string; username: string; password: string }[] | null
+  >(null)
   const entrada = useRef<HTMLInputElement>(null)
   const { datos, error, recargar } = useDatos<Pagina<Empleado>>(
     `/gestion/empleados/?q=${encodeURIComponent(busqueda.trim())}&page=${pagina}`,
@@ -31,6 +35,46 @@ export default function Empleados() {
     } catch (e) {
       avisar(primerMensaje(e), 'error')
     }
+  }
+
+  async function crearCuentasDocentes() {
+    if (
+      !window.confirm(
+        '¿Crear cuentas con el grupo «Docentes» para los empleados que todavía no tienen usuario?',
+      )
+    )
+      return
+    setCreandoCuentas(true)
+    try {
+      const r = await api.post<{
+        creadas: { expediente: string; nombre: string; username: string; password: string }[]
+        ya_existian: number
+      }>('/gestion/empleados/cuentas-docentes/', {})
+      setCredenciales(r.creadas)
+      avisar(
+        r.creadas.length
+          ? `Se crearon ${r.creadas.length} cuentas de docentes (${r.ya_existian} ya tenían).`
+          : `Todos los empleados ya tenían cuenta (${r.ya_existian}).`,
+      )
+    } catch (e) {
+      avisar(primerMensaje(e), 'error')
+    } finally {
+      setCreandoCuentas(false)
+    }
+  }
+
+  function descargarCsv() {
+    if (!credenciales) return
+    const escapar = (v: string) => `"${v.replace(/"/g, '""')}"`
+    const filas = [
+      ['Expediente', 'Nombre', 'Usuario', 'Contraseña inicial'],
+      ...credenciales.map((c) => [c.expediente, c.nombre, c.username, c.password]),
+    ]
+    const csv = filas.map((f) => f.map(escapar).join(',')).join('\n')
+    guardarArchivo(
+      new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }),
+      'cuentas_docentes.csv',
+    )
   }
 
   async function cargar(e: FormEvent) {
@@ -59,10 +103,64 @@ export default function Empleados() {
     <>
       <div className="encabezado-seccion">
         <h1>Empleados</h1>
-        <button className="btn secundario" onClick={() => void descargar()}>
-          Descargar machote
-        </button>
+        <div className="acciones">
+          <button
+            className="btn"
+            disabled={creandoCuentas}
+            onClick={() => void crearCuentasDocentes()}
+          >
+            {creandoCuentas ? 'Creando cuentas…' : 'Crear cuentas de docentes'}
+          </button>
+          <button className="btn secundario" onClick={() => void descargar()}>
+            Descargar machote
+          </button>
+        </div>
       </div>
+      {credenciales && credenciales.length > 0 && (
+        <section className="aviso alerta" aria-label="Credenciales creadas">
+          <p>
+            <strong>Se crearon {credenciales.length} cuentas.</strong> Estas contraseñas solo se
+            muestran esta vez: imprímelas o descárgalas y entrégalas en mano.
+          </p>
+          <div className="acciones">
+            <button type="button" className="btn secundario pequeno" onClick={() => window.print()}>
+              Imprimir
+            </button>
+            <button type="button" className="btn secundario pequeno" onClick={descargarCsv}>
+              Descargar CSV
+            </button>
+            <button
+              type="button"
+              className="btn secundario pequeno"
+              onClick={() => setCredenciales(null)}
+            >
+              Ocultar
+            </button>
+          </div>
+          <table className="tabla-responsiva">
+            <thead>
+              <tr>
+                <th>Expediente</th>
+                <th>Nombre</th>
+                <th>Usuario</th>
+                <th>Contraseña inicial</th>
+              </tr>
+            </thead>
+            <tbody>
+              {credenciales.map((c) => (
+                <tr key={c.expediente}>
+                  <td data-label="Expediente">{c.expediente}</td>
+                  <td data-label="Nombre">{c.nombre}</td>
+                  <td data-label="Usuario">{c.username}</td>
+                  <td data-label="Contraseña inicial">
+                    <code>{c.password}</code>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       <p className="ayuda">
         Descarga el machote, llénalo en Excel (un empleado por renglón, fechas como día/mes/año) y
         súbelo aquí. Quien ya está se actualiza por su expediente; nadie se borra, y una celda vacía

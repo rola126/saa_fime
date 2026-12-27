@@ -12,6 +12,8 @@ interface Props {
   fichas: FichaDePago[]
   /** Se validaron esas; las demás siguen en la lista. */
   onValidadas: (cuantas: number) => void
+  /** Se rechazó una ficha sin salir del modo en lote. */
+  onRechazada?: () => void
 }
 
 interface Resultado {
@@ -20,21 +22,39 @@ interface Resultado {
   errores: Record<string, Record<string, unknown>>
 }
 
-/** Los avisos de una página, juntos: se compara cada uno y se validan los que cuadran. */
-export default function ValidarVarios({ fichas, onValidadas }: Props) {
+const MOTIVOS_COMUNES = [
+  'La foto está borrosa o no se alcanza a leer.',
+  'Falta el nombre, la matrícula o la firma en el ticket.',
+  'El folio o la clave de rastreo no coincide.',
+  'El monto no coincide con el de la ficha.',
+]
+
+type Filtro = 'todos' | 'spei' | 'ticket'
+
+/** Los avisos de una página, juntos: se compara cada uno y se validan o rechazan aquí mismo. */
+export default function ValidarVarios({ fichas, onValidadas, onRechazada }: Props) {
   // Solo lo que cambió la persona: lo demás es lo que escribió quien pagó.
   const [escrito, setEscrito] = useState<Record<number, { clave?: string; fecha?: string }>>({})
   const [marcadas, setMarcadas] = useState<number[]>([])
+  const [filtro, setFiltro] = useState<Filtro>('todos')
+  const [rechazando, setRechazando] = useState<number | null>(null)
+  const [motivo, setMotivo] = useState('')
   const [errores, setErrores] = useState<Record<string, string>>({})
   const [general, setGeneral] = useState('')
   const [enviando, setEnviando] = useState(false)
+
+  const visibles = fichas.filter((f) => {
+    if (filtro === 'spei') return f.fotos.length === 0
+    if (filtro === 'ticket') return f.fotos.length > 0
+    return true
+  })
 
   const datosDe = (f: FichaDePago) => ({
     clave: f.folio_ticket,
     fecha: f.fecha_ticket ?? '',
     ...escrito[f.id],
   })
-  const listas = fichas.filter((f) => marcadas.includes(f.id))
+  const listas = visibles.filter((f) => marcadas.includes(f.id))
   const total = listas.reduce((suma, f) => suma + Number(f.monto), 0)
 
   async function validar() {
@@ -57,6 +77,25 @@ export default function ValidarVarios({ fichas, onValidadas }: Props) {
     setEnviando(false)
   }
 
+  async function rechazar(id: number) {
+    if (!motivo.trim()) {
+      setErrores({ ...errores, [id]: 'Escribe o elige un motivo.' })
+      return
+    }
+    setEnviando(true)
+    setGeneral('')
+    try {
+      await api.post(`/pagos/fichas/${id}/rechazar/`, { motivo: motivo.trim() })
+      setRechazando(null)
+      setMotivo('')
+      setMarcadas(marcadas.filter((m) => m !== id))
+      onRechazada?.()
+    } catch (e) {
+      setErrores({ ...errores, [id]: primerMensaje(e) })
+    }
+    setEnviando(false)
+  }
+
   return (
     <form
       aria-label="Validar varios pagos"
@@ -66,11 +105,30 @@ export default function ValidarVarios({ fichas, onValidadas }: Props) {
       }}
     >
       <p>
-        Compara cada uno con su ticket o con el comprobante de su transferencia, y marca los que
-        cuadran. Los demás se quedan aquí: ábrelos para rechazarlos o decir por qué se aceptan.
+        Compara cada uno con su ticket o con el comprobante de su transferencia, marca los que
+        cuadran o rechaza los que tengan un problema.
       </p>
+      <div className="chips" role="group" aria-label="Filtrar avisos">
+        {(
+          [
+            ['todos', 'Todos'],
+            ['spei', 'Solo SPEI'],
+            ['ticket', 'Solo ticket'],
+          ] as const
+        ).map(([clave, texto]) => (
+          <button
+            key={clave}
+            type="button"
+            className={filtro === clave ? 'chip activo' : 'chip'}
+            aria-pressed={filtro === clave}
+            onClick={() => setFiltro(clave)}
+          >
+            {texto}
+          </button>
+        ))}
+      </div>
       <ul className="derivaciones con-circuito">
-        {fichas.map((f) => {
+        {visibles.map((f) => {
           const { clave, fecha } = datosDe(f)
           const poner = (cambio: { clave?: string; fecha?: string }) => {
             setEscrito({ ...escrito, [f.id]: { ...escrito[f.id], ...cambio } })
@@ -124,12 +182,57 @@ export default function ValidarVarios({ fichas, onValidadas }: Props) {
                       setMarcadas(si ? [...marcadas, f.id] : marcadas.filter((id) => id !== f.id))
                     }
                   />
+                  <div className="acciones">
+                    <button
+                      type="button"
+                      className="btn secundario pequeno"
+                      onClick={() => {
+                        setRechazando(rechazando === f.id ? null : f.id)
+                        setMotivo('')
+                      }}
+                    >
+                      {rechazando === f.id ? 'Cancelar rechazo' : 'Rechazar'}
+                    </button>
+                  </div>
+                  {rechazando === f.id && (
+                    <div className="rechazo-inline">
+                      <div className="chips" role="group" aria-label="Motivos comunes">
+                        {MOTIVOS_COMUNES.map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            className="chip"
+                            onClick={() => setMotivo(m)}
+                          >
+                            {m}
+                          </button>
+                        ))}
+                      </div>
+                      <Campo etiqueta="Motivo del rechazo">
+                        <input
+                          value={motivo}
+                          maxLength={300}
+                          onChange={(e) => setMotivo(e.target.value)}
+                          placeholder="Escribe por qué se rechaza"
+                        />
+                      </Campo>
+                      <button
+                        type="button"
+                        className="btn peligro pequeno"
+                        disabled={enviando || !motivo.trim()}
+                        onClick={() => void rechazar(f.id)}
+                      >
+                        Confirmar rechazo
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </li>
           )
         })}
       </ul>
+      {visibles.length === 0 && <p className="vacio">No hay avisos de este tipo en esta página.</p>}
       {general && (
         <p className="error" role="alert">
           {general}
