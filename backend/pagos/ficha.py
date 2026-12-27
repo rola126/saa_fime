@@ -38,6 +38,8 @@ TEXTO = ParagraphStyle(
     "texto", fontName="Helvetica", fontSize=10.5, leading=15, textColor=TINTA
 )
 ETIQUETA = ParagraphStyle("etiqueta", TEXTO, textColor=GRIS)
+DERECHA = ParagraphStyle("derecha", TEXTO, alignment=2)
+ETIQUETA_DERECHA = ParagraphStyle("etiqueta_derecha", ETIQUETA, alignment=2)
 DATO = ParagraphStyle("dato", TEXTO, fontName="Helvetica-Bold")
 GRANDE = ParagraphStyle("grande", DATO, fontSize=17, leading=22)
 TITULO = ParagraphStyle(
@@ -103,6 +105,21 @@ def hoja_membretada(titulo: str, contenido: list) -> bytes:
         title=titulo,
     ).build(contenido, onFirstPage=hoja, onLaterPages=hoja)
     return salida.getvalue()
+
+
+def tabla_de_renglones(filas: list, anchos: list) -> Table:
+    """Una tabla que puede seguir en otra hoja; la primera fila son los títulos."""
+    tabla = Table(filas, colWidths=anchos, repeatRows=1)
+    tabla.setStyle(
+        TableStyle(
+            [
+                ("LINEABOVE", (0, 0), (-1, 0), 2, ORO),
+                ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINEA),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ]
+        )
+    )
+    return tabla
 
 
 def generar_ficha(ficha: Ficha, pagina: str) -> bytes:

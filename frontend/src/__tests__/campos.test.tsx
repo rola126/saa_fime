@@ -110,6 +110,16 @@ describe('valoresIniciales', () => {
     expect(onChange).toHaveBeenLastCalledWith('2026-12')
   })
 
+  it('ciclo: se elige cuál de los dos y su año', () => {
+    const onChange = vi.fn()
+    const campo: CampoTipo = { ...semestre, clave: 'ultima', etiqueta: 'Última', tipo: 'ciclo' }
+    render(<CampoDinamico campo={campo} valor="2026-2" duracion={undefined} onChange={onChange} />)
+    expect(screen.getByLabelText('Última: ciclo')).toHaveDisplayValue('Agosto – diciembre')
+    expect(screen.getByLabelText('Última: año')).toHaveValue(2026)
+    fireEvent.change(screen.getByLabelText('Última: ciclo'), { target: { value: '1' } })
+    expect(onChange).toHaveBeenLastCalledWith('2026-1')
+  })
+
   it('promedio: acepta de 0 a 100 con dos decimales y avisa el valor', () => {
     const onChange = vi.fn()
     const campo: CampoTipo = {

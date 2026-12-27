@@ -2,15 +2,23 @@
 
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
-from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
+from reportlab.platypus import Paragraph, Spacer, Table
 
-from constancias.pdf import LINEA, ORO, escape, fecha_larga
-from pagos.ficha import DATO, ETIQUETA, SUBTITULO, TEXTO, TITULO, hoja_membretada
+from constancias.pdf import escape, fecha_larga
+from pagos.ficha import (
+    DATO,
+    DERECHA,
+    ETIQUETA,
+    ETIQUETA_DERECHA,
+    SUBTITULO,
+    TEXTO,
+    TITULO,
+    hoja_membretada,
+    tabla_de_renglones,
+)
 
 from .models import Orden
 
-DERECHA = ParagraphStyle("derecha", TEXTO, alignment=2)
-ETIQUETA_DERECHA = ParagraphStyle("etiqueta_derecha", ETIQUETA, alignment=2)
 TOTAL = ParagraphStyle("total", DATO, alignment=2, fontSize=13, leading=17)
 
 
@@ -55,16 +63,7 @@ def generar_orden(orden: Orden) -> bytes:
         ]
         for r in orden.renglones.all()
     ]
-    renglones = Table(filas, colWidths=[3 * cm, None, 3 * cm, 3.4 * cm], repeatRows=1)
-    renglones.setStyle(
-        TableStyle(
-            [
-                ("LINEABOVE", (0, 0), (-1, 0), 2, ORO),
-                ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINEA),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ]
-        )
-    )
+    renglones = tabla_de_renglones(filas, [3 * cm, None, 3 * cm, 3.4 * cm])
     sumas = Table(
         [
             [

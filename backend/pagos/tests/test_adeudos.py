@@ -13,9 +13,18 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from acceso.models import Evento
-from constancias.models import Alumno, Permisos
+from constancias.models import (
+    Alumno,
+    CargaPadron,
+    Carrera,
+    Documento,
+    Permisos,
+    PlanEstudios,
+    TipoDocumento,
+)
 from constancias.periodos import leer_semestre, semestre_de
-from pagos.models import Adeudo, Concepto, Ficha
+from pagos.estado_de_cuenta import generar_estado
+from pagos.models import Adeudo, Concepto, CuentaRevisada, Ficha
 
 from .test_pagos import BaseDePagos
 
@@ -126,6 +135,122 @@ class AdeudosTest(BaseDePagos):
         self.assertEqual(self.hacer_ficha().status_code, 201)
         self.encender(False)
         self.assertEqual(self.cliente(self.escolar).get(CUENTAS).status_code, 403)
+
+    # --- la constancia de no adeudo -----------------------------------------
+    def no_adeudo(self, matricula="25059812", usuario=None, ruta="", **extra):
+        """La hace quien puede emitirla."""
+        CargaPadron.objects.get_or_create(usuario=self.admin, archivo="x")
+        carrera, _ = Carrera.objects.get_or_create(nombre="IMTC")
+        PlanEstudios.objects.get_or_create(
+            carrera=carrera, clave="A34", duracion_semestres=9
+        )
+        tipo, _ = TipoDocumento.objects.get_or_create(
+            nombre="No adeudo", cuerpo="{nombre}", lleva_pago=False,
+            acepta_planes_inactivos=True, sin_adeudos=True,
+        )  # fmt: skip
+        for permisos in Permisos.objects.all():
+            permisos.documentos.add(tipo)
+        Permisos.objects.update(usa_tramites=True)
+        alumno = {"matricula": matricula, "nombre": "Ana Peña Ruiz"}
+        alumno |= {"carrera": "IMTC", "plan": "A34"}
+        return self.poner(
+            f"/api/documentos/{ruta}", usuario, tipo=tipo.pk, alumno=alumno, **extra
+        )
+
+    def test_la_de_no_adeudo_es_de_egresados_y_solo_si_no_deben_nada(self):
+        self.cargar(concepto=self.quinta)
+        self.assertIn("Sigue como alumno activo", str(self.no_adeudo().data))
+        Alumno.objects.filter(pk=self.alumno.pk).update(estado="egresado")
+        r = self.no_adeudo(cuenta_revisada=True)
+        self.assertEqual(r.status_code, 400)
+        debe = "Debe Quinta oportunidad, enero – junio 2027."
+        self.assertIn(debe, r.data["alumno"]["matricula"])
+        # avisar no basta: hasta que se valida, lo debe
+        self.hacer_ficha()
+        ficha = Ficha.objects.get()
+        Ficha.objects.update(avisada=timezone.now())
+        self.assertEqual(self.no_adeudo(cuenta_revisada=True).status_code, 400)
+        self.confirmar({"id": ficha.pk}, monto="900")
+        self.assertEqual(self.no_adeudo(cuenta_revisada=True).status_code, 201)
+
+    def test_antes_de_decir_que_no_debe_se_revisa_lo_de_antes(self):
+        Alumno.objects.update(estado="egresado")
+        r = self.no_adeudo()
+        self.assertEqual((r.status_code, list(r.data)), (400, ["cuenta_revisada"]))
+        # lo dice quien puede cargar adeudos, y no cualquiera
+        r = self.no_adeudo(usuario=self.sec, cuenta_revisada=True)
+        self.assertEqual((r.status_code, list(r.data)), (400, ["cuenta_revisada"]))
+        # ver la hoja no deja nada
+        r = self.no_adeudo(ruta="vista-previa/", cuenta_revisada=True)
+        self.assertEqual((r.status_code, CuentaRevisada.objects.count()), (200, 0))
+        self.assertEqual(self.no_adeudo(cuenta_revisada=True).status_code, 201)
+        revisada = CuentaRevisada.objects.get()
+        self.assertEqual(
+            (revisada.alumno, revisada.revisada_por), (self.alumno, self.escolar)
+        )
+        # ya revisada, la hace cualquiera que pueda emitirla
+        self.assertEqual(self.no_adeudo(usuario=self.sec).status_code, 201)
+        # un egresado de hace años, que el sistema no conocía
+        self.assertEqual(self.no_adeudo("19000001").status_code, 400)
+        self.assertEqual(
+            self.no_adeudo("19000001", cuenta_revisada=True).status_code, 201
+        )
+        viejo = Alumno.objects.get(matricula="19000001")
+        self.assertEqual(viejo.estado, "egresado")
+        self.assertTrue(CuentaRevisada.objects.filter(alumno=viejo).exists())
+        # sin Pagos encendido no hay cómo saberlo
+        self.encender(False)
+        antes = Documento.objects.count()
+        self.assertEqual(list(self.no_adeudo().data), ["general"])
+        self.assertEqual(Documento.objects.count(), antes)
+
+    # --- el estado de cuenta ------------------------------------------------
+    def estado(self):
+        """Lo que dice la hoja, sin el membrete."""
+
+        def textos(cosas):
+            for cosa in cosas:
+                if hasattr(cosa, "getPlainText"):
+                    yield cosa.getPlainText()
+                for fila in getattr(cosa, "_cellvalues", []):
+                    yield " | ".join(textos(fila))
+
+        with mock.patch("pagos.estado_de_cuenta.hoja_membretada") as hoja:
+            generar_estado(self.alumno)
+        return list(textos(hoja.call_args.args[1]))
+
+    def test_su_estado_de_cuenta_dice_lo_que_debe_y_lo_que_ha_pagado(self):
+        ruta = f"{CUENTAS}25059812/pdf/"
+        r = self.cliente(self.sec).get(ruta)
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "application/pdf"))
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        falta = "Sin adeudos cargados; falta revisar los ciclos anteriores"
+        self.assertIn(falta, self.estado())
+        self.assertIn("Todavía no tiene pagos validados.", self.estado())
+
+        Concepto.objects.filter(pk=self.quinta.pk).update(en_parcialidades=True)
+        self.cargar()
+        self.cargar(concepto=self.quinta, detalle="Cálculo <II>")
+        cuota, quinta = Adeudo.objects.order_by("concepto__clave")
+        self.poner(
+            f"{CUENTAS}25059812/ficha/", self.sec,
+            adeudos=[quinta.pk], montos={str(quinta.pk): "300"},
+        )  # fmt: skip
+        self.confirmar({"id": Ficha.objects.get().pk}, monto="300", clave="T-1")
+        self.hacer_ficha(cuota)
+        Ficha.objects.filter(pagos=None).update(avisada=timezone.now())
+        hoja = self.estado()
+        self.assertIn("Debe $1,000.00", hoja)
+        revision = "Su pago está en revisión."
+        self.assertIn(f"{CUOTA}{revision} | $400.00 | $0.00 | $400.00", hoja)
+        self.assertTrue(any("| $900.00 | $300.00 | $600.00" in t for t in hoja), hoja)
+        self.assertTrue(any(t.endswith("| T-1 | $300.00") for t in hoja), hoja)
+        self.assertIn("Total: $300.00", hoja)
+        self.assertEqual(self.cliente(self.sec).get(ruta).status_code, 200)
+
+        Adeudo.objects.update(cancelado=timezone.now())
+        self.poner(f"{CUENTAS}25059812/revisado/")
+        self.assertIn("No debe nada", self.estado())
 
     # --- cargar -------------------------------------------------------------
     def test_la_cuota_a_todos_los_activos_y_a_nadie_dos_veces(self):

@@ -25,7 +25,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   siempre completa; lo demás, en **parcialidades** si se marca en su concepto: como en Dolibarr, se registran pagos hasta cubrir lo que
   debe cada persona, y se descuenta lo que de verdad depositó. Falta que diga si también los externos. Ya lo probó y pidió seguir mejorándolo: un examen se
   carga de una vez a los de una lista de matrículas, la ficha de la cuota sirve todo su plazo, no 72 horas, y caja valida
-  **varios pagos juntos**, comparando cada uno con su ticket (el alumno dice al avisar qué día pagó). **Lo demás espera a que esto quede.**
+  **varios pagos juntos**, comparando cada uno con su ticket (el alumno dice al avisar qué día pagó). Hecho también el **estado de cuenta** en PDF, la **constancia de no adeudo** (se vende, solo a
+  egresados que no deben nada) y la de **estudios parciales** (solo a quien causó baja); falta su visto bueno y que revise sus textos y ponga
+  sus precios. **Lo demás espera a que esto quede.**
 - El módulo de **Pagos** (`docs/plan-de-modulos.md`, sección 1), por pasos. Hecho el 1; lo probó y pidió seguir
   mejorándolo: conceptos y precios, fichas, y validar o anular a mano. El alumno avisa desde su celular, sin cuenta, con
   el QR o el código de su ficha (`/avisar`): escribe la clave de rastreo de su SPEI o sube la foto de su ticket, marcado con

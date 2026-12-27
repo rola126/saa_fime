@@ -45,6 +45,8 @@ ALUMNO = {
 TERMINACION = "Constancia de Terminación de Estudios"
 ESTUDIOS = "Constancia de Estudios"
 PROMEDIO = "Constancia de Estudios con Promedio"
+NO_ADEUDO = "Constancia de No Adeudo"
+PARCIALES = "Constancia de Estudios Parciales"
 JUSTIFICANTE = "Justificante de Faltas"
 
 
@@ -100,13 +102,32 @@ class PlantillasInicialesTest(TestCase):
         )
         self.assertNotIn("Generación", render_cuerpo(self.terminacion()))
 
-    def test_solo_la_terminacion_acepta_planes_inactivos(self):
-        aceptan = set(
-            TipoDocumento.objects.filter(acepta_planes_inactivos=True).values_list(
-                "nombre", flat=True
-            )
+    def test_a_quien_se_le_emite_cada_uno(self):
+        tipos = TipoDocumento.objects.filter(para_empleados=False)
+        para = {t.nombre: t.para for t in tipos if t.para != "activo"}
+        self.assertEqual(
+            para, {TERMINACION: "egresado", NO_ADEUDO: "egresado", PARCIALES: "baja"}
         )
-        self.assertEqual(aceptan, {TERMINACION})
+        sin_adeudos = tipos.filter(sin_adeudos=True)
+        self.assertEqual([t.nombre for t in sin_adeudos], [NO_ADEUDO])
+        # Las dos se cobran, y nacen apagadas: el administrador revisa su texto.
+        for tipo in tipos.filter(nombre__in=[NO_ADEUDO, PARCIALES]):
+            self.assertEqual((tipo.lleva_pago, tipo.activo), (True, False))
+
+    def test_estudios_parciales_dice_hasta_donde_curso_y_su_ultima_inscripcion(self):
+        campos = {"semestre": "3", "ultima_inscripcion": "2026-2"}
+        documento = self.emitir(PARCIALES, campos)
+        texto = render_cuerpo(documento)
+        self.assertIn("| Cursó hasta | 3.º semestre, de 10 |", texto)
+        self.assertIn("| Última inscripción | Agosto – diciembre 2026 |", texto)
+        self.assertEqual(paginas(pdf_de(documento)), 1)
+        valores = [d["valor"] for d in detalles_de(documento)]
+        self.assertIn("Agosto – diciembre 2026", valores)
+
+    def test_no_adeudo_dice_que_es_a_la_fecha(self):
+        documento = self.emitir(NO_ADEUDO, {})
+        self.assertIn("a la fecha de expedición", render_cuerpo(documento))
+        self.assertEqual(paginas(pdf_de(documento)), 1)
 
     def test_mecatronica_se_llama_ingenieria_mecatronica(self):
         carrera = Carrera.objects.get(siglas="IMTC")

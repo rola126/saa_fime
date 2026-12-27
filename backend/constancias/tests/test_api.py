@@ -507,9 +507,9 @@ class ApiTest(TestCase):
         self.assertTrue(planes["A34"]["activo"])
         self.assertFalse(planes["OLD"]["activo"])
 
-    def test_tipo_expone_si_acepta_planes_inactivos(self):
+    def test_el_tipo_dice_para_quien_es(self):
         r = self.cliente(self.sec1).get("/api/tipos/")
-        self.assertFalse(r.data[0]["acepta_planes_inactivos"])
+        self.assertEqual(r.data[0]["para"], "activo")
 
     def test_tipo_que_acepta_inactivos_permite_plan_y_carrera_inactivos(self):
         TipoDocumento.objects.filter(pk=self.tipo.pk).update(

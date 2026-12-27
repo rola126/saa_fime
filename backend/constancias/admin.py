@@ -90,7 +90,17 @@ class TipoAdmin(admin.ModelAdmin):
             "Folio y firma",
             {"fields": ("folio_prefijo", "puesto_firmante")},
         ),
-        ("Reglas", {"fields": ("lleva_pago", "acepta_planes_inactivos")}),
+        (
+            "Reglas",
+            {
+                "fields": (
+                    "lleva_pago",
+                    "acepta_planes_inactivos",
+                    "para_bajas",
+                    "sin_adeudos",
+                )
+            },
+        ),
     )
     inlines = [CampoInline]
 

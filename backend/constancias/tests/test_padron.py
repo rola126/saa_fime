@@ -7,7 +7,14 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase
 
 from constancias import padron
-from constancias.models import Alumno, CargaPadron, Documento, TipoDocumento
+from constancias.models import (
+    Alumno,
+    CampoTipo,
+    CargaPadron,
+    Documento,
+    PlanEstudios,
+    TipoDocumento,
+)
 from constancias.tests.test_gestion import GestionBase
 
 E = Alumno.Estado
@@ -782,6 +789,42 @@ class EmitirConPadronTest(SinLimites, GestionBase):
         self.assertEqual(Alumno.objects.get(matricula="29999999").estado, E.EGRESADO)
         # y ya no se le puede emitir un documento de alumno activo
         self.assertEqual(self.emitir_a("29999999").status_code, 400)
+
+    def test_la_de_estudios_parciales_solo_va_a_quien_causo_baja(self):
+        self.con_padron(
+            m20000001=E.BAJA,
+            m20000002=E.ACTIVO,
+            m20000003=E.EGRESADO,
+            m20000004=E.POR_CLASIFICAR,
+        )
+        parciales = TipoDocumento.objects.create(
+            nombre="Parciales", cuerpo="{ciclo}", para_bajas=True, lleva_pago=False
+        )
+        CampoTipo.objects.create(
+            tipo_documento=parciales, clave="ciclo", etiqueta="Ciclo", tipo="ciclo"
+        )
+        alumno = {"nombre": "juan perez", "carrera": "IMTC", "plan": "A34"}
+
+        def emitir(matricula, ciclo="2026-1"):
+            suyo = {**alumno, "matricula": matricula}
+            return self.emitir(tipo=parciales, alumno=suyo, campos={"ciclo": ciclo})
+
+        for matricula, texto in {
+            "20000002": "Sigue como alumno activo",
+            "20000003": "Es egresado: Parciales solo se emite a quien causó baja",
+            "20000004": "aún no está clasificado",
+        }.items():
+            r = emitir(matricula)
+            self.assertEqual(r.status_code, 400, matricula)
+            self.assertIn(texto, r.data["alumno"]["matricula"])
+        for ciclo in ("2999-1", "2026-3", "1949-2", "agosto"):
+            r = emitir("20000001", ciclo)
+            self.assertEqual(list(r.data["campos"]), ["ciclo"], ciclo)
+        # También con un plan ya cerrado, y a quien el sistema no conoce.
+        PlanEstudios.objects.update(activo=False)
+        self.assertEqual(emitir("20000001", "1998-2").status_code, 201)
+        self.assertEqual(emitir("29999999").status_code, 201)
+        self.assertEqual(Alumno.objects.get(matricula="29999999").estado, E.BAJA)
 
     def test_sin_padron_el_alumno_nuevo_nace_activo(self):
         self.assertEqual(self.emitir_a("20000005").status_code, 201)

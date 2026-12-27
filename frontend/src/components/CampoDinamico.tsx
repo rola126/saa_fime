@@ -32,10 +32,12 @@ const MESES = [
   'Noviembre',
   'Diciembre',
 ]
+const CICLOS = ['Enero – junio', 'Agosto – diciembre']
 const HOY = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD en hora local
 
-/** Mes (lista) y año (número) en dos controles, que funcionan igual en todos los navegadores. */
+/** Mes o ciclo (lista) y año (número): dos controles, iguales en todos los navegadores. */
 function MesAnio({ campo, valor, error, onChange }: Omit<Props, 'duracion'>) {
+  const [que, opciones] = campo.tipo === 'ciclo' ? ['Ciclo', CICLOS] : ['Mes', MESES]
   const [anio = '', mes = ''] = valor.split('-')
   const juntar = (a: string, m: string) => (a || m ? `${a}-${m}` : '')
   return (
@@ -46,14 +48,14 @@ function MesAnio({ campo, valor, error, onChange }: Omit<Props, 'duracion'>) {
       </span>
       <div className="mes-anio-controles">
         <select
-          aria-label={`${campo.etiqueta}: mes`}
+          aria-label={`${campo.etiqueta}: ${que.toLowerCase()}`}
           required={campo.requerido}
           value={mes}
           onChange={(e) => onChange(juntar(anio, e.target.value))}
         >
-          <option value="">Mes…</option>
-          {MESES.map((nombre, i) => (
-            <option key={nombre} value={String(i + 1).padStart(2, '0')}>
+          <option value="">{que}…</option>
+          {opciones.map((nombre, i) => (
+            <option key={nombre} value={String(i + 1).padStart(que === 'Mes' ? 2 : 1, '0')}>
               {nombre}
             </option>
           ))}
@@ -122,7 +124,7 @@ export default function CampoDinamico(props: Props) {
       </label>
     )
   }
-  if (campo.tipo === 'mes_anio') {
+  if (campo.tipo === 'mes_anio' || campo.tipo === 'ciclo') {
     return <MesAnio campo={campo} valor={valor} error={error} onChange={onChange} />
   }
   const comun = { required: campo.requerido, value: valor }

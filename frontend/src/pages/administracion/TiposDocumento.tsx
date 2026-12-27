@@ -11,7 +11,14 @@ import EditorDocumento from './EditorDocumento'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
 
-type Regla = 'activo' | 'en_linea' | 'lleva_pago' | 'lleva_validacion' | 'acepta_planes_inactivos'
+type Regla =
+  | 'activo'
+  | 'en_linea'
+  | 'lleva_pago'
+  | 'lleva_validacion'
+  | 'acepta_planes_inactivos'
+  | 'para_bajas'
+  | 'sin_adeudos'
 
 const REGLAS: { campo: Regla; texto: string; ayuda: string }[] = [
   {
@@ -23,7 +30,7 @@ const REGLAS: { campo: Regla; texto: string; ayuda: string }[] = [
     campo: 'en_linea',
     texto: 'Se pide en línea',
     ayuda:
-      'Los alumnos lo ven y lo piden en su página, si está encendido «Solicitudes en línea». Con «Acepta egresados», solo lo ven los exalumnos. Un externo nunca.',
+      'Los alumnos lo ven y lo piden en su página, si está encendido «Solicitudes en línea». Con «Acepta egresados» o «Para quien causó baja», solo lo ven ellos. Un externo nunca.',
   },
   {
     campo: 'lleva_pago',
@@ -40,6 +47,17 @@ const REGLAS: { campo: Regla; texto: string; ayuda: string }[] = [
     texto: 'Acepta egresados',
     ayuda:
       'Solo para egresados (alumnos de planes inactivos o que no están en el padrón); un alumno activo no lo recibe hasta que sea egresado.',
+  },
+  {
+    campo: 'para_bajas',
+    texto: 'Para quien causó baja',
+    ayuda: 'Solo para quien no terminó, como la de estudios parciales.',
+  },
+  {
+    campo: 'sin_adeudos',
+    texto: 'Solo si no debe nada',
+    ayuda:
+      'Como la de no adeudo: no se hace si debe algo o si falta revisar lo que debía de antes. Necesita «Pagos» encendido.',
   },
 ]
 
@@ -136,7 +154,8 @@ export default function TiposDocumento() {
             <ul className="reglas">
               {REGLAS.filter(
                 (r) =>
-                  !(t.para_empleados && ['acepta_planes_inactivos', 'en_linea'].includes(r.campo)),
+                  !t.para_empleados ||
+                  ['activo', 'lleva_pago', 'lleva_validacion'].includes(r.campo),
               ).map((r) => (
                 <li key={r.campo}>
                   <Interruptor

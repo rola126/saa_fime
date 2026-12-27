@@ -115,6 +115,12 @@ def mes_anio_largo(valor: str) -> str:
     return f"{MESES[int(mes) - 1]} de {anio}"
 
 
+def texto_de(semestre: str) -> str:
+    """Un ciclo, como se lee: ``2027-1`` -> ``Enero – junio 2027``."""
+    anio, mitad = semestre.split("-")
+    return f"{'Enero – junio' if mitad == '1' else 'Agosto – diciembre'} {anio}"
+
+
 def _valores(doc) -> dict[str, str]:
     """Valores sin escapar disponibles para la plantilla."""
     valores = {k: str(v) for k, v in doc.datos.items()}
@@ -125,6 +131,8 @@ def _valores(doc) -> dict[str, str]:
             valores[campo.clave] = fecha_larga(date.fromisoformat(valores[campo.clave]))
         if campo.tipo == "mes_anio" and valores.get(campo.clave):
             valores[campo.clave] = mes_anio_largo(valores[campo.clave])
+        if campo.tipo == "ciclo" and valores.get(campo.clave):
+            valores[campo.clave] = texto_de(valores[campo.clave])
     if valores.get("fecha_inicio"):  # justificante: «del 7 al 11 de diciembre de 2026»
         valores["rango_fechas"] = rango_de_fechas(
             date.fromisoformat(doc.datos["fecha_inicio"]),

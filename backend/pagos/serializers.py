@@ -9,8 +9,8 @@ from rest_framework import serializers
 from constancias import foto as fotografia
 from constancias.models import LARGO_CODIGO, Alumno, Documento
 from constancias.padron import TAMANO_MAXIMO
-from constancias.pdf import caracteres_no_imprimibles
-from constancias.periodos import SEMESTRE, texto_de
+from constancias.pdf import caracteres_no_imprimibles, texto_de
+from constancias.periodos import SEMESTRE
 
 from . import services
 from .adeudos import MOTIVOS_PARA_QUITAR

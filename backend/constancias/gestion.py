@@ -409,6 +409,8 @@ AJUSTES_QUE_SE_COPIAN = (
     "puesto_firmante",
     "lleva_pago",
     "acepta_planes_inactivos",
+    "para_bajas",
+    "sin_adeudos",
     "para_empleados",
     "lleva_validacion",
 )
@@ -654,10 +656,9 @@ class TipoGestionSerializer(serializers.ModelSerializer):
         fields = [
             "id", "clave", "nombre", "formato", "cuerpo", "folio_prefijo",
             "puesto_firmante", "firmante", "activo", "lleva_pago",
-            "acepta_planes_inactivos", "lleva_validacion", "para_empleados",
-            "en_linea",
-            "documentos", "campos", "variables",
-            "de_fabrica",
+            "acepta_planes_inactivos", "para_bajas", "sin_adeudos",
+            "lleva_validacion", "para_empleados", "en_linea",
+            "documentos", "campos", "variables", "de_fabrica",
         ]  # fmt: skip
         extra_kwargs = {"nombre": {"validators": []}}  # se revisa en validate_nombre
 
@@ -710,6 +711,15 @@ class TipoGestionSerializer(serializers.ModelSerializer):
                         "el control de pago."
                     }
                 )
+        grupos = ("acepta_planes_inactivos", "para_bajas")
+        if all(attrs.get(g, getattr(tipo, g)) for g in grupos):
+            msg = (
+                "Un documento es para egresados o para quien causó baja, no para los "
+                "dos: apaga primero el otro."
+            )
+            raise serializers.ValidationError(
+                {next(g for g in grupos if g in attrs): msg}
+            )
         revisar = ("cuerpo", "nombre", "formato", "lleva_validacion")
         cambios = {k: attrs[k] for k in revisar if k in attrs}
         if cambios:

@@ -5,10 +5,12 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
-from pagos.adeudos import cuotas_vencidas, exigir_cuotas
+from acceso.modulos import encendidos
+from pagos.adeudos import cuotas_vencidas, exigir_cuotas, lo_que_debe, revisar
 
 from . import foto as fotografia
 from . import services
@@ -24,8 +26,13 @@ from .models import (
     TipoDocumento,
     permisos_de,
 )
-from .pdf import TextoMuyLargoError, caracteres_no_imprimibles, mes_anio_largo
-from .periodos import periodo_escolar, texto_vacaciones
+from .pdf import (
+    TextoMuyLargoError,
+    caracteres_no_imprimibles,
+    mes_anio_largo,
+    texto_de,
+)
+from .periodos import periodo_escolar, semestre_de, texto_vacaciones
 
 
 def _imprimible(valor: str) -> str:
@@ -84,7 +91,7 @@ class TipoDocumentoSerializer(serializers.ModelSerializer):
     class Meta:
         model = TipoDocumento
         fields = [
-            "id", "clave", "nombre", "lleva_pago", "acepta_planes_inactivos", "campos",
+            "id", "clave", "nombre", "lleva_pago", "para", "sin_adeudos", "campos",
             "puede_emitir", "para_empleados",
         ]  # fmt: skip
 
@@ -128,12 +135,14 @@ class AlumnoConsultaSerializer(serializers.ModelSerializer):
     situacion = serializers.CharField(read_only=True)
     recientes = serializers.SerializerMethodField()
     cuotas = serializers.SerializerMethodField()
+    debe = serializers.SerializerMethodField()
+    cuenta_revisada = serializers.SerializerMethodField()
 
     class Meta:
         model = Alumno
         fields = [
             "matricula", "nombre", "carrera", "plan", "estado", "semestre",
-            "situacion", "recientes", "cuotas",
+            "situacion", "recientes", "cuotas", "debe", "cuenta_revisada",
         ]  # fmt: skip
 
     def get_recientes(self, obj) -> list[dict]:
@@ -155,6 +164,14 @@ class AlumnoConsultaSerializer(serializers.ModelSerializer):
         """Las que no pagó a tiempo: no se le puede hacer ningún documento."""
         return cuotas_vencidas(obj)
 
+    def get_debe(self, obj) -> list[str]:
+        """Todo lo que debe, para los documentos que dicen que no debe nada."""
+        return lo_que_debe(obj)
+
+    def get_cuenta_revisada(self, obj) -> bool:
+        """Ya se revisó si debía de ciclos anteriores."""
+        return hasattr(obj, "cuenta_revisada")
+
 
 def mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:
     """Texto legible de un valor capturado."""
@@ -162,6 +179,8 @@ def mostrar(campo: CampoTipo, valor: str, datos: dict) -> str:
         return date.fromisoformat(valor).strftime("%d/%m/%Y")
     if campo.tipo == CampoTipo.Tipo.MES_ANIO:
         return mes_anio_largo(valor)
+    if campo.tipo == CampoTipo.Tipo.CICLO:
+        return texto_de(valor)
     if campo.tipo == CampoTipo.Tipo.SEMESTRE:
         return f"{valor} de {datos.get('duracion', '?')}"
     return valor
@@ -280,6 +299,7 @@ class PagoSerializer(_PagoMixin, serializers.ModelSerializer):
 
 
 _MES_ANIO = re.compile(r"(\d{4})-(0[1-9]|1[0-2])")
+_CICLO = re.compile(r"(19[5-9]|20\d)\d-[12]")
 # (primer día, último día): si el tipo tiene ambos campos de fecha, el último no puede
 # ser anterior al primero (p. ej. el justificante de faltas).
 RANGOS_DE_FECHAS = (("fecha_inicio", "fecha_fin"),)
@@ -297,6 +317,11 @@ def _normalizar_campo(campo: CampoTipo, valor: str, duracion: int) -> str:
             if not 1950 <= int(anio) <= timezone.localdate().year + 1:  # noqa: PLR2004
                 raise ValueError
             return f"{anio}-{mes}"
+        if campo.tipo == tipos.CICLO:
+            hoy = semestre_de(timezone.localdate())
+            if not _CICLO.fullmatch(valor) or valor > hoy:
+                raise ValueError
+            return valor
         if campo.tipo == tipos.NUMERO:
             numero = Decimal(valor)
             if not numero.is_finite():
@@ -328,6 +353,7 @@ def _normalizar_campo(campo: CampoTipo, valor: str, duracion: int) -> str:
         msg = {
             tipos.FECHA: "Fecha inválida (use AAAA-MM-DD).",
             tipos.MES_ANIO: "Elige un mes y un año válidos.",
+            tipos.CICLO: "Elige el ciclo y su año, no después del de hoy.",
             tipos.ANIO: "Año inválido (4 dígitos).",
             tipos.PROMEDIO: "Promedio inválido (ej. 88.14).",
         }.get(campo.tipo, "Número inválido.")
@@ -364,49 +390,48 @@ def del_padron(campo: CampoTipo, alumno: Alumno | None) -> str:
 def validar_padron(registrado: Alumno | None, tipo: TipoDocumento) -> None:
     """Con un padrón cargado, cada documento se emite solo a quien le corresponde.
 
-    Los documentos normales, solo a alumnos activos. Los que aceptan egresados
-    («Acepta egresados», hoy la constancia de terminación), solo a egresados y a
-    quien el sistema no conoce (se presume egresado y queda registrado como tal);
-    no a un alumno activo (hasta que alguien lo marque egresado), ni a quien se dio
-    de baja, ni a quien dejó de aparecer sin que se sepa por qué (hay que
-    clasificarlo antes).
+    Los documentos normales, solo a alumnos activos; los de «Acepta egresados» (la
+    constancia de terminación), solo a egresados, y los de «Para quien causó baja» (la
+    de estudios parciales), solo a ellos. Estos dos, también a quien el sistema no
+    conoce, que queda registrado como tal; no a un alumno activo (hasta que alguien lo
+    cambie), ni a quien dejó de aparecer sin que se sepa por qué (hay que clasificarlo
+    antes).
     """
     if not CargaPadron.objects.exists():
         return
-    estado = registrado.estado if registrado else None
     e = Alumno.Estado
-    if tipo.acepta_planes_inactivos:
-        if estado in (None, e.EGRESADO):
-            return
-        if estado == e.ACTIVO:
-            msg = (
-                f"Sigue como alumno activo: {tipo.nombre} solo se emite a "
-                "egresados. "
-                "Cuando termine, el administrador lo marca como egresado "
-                "(Administración → Alumnos)."
-            )
-        elif estado == e.BAJA:
-            msg = f"Está dado de baja: {tipo.nombre} solo se emite a egresados."
-        else:
-            msg = (
-                "Ya no aparece en el padrón y aún no está clasificado como "
-                "egresado o baja. Pide al administrador que lo clasifique "
-                "(Administración → Alumnos)."
-            )
+    estado = registrado.estado if registrado else None
+    if estado == tipo.para or (estado is None and tipo.para != e.ACTIVO):
+        return
+    quienes = {
+        e.ACTIVO: "alumnos activos",
+        e.EGRESADO: "egresados",
+        e.BAJA: "quien causó baja",
+    }
+    solo = f"{tipo.nombre} solo se emite a {quienes[tipo.para]}."
+    if estado == e.ACTIVO:
+        cuando = (
+            "Si ya causó baja, el administrador lo marca así"
+            if tipo.para == e.BAJA
+            else "Cuando termine, el administrador lo marca como egresado"
+        )
+        msg = f"Sigue como alumno activo: {solo} {cuando} (Administración → Alumnos)."
+    elif estado == e.EGRESADO:
+        msg = f"Es egresado: {solo}"
+    elif estado == e.BAJA:
+        msg = f"Está dado de baja: {solo}"
+    elif tipo.para == e.ACTIVO:
+        msg = (
+            f"No aparece en el padrón de estudiantes activos, y {solo} "
+            "Revisa la matrícula; si es correcta, pide al administrador que "
+            "actualice el padrón."
+        )
     else:
-        if estado == e.ACTIVO:
-            return
-        solo = f"{tipo.nombre} solo se emite a alumnos activos."
-        if estado == e.EGRESADO:
-            msg = f"Es egresado: {solo}"
-        elif estado == e.BAJA:
-            msg = f"Está dado de baja: {solo}"
-        else:
-            msg = (
-                f"No aparece en el padrón de estudiantes activos, y {solo} "
-                "Revisa la matrícula; si es correcta, pide al administrador que "
-                "actualice el padrón."
-            )
+        msg = (
+            "Ya no aparece en el padrón y aún no está clasificado como "
+            "egresado o baja. Pide al administrador que lo clasifique "
+            "(Administración → Alumnos)."
+        )
     raise serializers.ValidationError({"alumno": {"matricula": msg}})
 
 
@@ -489,6 +514,8 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
     )
     recibo = serializers.CharField(max_length=60, required=False, allow_blank=True)
     observaciones = serializers.CharField(required=False, allow_blank=True)
+    # Quien la hace dice que ya revisó si debía de ciclos anteriores.
+    cuenta_revisada = serializers.BooleanField(required=False, default=False)
     foto = serializers.CharField(
         required=False,
         allow_blank=True,
@@ -564,9 +591,10 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
     ) -> PlanEstudios:
         """Valida carrera y plan: existen, se corresponden y están activos.
 
-        Se permiten inactivos cuando el tipo de documento acepta planes inactivos
-        (egresados de planes ya cerrados).
+        Se permiten inactivos cuando el documento es para quien ya no es alumno
+        (de planes ya cerrados).
         """
+        solo_activos = tipo.para == Alumno.Estado.ACTIVO
         ayuda = ""
         if registrado and (registrado.carrera, registrado.plan) == (
             alumno["carrera"],
@@ -574,14 +602,14 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
         ):
             ayuda = " Es el dato registrado del alumno: lo corrige el administrador."
         carreras = Carrera.objects.filter(nombre=alumno["carrera"])
-        if not tipo.acepta_planes_inactivos:
+        if solo_activos:
             carreras = carreras.filter(activa=True)
         if not carreras.exists():
             raise serializers.ValidationError(
                 {"alumno": {"carrera": f"Elige una carrera del catálogo.{ayuda}"}}
             )
         planes = PlanEstudios.objects.filter(carrera__in=carreras, clave=alumno["plan"])
-        if not tipo.acepta_planes_inactivos:
+        if solo_activos:
             planes = planes.filter(activo=True)
         plan = planes.first()
         if plan is None:
@@ -619,6 +647,8 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
             plan = self._validar_plan(attrs["alumno"], attrs["tipo"], registrado)
             duracion = plan.duracion_semestres
             validar_padron(registrado, attrs["tipo"])
+            if attrs["tipo"].sin_adeudos:
+                self._sin_adeudos(registrado, revisada=attrs["cuenta_revisada"])
         fecha = attrs.get("fecha") or timezone.localdate()
         campos = attrs["tipo"].campos.all()
         attrs["campos"] = limpiar_campos(
@@ -628,12 +658,41 @@ class EmitirSerializer(_PagoMixin, serializers.Serializer):
             attrs["fecha"] = fecha  # el documento usa el mismo día que el periodo
         return attrs
 
+    def _sin_adeudos(self, registrado: Alumno | None, *, revisada: bool) -> None:
+        """Para decir que no debe nada: ni hoy ni, ya revisado, de antes."""
+        if "pagos" not in encendidos():
+            msg = "Para saber si debe algo, el administrador enciende Pagos."
+            raise serializers.ValidationError({"general": msg})
+        if debe := registrado and lo_que_debe(registrado):
+            msg = f"Debe {'; '.join(debe)}. Se le hace cuando lo pague."
+            raise serializers.ValidationError({"alumno": {"matricula": msg}})
+        if hasattr(registrado, "cuenta_revisada"):
+            return
+        msg = ""
+        if not revisada:
+            msg = "Falta revisar si debía algo de ciclos anteriores."
+        elif not permisos_de(self.context["request"].user).carga_adeudos:
+            msg = "Eso lo revisa quien tiene permiso de cargar adeudos."
+        if msg:
+            raise serializers.ValidationError({"cuenta_revisada": msg})
+
+    @transaction.atomic
     def create(self, validated_data):
         """Delega la emisión a la capa de servicios."""
+        usuario, tipo = self.context["request"].user, validated_data.pop("tipo")
+        revisada = validated_data.pop("cuenta_revisada")
+        documento = self._emitir(usuario, tipo, validated_data)
+        if tipo.sin_adeudos and revisada:
+            # Queda en su cuenta quién lo revisó.
+            revisar(usuario, Alumno.objects.filter(pk=documento.alumno_id))
+        return documento
+
+    @staticmethod
+    def _emitir(usuario, tipo, validated_data) -> Documento:
         try:
             return services.emitir_documento(
-                usuario=self.context["request"].user,
-                tipo=validated_data.pop("tipo"),
+                usuario=usuario,
+                tipo=tipo,
                 datos_alumno=validated_data.pop("alumno", None),
                 empleado=validated_data.pop("empleado", None),
                 campos=validated_data.pop("campos"),

@@ -19,7 +19,8 @@ const tipos = [
     clave: '01',
     nombre: 'Constancia de Estudios',
     lleva_pago: false,
-    acepta_planes_inactivos: false,
+    para: 'activo',
+    sin_adeudos: false,
     campos: [
       {
         clave: 'periodos_vacacionales',
@@ -51,6 +52,8 @@ const registrado = {
   situacion: '',
   recientes: [],
   cuotas: [],
+  debe: [],
+  cuenta_revisada: false,
 }
 const periodo = {
   id: 7,

@@ -1,4 +1,4 @@
-import type { AlumnoConsulta, CampoTipo, PadronEstado } from '../api/types'
+import type { AlumnoConsulta, CampoTipo, PadronEstado, TipoDocumento } from '../api/types'
 
 export interface AvisoPadron {
   texto: string
@@ -6,22 +6,23 @@ export interface AvisoPadron {
   nivel: 'ok' | 'alerta' | 'error'
 }
 
+const QUIENES = { activo: 'alumnos activos', egresado: 'egresados', baja: 'quien causó baja' }
 const SITUACION = { regular: 'Regular', irregular: 'Irregular' }
 
 /**
  * Lo que dice el padrón del alumno para el documento elegido. Espeja la regla del servidor
- * (`EmitirSerializer._validar_padron`), que es quien decide: aquí solo se avisa antes.
+ * (`validar_padron`), que es quien decide: aquí solo se avisa antes.
  * `consulta` es `'desconocido'` si la matrícula no está registrada.
  */
 export function avisoDelPadron(
   padron: PadronEstado | null,
   consulta: AlumnoConsulta | 'desconocido' | null,
-  aceptaEgresados: boolean | null,
+  para: TipoDocumento['para'] | null,
 ): AvisoPadron | null {
   if (!padron?.cargado || consulta === null) return null
   const estado = consulta === 'desconocido' ? null : consulta.estado
 
-  if (estado === 'activo' && consulta !== 'desconocido' && aceptaEgresados !== true) {
+  if (estado === 'activo' && consulta !== 'desconocido' && (para ?? 'activo') === 'activo') {
     const datos = [
       'En el padrón: activo',
       consulta.semestre ? `${consulta.semestre}.º semestre` : '',
@@ -29,55 +30,43 @@ export function avisoDelPadron(
     ]
     return { texto: datos.filter(Boolean).join(' · '), nivel: 'ok' }
   }
-  if (aceptaEgresados === null) {
+  if (para === null) {
     // Todavía no se elige el documento: solo se informa.
     const que = estado === null ? 'no aparece en el padrón' : `está como «${estado}»`
     return { texto: `No es un alumno activo (${que}).`, nivel: 'alerta' }
   }
-  if (aceptaEgresados) {
-    if (estado === null) {
-      return {
-        texto:
-          'No aparece en el padrón: se presume egresado, así que se puede emitir y quedará ' +
-          'registrado como egresado.',
-        nivel: 'ok',
-      }
-    }
-    if (estado === 'activo') {
-      return {
-        texto:
-          'Sigue como alumno activo: este documento solo se emite a egresados. Cuando termine, ' +
-          'el administrador lo marca como egresado (Administración → Alumnos).',
-        nivel: 'error',
-      }
-    }
-    if (estado === 'egresado') return { texto: 'Egresado.', nivel: 'ok' }
-    if (estado === 'baja') {
-      return {
-        texto: 'Está dado de baja: este documento solo se emite a egresados.',
-        nivel: 'error',
-      }
-    }
+  if (estado === para) {
+    return { texto: estado === 'egresado' ? 'Egresado.' : 'Causó baja.', nivel: 'ok' }
+  }
+  const solo = `este documento solo se emite a ${QUIENES[para]}`
+  if (estado === 'activo') {
+    const cuando =
+      para === 'baja'
+        ? 'Si ya causó baja, el administrador lo marca así'
+        : 'Cuando termine, el administrador lo marca como egresado'
     return {
-      texto:
-        'Ya no aparece en el padrón y aún no está clasificado como egresado o baja. ' +
-        'Pide al administrador que lo clasifique.',
+      texto: `Sigue como alumno activo: ${solo}. ${cuando} (Administración → Alumnos).`,
       nivel: 'error',
     }
   }
-  if (estado === 'egresado') {
-    return { texto: 'Es egresado: este documento solo se emite a alumnos activos.', nivel: 'error' }
-  }
-  if (estado === 'baja') {
+  if (estado === 'egresado') return { texto: `Es egresado: ${solo}.`, nivel: 'error' }
+  if (estado === 'baja') return { texto: `Está dado de baja: ${solo}.`, nivel: 'error' }
+  if (para === 'activo') {
     return {
-      texto: 'Está dado de baja: este documento solo se emite a alumnos activos.',
+      texto: `No aparece en el padrón de estudiantes activos y ${solo}. Revisa la matrícula.`,
       nivel: 'error',
+    }
+  }
+  if (estado === null) {
+    return {
+      texto: `No aparece en el padrón: se presume ${para}, así que se puede emitir y quedará registrado como ${para}.`,
+      nivel: 'ok',
     }
   }
   return {
     texto:
-      'No aparece en el padrón de estudiantes activos y este documento solo se emite a ' +
-      'alumnos activos. Revisa la matrícula.',
+      'Ya no aparece en el padrón y aún no está clasificado como egresado o baja. ' +
+      'Pide al administrador que lo clasifique.',
     nivel: 'error',
   }
 }

@@ -8,7 +8,8 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from constancias.models import Carrera, Empleado, Permisos, PlanEstudios
-from constancias.periodos import semestre_de, siguiente, texto_de
+from constancias.pdf import texto_de
+from constancias.periodos import semestre_de, siguiente
 from horarios.models import Grupo, Materia
 
 RUTA = "/api/horarios/"

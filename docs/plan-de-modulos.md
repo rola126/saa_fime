@@ -78,6 +78,10 @@ cuando la Universidad avisa que subieron. Entonces se cambia una vez ahí y vale
 marca en «Conceptos y precios». Como en Dolibarr, se registran pagos hasta cubrir lo que debe cada persona. Hoy es para quien
 tiene matrícula, que es quien tiene cuenta.
 
+**Estado de cuenta y constancias** (lo pidió la persona el 27 de diciembre de 2026): el estado de cuenta en PDF es informativo. La
+**constancia de no adeudo** se vende y solo se ofrece a egresados. A quien causó baja se le hace la de **estudios parciales**: hasta
+qué semestre cursó y cuándo fue su última inscripción. Los activos tienen la de estudios, y los egresados la de terminación.
+
 **Por confirmar:** si a los externos, que no tienen matrícula, también se les permite pagar en parcialidades, y si hay recargo
 por pagar tarde (hoy no).
 
@@ -248,6 +252,7 @@ personal: un alumno nunca llega a las pantallas internas. Cómo funciona, en el 
   semestre («Hojas de códigos»), para que no se hagan filas en enero y agosto. Por correo ya está hecho, pero necesita un
   servidor de correo y que el padrón traiga el del alumno.
 - **La cuenta se conserva** al egresar o causar baja (lo pidió la persona): sigue entrando, con las condiciones de un exalumno.
+  Un egresado puede pedir la de terminación y la de no adeudo; quien causó baja, la de estudios parciales.
   Las hojas de códigos solo sacan a los nuevos, los que todavía no tienen cuenta.
 - **Lo que le carga otra persona** también lo ve ahí, y lo valida o dice qué está mal antes de pagar.
 - **Los externos no llevan cuenta:** validan con el enlace de su ficha (sección 1).

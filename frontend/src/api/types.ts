@@ -25,6 +25,10 @@ export interface AlumnoConsulta extends Alumno {
   recientes: { tipo: number; fecha: string; emitido_por: string }[]
   /** Cuotas internas que no pagó a tiempo: no se le puede hacer ninguno. */
   cuotas: string[]
+  /** Todo lo que debe, venza cuando venza. */
+  debe: string[]
+  /** Ya se revisó si debía de ciclos anteriores. */
+  cuenta_revisada: boolean
 }
 
 export interface Plan {
@@ -47,6 +51,7 @@ export type TipoCampo =
   | 'parrafo'
   | 'fecha'
   | 'mes_anio'
+  | 'ciclo'
   | 'numero'
   | 'promedio'
   | 'anio'
@@ -114,8 +119,10 @@ export interface TipoDocumento {
   nombre: string
   /** false si el documento siempre es gratis: no se pide el pago al emitirlo. */
   lleva_pago: boolean
-  /** Permite emitir a alumnos de carreras o planes inactivos (p. ej. egresados). */
-  acepta_planes_inactivos: boolean
+  /** A quién se le emite, según su estado en el padrón. */
+  para: Exclude<EstadoAlumno, 'por_clasificar'>
+  /** Dice que no debe nada: solo se emite si es así. */
+  sin_adeudos: boolean
   campos: CampoTipo[]
   /** false: quien entró no tiene permiso para este documento. */
   puede_emitir?: boolean
@@ -340,6 +347,7 @@ export const ETIQUETA_TIPO_CAMPO: Record<TipoCampo, string> = {
   parrafo: 'Párrafo',
   fecha: 'Fecha',
   mes_anio: 'Mes y año',
+  ciclo: 'Ciclo escolar (enero – junio o agosto – diciembre)',
   numero: 'Número',
   promedio: 'Promedio (de 0 a 100, hasta 2 decimales)',
   anio: 'Año (4 dígitos)',
@@ -385,6 +393,8 @@ export interface TipoGestion {
   activo: boolean
   lleva_pago: boolean
   acepta_planes_inactivos: boolean
+  para_bajas: boolean
+  sin_adeudos: boolean
   /** false: la hoja sale sin recuadro de validación. */
   lleva_validacion?: boolean
   /** Los alumnos lo pueden pedir en su página. */
@@ -1228,6 +1238,8 @@ export interface PaginaDeAlumno {
   debe: (PorPagar & { concepto: string; limite: string | null })[]
   /** Ya se revisó y no debe nada. */
   al_corriente: boolean
+  /** Puede descargarlo: Pagos está encendido. */
+  estado_de_cuenta: boolean
   /** Cuotas internas que no pagó a tiempo: mientras, no puede pedir nada. */
   cuotas: string[]
   /** Lo que le cargó la Facultad sin que lo pidiera aquí. */

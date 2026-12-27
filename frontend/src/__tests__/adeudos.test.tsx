@@ -216,6 +216,17 @@ it('un examen se carga a los de una lista, después de ver quiénes son', async 
   })
 })
 
+it('abre su estado de cuenta, aunque solo pueda verlo', async () => {
+  URL.createObjectURL = vi.fn(() => 'blob:x')
+  const ventana = { location: { href: '' } }
+  vi.spyOn(window, 'open').mockReturnValue(ventana as unknown as Window)
+  perfil = permisos(false)
+  abrir('/adeudos/25059812')
+  fireEvent.click(await screen.findByRole('button', { name: 'Abrir su estado de cuenta' }))
+  await waitFor(() => expect(ventana.location.href).toBe('blob:x'))
+  expect(pedidas.at(-1)?.ruta).toBe('/cuentas/25059812/pdf/')
+})
+
 it('hace la ficha solo con lo que va a pagar hoy', async () => {
   abrir('/adeudos/25059812')
   const panel = within(await screen.findByRole('dialog', { name: 'ANA PEÑA RUIZ' }))

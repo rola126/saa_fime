@@ -23,13 +23,8 @@ from acceso.modulos import encendidos
 from constancias.empleados import MachoteInvalidoError, recortar, tabla
 from constancias.models import Alumno
 from constancias.padron import _sin_acentos, _texto
-from constancias.periodos import (
-    anterior,
-    leer_semestre,
-    semestre_de,
-    siguiente,
-    texto_de,
-)
+from constancias.pdf import texto_de
+from constancias.periodos import anterior, leer_semestre, semestre_de, siguiente
 
 from .models import Adeudo, Concepto, CuentaRevisada, Ficha, perfil_de
 from .services import MONTO_MAXIMO, crear_ficha, fin_de
@@ -248,6 +243,11 @@ def cuotas_vencidas(alumno: Alumno) -> list[str]:
         for a in suyas.select_related("concepto")
         if a.semestre < semestre_de(hoy) or (a.limite and a.limite < hoy)
     ]
+
+
+def lo_que_debe(alumno: Alumno) -> list[str]:
+    """Todo, venza cuando venza; lo que está en revisión todavía cuenta."""
+    return [str(a) for a in alumno.adeudos.por_cobrar().select_related("concepto")]
 
 
 def exigir_cuotas(alumno: Alumno) -> None:

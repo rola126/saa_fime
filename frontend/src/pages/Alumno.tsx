@@ -260,11 +260,23 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
       {YA_NO[datos.alumno.estado] && (
         <p className="ayuda">
           {YA_NO[datos.alumno.estado]}, y tu cuenta sigue: aquí están tus documentos y tus pagos, y
-          lo que se ofrece a exalumnos.
+          lo que todavía se te ofrece.
         </p>
       )}
       {datos.debe.length > 0 && <Debe datos={datos} onCambio={onCambio} onSalir={onSalir} />}
       {datos.al_corriente && <p className="aviso">Vas al corriente: no debes nada.</p>}
+      {datos.estado_de_cuenta && (
+        <p>
+          <a
+            className="btn secundario"
+            href={urlApi('/portal/cuenta/')}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Abrir mi estado de cuenta
+          </a>
+        </p>
+      )}
       <Pedir datos={datos} onCambio={onCambio} onSalir={onSalir} />
       {datos.solicitudes.length > 0 && (
         <section>

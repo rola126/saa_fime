@@ -14,7 +14,8 @@ from django.db.models.functions import Coalesce, Upper
 from django.utils import timezone
 
 from constancias.models import LARGO_CODIGO, Alumno, Documento, nuevo_codigo
-from constancias.periodos import SEMESTRE, semestre_de, texto_de
+from constancias.pdf import texto_de
+from constancias.periodos import SEMESTRE, semestre_de
 
 
 class TipoPersona(models.TextChoices):

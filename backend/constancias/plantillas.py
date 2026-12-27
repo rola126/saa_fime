@@ -21,7 +21,7 @@ from .pdf import (
     generar_pdf,
     render_cuerpo,
 )
-from .periodos import periodo_escolar, texto_vacaciones
+from .periodos import periodo_escolar, semestre_de, texto_vacaciones
 
 NOMBRES_DE_FABRICA = frozenset(tipo[0] for tipo in TIPOS_DE_FABRICA)
 
@@ -133,6 +133,7 @@ def _ejemplo_de(campo: CampoTipo, duracion: int) -> str:
         tipo.PARRAFO: "Texto de ejemplo, más largo, para ver cómo se acomoda",
         tipo.FECHA: hoy.isoformat(),
         tipo.MES_ANIO: f"{hoy:%Y-%m}",
+        tipo.CICLO: semestre_de(hoy),
         tipo.NUMERO: "10",
         tipo.PROMEDIO: "90.5",
         tipo.ANIO: str(hoy.year),

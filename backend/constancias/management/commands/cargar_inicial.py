@@ -200,6 +200,41 @@ TIPOS = [
         # Nace apagada: el administrador revisa el texto y la enciende.
         {"activo": False},
     ),
+    (
+        "Constancia de No Adeudo",
+        "La {institucion}, a través de la {dependencia}, {unidad}, hace constar que "
+        "el(la) egresado(a):\n\n"
+        "> {nombre}\n> Matrícula: {matricula}\n\n"
+        "No tiene adeudos con esta Facultad a la fecha de expedición de la presente, "
+        "de acuerdo con sus registros:\n\n"
+        "| Programa académico | {carrera} |\n"
+        "| Nivel educativo | Licenciatura |\n"
+        "| Plan curricular | {plan} |\n\n"
+        "La presente constancia se expide a solicitud del(la) interesado(a), "
+        "para los fines que a su derecho convengan.",
+        [],
+        {"activo": False, "acepta_planes_inactivos": True, "sin_adeudos": True},
+    ),
+    (
+        "Constancia de Estudios Parciales",
+        "La {institucion}, a través de la {dependencia}, {unidad}, hace constar que:\n\n"  # noqa: E501
+        "> {nombre}\n> Matrícula: {matricula}\n\n"
+        "Fue estudiante de esta institución de educación superior y cursó "
+        "parcialmente su plan de estudios, conforme a la siguiente información "
+        "académica:\n\n"
+        "| Programa académico | {carrera} |\n"
+        "| Nivel educativo | Licenciatura |\n"
+        "| Plan curricular | {plan} |\n"
+        "| Cursó hasta | {semestre}.º semestre, de {duracion} |\n"
+        "| Última inscripción | {ultima_inscripcion} |\n\n"
+        "La presente constancia se expide a solicitud del(la) interesado(a), "
+        "para los fines que a su derecho convengan.",
+        [
+            ("semestre", "Último semestre que cursó", T.SEMESTRE, "", True),
+            ("ultima_inscripcion", "Ciclo de la última inscripción", T.CICLO, "", True),
+        ],
+        {"activo": False, "para_bajas": True},
+    ),
 ]  # fmt: skip
 
 

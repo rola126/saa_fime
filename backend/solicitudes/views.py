@@ -26,7 +26,7 @@ from constancias.models import Alumno, Documento, TipoDocumento, permisos_de
 from constancias.serializers import DocumentoSerializer, EmitirSerializer
 from constancias.services import pdf_de
 from constancias.throttles import LoginPorUsuarioThrottle
-from pagos import adeudos
+from pagos import adeudos, estado_de_cuenta
 from pagos.models import Adeudo, CuentaRevisada, Ficha, Pago, TipoPersona, perfil_de
 from pagos.serializers import ElegidosSerializer
 from pagos.services import fin_de
@@ -133,6 +133,7 @@ class PortalView(APIView):
                     [a for a in debe if con_pagos and a.situacion == "por_cobrar"],
                     many=True,
                 ).data,
+                "estado_de_cuenta": con_pagos,
                 # Si no pagó alguna a tiempo, no puede pedir nada.
                 "cuotas": adeudos.cuotas_vencidas(alumno),
                 "al_corriente": con_pagos
@@ -263,6 +264,16 @@ class PortalFichaView(PortalView):
         entrada.is_valid(raise_exception=True)
         adeudos.hacer_ficha(request.user.alumno, **entrada.validated_data)
         return self.datos(request.user)
+
+
+class PortalCuentaView(PortalView):
+    """Su estado de cuenta."""
+
+    def get(self, request):
+        """En PDF, con lo de hoy."""
+        if "pagos" not in encendidos():
+            raise NotFound
+        return estado_de_cuenta.en_pdf(request.user.alumno)
 
 
 class PortalDocumentoView(PortalView):

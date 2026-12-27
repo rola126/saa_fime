@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
+import { abrirArchivo, mensajeDePdf } from '../api/pdf'
 import { guardarArchivo } from '../api/reportes'
 import type { Adeudo, Concepto, Cuenta, CuentaDetalle, Pagina, ResumenAdeudos } from '../api/types'
 import { useDatos } from '../api/useDatos'
@@ -705,6 +706,16 @@ function PanelCuenta({
             />
           )}
           <h4>Su cuenta</h4>
+          <p>
+            <button
+              className="btn secundario"
+              onClick={() =>
+                void abrirArchivo(`${ruta}pdf/`).catch((e) => setAviso(mensajeDePdf(e)))
+              }
+            >
+              Abrir su estado de cuenta
+            </button>
+          </p>
           {c.adeudos.length === 0 ? (
             <p className="vacio">No tiene nada cargado.</p>
           ) : (

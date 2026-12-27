@@ -107,16 +107,18 @@ describe('avisoDelPadron', () => {
     situacion: 'irregular',
     recientes: [],
     cuotas: [],
+    debe: [],
+    cuenta_revisada: false,
   })
 
   it('sin padrón cargado o sin consulta no dice nada', () => {
-    expect(avisoDelPadron(null, consulta('activo'), false)).toBeNull()
-    expect(avisoDelPadron({ ...padron, cargado: false }, consulta('baja'), false)).toBeNull()
-    expect(avisoDelPadron(padron, null, false)).toBeNull()
+    expect(avisoDelPadron(null, consulta('activo'), 'activo')).toBeNull()
+    expect(avisoDelPadron({ ...padron, cargado: false }, consulta('baja'), 'activo')).toBeNull()
+    expect(avisoDelPadron(padron, null, 'activo')).toBeNull()
   })
 
   it('un activo se ve con su semestre y su situación', () => {
-    expect(avisoDelPadron(padron, consulta('activo'), false)).toEqual({
+    expect(avisoDelPadron(padron, consulta('activo'), 'activo')).toEqual({
       texto: 'En el padrón: activo · 4.º semestre · Irregular',
       nivel: 'ok',
     })
@@ -124,29 +126,39 @@ describe('avisoDelPadron', () => {
 
   it('un documento normal solo va a activos', () => {
     for (const estado of ['egresado', 'baja', 'por_clasificar'] as const) {
-      expect(avisoDelPadron(padron, consulta(estado), false)?.nivel).toBe('error')
+      expect(avisoDelPadron(padron, consulta(estado), 'activo')?.nivel).toBe('error')
     }
-    expect(avisoDelPadron(padron, 'desconocido', false)?.nivel).toBe('error')
-    expect(avisoDelPadron(padron, consulta('egresado'), false)?.texto).toMatch(/egresado/)
-    expect(avisoDelPadron(padron, consulta('baja'), false)?.texto).toMatch(/baja/)
+    expect(avisoDelPadron(padron, 'desconocido', 'activo')?.nivel).toBe('error')
+    expect(avisoDelPadron(padron, consulta('egresado'), 'activo')?.texto).toMatch(/egresado/)
+    expect(avisoDelPadron(padron, consulta('baja'), 'activo')?.texto).toMatch(/baja/)
   })
 
   it('la terminación va a egresados y a quien no está registrado, no a bajas', () => {
-    expect(avisoDelPadron(padron, consulta('egresado'), true)?.nivel).toBe('ok')
-    expect(avisoDelPadron(padron, 'desconocido', true)?.nivel).toBe('ok')
-    expect(avisoDelPadron(padron, 'desconocido', true)?.texto).toMatch(/se presume egresado/)
-    expect(avisoDelPadron(padron, consulta('baja'), true)?.nivel).toBe('error')
-    expect(avisoDelPadron(padron, consulta('por_clasificar'), true)?.texto).toMatch(/clasifique/)
+    expect(avisoDelPadron(padron, consulta('egresado'), 'egresado')?.nivel).toBe('ok')
+    expect(avisoDelPadron(padron, 'desconocido', 'egresado')?.nivel).toBe('ok')
+    expect(avisoDelPadron(padron, 'desconocido', 'egresado')?.texto).toMatch(/se presume egresado/)
+    expect(avisoDelPadron(padron, consulta('baja'), 'egresado')?.nivel).toBe('error')
+    expect(avisoDelPadron(padron, consulta('por_clasificar'), 'egresado')?.texto).toMatch(
+      /clasifique/,
+    )
   })
 
   it('la terminación no va a un activo hasta que sea egresado', () => {
-    const aviso = avisoDelPadron(padron, consulta('activo'), true)
+    const aviso = avisoDelPadron(padron, consulta('activo'), 'egresado')
     expect(aviso?.nivel).toBe('error')
     expect(aviso?.texto).toMatch(/activo.*solo se emite a egresados/)
     // y un documento normal sigue siendo para él
-    expect(avisoDelPadron(padron, consulta('activo'), false)?.nivel).toBe('ok')
+    expect(avisoDelPadron(padron, consulta('activo'), 'activo')?.nivel).toBe('ok')
     // antes de elegir documento solo se informa su estado
     expect(avisoDelPadron(padron, consulta('activo'), null)?.nivel).toBe('ok')
+  })
+
+  it('la de estudios parciales va a quien causó baja y a quien no está registrado', () => {
+    expect(avisoDelPadron(padron, consulta('baja'), 'baja')?.nivel).toBe('ok')
+    expect(avisoDelPadron(padron, 'desconocido', 'baja')?.texto).toMatch(/registrado como baja/)
+    for (const estado of ['activo', 'egresado', 'por_clasificar'] as const)
+      expect(avisoDelPadron(padron, consulta(estado), 'baja')?.nivel).toBe('error')
+    expect(avisoDelPadron(padron, consulta('activo'), 'baja')?.texto).toMatch(/Si ya causó baja/)
   })
 
   it('antes de elegir el documento solo advierte', () => {
@@ -174,6 +186,8 @@ describe('desdePadron', () => {
     situacion: 'irregular',
     recientes: [],
     cuotas: [],
+    debe: [],
+    cuenta_revisada: false,
   }
 
   it('sugiere el semestre y la situación académica', () => {
@@ -599,7 +613,8 @@ describe('Emitir con padrón', () => {
       clave: '01',
       nombre: 'Constancia de Estudios',
       lleva_pago: true,
-      acepta_planes_inactivos: false,
+      para: 'activo',
+      sin_adeudos: false,
       campos: [semestre, situacion],
     },
     {
@@ -607,7 +622,8 @@ describe('Emitir con padrón', () => {
       clave: '02',
       nombre: 'Constancia de Terminación de Estudios',
       lleva_pago: true,
-      acepta_planes_inactivos: true,
+      para: 'egresado',
+      sin_adeudos: false,
       campos: [],
     },
   ]
@@ -641,6 +657,8 @@ describe('Emitir con padrón', () => {
     situacion: 'irregular',
     recientes: [],
     cuotas: [],
+    debe: [],
+    cuenta_revisada: false,
   }
   const CARGADO: PadronEstado = { cargado: true, ciclo: '202620271', fecha: '20-dic.-2026' }
 

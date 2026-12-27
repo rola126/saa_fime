@@ -24,6 +24,7 @@ urlpatterns = [
     path("portal/salir/", views.PortalSalirView.as_view(), name="portal-salir"),
     path("portal/pedir/", views.PortalPedirView.as_view(), name="portal-pedir"),
     path("portal/ficha/", views.PortalFichaView.as_view(), name="portal-ficha"),
+    path("portal/cuenta/", views.PortalCuentaView.as_view(), name="portal-cuenta"),
     path(
         "portal/documentos/<str:codigo>/",
         views.PortalDocumentoView.as_view(),

@@ -64,7 +64,7 @@ def emitir_documento(
         dia = fecha or timezone.localdate()
         alumno, datos = None, _datos_de_empleado(empleado, dia)
     else:
-        alumno, datos = _registrar_alumno(datos_alumno)
+        alumno, datos = _registrar_alumno(datos_alumno, tipo)
     datos.update(campos or {})
 
     documento = Documento(
@@ -142,7 +142,9 @@ def _datos_de_empleado(empleado, dia: date) -> dict[str, str]:
     return datos
 
 
-def _registrar_alumno(datos_alumno: dict[str, Any]) -> tuple[Alumno, dict[str, str]]:
+def _registrar_alumno(
+    datos_alumno: dict[str, Any], tipo
+) -> tuple[Alumno, dict[str, str]]:
     """Crea o actualiza al alumno y devuelve lo que la hoja dice de él."""
     plan = PlanEstudios.objects.select_related("carrera").get(
         carrera__nombre=datos_alumno["carrera"], clave=datos_alumno["plan"]
@@ -156,10 +158,11 @@ def _registrar_alumno(datos_alumno: dict[str, Any]) -> tuple[Alumno, dict[str, s
         matricula=datos_alumno["matricula"].strip(),
         defaults=defaults,
         # Con padrón cargado, quien no está en él y recibe un documento es un egresado
-        # (la constancia de terminación): no pasa a ser «activo» por recibirlo.
+        # (la de terminación) o causó baja (la de estudios parciales): no pasa a ser
+        # «activo» por recibirlo.
         create_defaults={
             **defaults,
-            "estado": Alumno.Estado.EGRESADO
+            "estado": tipo.para
             if CargaPadron.objects.exists()
             else Alumno.Estado.ACTIVO,
         },

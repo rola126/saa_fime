@@ -51,6 +51,7 @@ const PAGINA: PaginaDeAlumno = {
   solicitudes: [],
   debe: [],
   al_corriente: false,
+  estado_de_cuenta: false,
   cuotas: [],
   fichas: [],
   servicios: [],
@@ -192,8 +193,17 @@ describe('La página de los alumnos', () => {
     expect(screen.queryByRole('button', { name: 'Pedirlo' })).toBeNull()
   })
 
+  it('abre su estado de cuenta, si se llevan los pagos aquí', async () => {
+    abrir([{ ...PAGINA, estado_de_cuenta: true }])
+    expect(await screen.findByRole('link', { name: 'Abrir mi estado de cuenta' })).toHaveAttribute(
+      'href',
+      '/api/portal/cuenta/',
+    )
+  })
+
   it('si ya se revisó y no debe, se lo dice', async () => {
     abrir([{ ...PAGINA, al_corriente: true }])
+    expect(screen.queryByRole('link', { name: 'Abrir mi estado de cuenta' })).toBeNull()
     expect(await screen.findByText('Vas al corriente: no debes nada.')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Lo que debes' })).toBeNull()
   })

@@ -18,11 +18,11 @@ from constancias import empleados
 from constancias.gestion import busca_nombre
 from constancias.models import Alumno, permisos_de
 from constancias.padron import TAMANO_MAXIMO
-from constancias.periodos import texto_de
+from constancias.pdf import texto_de
 from constancias.permissions import EsAdministrador
 from constancias.reportes import _agregar, _encabezado
 
-from . import adeudos
+from . import adeudos, estado_de_cuenta
 from .models import Adeudo, Concepto
 from .serializers import (
     AdeudoSerializer,
@@ -148,6 +148,11 @@ class CuentaViewSet(
         )
         datos = {"id": ficha.pk, "referencia": ficha.referencia}
         return Response(datos, status=status.HTTP_201_CREATED)
+
+    @action(detail=True)
+    def pdf(self, request, matricula=None):
+        """Su estado de cuenta: lo que debe y lo que ha pagado."""
+        return estado_de_cuenta.en_pdf(self.get_object())
 
     @action(detail=True, methods=["post", "delete"])
     def revisado(self, request, matricula=None):

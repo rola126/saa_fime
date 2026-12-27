@@ -38,12 +38,6 @@ def anterior(semestre: str) -> str:
     return f"{anio}-1" if mitad == 2 else f"{anio - 1}-2"  # noqa: PLR2004
 
 
-def texto_de(semestre: str) -> str:
-    """Como se lee: «Enero – junio 2027»."""
-    anio, mitad = semestre.split("-")
-    return f"{'Enero – junio' if mitad == '1' else 'Agosto – diciembre'} {anio}"
-
-
 def leer_semestre(celda) -> str:
     """El de una celda de Excel: «2026-2» o «Agosto – diciembre 2026»; vacío si no es.
 

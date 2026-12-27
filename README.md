@@ -240,10 +240,10 @@ hecho en `/admin/` (prefijos). Para casi todos los casos conviene `vaciar_docume
   **activo mientras haya alumnos en curso**; cuando ya no tenga, se marca **inactivo** en
   `/admin/` → Planes de estudios (casilla «Activo» o la acción «Marcar como inactivos»). Un plan inactivo
   deja de ofrecerse, pero los documentos ya emitidos no cambian. **Excepción:** los tipos de documento con
-  la opción «Acepta planes inactivos» (la Constancia de Terminación la trae activada, para egresados de
+  la opción «Acepta egresados» o «Para quien causó baja» (que pudieron estar en
   planes ya cerrados) sí permiten elegir carreras y planes inactivos, que se muestran marcados como
   «(inactivo)». Se configura por tipo en `/admin/` → Tipos de documento.
-- **Tipos de documento**: cada uno tiene su texto y sus **campos propios** (texto, párrafo, fecha, mes y año, número,
+- **Tipos de documento**: cada uno tiene su texto y sus **campos propios** (texto, párrafo, fecha, mes y año, ciclo escolar, número,
   promedio, año, lista de opciones, semestre, periodo escolar, periodo vacacional), con clave, etiqueta y si es obligatorio. Las
   constancias tienen el mismo diseño. Constancia de Estudios: «Dirigida a» opcional (por defecto «A quien
   corresponda»), periodo, semestre, regular/irregular y periodo vacacional. El vacacional lo registra y **valida** el
@@ -415,10 +415,10 @@ El administrador ve en el menú, además, **Personas** y **Configuración**. Tod
   El **Oficio de Comisión** funciona igual: comisión, lugar y fechas (pueden ser futuras); hora,
   apoyos y copias («c.c.p.», debajo de la firma) son opcionales.
 - **Carreras y planes**: alta de carreras y planes; interruptores para activar o apagar una carrera o un
-  plan (ya no se ofrece al emitir, salvo en los tipos que aceptan egresados); duración del plan. La clave de
+  plan (ya no se ofrece al emitir, salvo en los tipos para egresados o bajas); duración del plan. La clave de
   un plan no cambia; renombrar una carrera actualiza a los alumnos ya registrados.
-- **Tipos de documento**: interruptores de «Disponible para emitir», «Lleva control de pago» y «Acepta
-  egresados» (no deja quitar el pago si hay documentos de ese tipo sin pagar); «Configurar» abre el nombre,
+- **Tipos de documento**: interruptores de «Disponible para emitir», «Lleva control de pago», «Acepta
+  egresados», «Para quien causó baja» y «Solo si no debe nada» (no deja quitar el pago si hay documentos de ese tipo sin pagar); «Configurar» abre el nombre,
   el prefijo del folio, quién firma y el formato de la hoja. **«Texto y campos»** abre el editor del
   documento:
   - **Texto de la hoja** con las variables como botones (tocar una la escribe donde está el cursor),
@@ -527,6 +527,8 @@ a quien repite o lleva más semestres que su plan también le toca, una vez por 
    Si acepta **parcialidades**, al hacer la ficha se escribe cuánto se paga hoy. Como en Dolibarr, cada pago se registra aparte (su
    ficha, su recibo y su conciliación) y se descuenta hasta cubrir lo que debe; en la cuenta se ve cuánto lleva pagado, qué días y
    cuánto le falta. Va una ficha a la vez. Si depositó otra cantidad, se le descuenta lo que de verdad pagó.
+   El **estado de cuenta** de cada quien, en PDF, dice lo que debe y lo que ha pagado: se abre desde su cuenta, y el alumno desde su
+   página. Es informativo y sale con lo de ese día; para algo oficial está la constancia de no adeudo.
 5. Lo que no debía se le **quita** (ya no es alumno, pidió su baja o se cargó por error). Lo que sí debe pero se le perdona se
    **condona**, y eso solo lo hace el administrador. Nada se borra: queda quién fue y por qué. Lo pagado o en revisión no se toca.
 
@@ -599,7 +601,7 @@ sesión no abre ninguna pantalla interna, ni la del personal abre la suya.
    antes dejan de servir (el sistema lo avisa). Quien tenga el papelito entra a esa cuenta: se entregan en mano, y si se guardó el
    archivo, se borra después de imprimir.
    **La cuenta se conserva** aunque egrese o cause baja: entra con la misma contraseña y ve lo que ya tenía (sus documentos, sus
-   pagos y lo que quedó a deber), pero en adelante se le ofrece y se le cobra como exalumno. De baja no puede pedir documentos.
+   pagos y lo que quedó a deber), pero en adelante se le ofrece y se le cobra como exalumno. De baja solo puede pedir la constancia de estudios parciales.
 3. **Pide.** Solo se le ofrecen los documentos que le corresponden según el padrón, y solo se le pregunta lo que el sistema
    no sabe. No puede pedir dos veces el mismo mientras no se lo hayan hecho.
 4. **La secretaria lo hace**, como siempre: su solicitud abre «Nuevo documento» ya lleno, comprueba lo que escribió el
@@ -608,7 +610,7 @@ sesión no abre ninguna pantalla interna, ni la del personal abre la suya.
 5. **Paga y descarga.** Su ficha sale en su página: valida que esté bien, paga y avisa como siempre. Al validarse el pago, lo
    descarga ahí mismo. También ve los demás pagos que la Facultad le haya cargado.
 6. **Lo que debe** (cuotas, exámenes…) sale hasta arriba: elige qué va a pagar y se hace su ficha. Si ya se revisó y no debe nada,
-   se lo dice.
+   se lo dice. Ahí mismo abre su **estado de cuenta** en PDF.
 
 **Para una beca** no se pide ni se paga aquí: su página, su ficha y el enlace de su pago le dicen que acuda con su secretaria
 para solicitarla como tal y lleve la convocatoria. Ella la registra como «Beca» en Trámites; si el documento ya tenía ficha,
@@ -619,7 +621,8 @@ primero lo quita de ahí.
 | Quién | Qué ve | Dónde se elige |
 |---|---|---|
 | Alumno | Los documentos que puede pedir | Trámites → Tipos de documento: «Se pide en línea» |
-| Exalumno, con su cuenta | Los documentos de egresados | Lo mismo, en los que tienen «Acepta egresados» |
+| Egresado, con su cuenta | Los documentos de egresados | Lo mismo, en los que tienen «Acepta egresados» |
+| Quien causó baja, con su cuenta | La de estudios parciales | Lo mismo, en los que tienen «Para quien causó baja» |
 | Alumno, exalumno o externo | Los servicios que se le cobran, con su precio | Pagos → Conceptos y precios: a quién se le cobra y «Se ve en la página de alumnos y externos» |
 
 Los externos y los exalumnos sin cuenta ven sus servicios en `/servicios`; los documentos, como una constancia, nunca salen ahí.
@@ -725,12 +728,27 @@ estatus, grado…; el sistema busca solo el renglón de encabezados). **Cada vez
   estatus sí se actualizan. «Se reactivarán: N de M» avisa cuántos se marcaron antes de cargar.
 
 **Quién puede recibir qué.** Con un padrón cargado, a los alumnos **activos** se les emite cualquier
-documento **menos** los que tienen «Acepta egresados» (de fábrica, la Constancia de Terminación): esos
-**solo se emiten a egresados** y un activo no los recibe hasta que el administrador lo marque como egresado
-(Administración → Alumnos). Una **matrícula que no existe** se presume egresada: puede recibir la terminación
-y queda registrada como egresada (nunca como activa), pero no Estudios, Promedio ni Justificante. Solo el
-administrador da de alta alumnos activos, al cargar el padrón. A las **bajas** y a quien sigue **por clasificar**
-no se les emite nada (a los por clasificar el mensaje pide al administrador que los clasifique). **Mientras no
+documento **menos** los que son para quien ya no es alumno:
+
+| Quién | Qué se le emite | Interruptor |
+|---|---|---|
+| Egresado | Constancia de Terminación y **de No Adeudo** | «Acepta egresados» |
+| Baja | **Constancia de Estudios Parciales**: hasta qué semestre cursó y en qué ciclo fue su última inscripción | «Para quien causó baja» |
+
+Un activo no los recibe hasta que el administrador lo marque como egresado o baja
+(Administración → Alumnos). Una **matrícula que no existe** puede recibirlos, y queda registrada como egresada
+o baja según el documento (nunca como activa), pero no Estudios, Promedio ni Justificante. Solo el
+administrador da de alta alumnos activos, al cargar el padrón. A quien sigue **por clasificar**
+no se le emite nada (el mensaje pide al administrador que lo clasifique).
+
+El padrón no dice en qué ciclo fue la última inscripción de quien se dio de baja: la elige quien hace la constancia, y si el
+alumno la pide en línea, la escribe él y la secretaria la comprueba.
+
+**La de no adeudo** solo sale si no debe nada (tampoco lo que ya avisó que pagó y falta validar) y si ya se
+revisó lo que debía de ciclos anteriores. A un egresado de hace años nadie se lo había revisado: quien la hace marca «Ya
+revisé: no debe nada de ciclos anteriores», con el permiso de cargar adeudos, y en su cuenta queda quién lo revisó. Necesita
+el módulo de Pagos encendido. Las dos llevan pago y nacen apagadas: el administrador revisa su texto, las enciende y pone su
+precio en Pagos → Conceptos y precios, para exalumnos. **Mientras no
 se haya cargado ningún padrón no cambia nada**: se emite como siempre (y quien se da de alta al emitir nace
 activo). Al teclear la matrícula, el formulario avisa en verde o rojo antes de generar.
 
@@ -771,6 +789,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/pagos/fichas/varios/` | **Quien valida pagos**: hasta 50 `pagos` (`ficha`, `clave`, `fecha`), por el monto exacto de cada ficha. Devuelve las `validadas` y, por ficha, los `errores` |
 | `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra, y `para` quién; crear y cambiar, `pone_precios` |
 | `GET /api/pagos/cuentas/`, `GET …/{matricula}/`, `GET …/excel/`, `GET …/cuotas/` | Lo que debe cada alumno: `estado` (`deben`, `al_corriente`, `sin_revisar`), `cobro` (ciclo y concepto: quién falta de ese), `q` y `page`; su cuenta completa; la lista en Excel; y el histórico de cuotas en Excel |
+| `GET /api/pagos/cuentas/{matricula}/pdf/` | Su estado de cuenta en PDF |
 | `POST /api/pagos/cuentas/{matricula}/ficha/` | La ficha de lo que va a pagar (`adeudos` y, de lo que acepta parcialidades, `montos`: cuánto de cada uno) |
 | `POST/DELETE /api/pagos/cuentas/{matricula}/revisado/`, `POST …/revisar-a-todos/` | **Quien carga adeudos**: ya está cargado lo que debía de antes, uno o todos los activos |
 | `POST /api/pagos/adeudos/`, `POST …/{id}/cancelar/` | **Quien carga adeudos**: `matricula`, `concepto`, `semestre` (`2027-1`), `detalle` y `monto` opcional; quitarlo, con su `motivo` (uno de tres) |
@@ -791,7 +810,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/portal/` | **Del alumno**, con su cookie y no con el token: sus `solicitudes`, sus `fichas` y los `tipos` que puede pedir. Sin entrar, solo si puede recibir su código por `correo` |
 | `GET /api/portal/servicios/` | **Pública**: los servicios que se anuncian a externos y a exalumnos, con su precio, y la dirección de la Facultad |
 | `POST /api/portal/codigo/`, `…/contrasena/`, `…/entrar/`, `…/salir/` | **Del alumno**: `matricula` y, según el paso, `codigo` y `contrasena`. Pedir el código contesta siempre lo mismo |
-| `POST /api/portal/ficha/` | **Del alumno**: su ficha para pagar lo que debe (`adeudos`) |
+| `POST /api/portal/ficha/`, `GET /api/portal/cuenta/` | **Del alumno**: su ficha para pagar lo que debe (`adeudos`), y su estado de cuenta en PDF |
 | `POST /api/portal/pedir/`, `GET /api/portal/documentos/{codigo}/` | **Del alumno**: pedir un documento (`tipo`, `campos`) y descargar el suyo ya liberado |
 | `GET /api/solicitudes/`, `…/{id}/`, `…/{id}/captura/` | Lo que piden los alumnos (`estado=atendidas` para lo ya atendido, `q`, `page`) y sus datos para «Nuevo documento» |
 | `POST /api/solicitudes/{id}/emitir/`, `…/rechazar/` | Hacer el documento, con lo mismo que `POST /api/documentos/`, o rechazarla con `motivo` |
@@ -841,7 +860,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/gestion/alumnos/padron-vista-previa/` | **Solo admin**: sube el archivo (`multipart`, campo `archivo`) y devuelve qué cambiaría; no guarda nada. 400 `{"archivo": [...]}` si no sirve |
 | `POST /api/gestion/alumnos/padron-importar/` | **Solo admin**: `archivo`, `al_irse` (`despues`, `semestre`, `egresados`, `bajas`), `confirmar_bajas` y `reactivar` (matrículas de inactivos que reaparecen y que sí vuelven a activo; el campo se repite, por omisión ninguna). La vista previa devuelve `reaparecidos` (todos, con su estado) para elegir. 201 con el registro de la carga; 409 con `requiere_confirmar_bajas` si desactivaría a demasiados |
 | `GET /api/padron/` | Si ya hay un padrón cargado y de qué ciclo (`cargado`, `ciclo`, `fecha`) |
-| `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración; el alumno con su `estado`, `semestre`, `situacion` y `recientes`: sus documentos vigentes de los últimos 30 días, para avisar antes de repetir uno; nunca el correo) |
+| `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración; el alumno con su `estado`, `semestre`, `situacion` y `recientes`: sus documentos vigentes de los últimos 30 días, para avisar antes de repetir uno; lo que `debe` y si su `cuenta_revisada` ya está; nunca el correo) |
 | `GET /salud/` | **Pública**: estado de la aplicación y la base de datos (la usa Docker) |
 | `GET /api/verificar/{código}/` | **Pública**: si el código corresponde a un documento emitido y vigente, con los datos de la hoja (nunca el archivo PDF) |
 

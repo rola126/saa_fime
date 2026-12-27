@@ -20,7 +20,8 @@ from constancias.models import (
     PlanEstudios,
     TipoDocumento,
 )
-from constancias.periodos import semestre_de, texto_de
+from constancias.pdf import texto_de
+from constancias.periodos import semestre_de
 from constancias.tests.test_seguridad import HASH_RAPIDO
 from pagos.models import Adeudo, Concepto, CuentaRevisada, Ficha
 from solicitudes import acceso
@@ -574,6 +575,56 @@ class PedirTest(Base):
         self.assertEqual(ofrecidos(), [egresados.pk])
         Alumno.objects.filter(pk=self.ana.pk).update(estado="baja")
         self.assertEqual(ofrecidos(), [])
+
+    def test_la_de_no_adeudo_se_ofrece_a_egresados_y_la_parcial_a_bajas(self):
+        CargaPadron.objects.create(usuario=self.admin)
+        no_adeudo = TipoDocumento.objects.create(
+            nombre="No adeudo", en_linea=True, sin_adeudos=True,
+            acepta_planes_inactivos=True,
+        )  # fmt: skip
+        parcial = TipoDocumento.objects.create(
+            nombre="Parcial", en_linea=True, para_bajas=True
+        )
+        for clave, tipo in (("semestre", T.SEMESTRE), ("ultima", T.CICLO)):
+            CampoTipo.objects.create(
+                tipo_documento=parcial, clave=clave, etiqueta=clave, tipo=tipo
+            )
+        ana = self.dentro()
+
+        def ofrecidos(estado):
+            Alumno.objects.filter(pk=self.ana.pk).update(estado=estado)
+            return [t["id"] for t in ana.get(PORTAL).data["tipos"]]
+
+        self.assertEqual(ofrecidos("activo"), [self.tipo.pk])
+        self.assertEqual(ofrecidos("baja"), [parcial.pk])
+        # el semestre lo sabe el padrón; solo dice cuándo se inscribió por última vez
+        campos = {"ultima": "2026-1"}
+        r = self.mandar(ana, "pedir", tipo=parcial.pk, campos=campos)
+        self.assertEqual(r.status_code, 200, r.data)
+
+        self.assertEqual(ofrecidos("egresado"), [no_adeudo.pk])
+        quinta = Concepto.objects.create(clave=1, nombre="Quinta", precio=900)
+        debe = Adeudo.objects.create(
+            alumno=self.ana, concepto=quinta, semestre="2026-1", monto=900
+        )
+        r = self.mandar(ana, "pedir", tipo=no_adeudo.pk)
+        self.assertEqual((r.status_code, list(r.data)), (400, ["tipo"]))
+        self.assertIn("Debes Quinta, enero – junio 2026", str(r.data))
+        debe.delete()
+        r = self.mandar(ana, "pedir", tipo=no_adeudo.pk)
+        self.assertEqual(r.status_code, 200, r.data)
+
+    def test_descarga_su_estado_de_cuenta(self):
+        ruta = f"{PORTAL}cuenta/"
+        self.assertEqual(self.navegador().get(ruta).status_code, 401)
+        ana = self.dentro()
+        self.assertEqual(ana.get(ruta).status_code, 404)  # Pagos está apagado
+        self.assertFalse(ana.get(PORTAL).data["estado_de_cuenta"])
+        self.encender("pagos")
+        self.assertTrue(ana.get(PORTAL).data["estado_de_cuenta"])
+        r = ana.get(ruta)
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "application/pdf"))
+        self.assertIn("25059812", r["Content-Disposition"])
 
     def test_cada_perfil_ve_solo_sus_servicios(self):
         for clave, (nombre, cambios) in enumerate(

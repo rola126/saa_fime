@@ -24,6 +24,8 @@ import { avisoDelPadron, desdePadron } from '../utils/padron'
 
 const ALUMNO_VACIO: Alumno = { matricula: '', nombre: '', carrera: '', plan: '' }
 const PAGO_VACIO: DatosPago = { estado_pago: 'pendiente', recibo: '', observaciones: '' }
+// Quien ya no es alumno (egresado o baja) pudo estar en una carrera o plan ya cerrado.
+const aceptaCerrados = (tipo?: TipoDocumento) => (tipo?.para ?? 'activo') !== 'activo'
 const hoy = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD en hora local
 
 export default function Emitir() {
@@ -57,6 +59,7 @@ function Formulario({ de, solicitud }: FormularioProps) {
   const [pago, setPago] = useState(PAGO_VACIO)
   const [errores, setErrores] = useState<Record<string, string>>({})
   const [enviando, setEnviando] = useState(false)
+  const [revisada, setRevisada] = useState(false)
   // Lo que se revisa en la hoja es exactamente lo que después se genera.
   const [hoja, setHoja] = useState<{ url: string; cuerpo: object } | null>(null)
   const titulo = useRef<HTMLHeadingElement>(null)
@@ -99,7 +102,7 @@ function Formulario({ de, solicitud }: FormularioProps) {
     }
     if (anterior.alumno) {
       const { carrera, plan } = anterior.alumno
-      const acepta = mismo?.acepta_planes_inactivos ?? false
+      const acepta = aceptaCerrados(mismo)
       setAlumno({ ...anterior.alumno, ...normalizarSeleccion(catalogo, carrera, plan, acepta) })
       void buscarAlumno(anterior.alumno.matricula)
     }
@@ -137,12 +140,16 @@ function Formulario({ de, solicitud }: FormularioProps) {
   const fijos = registrado && tipo ? desdePadron(tipo.campos, registrado) : {}
   // Los documentos siempre gratis (p. ej. el justificante de faltas) no llevan recuadro de pago.
   const llevaPago = tipo?.lleva_pago ?? true
-  // Algunos documentos (p. ej. terminación) aceptan carreras y planes ya cerrados.
-  const aceptaInactivos = tipo?.acepta_planes_inactivos ?? false
+  const aceptaInactivos = aceptaCerrados(tipo)
   const carrera = carreras.find((c) => c.nombre === datosAlumno.carrera)
   const planes = planesVisibles(carrera, aceptaInactivos || planFijo)
   const duracion = planes.find((p) => p.clave === datosAlumno.plan)?.duracion_semestres
-  const aviso = avisoDelPadron(padron, consulta, tipo ? tipo.acepta_planes_inactivos : null)
+  const aviso = avisoDelPadron(padron, consulta, tipo?.para ?? null)
+  // Para decir que no debe nada, primero alguien revisa lo que debía de antes.
+  const debe = registrado?.debe ?? []
+  const faltaRevisar =
+    tipo?.sin_adeudos === true && consulta !== null && !registrado?.cuenta_revisada
+  const puedeRevisar = perfil?.es_admin || perfil?.permisos?.carga_adeudos === true
 
   // Avisa sin impedirlo: a veces sí necesita otro.
   const repetido = paraEmpleado ? null : registrado?.recientes.find((d) => d.tipo === tipo?.id)
@@ -169,7 +176,7 @@ function Formulario({ de, solicitud }: FormularioProps) {
     const nuevo = tipos.find((t) => String(t.id) === id)
     setCampos(valoresIniciales(nuevo?.campos ?? []))
     // La lista de carreras/planes cambia según el documento: se revisa la selección.
-    aplicarSeleccion(alumno.carrera, alumno.plan, nuevo?.acepta_planes_inactivos ?? false)
+    aplicarSeleccion(alumno.carrera, alumno.plan, aceptaCerrados(nuevo))
   }
 
   /** Trae lo que ya se sabe de la matrícula: nombre, carrera, plan y el padrón. */
@@ -203,6 +210,7 @@ function Formulario({ de, solicitud }: FormularioProps) {
       tipo: Number(tipoId),
       campos: paraEmpleado ? campos : { ...campos, ...fijos },
       ...(foto && !paraEmpleado ? { foto } : {}),
+      ...(faltaRevisar && revisada ? { cuenta_revisada: true } : {}),
       // Solo el administrador puede cambiar la fecha de expedición, y solo se envía si
       // la cambió: si no, el servidor usa su propio «hoy» (evita choques de zona horaria).
       ...(perfil?.es_admin && fecha !== hoy() ? { fecha } : {}),
@@ -346,6 +354,7 @@ function Formulario({ de, solicitud }: FormularioProps) {
                 onChange={(e) => {
                   setAlumno({ ...alumno, matricula: e.target.value })
                   buscada.current = ''
+                  setRevisada(false)
                   setConsulta(null) // otra matrícula: lo que se sabía ya no vale
                 }}
                 onBlur={() => void buscarAlumno()}
@@ -360,17 +369,38 @@ function Formulario({ de, solicitud }: FormularioProps) {
               </p>
             )}
             {avisoRepetido}
-            {registrado && registrado.cuotas.length > 0 && (
-              <p className="aviso-padron alerta" role="status">
-                Debe {registrado.cuotas.join('; ')}. Hasta que lo pague no se le puede hacer ningún
-                documento.{' '}
-                {perfil?.modulos.includes('pagos') && (
-                  <Link to={`/adeudos/${encodeURIComponent(registrado.matricula)}`}>
-                    Hacerle su ficha
-                  </Link>
-                )}
-              </p>
-            )}
+            {registrado &&
+              (registrado.cuotas.length > 0 || (tipo?.sin_adeudos && debe.length > 0)) && (
+                <p className="aviso-padron alerta" role="status">
+                  Debe {(tipo?.sin_adeudos ? debe : registrado.cuotas).join('; ')}. Hasta que lo
+                  pague no se le puede hacer {registrado.cuotas.length > 0 ? 'ningún' : 'este'}{' '}
+                  documento.{' '}
+                  {perfil?.modulos.includes('pagos') && (
+                    <Link to={`/adeudos/${encodeURIComponent(registrado.matricula)}`}>
+                      Hacerle su ficha
+                    </Link>
+                  )}
+                </p>
+              )}
+            {faltaRevisar &&
+              debe.length === 0 &&
+              (puedeRevisar ? (
+                <label className="casilla-linea">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={revisada}
+                    onChange={(e) => setRevisada(e.target.checked)}
+                  />
+                  Ya revisé: no debe nada de ciclos anteriores
+                </label>
+              ) : (
+                <p className="aviso-padron alerta" role="status">
+                  Falta revisar si debía de ciclos anteriores. Lo revisa quien tiene permiso de
+                  cargar adeudos.
+                </p>
+              ))}
+            {errores.cuenta_revisada && <span className="error">{errores.cuenta_revisada}</span>}
             {registrado && (
               <p className="ayuda">
                 Lo que ya está registrado no se cambia aquí; si algo está mal, lo corrige el

@@ -173,6 +173,17 @@ class TipoDocumento(models.Model):
         help_text="Permite emitir a alumnos de carreras o planes inactivos "
         "(p. ej. la constancia de terminación para egresados).",
     )
+    para_bajas = models.BooleanField(
+        "para quien causó baja",
+        default=False,
+        help_text="La constancia de estudios parciales: solo a quien no terminó.",
+    )
+    sin_adeudos = models.BooleanField(
+        "solo si no debe nada",
+        default=False,
+        help_text="No se emite a quien deba algo, ni sin revisar lo que debía de "
+        "antes (p. ej. la constancia de no adeudo).",
+    )
     # Se emite a un empleado (por expediente) en lugar de a un alumno.
     para_empleados = models.BooleanField(default=False, editable=False)
     # Los alumnos lo pueden pedir en su página (módulo de solicitudes).
@@ -230,6 +241,14 @@ class TipoDocumento(models.Model):
         return f"{self.numero:02d}"
 
     @property
+    def para(self) -> str:
+        """A quién se le emite, por su estado en el padrón: a un solo grupo."""
+        if self.para_bajas:
+            return Alumno.Estado.BAJA
+        egresados = self.acepta_planes_inactivos
+        return Alumno.Estado.EGRESADO if egresados else Alumno.Estado.ACTIVO
+
+    @property
     def firmante(self) -> tuple[str, str]:
         """(nombre, cargo) que cierra el documento: el del tipo o el del Director."""
         puesto = self.puesto_firmante or Puesto.objects.filter(es_director=True).first()
@@ -248,6 +267,7 @@ class CampoTipo(models.Model):
         PARRAFO = "parrafo", "Párrafo"
         FECHA = "fecha", "Fecha"
         MES_ANIO = "mes_anio", "Mes y año"
+        CICLO = "ciclo", "Ciclo escolar (enero – junio o agosto – diciembre)"
         NUMERO = "numero", "Número"
         PROMEDIO = "promedio", "Promedio (de 0 a 100, hasta 2 decimales)"
         ANIO = "anio", "Año (4 dígitos)"

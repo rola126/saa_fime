@@ -1,11 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Link, MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Emitir from '../pages/Emitir'
 
-vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ perfil: { username: 'sec1', es_admin: false } }),
-}))
+const sesion = vi.hoisted(() => ({ perfil: { username: 'sec1', es_admin: false, modulos: [] } }))
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => sesion }))
 
 const tipos = [
   { id: 1, clave: '01', nombre: 'Constancia de Estudios', lleva_pago: true, campos: [] },
@@ -200,7 +199,9 @@ describe('Emitir lo que pidió un alumno en su página', () => {
       if (url.includes('/tipos/')) return Promise.resolve(json(tipos))
       if (url.includes('/carreras/')) return Promise.resolve(json(carreras))
       if (url === '/api/solicitudes/9/captura/') return Promise.resolve(json(captura))
-      return Promise.resolve(json({ ...alumno, recientes: [], cuotas: [], codigo: 'ABCD' }))
+      return Promise.resolve(
+        json({ ...alumno, recientes: [], cuotas: [], debe: [], codigo: 'ABCD' }),
+      )
     })
     render(
       <MemoryRouter initialEntries={['/emitir?solicitud=9']}>
@@ -292,6 +293,7 @@ describe('Emitir: aviso de documento repetido', () => {
             situacion: '',
             recientes: [{ tipo: 3, fecha: '2026-12-20T18:00:00Z', emitido_por: 'sofia' }],
             cuotas: [],
+            debe: [],
           }),
         )
       return Promise.resolve(json({}))
@@ -313,5 +315,66 @@ describe('Emitir: aviso de documento repetido', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Revisar la hoja' }))
     expect(await screen.findByRole('button', { name: 'Generar documento' })).toBeEnabled()
     expect(screen.getByText(aviso)).toBeInTheDocument()
+  })
+})
+
+describe('Emitir: la constancia de no adeudo', () => {
+  const elegir = async (alumno: object, permisos = {}) => {
+    Object.assign(sesion.perfil, { permisos })
+    const deNoAdeudo = { ...tipos[1], para: 'egresado', sin_adeudos: true }
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation((entrada) => {
+      const url = String(entrada)
+      if (url.includes('/tipos/')) return Promise.resolve(json([deNoAdeudo]))
+      if (url.includes('/carreras/')) return Promise.resolve(json(carreras))
+      if (url.includes('/alumnos/')) return Promise.resolve(json(alumno))
+      return Promise.resolve(json({}))
+    })
+    await abrirFormulario()
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Matrícula'), { target: { value: '1234567' } })
+    fireEvent.blur(screen.getByLabelText('Matrícula'))
+    await screen.findByDisplayValue('JUAN PEREZ')
+    return fetch
+  }
+  const JUAN = {
+    matricula: '1234567',
+    nombre: 'JUAN PEREZ',
+    carrera: 'Ingeniería Mecánica Eléctrica',
+    plan: '966',
+    estado: 'egresado',
+    recientes: [],
+    cuotas: [],
+    debe: [],
+    cuenta_revisada: false,
+  }
+  const REVISE = 'Ya revisé: no debe nada de ciclos anteriores'
+
+  it('si debe algo lo dice, aunque todavía no se venza', async () => {
+    await elegir({ ...JUAN, debe: ['Quinta, enero – junio 2026'] }, { carga_adeudos: true })
+    expect(
+      screen.getByText(/^Debe Quinta, enero – junio 2026\. Hasta que lo pague/),
+    ).toHaveTextContent('no se le puede hacer este documento')
+    expect(screen.queryByLabelText(REVISE)).toBeNull()
+  })
+
+  it('quien carga adeudos dice ahí mismo que ya revisó lo de antes', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    const fetch = await elegir(JUAN, { carga_adeudos: true })
+    expect(screen.getByLabelText(REVISE)).toBeRequired()
+    fireEvent.click(screen.getByLabelText(REVISE))
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar la hoja' }))
+    await screen.findByRole('button', { name: 'Generar documento' })
+    const cuerpo = JSON.parse(fetch.mock.lastCall?.[1]?.body as string)
+    expect(cuerpo.cuenta_revisada).toBe(true)
+  })
+
+  it('sin ese permiso dice quién lo revisa; ya revisada, no pregunta', async () => {
+    await elegir(JUAN)
+    expect(screen.getByText(/^Falta revisar si debía/)).toBeInTheDocument()
+    expect(screen.queryByLabelText(REVISE)).toBeNull()
+    cleanup()
+    await elegir({ ...JUAN, cuenta_revisada: true })
+    expect(screen.queryByText(/^Falta revisar si debía/)).toBeNull()
   })
 })

@@ -587,6 +587,17 @@ class TiposTest(GestionBase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(self.emitir(estado_pago="pendiente").status_code, 201)
 
+    def test_es_para_egresados_o_para_bajas_no_para_los_dos(self):
+        ruta = f"/tipos/{self.tipo.pk}/"
+        r = self.api("patch", ruta, {"para_bajas": True})
+        self.assertEqual((r.status_code, r.data["para_bajas"]), (200, True))
+        r = self.api("patch", ruta, {"acepta_planes_inactivos": True})
+        self.assertEqual(
+            (r.status_code, list(r.data)), (400, ["acepta_planes_inactivos"])
+        )
+        r = self.api("patch", ruta, {"nombre": "Otro nombre"})  # lo demás sí cambia
+        self.assertEqual(r.status_code, 200)
+
     def test_acepta_planes_inactivos_y_formato(self):
         r = self.api(
             "patch",
