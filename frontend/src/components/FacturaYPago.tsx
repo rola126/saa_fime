@@ -6,7 +6,7 @@ import type { ErroresDeFormulario } from '../api/errores'
 import { reducirPapel } from '../api/foto'
 import { abrirArchivo, mensajeDePdf } from '../api/pdf'
 import { guardarArchivo } from '../api/reportes'
-import { MEDIO_PAGO } from '../api/types'
+import { MEDIO_PAGO, METODO_PAGO } from '../api/types'
 import type { FacturaDeCompra, MedioPago, OrdenDeCompra, PagoAProveedor } from '../api/types'
 import { comoCampo, conHora, soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
@@ -31,6 +31,7 @@ interface Props {
 type Haciendo =
   | { que: 'facturar' }
   | { que: 'pagar'; factura: FacturaDeCompra }
+  | { que: 'complementar'; pago: number }
   | { que: 'anular'; tipo: 'factura' | 'pago'; id: number }
 
 /** Lo que cobró el proveedor y lo que se le ha pagado, con sus papeles. */
@@ -47,11 +48,11 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
     setError('')
     abrirArchivo(`${ruta}${archivo}/`).catch((e) => setError(mensajeDePdf(e)))
   }
-  const bajarXml = (f: FacturaDeCompra) => {
+  const bajarXml = (de: string, nombre: string) => {
     setError('')
     api
-      .blob(`${ruta}facturas/${f.id}/xml/`)
-      .then((xml) => guardarArchivo(xml, `${f.folio}.xml`))
+      .blob(`${ruta}${de}/xml/`)
+      .then((xml) => guardarArchivo(xml, `${nombre}.xml`))
       .catch((e) => setError(primerMensaje(e)))
   }
   const anular = (tipo: 'factura' | 'pago', id: number) =>
@@ -93,6 +94,7 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
             <span className="sub">
               Del {soloDia(f.fecha)}. La guardó {f.guardada_por}, {conHora(f.guardada)}
             </span>
+            {f.metodo && <span className="sub">{METODO_PAGO[f.metodo]}</span>}
             {f.folio_fiscal && <span className="sub">Folio fiscal {f.folio_fiscal}</span>}
             {!f.anulado && Number(f.saldo) > 0 && <span>Faltan por pagar {pesos(f.saldo)}</span>}
             <div className="acciones">
@@ -105,7 +107,10 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
                 Ver la factura
               </button>
               {f.folio_fiscal && (
-                <button className="btn secundario" onClick={() => bajarXml(f)}>
+                <button
+                  className="btn secundario"
+                  onClick={() => bajarXml(`facturas/${f.id}`, f.folio)}
+                >
                   Bajar el XML
                 </button>
               )}
@@ -146,11 +151,43 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
                       : 'Sin conciliar: no se ha visto en el banco.'}
                   </p>
                 )}
+                {p.espera_complemento && (
+                  <p>
+                    <strong>Falta su complemento de pago.</strong> El proveedor lo manda al
+                    recibirlo.
+                  </p>
+                )}
                 {p.motivo && <p className="ayuda">Se pagó antes de que llegara: {p.motivo}</p>}
                 <div className="acciones">
                   <button className="btn pequeno secundario" onClick={() => ver(`pagos/${p.id}`)}>
                     Ver el comprobante
                   </button>
+                  {p.espera_complemento && paga && (
+                    <button
+                      className="btn pequeno"
+                      onClick={() => setHaciendo({ que: 'complementar', pago: p.id })}
+                    >
+                      Guardar el complemento
+                    </button>
+                  )}
+                  {p.complemento && (
+                    <>
+                      <button
+                        className="btn pequeno secundario"
+                        onClick={() => ver(`pagos/${p.id}/complemento`)}
+                      >
+                        Ver el complemento
+                      </button>
+                      <button
+                        className="btn pequeno secundario"
+                        onClick={() =>
+                          bajarXml(`pagos/${p.id}/complemento`, `complemento-${f.folio}`)
+                        }
+                      >
+                        Bajar su XML
+                      </button>
+                    </>
+                  )}
                   {paga && !p.anulado && !p.en_banco && (
                     <button
                       className="btn pequeno secundario"
@@ -160,6 +197,17 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
                     </button>
                   )}
                 </div>
+                {haciendo?.que === 'complementar' && haciendo.pago === p.id && (
+                  <FormXml
+                    titulo="Guardar el complemento de pago"
+                    ayuda="De ahí se sabe de qué factura es y cuánto se pagó."
+                    guardar={async (datos) => {
+                      await api.postForm(`${ruta}complementar/`, datos)
+                      listo('Quedó guardado el complemento de pago.')
+                    }}
+                    onVolver={volver}
+                  />
+                )}
                 {anular('pago', p.id)}
               </div>
             ))}
@@ -172,7 +220,9 @@ export default function FacturaYPago({ orden: o, paga, onCambio }: Props) {
         </p>
       )}
       {haciendo?.que === 'facturar' ? (
-        <FormFactura
+        <FormXml
+          titulo="Guardar la factura del proveedor"
+          ayuda="De ahí se toman el folio, la fecha, el total y si es de contado."
           guardar={async (datos) => {
             const { facturas } = await api.postForm<OrdenDeCompra>(`${ruta}facturar/`, datos)
             const { folio, total } = facturas[facturas.length - 1]
@@ -256,13 +306,15 @@ interface FormProps {
   onVolver: () => void
 }
 
+type FormXmlProps = Omit<FormProps, 'orden'> & { titulo: string; ayuda: string }
+
 /** Los datos salen del XML: no hay nada que copiar. */
-function FormFactura({ guardar, onVolver }: Omit<FormProps, 'orden'>) {
+function FormXml({ titulo, ayuda, guardar, onVolver }: FormXmlProps) {
   const [archivo, setArchivo] = useState<File>()
   const [xml, setXml] = useState<File>()
   return (
     <Marco
-      titulo="Guardar la factura del proveedor"
+      titulo={titulo}
       boton="Guardar"
       guardar={async () => {
         const formulario = await comoFormulario({}, archivo)
@@ -273,11 +325,7 @@ function FormFactura({ guardar, onVolver }: Omit<FormProps, 'orden'>) {
     >
       {(errores) => (
         <>
-          <Campo
-            etiqueta="El XML"
-            ayuda="De ahí se toman el folio, la fecha y el total."
-            error={errores.xml}
-          >
+          <Campo etiqueta="El XML" ayuda={ayuda} error={errores.xml}>
             <input
               type="file"
               accept=".xml,text/xml,application/xml"

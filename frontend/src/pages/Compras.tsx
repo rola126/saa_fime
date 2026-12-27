@@ -37,6 +37,7 @@ const FILTROS = [
   ['por_recibir', 'Por recibir'],
   ['sin_factura', 'Sin factura'],
   ['por_pagar', 'Por pagar'],
+  ['sin_complemento', 'Sin complemento'],
   ['pagada', 'Pagadas'],
   ['cancelada', 'Canceladas'],
   ['', 'Todas'],
@@ -71,7 +72,10 @@ const Situacion = ({ de: o }: { de: OrdenDeCompra }) => (
     )}
   </>
 )
-const terminada = (o: OrdenDeCompra) => o.recibida !== null && o.cuenta === 'pagada'
+const sinComplemento = (o: OrdenDeCompra) =>
+  o.facturas.some((f) => f.pagos.some((p) => p.espera_complemento))
+const terminada = (o: OrdenDeCompra) =>
+  o.recibida !== null && o.cuenta === 'pagada' && !sinComplemento(o)
 
 function pasosDe(o: OrdenDeCompra): Paso[] {
   const quien = (usuario: string | null, fecha: string) => (
@@ -169,6 +173,8 @@ function pasosDe(o: OrdenDeCompra): Paso[] {
       contacto: 'abierto',
       titulo: `Falta pagar ${pesos(Number(o.facturado) - Number(o.pagado))}`,
     })
+  if (sinComplemento(o))
+    pasos.push({ contacto: 'abierto', titulo: 'Falta el complemento de pago del proveedor' })
   return [...pasos, { contacto: terminada(o) ? 'cerrado' : 'apagado', titulo: 'Recibida y pagada' }]
 }
 

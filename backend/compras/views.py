@@ -20,6 +20,7 @@ from pagos.views import ConceptoViewSet, ConciliaPagos
 from . import conciliacion, services
 from .hoja import generar_orden
 from .models import (
+    Complemento,
     Egreso,
     Factura,
     Foto,
@@ -33,6 +34,7 @@ from .serializers import (
     AnularSerializer,
     AutorizarSerializer,
     CancelarSerializer,
+    ComplementarSerializer,
     CompradoSerializer,
     ConciliarSerializer,
     FacturarSerializer,
@@ -96,6 +98,14 @@ def _archivo(contenido: bytes, nombre: str) -> HttpResponse:
     tipo, extension = ("application/pdf", "pdf") if es_pdf else ("image/jpeg", "jpg")
     respuesta = HttpResponse(contenido, content_type=tipo)
     respuesta["Content-Disposition"] = f'inline; filename="{nombre}.{extension}"'
+    respuesta["Cache-Control"] = "private, no-store"
+    return respuesta
+
+
+def _xml(contenido, nombre: str) -> HttpResponse:
+    """Siempre se baja: abierto en el navegador, uno ajeno podría traer programas."""
+    respuesta = HttpResponse(bytes(contenido), content_type="application/xml")
+    respuesta["Content-Disposition"] = f'attachment; filename="{nombre}.xml"'
     respuesta["Cache-Control"] = "private, no-store"
     return respuesta
 
@@ -350,6 +360,18 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
         services.pagar(self.get_object(), request.user, **datos)
         return self._respuesta(pk)
 
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[PagaCompras],
+        parser_classes=[MultiPartParser],
+    )
+    def complementar(self, request, pk=None):
+        """Guarda el complemento de pago que mandó el proveedor."""
+        datos = self._entrada(ComplementarSerializer)
+        services.complementar(self.get_object(), request.user, **datos)
+        return self._respuesta(pk)
+
     @action(detail=True, methods=["post"], permission_classes=[PagaCompras])
     def anular_factura(self, request, pk=None):
         """La factura no iba ahí; queda anulada con su motivo."""
@@ -381,18 +403,30 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, _AccionesDe
         """El XML de una factura."""
         con_xml = Factura.objects.exclude(xml=None)
         encontrada = get_object_or_404(con_xml, pk=factura, orden=pk)
-        respuesta = HttpResponse(bytes(encontrada.xml), content_type="application/xml")
-        # Siempre se baja: abierto en el navegador, uno ajeno podría traer programas.
-        nombre = f"factura-{factura}.xml"
-        respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
-        respuesta["Cache-Control"] = "private, no-store"
-        return respuesta
+        return _xml(encontrada.xml, f"factura-{factura}")
 
     @action(detail=True, methods=["get"], url_path=r"pagos/(?P<pago>\d+)")
     def comprobante(self, request, pk=None, pago=None):
         """El comprobante de un pago."""
         encontrado = get_object_or_404(Egreso, pk=pago, factura__orden=pk)
         return _archivo(bytes(encontrado.archivo), f"pago-{pago}")
+
+    def _complemento(self, orden, pago) -> Complemento:
+        pagos = Egreso.objects.filter(pk=pago, factura__orden=orden)
+        return get_object_or_404(Complemento, pagos__in=pagos)
+
+    @action(detail=True, methods=["get"], url_path=r"pagos/(?P<pago>\d+)/complemento")
+    def complemento(self, request, pk=None, pago=None):
+        """El complemento de ese pago."""
+        archivo = self._complemento(pk, pago).archivo
+        return _archivo(bytes(archivo), f"complemento-{pago}")
+
+    @action(
+        detail=True, methods=["get"], url_path=r"pagos/(?P<pago>\d+)/complemento/xml"
+    )
+    def complemento_xml(self, request, pk=None, pago=None):
+        """Su XML."""
+        return _xml(self._complemento(pk, pago).xml, f"complemento-{pago}")
 
 
 class SalidaViewSet(mixins.ListModelMixin, _AccionesDeCompra):

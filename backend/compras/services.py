@@ -13,10 +13,10 @@ from rest_framework.serializers import ValidationError
 from constancias.models import permisos_de
 from pagos.models import Concepto, Tercero
 
-from . import conciliacion
-from .cfdi import Cfdi
+from . import cfdi, conciliacion
 from .models import (
     HOLGURA,
+    Complemento,
     Egreso,
     Factura,
     Foto,
@@ -266,7 +266,7 @@ def cancelar(orden: Orden, usuario, motivo: str) -> None:
 
 
 @transaction.atomic
-def facturar(orden: Orden, usuario, *, xml: Cfdi, archivo: bytes) -> None:
+def facturar(orden: Orden, usuario, *, xml: cfdi.Cfdi, archivo: bytes) -> None:
     """Guarda la factura del proveedor. Lo que pase de lo autorizado, lo autoriza."""
     orden = _apartar(orden, *YA_AUTORIZADA)
     # Apartado: la misma factura no se paga dos veces, ni con otra orden.
@@ -300,6 +300,7 @@ def facturar(orden: Orden, usuario, *, xml: Cfdi, archivo: bytes) -> None:
         orden=orden,
         folio=xml.folio,
         folio_fiscal=xml.folio_fiscal,
+        metodo=xml.metodo,
         fecha=xml.fecha,
         total=xml.total,
         archivo=archivo,
@@ -330,6 +331,41 @@ def pagar(orden: Orden, usuario, *, factura: int, **datos) -> None:
         raise ValidationError({"motivo": msg})
     Egreso.objects.create(factura=pagada, pagado_por=usuario, **datos)
     conciliacion.ligar({datos["fecha"]})
+
+
+@transaction.atomic
+def complementar(
+    orden: Orden, usuario, *, xml: cfdi.Complemento, archivo: bytes
+) -> None:
+    """Liga el complemento con sus pagos: la misma factura y el mismo monto.
+
+    Si también es de pagos de otras órdenes, de una vez quedan ligados.
+    """
+    orden = _apartar(orden, *YA_AUTORIZADA)
+    ese = Complemento.objects.filter(folio_fiscal=xml.folio_fiscal).first()
+    suyos: list[Egreso] = []
+    for pagado in xml.pagados:
+        pagos = Egreso.objects.select_for_update(of=("self",)).filter(
+            factura__folio_fiscal=pagado.factura, monto=pagado.monto, anulado=None
+        )
+        ya = [p for p in pagos if ese and p.complemento_id == ese.pk]
+        libres = [p for p in pagos if not p.complemento_id and p not in suyos]
+        # De dos pagos iguales, el de ese día.
+        libres.sort(key=lambda p: (p.fecha != pagado.fecha, p.pk))
+        suyos += ya[:1] or libres[:1]
+    if not any(p.factura.orden_id == orden.pk for p in suyos):
+        msg = (
+            "Ese complemento no es de un pago de esta orden: no coinciden la factura "
+            "y el monto, o ese pago ya tiene el suyo."
+        )
+        raise ValidationError({"xml": msg})
+    ese = ese or Complemento.objects.create(
+        folio_fiscal=xml.folio_fiscal,
+        xml=xml.contenido,
+        archivo=archivo,
+        guardado_por=usuario,
+    )
+    Egreso.objects.filter(pk__in=[p.pk for p in suyos]).update(complemento=ese)
 
 
 def _anular(vigentes, usuario, motivo: str) -> None:

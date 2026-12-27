@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -99,6 +99,7 @@ const FACTURA: FacturaDeCompra = {
   id: 5,
   folio: 'F-88',
   folio_fiscal: '5F0C2E1A-0000-4000-8000-00000000ABCD',
+  metodo: 'PUE',
   fecha: '2026-12-26',
   total: '730.80',
   saldo: '730.80',
@@ -119,6 +120,8 @@ const PAGO: PagoAProveedor = {
   pagado_por: 'sec',
   registrado: ORDEN.creada,
   en_banco: null,
+  complemento: null,
+  espera_complemento: false,
   motivo_anulacion: '',
   anulado_por: null,
   anulado: null,
@@ -698,6 +701,40 @@ describe('Factura y pago', () => {
     abrir('/compras/7', { ...POR_PAGAR, facturas: [{ ...FACTURA, saldo: '0.00', pagos }] })
     await screen.findByText('Conciliado: salió del banco el 27 dic 2026.')
     expect(screen.queryByRole('button', { name: 'Anular el pago' })).not.toBeInTheDocument()
+  })
+
+  it('la que no es de contado espera el complemento de cada pago', async () => {
+    autoriza = false
+    const orden = (pago: Partial<PagoAProveedor>): OrdenDeCompra => ({
+      ...POR_PAGAR,
+      cuenta: 'pagada',
+      facturas: [{ ...FACTURA, metodo: 'PPD', saldo: '0.00', pagos: [{ ...PAGO, ...pago }] }],
+    })
+    const enviadas = abrir('/compras/7', orden({ espera_complemento: true }))
+    await screen.findByText('Se paga después o en parcialidades (PPD)')
+    expect(screen.getByText('Recibida y pagada').closest('li')).not.toHaveClass('cerrado')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar el complemento' }))
+    const xml = new File(['<cfdi/>'], 'c.xml', { type: 'text/xml' })
+    elegir('El XML', xml)
+    elegir('El PDF')
+    fireEvent.submit(screen.getByRole('form', { name: 'Guardar el complemento de pago' }))
+    await screen.findByText('Quedó guardado el complemento de pago.')
+    expect(enviadas).toEqual([
+      { ruta: '/ordenes/7/complementar/', cuerpo: { archivo: papel, xml } },
+    ])
+    cleanup()
+    vi.restoreAllMocks()
+    abrir('/compras/7', orden({ complemento: 3 }))
+    expect(await screen.findByRole('button', { name: 'Ver el complemento' })).toBeInTheDocument()
+    expect(screen.queryByText('Falta su complemento de pago.')).not.toBeInTheDocument()
+    expect(screen.getByText('Recibida y pagada').closest('li')).toHaveClass('cerrado')
+  })
+
+  it('una de contado no pide complemento', async () => {
+    autoriza = false
+    abrir('/compras/7', { ...POR_PAGAR, facturas: [{ ...FACTURA, pagos: [PAGO] }] })
+    await screen.findByText('De contado (PUE)')
+    expect(screen.queryByRole('button', { name: 'Guardar el complemento' })).toBeNull()
   })
 
   it('quien autoriza ve los papeles, pero no paga ni anula', async () => {

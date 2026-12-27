@@ -14,7 +14,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from acceso.models import Evento
 from compras.hoja import generar_orden
-from compras.models import Egreso, Factura, Orden, Requisicion
+from compras.models import Complemento, Egreso, Factura, Orden, Requisicion
 from constancias.models import Permisos
 from pagos.models import Concepto, Tercero
 
@@ -42,6 +42,26 @@ def un_xml(folio="A-1", total="730.80", fecha=None, uuid=None, **atributos) -> b
   <cfdi:Emisor Rfc="{rfc}" Nombre="ACEROS INVENTADOS"/>
   <cfdi:Complemento>
     <tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital"
+      UUID="{uuid or uuid4()}"/>
+  </cfdi:Complemento>
+</cfdi:Comprobante>""".encode()
+
+
+def un_complemento(*pagados, uuid=None, timbre="TimbreFiscalDigital") -> bytes:
+    """Un complemento de pago inventado: (folio fiscal, monto, día) de cada uno."""
+    pagos = "".join(
+        f"""<pago20:Pago FechaPago="{dia}T12:00:00" MonedaP="MXN" Monto="{monto}">
+          <pago20:DoctoRelacionado IdDocumento="{fiscal}" ImpPagado="{monto}"/>
+        </pago20:Pago>"""
+        for fiscal, monto, dia in pagados
+    )
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" Version="4.0" Total="0"
+  TipoDeComprobante="P" Moneda="XXX" Fecha="2026-12-26T10:00:00">
+  <cfdi:Emisor Rfc="AAA010101AAA" Nombre="ACEROS INVENTADOS"/>
+  <cfdi:Complemento>
+    <pago20:Pagos xmlns:pago20="http://www.sat.gob.mx/Pagos20">{pagos}</pago20:Pagos>
+    <tfd:{timbre} xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital"
       UUID="{uuid or uuid4()}"/>
   </cfdi:Complemento>
 </cfdi:Comprobante>""".encode()
@@ -801,6 +821,76 @@ class ComprasTest(BaseDeCompras):
         # Sin folio del proveedor, se conoce por el fiscal.
         r = self.facturar(self.autorizada(), folio="", uuid=fiscal.replace("5F", "6F"))
         self.assertEqual(r.data["facturas"][0]["folio"], "6F0C2E1A")
+
+    def complementar(self, orden, xml, usuario=None):
+        subido = SimpleUploadedFile("complemento.xml", xml)
+        return self.subir(orden, "complementar", usuario, xml=subido)
+
+    def con_pagos(self, metodo, *pagos):
+        """Una orden recibida, su factura con ese método y sus (clave, monto)."""
+        orden = self.recibida()
+        r = self.facturar(orden, MetodoPago=metodo, folio=f"F-{orden['id']}")
+        factura = r.data["facturas"][0]
+        for clave, monto in pagos:
+            r = self.pagar(orden, factura, clave=clave, monto=monto)
+            self.assertEqual(r.status_code, 200, r.data)
+        return r.data
+
+    def test_solo_la_que_no_es_de_contado_espera_su_complemento(self):
+        self.con_pagos("PPD")  # sin pagar todavía no se espera
+        contado = self.con_pagos("PUE", ("A", "730.80"))
+        diferida = self.con_pagos("PPD", ("B", "730.80"))
+        self.assertEqual(contado["facturas"][0]["metodo"], "PUE")
+        self.assertEqual(self.buscar(estado="sin_complemento"), [diferida["folio"]])
+
+        fiscal, hoy = diferida["facturas"][0]["folio_fiscal"], timezone.localdate()
+        xml = un_complemento((fiscal.lower(), "730.80", hoy))
+        self.assertEqual(self.complementar(diferida, xml, self.jefa).status_code, 403)
+        r = self.complementar(diferida, xml)
+        pago = r.data["facturas"][0]["pagos"][0]
+        self.assertEqual((r.status_code, bool(pago["complemento"])), (200, True))
+        self.assertEqual(self.buscar(estado="sin_complemento"), [])
+        self.assertEqual(self.complementar(diferida, xml).status_code, 200)  # el mismo
+        ruta = f"{RUTA}{diferida['id']}/pagos/{pago['id']}/complemento/"
+        self.assertEqual(self.cliente(self.jefa).get(ruta).content, PDF)
+        self.assertEqual(self.cliente(self.jefa).get(f"{ruta}xml/").content, xml)
+        self.assertEqual(self.cliente(self.area).get(ruta).status_code, 403)
+        # Con otra orden en la dirección no se llega a él.
+        ajena = ruta.replace(f"/{diferida['id']}/", f"/{contado['id']}/", 1)
+        self.assertEqual(self.cliente(self.jefa).get(ajena).status_code, 404)
+
+    def test_el_complemento_es_de_esa_factura_y_de_ese_monto(self):
+        orden = self.con_pagos("PPD", ("A", "300"), ("B", "300"))
+        fiscal, hoy = orden["facturas"][0]["folio_fiscal"], timezone.localdate()
+        for mal in (
+            b"<nada/>",
+            un_xml(),
+            un_complemento(),
+            un_complemento((fiscal, "NaN", hoy)),
+            un_complemento((fiscal, "299.99", hoy)),
+            un_complemento((uuid4(), "300", hoy)),
+            un_complemento((fiscal, "300", hoy), timbre="Otro"),
+        ):
+            with self.subTest(mal=mal[-300:]):
+                r = self.complementar(orden, mal)
+                self.assertEqual((r.status_code, list(r.data)), (400, ["xml"]))
+        # Dos pagos iguales: cada complemento se queda con uno, aunque se repita.
+        uno, otro = (un_complemento((fiscal, "300", hoy)) for _ in range(2))
+        for xml, faltan in ((uno, 1), (uno, 1), (otro, 0)):
+            r = self.complementar(orden, xml)
+            pagos = r.data["facturas"][0]["pagos"]
+            self.assertEqual([p["complemento"] for p in pagos].count(None), faltan)
+        r = self.complementar(orden, un_complemento((fiscal, "300", hoy)))
+        self.assertEqual(r.status_code, 400)
+
+    def test_un_complemento_de_varias_facturas_las_liga_todas(self):
+        una, otra = (self.con_pagos("PPD", ("A", "730.80")) for _ in range(2))
+        fiscales = [o["facturas"][0]["folio_fiscal"] for o in (una, otra)]
+        xml = un_complemento(*((f, "730.80", timezone.localdate()) for f in fiscales))
+        self.assertEqual(self.complementar(una, xml).status_code, 200)
+        self.assertEqual(self.buscar(estado="sin_complemento"), [])
+        call_command("vaciar_documentos", "--confirmar", stdout=StringIO())
+        self.assertFalse(Complemento.objects.exists())
 
     def test_la_factura_es_del_proveedor_de_la_orden(self):
         orden = self.autorizada()

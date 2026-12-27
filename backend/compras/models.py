@@ -43,6 +43,12 @@ class OrdenQuerySet(models.QuerySet):
         con_factura = Exists(facturas)
         debe = Exists(facturas.annotate(van=pagado).filter(van__lt=F("total")))
         viva, llego = Q(cancelada=None), Q(recibida__isnull=False)
+        sin_complemento = Egreso.objects.filter(
+            factura__orden=OuterRef("pk"),
+            factura__metodo="PPD",
+            anulado=None,
+            complemento=None,
+        )
         # shortcut: con una factura basta; avisar si falta otra, si facturan en partes.
         filtros = {
             "por_autorizar": [viva, Q(autorizada=None)],
@@ -50,6 +56,7 @@ class OrdenQuerySet(models.QuerySet):
             "por_recibir": [viva, Q(pedida__isnull=False, recibida=None)],
             "sin_factura": [llego, ~con_factura],
             "por_pagar": [debe],
+            "sin_complemento": [Exists(sin_complemento)],
             "pagada": [llego, con_factura, ~debe],
             "cancelada": [~viva],
         }
@@ -395,6 +402,7 @@ class Factura(Evidencia):
     # Vacíos solo en las que se guardaron antes de pedir el XML.
     xml = models.BinaryField(null=True, editable=False)
     folio_fiscal = models.CharField(max_length=36, blank=True)
+    metodo = models.CharField(max_length=3, blank=True)  # PUE o PPD
     folio = models.CharField(max_length=40)
     fecha = models.DateField()
     total = models.DecimalField("total con IVA", max_digits=10, decimal_places=2)
@@ -433,6 +441,24 @@ class Salida(MovimientoDelBanco):
     """
 
 
+class Complemento(models.Model):
+    """Con lo que el proveedor comprueba que recibió el pago de una factura PPD.
+
+    Uno puede ser de varios pagos.
+    """
+
+    folio_fiscal = models.CharField(max_length=36, unique=True)
+    xml = models.BinaryField(editable=False)
+    archivo = models.BinaryField(editable=False)
+    guardado_por = models.ForeignKey(**USUARIO)
+    guardado = models.DateTimeField(default=timezone.now)
+
+    objects = SinArchivo()
+
+    def __str__(self):
+        return self.folio_fiscal
+
+
 class Egreso(Evidencia):
     """Lo que se le pagó a un proveedor de una factura, con su comprobante."""
 
@@ -455,9 +481,18 @@ class Egreso(Evidencia):
     salida = models.ForeignKey(
         Salida, on_delete=models.SET_NULL, null=True, related_name="pagos"
     )
+    complemento = models.ForeignKey(
+        Complemento, on_delete=models.PROTECT, null=True, related_name="pagos"
+    )
 
     class Meta:
         ordering = ["id"]
 
     def __str__(self):
         return f"${self.monto:,.2f} de {self.factura}"
+
+    @property
+    def espera_complemento(self) -> bool:
+        """En una factura de contado, nunca."""
+        falta = not self.anulado and not self.complemento_id
+        return falta and self.factura.metodo == "PPD"

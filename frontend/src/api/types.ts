@@ -684,6 +684,12 @@ export const MEDIO_PAGO = {
 } as const
 export type MedioPago = keyof typeof MEDIO_PAGO
 
+/** Cómo se paga la factura, según su XML. */
+export const METODO_PAGO = {
+  PUE: 'De contado (PUE)',
+  PPD: 'Se paga después o en parcialidades (PPD)',
+} as const
+
 /** No se borra: se anula y dice por qué. */
 interface Evidencia {
   id: number
@@ -704,12 +710,16 @@ export interface PagoAProveedor extends Evidencia {
   registrado: string
   /** El día que salió de la cuenta, si ya se concilió. */
   en_banco: string | null
+  /** El que manda el proveedor por cada pago de una factura que no es de contado. */
+  complemento: number | null
+  espera_complemento: boolean
 }
 
 export interface FacturaDeCompra extends Evidencia {
   folio: string
   /** Vacío en las que se guardaron sin su XML. */
   folio_fiscal: string
+  metodo: keyof typeof METODO_PAGO | ''
   total: string
   saldo: string
   guardada_por: string

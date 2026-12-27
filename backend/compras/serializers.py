@@ -156,6 +156,7 @@ class EgresoSerializer(serializers.ModelSerializer):
     pagado_por = serializers.StringRelatedField()
     anulado_por = serializers.StringRelatedField()
     en_banco = serializers.DateField(source="salida.fecha", default=None)
+    espera_complemento = serializers.BooleanField()
 
     class Meta:
         model = Egreso
@@ -347,17 +348,21 @@ class EvidenciaField(serializers.FileField):
 
 
 class CfdiField(serializers.FileField):
-    """El XML de una factura; sale ya leído."""
+    """El XML que manda el proveedor; sale ya leído."""
 
     MAXIMO = 512 * 1024
 
-    def to_internal_value(self, data) -> cfdi.Cfdi:
-        """De verdad es una factura."""
+    def __init__(self, leer, **kwargs):
+        self.leer = leer
+        super().__init__(**kwargs)
+
+    def to_internal_value(self, data):
+        """De verdad es lo que dice ser."""
         archivo = super().to_internal_value(data)
         if archivo.size > self.MAXIMO:
             raise serializers.ValidationError("Pesa demasiado para ser un XML.")
         try:
-            return cfdi.leer(archivo.read())
+            return self.leer(archivo.read())
         except cfdi.CfdiInvalidoError as error:
             raise serializers.ValidationError(str(error)) from error
 
@@ -365,7 +370,14 @@ class CfdiField(serializers.FileField):
 class FacturarSerializer(serializers.Serializer):
     """La factura del proveedor: del XML salen su folio, su fecha y su total."""
 
-    xml = CfdiField()
+    xml = CfdiField(cfdi.leer)
+    archivo = EvidenciaField()
+
+
+class ComplementarSerializer(serializers.Serializer):
+    """El complemento de pago: del XML sale de qué facturas es y cuánto se pagó."""
+
+    xml = CfdiField(cfdi.leer_complemento)
     archivo = EvidenciaField()
 
 

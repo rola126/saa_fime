@@ -19,6 +19,7 @@ en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de
 | 7 | Cursos en línea y diplomados | Inscribirse, estudiar y terminar con constancia | Pagos, Trámites y el portal |
 | 8 | Badges | Insignias que cualquiera puede comprobar | La verificación con QR de Trámites |
 | Por acordar | Atención y seguimiento (CRM) | Saber quién se interesa en los cursos y servicios de la FIME, y darle seguimiento | La lista de clientes de Pagos |
+| Por acordar | Protección de datos (sección 11) | Aviso de privacidad, derechos ARCO y quién vio los datos | La bitácora y el portal |
 | Por acordar | Contabilidad de la FIME | Conciliar los ingresos **y los egresos** de la cuenta, como el banco de Dolibarr | La conciliación de Pagos |
 
 **Por qué este orden.** Pagos y Extracurriculares ya están resueltos en otros sistemas y no dependen de nada. Docentes va
@@ -261,7 +262,9 @@ de compra.
 | Secretaria de caja | Validar lo que pagan los alumnos y los externos |
 
 **Factura y pago del proveedor**, hecho. La persona lo decidió el 26 de diciembre de 2026: **la compra la aprueba una sola persona, y con eso
-se pide y se paga**; al pagar no hay otra autorización. De cada factura se guardan **el PDF y el XML** (lo pidió ese día); los datos salen del XML. Por lo mismo, lo facturado no pasa de lo autorizado sin quien autoriza, y pagar
+se pide y se paga**; al pagar no hay otra autorización. De cada factura se guardan **el PDF y el XML** (lo pidió ese día); los datos salen del XML. **No todas se pagan igual**
+(lo explicó ese día): unas son de contado (PUE) y otras se hacen al entregar y se pagan después o en parcialidades (PPD); en estas, cada pago
+espera el complemento que manda el proveedor, y se concilia con su factura. Por lo mismo, lo facturado no pasa de lo autorizado sin quien autoriza, y pagar
 antes de que llegue lleva su motivo. La factura y el pago no se borran: se anulan.
 
 **Conciliar con el banco esos pagos**, hecho (sección 9). **Lo que sigue:** la pantalla del secretario: qué falta autorizar, qué entró, qué salió y qué no cuadra.
@@ -270,6 +273,29 @@ antes de que llegue lleva su motivo. La factura y el pago no se borran: se anula
 cierra y se hace otra) y avisarle por correo a quien pidió.
 
 **Por confirmar:** a qué RFC tienen que venir las facturas, para no aceptar la de otro; si la Universidad pide su propio formato o folio; si hay cosas con IVA y sin IVA en una misma orden.
+
+## 11. Protección de datos personales
+
+La persona pidió el 26 de diciembre de 2026 irlo pensando, «porque me lo van a pedir». **Es una propuesta: no hay nada hecho.**
+
+La Universidad es pública, así que le tocan la [Ley General de Protección de Datos Personales en Posesión de Sujetos
+Obligados](https://www.diputados.gob.mx/LeyesBiblio/pdf/LGPDPPSO.pdf), nueva desde el 20 de marzo de 2025, y la
+[de Coahuila](https://www.congresocoahuila.gob.mx/transparencia/03/Leyes_Coahuila/coa251.pdf). Los textos legales los da la Universidad;
+el sistema los enseña y guarda la prueba.
+
+**Ya ayuda:** permisos por persona, entrada en dos pasos, bitácora de cambios, y cuentas y dirección aparte para los alumnos.
+
+**Primera versión, por acordar:**
+
+1. **Aviso de privacidad** a la vista donde un alumno o un externo deja sus datos, y registro de quién lo aceptó, cuándo y qué versión.
+2. **Derechos ARCO:** el alumno pide desde su cuenta ver, corregir o borrar sus datos, u oponerse a que se usen; una persona lo atiende y queda la
+   fecha y la respuesta.
+3. **Quién vio los datos de quién:** hoy la bitácora anota los cambios, no las consultas.
+4. **Cuánto se guarda cada cosa** (fotos, tickets, alumnos que ya no están) y borrarlo al vencer.
+5. **Respaldos cifrados:** hoy quien se lleve uno tiene todo.
+
+**Por confirmar con la Unidad de Transparencia de la Universidad:** su aviso de privacidad vigente, quién atiende las solicitudes, los plazos
+para guardar y borrar, y si pide un documento de seguridad del sistema.
 
 ## Cuándo está terminado un módulo
 
