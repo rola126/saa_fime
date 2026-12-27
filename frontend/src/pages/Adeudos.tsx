@@ -6,7 +6,15 @@ import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { abrirArchivo, mensajeDePdf } from '../api/pdf'
 import { guardarArchivo } from '../api/reportes'
-import type { Adeudo, Concepto, Cuenta, CuentaDetalle, Pagina, ResumenAdeudos } from '../api/types'
+import type {
+  Adeudo,
+  Carrera,
+  Concepto,
+  Cuenta,
+  CuentaDetalle,
+  Pagina,
+  ResumenAdeudos,
+} from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import CargarExcel from '../components/CargarExcel'
@@ -18,7 +26,7 @@ import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, Casilla, MarcoDeFormulario } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
 import { ponePrecios } from '../modulos'
-import { soloDia } from '../utils/fecha'
+import { haceCuanto, soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 import { contiene } from '../utils/texto'
 
@@ -52,11 +60,13 @@ export default function Adeudos() {
   const avisar = useAvisar()
   const [estado, setEstado] = useState('deben')
   const [cobro, setCobro] = useState('')
+  const [carrera, setCarrera] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [pagina, setPagina] = useState(1)
   const [abierto, setAbierto] = useState<
     'varios' | 'fichas' | 'revisar' | 'quitar' | 'plazo' | null
   >(null)
+  const [porDeshacer, setPorDeshacer] = useState<ResumenAdeudos['cargas'][number] | null>(null)
   const [sinCobrar, setSinCobrar] = useState<(typeof CAMBIOS)[number] | null>(null)
   const [propuesta, setPropuesta] = useState({ concepto: '', matriculas: '' })
   const carga = perfil?.es_admin || perfil?.permisos?.carga_adeudos === true
@@ -64,7 +74,12 @@ export default function Adeudos() {
   // Se busca entre todos: también a quien no debe, para cargarle algo.
   const q = busqueda.trim()
   const cual = q ? '' : estado
-  const filtros = new URLSearchParams({ estado: cual, cobro: q ? '' : cobro, q })
+  const filtros = new URLSearchParams({
+    estado: cual,
+    cobro: q ? '' : cobro,
+    carrera: q ? '' : carrera,
+    q,
+  })
   const { datos, error, recargar } = useDatos<Pagina<Cuenta>>(
     `/pagos/cuentas/?${filtros}&page=${pagina}`,
     'No se pudo cargar la lista.',
@@ -77,6 +92,7 @@ export default function Adeudos() {
     '/pagos/conceptos/',
     'No se pudieron cargar los conceptos.',
   )
+  const carreras = useDatos<Carrera[]>('/carreras/', 'No se pudieron cargar las carreras.')
   const cobrables = conceptos.datos?.filter((c) => c.activo && c.en_cuenta)
   const r = resumen.datos
 
@@ -137,8 +153,8 @@ export default function Adeudos() {
           )}
         </p>
       )}
-      {(resumen.error || conceptos.error) && (
-        <p className="error">{resumen.error || conceptos.error}</p>
+      {(resumen.error || conceptos.error || carreras.error) && (
+        <p className="error">{resumen.error || conceptos.error || carreras.error}</p>
       )}
       {r && (
         <div className="cifras">
@@ -247,6 +263,30 @@ export default function Adeudos() {
           </button>
         </p>
       )}
+      {carga && r && r.cargas.length > 0 && (
+        <details className="mes ancho">
+          <summary>
+            <strong>Deshacer algo que se cargó mal</strong>
+          </summary>
+          <ul className="renglones">
+            {r.cargas.map((c) => (
+              <li key={c.cargado}>
+                {c.nombre}: {enAlumnos(c.alumnos)}, {pesos(c.total)}
+                <span className="sub">
+                  Lo cargó {c.por}, {haceCuanto(c.cargado)}.{' '}
+                  <button
+                    className="como-enlace"
+                    aria-label={`Deshacer ${c.nombre}`}
+                    onClick={() => setPorDeshacer(c)}
+                  >
+                    Deshacer
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <div className="herramientas">
         <input
           type="search"
@@ -258,6 +298,20 @@ export default function Adeudos() {
             setPagina(1)
           }}
         />
+        <select
+          aria-label="Filtrar por carrera"
+          value={q ? '' : carrera}
+          onChange={(e) => {
+            setBusqueda('')
+            setCarrera(e.target.value)
+            setPagina(1)
+          }}
+        >
+          <option value="">Todas las carreras</option>
+          {carreras.datos?.map((c) => (
+            <option key={c.id}>{c.nombre}</option>
+          ))}
+        </select>
         <div className="chips" role="group" aria-label="Filtrar">
           {FILTROS.map(([clave, texto]) => {
             const activo = cual === clave && (q !== '' || !cobro)
@@ -373,6 +427,24 @@ export default function Adeudos() {
           Los {r.sin_revisar} alumnos activos que faltan quedan como revisados: quien no tenga nada
           cargado sale «Al corriente» y así lo ve en su página. Si después aparece algo que debía,
           se le carga igual.
+        </EnTodos>
+      )}
+      {porDeshacer && (
+        <EnTodos<{ quitados: number }>
+          titulo="Deshacer lo que se cargó"
+          ruta="/pagos/adeudos/deshacer/"
+          cuerpo={{ cargado: porDeshacer.cargado }}
+          boton="Deshacer"
+          listo={({ quitados }) => `Listo: se quitaron ${quitados}.`}
+          onHecho={(aviso) => {
+            setPorDeshacer(null)
+            cambio(aviso)
+          }}
+          onCancelar={() => setPorDeshacer(null)}
+        >
+          Se le quita a {enAlumnos(porDeshacer.alumnos)}: {porDeshacer.nombre},{' '}
+          {pesos(porDeshacer.total)} en total. Después lo puedes volver a cargar bien. A quien ya
+          tiene su ficha para pagarlo no se le quita: revísalo en su cuenta.
         </EnTodos>
       )}
       {sinCobrar && r && (
@@ -714,6 +786,7 @@ interface EnTodosProps<T> extends EnVarios {
   titulo: string
   ruta: string
   cuerpo?: object
+  boton?: string
   listo: (respuesta: T) => string
   children: ReactNode
 }
@@ -723,6 +796,7 @@ function EnTodos<T>({
   titulo,
   ruta,
   cuerpo = {},
+  boton,
   listo,
   children,
   onHecho,
@@ -747,6 +821,7 @@ function EnTodos<T>({
       onSubmit={() => void guardar()}
       onCancelar={onCancelar}
       guardando={guardando}
+      boton={boton}
       general={error}
     >
       <p>{children}</p>

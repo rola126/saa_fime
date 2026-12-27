@@ -33,7 +33,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   precios los ponen el administrador y, con su permiso aparte, el secretario administrativo en «Conceptos y precios», que propone los que faltan; son fijos hasta que la Universidad avisa que subieron. La cuota se paga
   siempre completa; lo demás, en **parcialidades** si se marca en su concepto: como en Dolibarr, se registran pagos hasta cubrir lo que
   debe cada persona, y se descuenta lo que de verdad depositó. Falta que diga si también los externos. Ya lo probó y pidió seguir mejorándolo: un examen se
-  carga de una vez a los de una lista de matrículas, las fichas de la cuota se **imprimen juntas por
+  carga de una vez a los de una lista de matrículas, lo que se cargó mal a varios **se deshace de una vez** (en una semana, sin tocar a quien ya tiene ficha), las fichas de la cuota se **imprimen juntas por
   carrera**, para repartirlas, y sirven todo su plazo, no 72 horas, y caja valida
   **varios pagos juntos**, comparando cada uno con su ticket (el alumno dice al avisar qué día pagó). Hecho también el **estado de cuenta** en PDF, la **constancia de no adeudo** (se vende, solo a
   egresados que no deben nada) y la de **estudios parciales** (solo a quien causó baja): ya aprobó sus textos; falta que las encienda y ponga
@@ -81,6 +81,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   Dolibarr (por autorizar → autorizada → pedida → recibida), con su hoja en PDF, los números de parte (el nuestro y el del proveedor) y la recepción confirmada
   producto por producto, aunque llegue en partes, con fotos de evidencia, opcionales, si fue un servicio (no siempre hay
   un antes). Falta que diga si la Universidad pide su propio formato. Sin existencias todavía.
+- **Hecho, falta su visto bueno:** la **limpieza** (27 de diciembre de 2026: «que los docentes metan órdenes de limpieza»): «Pedir limpieza», en
+  la misma lista que las fallas. Los docentes entran con el grupo «Docentes», que no les da nada más. Falta que diga si la atiende otra persona.
 - **Hecho, falta su visto bueno:** «Equipo y talleres», dentro de Mantenimiento (sección 3 del plan): qué hay en cada taller, si sirve
   y cuánto ha costado repararlo. Se adelantó a Extracurriculares por las quejas de la infraestructura. El equipo está por reparar
   mientras tenga una falla abierta. El inventario oficial (qué hay y quién es el responsable) es de **Activo Fijo**: aquí no se duplica.

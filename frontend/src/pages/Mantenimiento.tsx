@@ -44,7 +44,11 @@ function pasosDe(f: FallaDetalle): Paso[] {
     </>
   )
   const pasos: Paso[] = [
-    { contacto: 'cerrado', titulo: 'Reportada', contenido: nota('', f.reportada_por, f.fecha) },
+    {
+      contacto: 'cerrado',
+      titulo: f.categoria === 'limpieza' ? 'Pedida' : 'Reportada',
+      contenido: nota('', f.reportada_por, f.fecha),
+    },
     ...f.avances.map((a): Paso => ({
       contacto: a.estado === 'descartada' ? 'fundido' : 'cerrado',
       titulo: ESTADO_FALLA[a.estado],
@@ -60,18 +64,19 @@ function pasosDe(f: FallaDetalle): Paso[] {
   return [...pasos, { contacto: 'apagado', titulo: 'Terminada' }]
 }
 
-/** Fallas de las instalaciones; `/mantenimiento/nueva` y `/mantenimiento/:id` abren su panel. */
+/** Fallas y limpieza; `/mantenimiento/nueva`, `/limpieza` y `/:id` abren su panel. */
 export default function Mantenimiento() {
   const { id } = useParams()
   const navegar = useNavigate()
   const { perfil } = useAuth()
   const avisar = useAvisar()
   const [estado, setEstado] = useState<string>('abiertas')
+  const [tipo, setTipo] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [pagina, setPagina] = useState(1)
   const { datos, error, recargar } = useDatos<Pagina<Falla>>(
-    `/mantenimiento/?estado=${estado}&q=${encodeURIComponent(busqueda.trim())}&page=${pagina}`,
-    'No se pudieron cargar las fallas.',
+    `/mantenimiento/?estado=${estado}&tipo=${tipo}&q=${encodeURIComponent(busqueda.trim())}&page=${pagina}`,
+    'No se pudo cargar la lista.',
     60_000,
   )
   const atiende = perfil?.es_admin || perfil?.permisos?.mantenimiento === true
@@ -87,26 +92,43 @@ export default function Mantenimiento() {
     <>
       <div className="encabezado-seccion">
         <h1>Mantenimiento</h1>
-        <Link className="btn" to="/mantenimiento/nueva">
-          Reportar una falla
-        </Link>
+        <div className="acciones">
+          <Link className="btn" to="/mantenimiento/nueva">
+            Reportar una falla
+          </Link>
+          <Link className="btn secundario" to="/mantenimiento/limpieza">
+            Pedir limpieza
+          </Link>
+        </div>
       </div>
       <p className="ayuda">
         {atiende
-          ? 'Fallas de las instalaciones: lo urgente y lo más antiguo sale primero.'
-          : 'Aquí sigues las fallas que has reportado.'}
+          ? 'Las fallas y la limpieza que se pide: lo urgente y lo más antiguo sale primero.'
+          : 'Aquí sigues las fallas que has reportado y la limpieza que has pedido.'}
       </p>
       <div className="herramientas">
         <input
           type="search"
-          placeholder="Buscar por falla, lugar o responsable"
-          aria-label="Buscar fallas"
+          placeholder="Buscar por qué es, lugar o responsable"
+          aria-label="Buscar"
           value={busqueda}
           onChange={(e) => {
             setBusqueda(e.target.value)
             setPagina(1)
           }}
         />
+        <select
+          aria-label="Filtrar por tipo"
+          value={tipo}
+          onChange={(e) => {
+            setTipo(e.target.value)
+            setPagina(1)
+          }}
+        >
+          <option value="">Fallas y limpieza</option>
+          <option value="fallas">Solo fallas</option>
+          <option value="limpieza">Solo limpieza</option>
+        </select>
         <div className="chips" role="group" aria-label="Filtrar por estado">
           {FILTROS.map(([clave, texto]) => (
             <button
@@ -149,18 +171,25 @@ export default function Mantenimiento() {
             <div className="vacio">
               <p>
                 {busqueda.trim()
-                  ? 'Ninguna falla coincide con la búsqueda.'
+                  ? 'Nada coincide con la búsqueda.'
                   : estado === 'abiertas'
-                    ? 'No hay fallas abiertas. Si algo no funciona, repórtalo aquí.'
-                    : 'Todavía no hay fallas en esta lista.'}
+                    ? 'No hay nada pendiente. Si algo no funciona, repórtalo aquí; si algo está sucio, pide limpieza.'
+                    : 'Todavía no hay nada en esta lista.'}
               </p>
             </div>
           )}
           <Paginacion pagina={pagina} total={datos.count} onCambio={setPagina} />
         </>
       )}
-      {id === 'nueva' && <FormReportar onGuardado={guardado} onCancelar={cerrar} />}
-      {id && id !== 'nueva' && (
+      {(id === 'nueva' || id === 'limpieza') && (
+        <FormReportar
+          key={id}
+          limpieza={id === 'limpieza'}
+          onGuardado={guardado}
+          onCancelar={cerrar}
+        />
+      )}
+      {id && id !== 'nueva' && id !== 'limpieza' && (
         <Ficha key={id} id={id} atiende={atiende} onGuardado={guardado} onCerrar={cerrar} />
       )}
     </>
@@ -168,17 +197,19 @@ export default function Mantenimiento() {
 }
 
 interface FormProps {
+  /** No es algo descompuesto: solo hay que limpiar. */
+  limpieza: boolean
   onGuardado: (aviso: string) => void
   onCancelar: () => void
 }
 
-function FormReportar({ onGuardado, onCancelar }: FormProps) {
+function FormReportar({ limpieza, onGuardado, onCancelar }: FormProps) {
   // Viene de la ficha de un equipo: ya se sabe cuál es y dónde está.
   const equipo = (useLocation().state as { equipo?: Equipo } | null)?.equipo
   const [datos, setDatos] = useState({
     titulo: '',
     lugar: equipo?.lugar ?? '',
-    categoria: equipo ? 'laboratorio' : '',
+    categoria: limpieza ? 'limpieza' : equipo ? 'laboratorio' : '',
     equipo: equipo?.id ?? null,
     urgente: false,
     detalle: '',
@@ -192,7 +223,9 @@ function FormReportar({ onGuardado, onCancelar }: FormProps) {
     setErrores(SIN_ERRORES)
     try {
       const f = await api.post<Falla>('/mantenimiento/', datos)
-      onGuardado(`Se reportó la falla con el folio ${f.folio}.`)
+      onGuardado(
+        `${limpieza ? 'Se pidió la limpieza' : 'Se reportó la falla'} con el folio ${f.folio}.`,
+      )
     } catch (e) {
       setErrores(erroresDeFormulario(e))
       setGuardando(false)
@@ -201,13 +234,13 @@ function FormReportar({ onGuardado, onCancelar }: FormProps) {
 
   return (
     <MarcoDeFormulario
-      titulo="Reportar una falla"
+      titulo={limpieza ? 'Pedir limpieza' : 'Reportar una falla'}
       onSubmit={() => void guardar()}
       onCancelar={onCancelar}
       guardando={guardando}
       general={errores.general}
     >
-      {equipo ? (
+      {limpieza ? null : equipo ? (
         <p>
           Equipo: <strong>{equipo.nombre}</strong>
         </p>
@@ -218,11 +251,14 @@ function FormReportar({ onGuardado, onCancelar }: FormProps) {
         </p>
       )}
       {errores.campos.equipo && <p className="error">{errores.campos.equipo}</p>}
-      <Campo etiqueta="¿Qué falla?" error={errores.campos.titulo}>
+      <Campo
+        etiqueta={limpieza ? '¿Qué hay que limpiar?' : '¿Qué falla?'}
+        error={errores.campos.titulo}
+      >
         <input
           value={datos.titulo}
           onChange={(e) => poner({ titulo: e.target.value })}
-          placeholder="Ej. El clima no enfría"
+          placeholder={limpieza ? 'Ej. El piso y las mesas' : 'Ej. El clima no enfría'}
           maxLength={120}
           required
         />
@@ -236,27 +272,34 @@ function FormReportar({ onGuardado, onCancelar }: FormProps) {
           required
         />
       </Campo>
-      <Campo etiqueta="Tipo de falla" error={errores.campos.categoria}>
-        <select
-          value={datos.categoria}
-          onChange={(e) => poner({ categoria: e.target.value })}
-          required
-        >
-          <option value="">Elige una opción</option>
-          {Object.entries(CATEGORIA_FALLA).map(([clave, texto]) => (
-            <option key={clave} value={clave}>
-              {texto}
-            </option>
-          ))}
-        </select>
-      </Campo>
+      {!limpieza && (
+        <Campo etiqueta="Tipo de falla" error={errores.campos.categoria}>
+          <select
+            value={datos.categoria}
+            onChange={(e) => poner({ categoria: e.target.value })}
+            required
+          >
+            <option value="">Elige una opción</option>
+            {Object.entries(CATEGORIA_FALLA)
+              .filter(([clave]) => clave !== 'limpieza')
+              .map(([clave, texto]) => (
+                <option key={clave} value={clave}>
+                  {texto}
+                </option>
+              ))}
+          </select>
+        </Campo>
+      )}
       <Casilla
         etiqueta="Es urgente"
         ayuda="Hay riesgo para las personas o detiene clases."
         marcada={datos.urgente}
         onCambio={(urgente) => poner({ urgente })}
       />
-      <Campo etiqueta="Más detalles (opcional)" error={errores.campos.detalle}>
+      <Campo
+        etiqueta={limpieza ? 'Para cuándo y otros detalles (opcional)' : 'Más detalles (opcional)'}
+        error={errores.campos.detalle}
+      >
         <textarea
           rows={4}
           value={datos.detalle}
@@ -279,10 +322,10 @@ interface FichaProps {
 function Ficha({ id, atiende, onGuardado, onCerrar }: FichaProps) {
   const { datos: f, error } = useDatos<FallaDetalle>(
     `/mantenimiento/${id}/`,
-    'No se encontró esta falla o no tienes permiso para verla.',
+    'No se encontró o no tienes permiso para verla.',
   )
   return (
-    <Panel titulo={f ? `${f.folio} ${f.titulo}` : 'Falla'} onCerrar={onCerrar}>
+    <Panel titulo={f ? `${f.folio} ${f.titulo}` : 'Mantenimiento'} onCerrar={onCerrar}>
       {error && <p className="error">{error}</p>}
       {f && (
         <>

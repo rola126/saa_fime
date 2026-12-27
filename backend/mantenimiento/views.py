@@ -75,6 +75,9 @@ class SolicitudViewSet(_DeMantenimiento):
                 | Q(lugar__icontains=texto)
                 | Q(responsable__icontains=texto)
             )
+        limpieza = Q(categoria=Solicitud.Categoria.LIMPIEZA)
+        if tipo := {"limpieza": limpieza, "fallas": ~limpieza}.get(params.get("tipo")):
+            qs = qs.filter(tipo)
         if params.get("estado") == "abiertas":
             return qs.filter(estado__in=Solicitud.ABIERTAS).order_by(
                 "-urgente", "fecha", "id"

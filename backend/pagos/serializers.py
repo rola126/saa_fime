@@ -319,6 +319,12 @@ class AVariosSerializer(ConDetalleSerializer):
     matriculas = serializers.CharField(max_length=30_000)
 
 
+class DeshacerSerializer(serializers.Serializer):
+    """Qué carga se deshace: la hora exacta en que se hizo."""
+
+    cargado = serializers.DateTimeField()
+
+
 class MatriculasSerializer(serializers.Serializer):
     """De quiénes se decide algo."""
 

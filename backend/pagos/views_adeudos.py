@@ -34,6 +34,7 @@ from .serializers import (
     AVariosSerializer,
     CobroSerializer,
     CuentaSerializer,
+    DeshacerSerializer,
     ElegidosSerializer,
     FichasSerializer,
     MatriculasSerializer,
@@ -137,6 +138,8 @@ class CuentaViewSet(
         if texto := params.get("q", "").strip()[:60]:
             es = Q(matricula__icontains=texto) | busca_nombre("nombre", texto)
             qs = qs.filter(es)
+        if carrera := params.get("carrera", ""):
+            qs = qs.filter(carrera=carrera)
         return adeudos.filtrar(qs, params.get("estado", ""), params.get("cobro", ""))
 
     def retrieve(self, request, matricula=None):
@@ -232,10 +235,22 @@ class AdeudoViewSet(viewsets.GenericViewSet):
     def resumen(self, request):
         """Cuánto nos deben y cómo va cada cobro; y los ciclos para elegir."""
         semestres = [{"clave": s, "texto": texto_de(s)} for s in adeudos.semestres()]
-        cobros = adeudos.resumen()
         return Response(
-            {**cobros, "semestres": semestres, "por_cargar": adeudos.por_cargar()}
+            {
+                **adeudos.resumen(),
+                "cargas": adeudos.cargas(request.user),
+                "semestres": semestres,
+                "por_cargar": adeudos.por_cargar(),
+            }
         )
+
+    @action(detail=False, methods=["post"])
+    def deshacer(self, request):
+        """Lo que se cargó mal a varios, de una vez."""
+        entrada = DeshacerSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        n = adeudos.deshacer(request.user, **entrada.validated_data)
+        return Response({"quitados": n, "nombre": f"{n} en total"})
 
     @action(detail=False, methods=["get", "post"], url_path="a-todos")
     def a_todos(self, request):

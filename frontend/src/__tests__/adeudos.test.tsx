@@ -44,6 +44,7 @@ const RESUMEN: ResumenAdeudos = {
       falta: '400.00',
     },
   ],
+  cargas: [],
   semestres: [
     { clave: '2027-1', texto: 'Enero – junio 2027' },
     { clave: '2026-2', texto: 'Agosto – diciembre 2026' },
@@ -116,30 +117,35 @@ function abrir(ruta = '/adeudos', error?: { en: string; datos: object }) {
     pedidas.push({ ruta: url, metodo, cuerpo: texto ? JSON.parse(texto) : init?.body })
     if (error && metodo === 'POST' && url.includes(error.en))
       return Promise.resolve(new Response(JSON.stringify(error.datos), { status: 400 }))
-    const datos = url.includes('conceptos')
-      ? conceptos
-      : url.includes('resumen')
-        ? resumen
-        : url.includes('/fichas/')
-          ? [
-              { carrera: 'IMTC', faltan: 290, con_ficha: 290 },
-              { carrera: 'ISC', faltan: 12, con_ficha: 0 },
-            ]
-          : url.includes('vista-previa')
-            ? { alumnos: [{ matricula: '25059813', nombre: 'LUIS GIL' }], ya_estaban: 1 }
-            : url.includes('a-varios')
-              ? { nombre: 'Quinta oportunidad, enero – junio 2027, Física', nuevos: 1 }
-              : url.includes('a-todos')
-                ? url.includes('revisar')
-                  ? { revisados: 2 }
-                  : { nombre: 'Cuota interna, enero – junio 2027', nuevos: 1150 }
-                : url.includes('ya-no-son')
-                  ? { quitados: 3 }
-                  : url.endsWith('/ficha/')
-                    ? { id: 31, referencia: '270125059812015' }
-                    : url.includes('/cuentas/?')
-                      ? { count: 1, results: [ANA] }
-                      : cuenta
+    const datos = url.includes('carreras')
+      ? [
+          { id: 1, nombre: 'IMTC' },
+          { id: 2, nombre: 'ISC' },
+        ]
+      : url.includes('conceptos')
+        ? conceptos
+        : url.includes('resumen')
+          ? resumen
+          : url.includes('/fichas/')
+            ? [
+                { carrera: 'IMTC', faltan: 290, con_ficha: 290 },
+                { carrera: 'ISC', faltan: 12, con_ficha: 0 },
+              ]
+            : url.includes('vista-previa')
+              ? { alumnos: [{ matricula: '25059813', nombre: 'LUIS GIL' }], ya_estaban: 1 }
+              : url.includes('a-varios')
+                ? { nombre: 'Quinta oportunidad, enero – junio 2027, Física', nuevos: 1 }
+                : url.includes('a-todos')
+                  ? url.includes('revisar')
+                    ? { revisados: 2 }
+                    : { nombre: 'Cuota interna, enero – junio 2027', nuevos: 1150 }
+                  : url.includes('ya-no-son')
+                    ? { quitados: 3 }
+                    : url.endsWith('/ficha/')
+                      ? { id: 31, referencia: '270125059812015' }
+                      : url.includes('/cuentas/?')
+                        ? { count: 1, results: [ANA] }
+                        : cuenta
     return Promise.resolve(new Response(JSON.stringify(datos)))
   })
   render(
@@ -171,9 +177,9 @@ it('abre con los que deben; al buscar busca entre todos, y un cobro dice quién 
   expect(screen.getByText('1 de 2')).toBeInTheDocument()
   expect(lista()).toContain('estado=deben')
   fireEvent.change(screen.getByLabelText('Buscar alumno'), { target: { value: 'luis' } })
-  await waitFor(() => expect(lista()).toContain('estado=&cobro=&q=luis'))
+  await waitFor(() => expect(lista()).toContain('estado=&cobro=&carrera=&q=luis'))
   fireEvent.click(screen.getByRole('button', { name: 'Cuota interna, enero – junio 2027' }))
-  await waitFor(() => expect(lista()).toContain('estado=&cobro=2027-1%2C1&q='))
+  await waitFor(() => expect(lista()).toContain('estado=&cobro=2027-1%2C1&carrera=&q='))
 })
 
 it('imprime las fichas de una carrera; las que ya tienen, solo si se piden', async () => {
@@ -252,6 +258,45 @@ it('un examen se carga a los de una lista, después de ver quiénes son', async 
     ruta: '/adeudos/a-varios/',
     cuerpo: { concepto: '2', semestre: '2027-1', detalle: 'Física', matriculas: '25059813' },
   })
+})
+
+it('lo que se cargó mal se deshace de una vez, después de ver qué es', async () => {
+  const mal = {
+    cargado: '2027-01-12T16:00:00.123456Z',
+    por: 'escolar',
+    nombre: 'Quinta oportunidad, enero – junio 2027, Física',
+    alumnos: 40,
+    total: '36000.00',
+  }
+  resumen = { ...RESUMEN, cargas: [mal] }
+  abrir()
+  fireEvent.click(await screen.findByRole('button', { name: `Deshacer ${mal.nombre}` }))
+  const dialogo = screen.getByRole('dialog', { name: 'Deshacer lo que se cargó' })
+  expect(dialogo).toHaveTextContent('Se le quita a 40 alumnos: Quinta oportunidad')
+  expect(dialogo).toHaveTextContent('$36,000.00 en total')
+  fireEvent.click(within(dialogo).getByRole('button', { name: 'Deshacer' }))
+  await waitFor(() =>
+    expect(pedidas).toContainEqual({
+      ruta: '/adeudos/deshacer/',
+      metodo: 'POST',
+      cuerpo: { cargado: mal.cargado },
+    }),
+  )
+})
+
+it('de un cobro, se puede ver solo a los de una carrera', async () => {
+  abrir()
+  fireEvent.click(await screen.findByRole('button', { name: /^Cuota interna, enero/ }))
+  await screen.findByRole('option', { name: 'ISC' })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Filtrar por carrera' }), {
+    target: { value: 'ISC' },
+  })
+  await waitFor(() =>
+    expect(pedidas.at(-1)?.ruta).toMatch(/cobro=2027-1%2C1&carrera=ISC&q=&page=1$/),
+  )
+  // Al buscar, se busca entre todos.
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ana' } })
+  await waitFor(() => expect(pedidas.at(-1)?.ruta).toMatch(/cobro=&carrera=&q=ana/))
 })
 
 describe('quien causó baja o reingresó y no se le ha cobrado', () => {

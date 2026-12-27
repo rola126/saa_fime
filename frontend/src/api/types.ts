@@ -563,7 +563,7 @@ export const CATEGORIA_FALLA = {
   otro: 'Otro',
 }
 
-/** Falla de las instalaciones que alguien reportó. */
+/** Falla de las instalaciones que alguien reportó, o la limpieza que pidió. */
 export interface Falla {
   id: number
   folio: string
@@ -706,6 +706,8 @@ export interface ResumenAdeudos {
     pagado: string
     falta: string
   }[]
+  /** Lo cargado a varios en la última semana que quien pregunta puede deshacer. */
+  cargas: { cargado: string; por: string; nombre: string; alumnos: number; total: string }[]
   semestres: { clave: string; texto: string }[]
   /** El ciclo que toca cobrar. */
   por_cargar: string

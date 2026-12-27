@@ -2,7 +2,12 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from constancias.models import Permisos
+from constancias.models import (
+    INTERRUPTORES,
+    GrupoPermisos,
+    Permisos,
+    permisos_de,
+)
 from mantenimiento.models import Equipo, Solicitud
 
 RUTA = "/api/mantenimiento/"
@@ -52,6 +57,29 @@ class MantenimientoTest(_Base):
             self.assertEqual(cliente.get(RUTA).data["count"], cuantas)
             estado = 200 if cuantas else 404
             self.assertEqual(cliente.get(f"{RUTA}{pk}/").status_code, estado)
+
+    def test_la_limpieza_se_pide_y_se_ve_aparte_de_las_fallas(self):
+        docente = User.objects.create_user("docente", password="x")
+        propios = Permisos.objects.create(usuario=docente)
+        propios.grupos.add(GrupoPermisos.objects.get(nombre="Docentes"))
+        suyos = permisos_de(docente)
+        dados = [campo for campo in INTERRUPTORES if getattr(suyos, campo)]
+        self.assertEqual(dados, ["usa_mantenimiento"])
+
+        pedida = self.reportar(docente, titulo="Trapear", categoria="limpieza")
+        falla = self.reportar(self.sec)
+        for tipo, folios in (
+            ("limpieza", [pedida["folio"]]),
+            ("fallas", [falla["folio"]]),
+            ("", [pedida["folio"], falla["folio"]]),
+        ):
+            r = self.cliente(self.tecnico).get(
+                RUTA, {"tipo": tipo, "estado": "abiertas"}
+            )
+            self.assertEqual([s["folio"] for s in r.data["results"]], folios)
+        # Él sigue la suya y nada más.
+        r = self.cliente(docente).get(RUTA)
+        self.assertEqual([s["folio"] for s in r.data["results"]], [pedida["folio"]])
 
     def test_solo_la_mueve_quien_atiende(self):
         pk = self.reportar(self.sec)["id"]

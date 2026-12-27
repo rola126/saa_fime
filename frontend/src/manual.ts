@@ -14,7 +14,7 @@ export const GUIAS: Record<string, Guia> = {
   '/': {
     para: 'Lo que tienes pendiente hoy, en una sola pantalla.',
     pasos: [
-      'Cada número es algo que falta atender: documentos sin pagar, pagos por validar, fallas abiertas, compras por autorizar.',
+      'Cada número es algo que falta atender: documentos sin pagar, pagos por validar, fallas y limpieza, compras por autorizar.',
       'Toca un número y te lleva a su lista.',
     ],
     saber: [
@@ -82,14 +82,18 @@ export const GUIAS: Record<string, Guia> = {
     ],
   },
   '/mantenimiento': {
-    para: 'Reportar lo que no funciona en las instalaciones y seguirlo hasta que se arregle.',
+    para: 'Reportar lo que no funciona y pedir limpieza, y seguirlo hasta que se haga.',
     pasos: [
       '«Reportar una falla»: qué es, dónde y si es urgente.',
-      'Quien reporta ve en qué va lo suyo. Quien atiende ve las de todos.',
+      '«Pedir limpieza»: qué hay que limpiar, dónde y, si importa, para cuándo.',
+      'Quien reporta o pide ve en qué va lo suyo. Quien atiende ve lo de todos, y puede ver solo la limpieza o solo las fallas.',
       'Quien atiende la abre y registra cada avance, con su costo si lo hubo.',
       'Para terminarla o descartarla hay que escribir qué se hizo o por qué.',
     ],
-    saber: ['Primero salen las urgentes y las más antiguas.'],
+    saber: [
+      'Primero sale lo urgente y lo más antiguo.',
+      'Los docentes entran con el grupo «Docentes»: solo reportan fallas y piden limpieza. Cada quien ve solo lo suyo.',
+    ],
   },
   '/equipos': {
     para: 'Qué equipo hay en cada taller, si sirve y cuánto ha costado repararlo.',
@@ -126,6 +130,8 @@ export const GUIAS: Record<string, Guia> = {
       '«Imprimir las fichas de una carrera» saca de una vez la ficha de la cuota de cada alumno, ocho por hoja y por semestre, para recortarlas y repartirlas.',
       '«Cobrar a varios» carga lo mismo a todos o a los de una lista de matrículas, como una quinta oportunidad. Antes de guardar dice a quiénes y cuánto suma.',
       'Para uno solo, búscalo, abre su cuenta y usa «Cargarle algo».',
+      'Si te equivocaste de lista o de precio, «Deshacer algo que se cargó mal» lo quita a todos de una vez, y lo vuelves a cargar bien.',
+      'Toca un cobro para ver quién falta de pagarlo, y elige la carrera para ver solo a los suyos. Esa lista se descarga en Excel.',
       'Si alguien causó baja o reingresó y no se le ha cobrado, sale un aviso. «Cobrar la baja» ya trae la lista puesta; «No le toca» quita el aviso.',
       'Para cobrar, en su cuenta marca qué va a pagar y «Hacer su ficha». Al validarse el pago queda pagado solo.',
       '«Abrir su estado de cuenta» da la hoja en PDF con lo que debe y lo que ha pagado.',
@@ -134,6 +140,7 @@ export const GUIAS: Record<string, Guia> = {
       'Lo que deben de antes se carga a mano o desde Excel. Al terminar, «Ya cargué a todos los que deben» pone a los demás al corriente.',
       'Pasado el plazo, a quien deba la cuota no se le da otro servicio. Los días los pone el secretario administrativo aquí mismo. Si da más, las fichas que ya se repartieron siguen sirviendo.',
       'Si llegan alumnos nuevos, vuelve a imprimir: solo salen los que no tienen ficha.',
+      'Deshacer se puede durante una semana. Cada quien deshace lo suyo, y el administrador, lo de todos. A quien ya tiene su ficha no se le quita.',
       'Quitar es para lo que no debía. Condonar, perdonar lo que sí debe, solo lo hace el administrador.',
       'Si un precio sube, lo que ya se debía vale igual.',
     ],
@@ -433,6 +440,16 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
     hace: 'Autoriza las compras, revisa qué entró, qué salió y qué no cuadra, y pone los precios y los días para pagar la cuota.',
     permisos:
       'Compras: entrar y autorizar. Pagos: entrar, plazo, precios, y ver qué entró y qué salió.',
+  },
+  {
+    quien: 'Docentes',
+    hace: 'Reportan fallas y piden limpieza, y ven en qué va lo suyo.',
+    permisos: 'Mantenimiento: entrar. Ya viene en el grupo «Docentes».',
+  },
+  {
+    quien: 'Mantenimiento e intendencia',
+    hace: 'Atienden las fallas y la limpieza que se pide, y llevan el equipo de los talleres.',
+    permisos: 'Mantenimiento: entrar y atender. Ya viene en el grupo «Mantenimiento».',
   },
   {
     quien: 'Dirección',

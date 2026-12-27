@@ -69,7 +69,7 @@ describe('Inicio', () => {
   it('junta lo pendiente de cada módulo y lleva a él', async () => {
     perfil = { modulos: TODOS, permisos: PERMISOS }
     abrir('/')
-    const cifra = await screen.findByRole('link', { name: /1 ?Fallas abiertas ?Hay urgentes/ })
+    const cifra = await screen.findByRole('link', { name: /1 ?Fallas y limpieza ?Hay urgentes/ })
     expect(cifra).toHaveAttribute('href', '/mantenimiento')
     expect(await screen.findByText('Todo al corriente')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Fuga de agua' })).toBeInTheDocument()
@@ -78,7 +78,7 @@ describe('Inicio', () => {
   it('a quien no emite documentos no le habla de cobros', async () => {
     perfil = { modulos: TODOS, permisos: { ...PERMISOS, emite: false } }
     const pedidas = abrir('/')
-    await screen.findByText('Fallas abiertas', { selector: 'h2' })
+    await screen.findByText('Fallas y limpieza', { selector: 'h2' })
     expect(screen.queryByText('No pagados')).not.toBeInTheDocument()
     expect(pedidas.some((p) => p.ruta.includes('/documentos/'))).toBe(false)
   })
@@ -163,6 +163,39 @@ describe('Mantenimiento', () => {
       ruta: '/api/mantenimiento/1/atender/',
       cuerpo: { estado: 'terminada', responsable: '', nota: 'Empaque nuevo', costo: null },
     })
+  })
+
+  it('la limpieza se pide con lo indispensable, y se puede ver sola', async () => {
+    perfil = { modulos: ['mantenimiento'], permisos: { ...PERMISOS, mantenimiento: false } }
+    const pedidas = abrir('/mantenimiento')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filtrar por tipo' }), {
+      target: { value: 'limpieza' },
+    })
+    await screen.findByText('Fuga de agua')
+    expect(pedidas.at(-1)?.ruta).toContain('?estado=abiertas&tipo=limpieza&')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Pedir limpieza' }))
+    const forma = screen.getByRole('dialog', { name: 'Pedir limpieza' })
+    expect(within(forma).queryByLabelText('Tipo de falla')).toBeNull()
+    fireEvent.change(within(forma).getByLabelText('¿Qué hay que limpiar?'), {
+      target: { value: 'El piso' },
+    })
+    fireEvent.change(within(forma).getByLabelText('¿Dónde?'), { target: { value: 'Aula 12' } })
+    fireEvent.click(within(forma).getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText(/^Se pidió la limpieza con el folio/)).toBeInTheDocument()
+    expect(pedidas.find((p) => p.cuerpo)?.cuerpo).toMatchObject({
+      titulo: 'El piso',
+      lugar: 'Aula 12',
+      categoria: 'limpieza',
+    })
+  })
+
+  it('al reportar una falla, la limpieza no es un tipo de falla', () => {
+    perfil = { modulos: TODOS, permisos: PERMISOS }
+    abrir('/mantenimiento/nueva')
+    const tipo = screen.getByLabelText('Tipo de falla')
+    expect(within(tipo).queryByRole('option', { name: 'Limpieza' })).toBeNull()
+    expect(within(tipo).getByRole('option', { name: 'Clima' })).toBeInTheDocument()
   })
 
   it('quien no atiende ve su falla, pero no la mueve', async () => {

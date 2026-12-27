@@ -14,7 +14,7 @@ from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
-from django.db.models import Exists, F, OuterRef, Subquery, Sum
+from django.db.models import Count, Exists, F, Min, OuterRef, Subquery, Sum
 from django.utils import timezone
 from rest_framework.serializers import ValidationError
 
@@ -26,7 +26,15 @@ from constancias.padron import _sin_acentos, _texto
 from constancias.pdf import texto_de
 from constancias.periodos import anterior, leer_semestre, semestre_de, siguiente
 
-from .models import Adeudo, Concepto, CuentaRevisada, Ficha, perfil_de
+from .models import (
+    DESHECHO,
+    Adeudo,
+    Concepto,
+    CuentaRevisada,
+    Ficha,
+    Renglon,
+    perfil_de,
+)
 from .services import MONTO_MAXIMO, crear_ficha, fin_de
 
 # (título de la columna, campo, ancho, formato de Excel)
@@ -50,6 +58,7 @@ MESES_DE_INICIO = (1, 2, 3, 8, 9, 10)
 # Con qué palabra se llama ese cobro en el catálogo, y cómo quedó quien lo debe.
 CAMBIOS = {"baja": Alumno.Estado.BAJA, "reingreso": Alumno.Estado.ACTIVO}
 MEDIO_ANIO = timedelta(days=180)
+PARA_DESHACER = timedelta(days=7)
 
 
 def por_cargar() -> str:
@@ -159,6 +168,10 @@ def _llave(a) -> tuple:
 def _cargar(nuevos: list[Adeudo], ya: set[tuple]) -> dict[str, int]:
     """Los que faltan; el que ya se cargó, pagó o canceló no se repite."""
     faltan = {_llave(a): a for a in nuevos if _llave(a) not in ya}
+    # La misma hora en todos dice que se cargaron juntos: así se pueden deshacer.
+    ahora = timezone.now()
+    for a in faltan.values():
+        a.cargado = ahora
     # Si dos personas cargan lo mismo a la vez, queda uno.
     Adeudo.objects.bulk_create(faltan.values(), ignore_conflicts=True)
     return {"nuevos": len(faltan), "ya_estaban": len(nuevos) - len(faltan)}
@@ -166,7 +179,7 @@ def _cargar(nuevos: list[Adeudo], ya: set[tuple]) -> dict[str, int]:
 
 def faltan_de_cargar(concepto: Concepto, semestre: str):
     """Los alumnos activos a quienes todavía no se les carga ese cobro."""
-    ya = Adeudo.objects.filter(
+    ya = Adeudo.objects.sin_deshechos().filter(
         alumno=OuterRef("pk"), concepto=concepto, semestre=semestre
     )
     return Alumno.objects.filter(~Exists(ya), estado=Alumno.Estado.ACTIVO)
@@ -209,7 +222,7 @@ def de_la_lista(matriculas: str, **cobro) -> tuple[list[Alumno], int]:
         raise ValidationError({"matriculas": msg})
     alumnos = Alumno.objects.filter(pk__in={todas[m] for m in suyas})
     detalle = cobro.pop("detalle")
-    ya = Adeudo.objects.filter(**cobro, detalle__iexact=detalle)
+    ya = Adeudo.objects.sin_deshechos().filter(**cobro, detalle__iexact=detalle)
     faltan = list(alumnos.exclude(pk__in=ya.values("alumno")).order_by("nombre"))
     return faltan, alumnos.count() - len(faltan)
 
@@ -342,8 +355,69 @@ def importar(usuario, contenido: bytes) -> dict[str, int]:
         raise MachoteInvalidoError(recortar(errores))
     if not nuevos:
         raise MachoteInvalidoError(["El archivo no trae ningún adeudo."])
-    ya = Adeudo.objects.filter(alumno__in={a.alumno_id for a in nuevos})
+    suyos = {a.alumno_id for a in nuevos}
+    ya = Adeudo.objects.sin_deshechos().filter(alumno__in=suyos)
     return _cargar(nuevos, {_llave(a) for a in ya})
+
+
+def _por_deshacer(usuario):
+    """Lo que él cargó en la última semana (el administrador, lo de todos).
+
+    A quien ya tiene su ficha no se le toca: puede traerla en la mano para pagarla.
+    """
+    con_ficha = Renglon.objects.filter(adeudo=OuterRef("pk"))
+    suyos = Adeudo.objects.filter(
+        ~Exists(con_ficha),
+        cancelado=None,
+        cargado_por__isnull=False,
+        cargado__gte=timezone.now() - PARA_DESHACER,
+    )
+    return suyos if usuario.is_staff else suyos.filter(cargado_por=usuario)
+
+
+def cargas(usuario) -> list[dict]:
+    """Lo que se cargó a varios de una vez y todavía se puede deshacer."""
+    juntos = list(
+        _por_deshacer(usuario)
+        .values("cargado", por=F("cargado_por__username"))
+        .annotate(
+            alumnos=Count("alumno", distinct=True),
+            total=Sum("monto"),
+            uno=Min("pk"),
+            cobros=Count("concepto", distinct=True)
+            + Count("semestre", distinct=True)
+            + Count("detalle", distinct=True),
+        )
+        .filter(alumnos__gt=1)
+        .order_by("-cargado")
+    )
+    unos = Adeudo.objects.select_related("concepto").in_bulk(c["uno"] for c in juntos)
+    return [
+        {
+            "cargado": c["cargado"],
+            "por": c["por"],
+            "alumnos": c["alumnos"],
+            "total": f"{c['total']:.2f}",
+            # Uno de cada cosa: a todos se les cargó lo mismo.
+            "nombre": str(unos[c["uno"]])
+            if c["cobros"] == 3
+            else "Varios, de un Excel",  # noqa: PLR2004
+        }
+        for c in juntos
+    ]
+
+
+def deshacer(usuario, cargado) -> int:
+    """Se equivocaron de lista o de precio: queda como si no se hubiera cargado."""
+    quitados = (
+        _por_deshacer(usuario)
+        .filter(cargado=cargado)
+        .update(cancelado=timezone.now(), cancelado_por=usuario, motivo=DESHECHO)
+    )
+    if not quitados:
+        msg = "Eso ya se deshizo, o todos tienen su ficha. Vuelve a cargar la página."
+        raise ValidationError({"detail": msg})
+    return quitados
 
 
 @transaction.atomic
@@ -394,7 +468,7 @@ def sin_su_cobro(palabra: str):
     También cuenta el de hasta medio año antes: la baja se paga al pedirla, y el padrón
     lo dice después. Si se le quitó o condonó, alguien ya lo decidió.
     """
-    suyo = Adeudo.objects.filter(
+    suyo = Adeudo.objects.sin_deshechos().filter(
         alumno=OuterRef("pk"),
         concepto__nombre__icontains=palabra,
         cargado__date__gte=OuterRef("cambio") - MEDIO_ANIO,
@@ -409,7 +483,8 @@ def sin_su_cobro(palabra: str):
 def cuotas_por_ciclo() -> tuple[list[str], list[tuple[Alumno, dict[str, str]]]]:
     """El histórico: los ciclos, y cómo quedó cada alumno en cada uno."""
     cuotas = (
-        Adeudo.objects.filter(concepto__cada_ciclo=True)
+        Adeudo.objects.sin_deshechos()
+        .filter(concepto__cada_ciclo=True)
         .select_related("alumno")
         .prefetch_related("renglones__ficha__pagos")
         # Si se quitó y se volvió a cargar, vale la última.

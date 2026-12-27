@@ -6,7 +6,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Trámites**: constancias y otros documentos **100 % digitales** (PDF sin firma ni impresión) que cualquiera
   puede verificar en un portal público, con control de pago (pagado / no pagado / beca) y sincronización con la
   web de la FIME.
-- **Mantenimiento**: fallas de las instalaciones, de que se reportan a que se terminan, y el equipo de cada taller.
+- **Mantenimiento**: fallas de las instalaciones y la limpieza que se pide, hasta que se terminan, y el equipo de cada taller.
 - **Pagos**: fichas de pago, validar que se pagaron y conciliarlas con el banco.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos.
 - **Materias y horarios**: las materias de cada plan, los grupos del semestre y quién da cada una (el horario, después).
@@ -360,8 +360,8 @@ Un documento «No pagado» o cancelado no se puede enviar por ningún medio.
 - **Configuración → Módulos**: el catálogo, con un interruptor por módulo. Apagado desaparece del menú y el servidor lo
   niega a todos, también al administrador, pero **no borra nada**: al encenderlo vuelve como estaba. Con Trámites apagado,
   la verificación pública de lo ya emitido sigue funcionando.
-- **Configuración → Grupos de permisos**: lo que puede hacer en cada módulo todo un grupo. Vienen dos para empezar,
-  **Secretarias** y **Mantenimiento**; se cambian o se borran (solo si ya no tienen personas).
+- **Configuración → Grupos de permisos**: lo que puede hacer en cada módulo todo un grupo. Vienen tres para empezar,
+  **Secretarias**, **Mantenimiento** y **Docentes** (solo reportar fallas y pedir limpieza); se cambian o se borran (solo si ya no tienen personas).
 - **Configuración → Usuarios → Editar**: en qué grupos está la persona, y qué se le da o se le quita a ella sola: cualquier
   permiso o formato que dé su grupo se le puede desmarcar sin cambiar a los demás. Lo quitado gana siempre. Al quitarle un
   formato a quien emite «todos», los que se creen después ya no le llegan solos: se le marcan.
@@ -449,7 +449,9 @@ El enlace **Panel avanzado** lleva a `/admin/` para la edición completa de los 
 
 ### Mantenimiento
 
-Quien entra al módulo **reporta una falla** (qué, dónde, tipo y si es urgente) y sigue las suyas. Quien tenga el permiso
+Quien entra al módulo **reporta una falla** (qué, dónde, tipo y si es urgente) o **pide limpieza** (qué, dónde y, si importa, para
+cuándo), y sigue lo suyo. Los docentes entran con el grupo «Docentes», que no les da nada más. En la lista se puede ver solo la limpieza o
+solo las fallas. Quien tenga el permiso
 «atender mantenimiento» (o el administrador) las ve todas y las mueve: nueva → en proceso → terminada o descartada, con
 responsable y nota; para cerrarla hay que escribir qué se hizo. Cada movimiento queda en su historial. En la lista
 sale primero lo urgente y lo más antiguo.
@@ -523,6 +525,9 @@ a quien repite o lleva más semestres que su plan también le toca, una vez por 
 2. Se carga de cuatro maneras: con «Cobrar a varios», a **todos los activos** o a **los de una lista** (se pegan las matrículas de
    quienes llevaron la quinta de una materia, con o sin nombres; antes de guardar dice a quiénes y cuánto suma), a **uno** desde su cuenta, o en **Excel**, con su machote (para lo que deben de antes). Lo que ya se cargó, se pagó o se
    canceló no se repite, aunque se suba el mismo archivo otra vez; si un renglón está mal, no se carga ninguno.
+   Si se equivocaron de lista o de precio, **«Deshacer algo que se cargó mal»** lo quita a todos de una vez, durante una semana: cada quien
+   lo suyo, y el administrador lo de todos. Se conserva, pero ya no cuenta, y se puede volver a cargar bien. A quien ya tiene su ficha
+   no se le quita, porque puede ir a pagarla.
 3. Se copia el precio del día: si la cuota sube, lo que ya se debía vale igual. Al cargarlo a uno o en Excel se puede poner otro monto.
 4. La secretaria le hace la **ficha** con lo que va a pagar hoy, o se la hace el alumno en su página. Desde ahí es una ficha como
    todas; al validarse el pago, lo que cobra queda pagado solo, y si el pago se anula, lo vuelve a deber.
@@ -801,7 +806,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | Método y ruta | Descripción |
 |---|---|
 | `POST /api/auth/login/`, `/api/auth/refresh/` | JWT (acceso 15 min, renovación 8 h). El login lleva `username`, `password` y `codigo`; sin `codigo` contesta `{"falta_codigo": true, "configurar": …}` (la clave y el QR, solo si aún no tiene app) |
-| `GET/POST /api/mantenimiento/`, `GET /api/mantenimiento/{id}/` | Fallas: listar, reportar y ver con su historial |
+| `GET/POST /api/mantenimiento/`, `GET /api/mantenimiento/{id}/` | Fallas y limpieza (`categoria`: `limpieza`): listar (`estado`, `tipo`: `fallas` o `limpieza`, `q`), reportar y ver con su historial |
 | `POST /api/mantenimiento/{id}/atender/` | **Quien atiende mantenimiento**: `estado`, `responsable`, `nota` (obligatoria para cerrar) y `costo` |
 | `GET/POST /api/mantenimiento/equipos/`, `GET/PATCH …/{id}/`, `GET …/resumen/` | Equipo de los talleres: listar (`q`, `lugar`, `estado`: `sirve`, `por_reparar` o `baja`) y ver; agregarlo (`falla`: lo que tiene, si no sirve), cambiarlo y el resumen por taller, **quien atiende mantenimiento** |
 | `POST /api/mantenimiento/equipos/{id}/baja/`, `…/alta/` | **Quien atiende mantenimiento**: darlo de baja con su `motivo` y volver a usarlo |
@@ -842,7 +847,8 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/pagos/adeudos/a-todos/` | **Quien carga adeudos** (verlo, todos): a cuántos activos les falta ese `concepto` de ese `semestre`; con POST, se les carga |
 | `POST /api/pagos/adeudos/a-varios/`, `POST …/a-varios/vista-previa/` | **Quien carga adeudos**: ese `concepto` de ese `semestre`, con su `detalle`, a los de una lista (`matriculas`, texto pegado); la vista previa dice a quiénes, sin cargar nada |
 | `GET /api/pagos/adeudos/machote/`, `POST …/importar/` | El Excel vacío, y **quien carga adeudos** lo sube lleno (`archivo`, 5 MB) |
-| `GET /api/pagos/adeudos/resumen/` | Cuánto nos deben, cuántos deben y van al corriente, cómo va cada cobro, y los ciclos |
+| `GET /api/pagos/adeudos/resumen/` | Cuánto nos deben, cuántos deben y van al corriente, cómo va cada cobro, los ciclos, y las `cargas` que quien pregunta puede deshacer |
+| `POST /api/pagos/adeudos/deshacer/` | **Quien carga adeudos**: quitar a todos lo que se cargó de una vez (`cargado`, la hora que da el resumen) |
 | `GET /api/pagos/alumnos/{matricula}/` | Nombre del alumno, para no hacerle la ficha a otro, y cómo se le cobra (`tipo`: `alumno`, o `exalumno` si egresó o causó baja) |
 | `GET/POST /api/pagos/conciliacion/` | **Quien concilia**: los ingresos del banco contra los pagos entre `desde` y `hasta`, y subir los movimientos (`archivo`, multipart, 5 MB) |
 | `GET /api/pagos/depositos/` | **Quien valida pagos**: los ya conciliados entre `desde` y `hasta` (`page`) |

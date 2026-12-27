@@ -101,8 +101,11 @@ class AdeudosTest(BaseDePagos):
         ruta = f"{CUENTAS}{matricula}/ficha/"
         return self.poner(ruta, usuario or self.sec, adeudos=elegidos)
 
+    def resumen_de(self, usuario):
+        return self.cliente(usuario).get(f"{ADEUDOS}resumen/").data
+
     def resumen(self):
-        return self.cliente(self.sec).get(f"{ADEUDOS}resumen/").data
+        return self.resumen_de(self.sec)
 
     def el(self, anio, mes, dia=2):
         """Como si hoy fuera ese día."""
@@ -296,6 +299,78 @@ class AdeudosTest(BaseDePagos):
         self.assertEqual(
             Evento.objects.first().accion, "Cargó un adeudo a los de una lista"
         )
+
+    def a_la_lista(self, usuario=None, **extra):
+        datos = {"concepto": self.quinta.pk, "semestre": "2027-1", **extra}
+        datos.setdefault("matriculas", "25059812 25059813 01234567")
+        return self.poner(f"{ADEUDOS}a-varios/", usuario, **datos)
+
+    def test_una_carga_equivocada_se_deshace_de_una_vez(self):
+        self.cargar()  # a uno solo: se quita en su cuenta
+        self.a_la_lista(detalle="Física")
+        self.excel(
+            ["25059812", "Cuota interna", "2026-2", None, None],
+            ["25059813", "Quinta oportunidad", "2026-1", "Química", 850],
+        )
+        excel, lista = self.resumen_de(self.escolar)["cargas"]
+        self.assertEqual(
+            (excel["nombre"], excel["alumnos"], excel["total"]),
+            ("Varios, de un Excel", 2, "1250.00"),
+        )
+        self.assertEqual(
+            lista["nombre"], "Quinta oportunidad, enero – junio 2027, Física"
+        )
+        self.assertEqual((lista["alumnos"], lista["por"]), (3, "escolar"))
+
+        # A quien ya tiene su ficha no se le toca: puede ir a pagarla.
+        self.hacer_ficha(Adeudo.objects.get(alumno=self.alumno, detalle="Física"))
+        r = self.poner(f"{ADEUDOS}deshacer/", cargado=lista["cargado"])
+        self.assertEqual((r.status_code, r.data["quitados"]), (200, 2))
+        self.assertEqual(Evento.objects.first().accion, "Deshizo una carga de adeudos")
+        vivos = Adeudo.objects.filter(cancelado=None, detalle="Física")
+        self.assertEqual([a.alumno for a in vivos], [self.alumno])
+        self.assertEqual([excel], self.resumen_de(self.escolar)["cargas"])
+        r = self.poner(f"{ADEUDOS}deshacer/", cargado=lista["cargado"])
+        self.assertEqual(r.status_code, 400)
+
+    def test_lo_que_se_deshizo_se_puede_volver_a_cargar(self):
+        Alumno.objects.filter(pk=self.baja.pk).update(cambio=timezone.localdate())
+        cobro = Concepto.objects.create(
+            clave=3, nombre="Baja", precio=Decimal(150), en_cuenta=True
+        )
+        datos = {"concepto": cobro.pk}
+        self.a_la_lista(**datos)
+        self.assertEqual(self.resumen()["sin_su_cobro"]["baja"], [])
+        self.assertEqual(self.a_todos(), 2)
+        for carga in self.resumen_de(self.escolar)["cargas"]:
+            self.poner(f"{ADEUDOS}deshacer/", cargado=carga["cargado"])
+        self.assertFalse(Adeudo.objects.por_cobrar().exists())
+        self.assertEqual(adeudos.cuotas_por_ciclo(), ([], []))
+        self.assertEqual(len(self.resumen()["sin_su_cobro"]["baja"]), 1)
+        # Con el precio corregido, por cualquiera de los caminos.
+        Concepto.objects.update(precio=Decimal(200))
+        self.assertEqual(self.a_la_lista(**datos).data["nuevos"], 3)
+        self.assertEqual(self.a_todos(), 2)
+        self.a_todos(semestre="2027-2")
+        ultima = self.resumen_de(self.escolar)["cargas"][0]
+        self.poner(f"{ADEUDOS}deshacer/", cargado=ultima["cargado"])
+        r = self.excel(["25059812", "Cuota interna", "2027-2", None, None])
+        self.assertEqual(r.data["nuevos"], 1)
+
+    def test_cada_quien_deshace_lo_suyo_y_solo_en_la_semana(self):
+        otra = User.objects.create_user("otra", password="x")
+        Permisos.objects.create(usuario=otra, usa_pagos=True, carga_adeudos=True)
+        self.a_la_lista()
+        self.assertEqual(self.resumen_de(otra)["cargas"], [])
+        (suya,) = self.resumen_de(self.admin)["cargas"]
+        for usuario, codigo in ((self.sec, 403), (otra, 400)):
+            r = self.poner(f"{ADEUDOS}deshacer/", usuario, cargado=suya["cargado"])
+            self.assertEqual(r.status_code, codigo)
+        Adeudo.objects.update(cargado=timezone.now() - timedelta(days=8))
+        self.assertEqual(self.resumen_de(self.admin)["cargas"], [])
+        # Lo que cargó el sistema no es de nadie: la cuota la condona la dirección.
+        Adeudo.objects.update(cargado=timezone.now(), cargado_por=None)
+        self.assertEqual(self.resumen_de(self.admin)["cargas"], [])
 
     def test_si_una_matricula_de_la_lista_no_existe_no_se_carga_ninguna(self):
         cobro = {"concepto": self.quinta.pk, "semestre": "2027-1"}
@@ -999,6 +1074,11 @@ class AdeudosTest(BaseDePagos):
         self.assertEqual(self.lista(cobro=cuota["cobro"]), ["25059813"])
         self.assertEqual(self.lista(cobro="2027-1,x"), [])
         self.assertEqual(self.lista(q="pena ana"), ["25059812"])
+        # y de una sola carrera
+        Alumno.objects.filter(pk=self.otro.pk).update(carrera="MECATRÓNICA")
+        for carrera, suyos in (("MECATRÓNICA", ["25059813"]), ("OTRA", [])):
+            filtros = {"cobro": cuota["cobro"], "carrera": carrera}
+            self.assertEqual(self.lista(**filtros), suyos)
 
     def test_la_lista_en_excel_queda_anotada_en_la_bitacora(self):
         self.a_todos()

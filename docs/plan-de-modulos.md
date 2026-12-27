@@ -8,7 +8,7 @@ en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de
 | Orden | Módulo | Para qué | Qué se aprovecha |
 |---|---|---|---|
 | Hecho | Trámites | Constancias y otros documentos | — |
-| Hecho | Mantenimiento (fallas) | Reportar una falla y seguirla | — |
+| Hecho | Mantenimiento (fallas y limpieza) | Reportar una falla o pedir limpieza, y seguirla | — |
 | **1** | **Pagos de alumnos** | Lo que deben de cada semestre, fichas, validar que se pagaron y conciliar con el banco. **Primero: se prueba en enero – junio 2027** | `servicios_alumnos-_fime` |
 | **2** | **Materias y horarios** (sección 4) | Las materias de cada plan, quién da cada una y el horario de cada semestre. Para **agosto de 2027**, con pilotos desde mayo | `sistema-horarios` |
 | 3 | Extracurriculares | Actividades, asistencia, horas y el reporte avanzado | `sistema-ae` |
@@ -85,6 +85,9 @@ qué semestre cursó y cuándo fue su última inscripción. Los activos tienen l
 
 **Bajas y reingresos** (27 de diciembre de 2026): el padrón ya dice quién se fue y quién volvió. Adeudos avisa a quién falta cobrárselo
 y deja la lista y el precio puestos; una persona la revisa y la carga.
+
+**Deshacer una carga** (27 de diciembre de 2026): lo que se cargó a varios por error se quita de una vez, durante una semana, sin tocar
+a quien ya tiene su ficha. La lista de los que deben también se ve por carrera.
 
 **Fichas por carrera** (27 de diciembre de 2026): la cuota se carga sola, pero hacer 1,200 fichas de una en una era la fila de
 enero. Salen juntas en papelitos (`backend/pagos/papelitos.py`, la misma hoja que los códigos), sin repetir la de quien ya la tiene.
@@ -187,6 +190,11 @@ a quien confirma los pagos.
 **Por confirmar:** si ya se usa con datos reales que haya que traer, y si alguien más aprueba además del coordinador.
 
 ## 3. Mantenimiento: equipo, preventivo e insumos
+
+**Limpieza** (la pidió la persona el 27 de diciembre de 2026: que los docentes metan órdenes de limpieza): es la misma lista que las
+fallas, con su propio botón y sin preguntar el tipo. Los docentes entran con el grupo «Docentes». **Por confirmar:** si a la limpieza la
+atiende otra persona que no deba ver las fallas; hoy es un solo permiso, y la lista se puede ver separada. Sus cuentas se crean una por
+una en Usuarios.
 
 **Hecho (26 de diciembre de 2026), falta su visto bueno: Equipo y talleres.** Qué hay en cada taller, su número de inventario y
 las materias que lo usan. La falla se reporta desde el equipo, y está por reparar mientras tenga una abierta. Cada avance puede

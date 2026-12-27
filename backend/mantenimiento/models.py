@@ -1,4 +1,4 @@
-"""El equipo de los talleres, las fallas y el seguimiento que se les da."""
+"""El equipo de los talleres, las fallas, lo que se pide de limpieza y su avance."""
 
 from django.conf import settings
 from django.db import models
@@ -48,7 +48,7 @@ class Equipo(models.Model):
 
 
 class Solicitud(models.Model):
-    """Una falla que alguien reportó."""
+    """Una falla que alguien reportó, o la limpieza que pidió."""
 
     class Categoria(models.TextChoices):
         """Quién la suele resolver depende de esto."""

@@ -185,6 +185,11 @@ export default function Inicio() {
               Reportar una falla
             </Link>
           )}
+          {mantenimiento && (
+            <Link className="btn secundario" to="/mantenimiento/limpieza">
+              Pedir limpieza
+            </Link>
+          )}
           {pagos && (
             <Link className="btn secundario" to="/pagos/nueva">
               Nueva ficha de pago
@@ -226,9 +231,9 @@ export default function Inicio() {
           <Ramal
             a="/mantenimiento"
             valor={fallas.datos.count}
-            texto="Fallas abiertas"
+            texto="Fallas y limpieza"
             nota={
-              urgente ? 'Hay urgentes' : fallas.datos.count ? 'Ninguna urgente' : 'Todo funciona'
+              urgente ? 'Hay urgentes' : fallas.datos.count ? 'Ninguna urgente' : 'Nada pendiente'
             }
             atencion={urgente}
           />
@@ -342,10 +347,10 @@ export default function Inicio() {
         )}
         {fallas.datos && (
           <Pendientes
-            titulo="Fallas abiertas"
+            titulo="Fallas y limpieza"
             hay={fallas.datos.count > 0}
             todos="/mantenimiento"
-            vacio="No hay fallas abiertas."
+            vacio="No hay nada pendiente."
           >
             {fallas.datos.results.slice(0, 5).map((f) => (
               <li key={f.id}>

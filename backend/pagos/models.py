@@ -205,8 +205,16 @@ class Ficha(models.Model):
         return "por_pagar" if self.vence > timezone.now() else "vencida"
 
 
+# Con este motivo es como si no se hubiera cargado: se puede volver a cargar.
+DESHECHO = "Se deshizo la carga"
+
+
 class AdeudoQuerySet(models.QuerySet):
     """Lo que se les ha cargado a los alumnos."""
+
+    def sin_deshechos(self):
+        """Lo que se cargó de verdad, aunque después se quitara o condonara."""
+        return self.exclude(motivo=DESHECHO)
 
     def con_cubierto(self):
         """Cuánto se validó ya de cada uno, sumadas sus parcialidades."""
