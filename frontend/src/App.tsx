@@ -24,8 +24,11 @@ import HistorialPagos from './pages/HistorialPagos'
 import Inicio from './pages/Inicio'
 import Lista from './pages/Lista'
 import Login from './pages/Login'
+import Docentes from './pages/Docentes'
 import Equipos from './pages/Equipos'
+import GruposEscolares from './pages/GruposEscolares'
 import Mantenimiento from './pages/Mantenimiento'
+import Materias from './pages/Materias'
 import Pagos from './pages/Pagos'
 import Proveedores from './pages/Proveedores'
 import Requisiciones from './pages/Requisiciones'
@@ -52,6 +55,9 @@ export default function App() {
             <Route path="reportes" element={<Reportes />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="equipos/:id?" element={<Equipos />} />
+            <Route path="grupos/:id?" element={<GruposEscolares />} />
+            <Route path="docentes" element={<Docentes />} />
+            <Route path="materias" element={<Materias />} />
             <Route path="pagos/:id?" element={<Pagos />} />
             <Route path="solicitudes/:id?" element={<Solicitudes />} />
             <Route path="requisiciones/:id?" element={<Requisiciones />} />

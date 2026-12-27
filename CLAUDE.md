@@ -58,7 +58,10 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Hecho, falta su visto bueno:** «Equipo y talleres», dentro de Mantenimiento (sección 3 del plan): qué hay en cada taller, si sirve
   y cuánto ha costado repararlo. Se adelantó a Extracurriculares por las quejas de la infraestructura. El equipo está por reparar
   mientras tenga una falla abierta. El inventario oficial (qué hay y quién es el responsable) es de **Activo Fijo**: aquí no se duplica.
-  Falta que diga si ellos lo llevan en un sistema de la Universidad o lo llevarían en este.
+  Ellos lo llevan en un sistema de la Universidad.
+- **Ahora:** «Materias y horarios» (sección 4 del plan), que la persona eligió antes que Extracurriculares y pidió mejorar respecto a
+  `sistema-horarios`. Hecho el paso 1, falta su visto bueno: las materias de cada plan (también desde su Excel), los grupos del
+  semestre y quién da cada materia, con las horas de cada docente. **Sigue** el paso 2: salones y el horario a mano, sin choques.
 - **Por acordar:** protección de datos personales, que le van a pedir (propuesta en la sección 11 del plan). La Universidad sí tiene
   aviso de privacidad publicado; falta saber si sigue vigente y si alcanza para este sistema.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los

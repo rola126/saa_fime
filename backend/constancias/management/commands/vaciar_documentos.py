@@ -1,10 +1,11 @@
 """Comando: deja en cero lo emitido, para pasar de las pruebas al uso real.
 
 Borra documentos, sus PDF y fotos, las fichas de pago, las solicitudes y órdenes de
-compra con sus facturas y pagos, y los alumnos capturados; **conserva** carreras,
-planes, productos y servicios, tipos de documento (con sus campos, prefijos de folio y
-firmantes) y usuarios. Como el folio se cuenta con los documentos que existen, los
-consecutivos vuelven a empezar en 00001 solos.
+compra con sus facturas y pagos, los alumnos capturados y los grupos con sus
+docentes; **conserva** carreras, planes con sus materias, productos y servicios, tipos
+de documento (con sus campos, prefijos de folio y firmantes) y usuarios. Como el folio
+se cuenta con los documentos que existen, los consecutivos vuelven a empezar en 00001
+solos.
 
 Sin ``--confirmar`` solo muestra lo que borraría.
 """
@@ -23,6 +24,7 @@ from constancias.models import (
     PlanEstudios,
     TipoDocumento,
 )
+from horarios.models import Clase, Grupo
 from pagos.models import Deposito, Ficha, FotoTicket, Pago, ReciboOficial, Tercero
 from solicitudes.models import Cuenta, Solicitud
 
@@ -46,6 +48,8 @@ BORRAR = (
     (ArchivoPdf, "archivos PDF emitidos"),
     (Documento, "documentos"),
     (Alumno, "alumnos"),
+    (Clase, "materias con docente"),
+    (Grupo, "grupos del semestre"),
 )
 
 

@@ -10,10 +10,10 @@ en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de
 | Hecho | Trámites | Constancias y otros documentos | — |
 | Hecho | Mantenimiento (fallas) | Reportar una falla y seguirla | — |
 | **1** | **Pagos de alumnos** | Fichas, validar que se pagaron, conciliar con el banco y ver quién no ha pagado | `servicios_alumnos-_fime` |
-| 2 | Extracurriculares | Actividades, asistencia, horas y el reporte avanzado | `sistema-ae` |
+| **2** | **Materias y horarios** (sección 4) | Las materias de cada plan, quién da cada una y el horario de cada semestre | `sistema-horarios` |
+| 3 | Extracurriculares | Actividades, asistencia, horas y el reporte avanzado | `sistema-ae` |
 | Hecho, falta su visto bueno | Equipo y talleres (sección 3) | Qué hay en cada taller, si sirve y cuánto ha costado repararlo | El módulo de fallas |
-| 3 | Mantenimiento: preventivo e insumos (sección 3) | Lo que se programa sin que haya una falla, y las existencias | Equipo y talleres |
-| 4 | Horarios | Control escolar arma el horario de cada semestre | `sistema-horarios` |
+| 4 | Mantenimiento: preventivo e insumos (sección 3) | Lo que se programa sin que haya una falla, y las existencias | Equipo y talleres |
 | 5 | Docentes | Sus materias, sus materiales, academias y asistencia | Sale del horario publicado |
 | Hecho, falta su visto bueno | Portal de los alumnos (sección 6) | Que el alumno entre con su propia cuenta y pida su constancia | `servicios_alumnos-_fime` |
 | Hecho, falta su visto bueno | Productos y compras (sección 10) | Lo que se vende y lo que se compra en una sola lista, proveedores y órdenes de compra | Pagos |
@@ -27,7 +27,8 @@ en Configuración → Módulos, así que ninguno detiene el despliegue ([plan-de
 después de Horarios porque de ahí sale qué materias da cada quien. El portal de los alumnos iba después, pero el
 26 de diciembre de 2026 la persona pidió adelantarlo: que el alumno pida en línea su constancia. Extracurriculares sigue después.
 Ese mismo día se adelantó Equipo y talleres, porque los alumnos se quejan de la infraestructura, y dijo qué espera de todo:
-**un sistema integral, con la mejor administración de los cursos, las materias y todo lo que la Universidad no haga ya.**
+**un sistema integral, con la mejor administración de los cursos, las materias y todo lo que la Universidad no haga ya.** Por eso
+Materias y horarios va antes que Extracurriculares: así lo decidió.
 
 **Tableros (BI).** Cada módulo pone sus cifras en Inicio desde que se enciende. Un módulo propio de tableros tiene sentido
 cuando haya tres o cuatro con datos reales.
@@ -163,22 +164,34 @@ cuando quedan pocos.
 **Notas técnicas:** los insumos salen del mismo catálogo de Productos y compras (sección 10): cada recepción confirmada
 sería una entrada.
 
-**Por confirmar:** si Activo Fijo lleva su lista en un sistema de la Universidad (se subiría de ahí, de una vez) o si la llevaría en
-este, con el responsable de cada equipo; qué insumos se controlan y dónde se
+**Activo Fijo lleva su lista en un sistema de la Universidad** (lo confirmó ese día): aquí no va el responsable de cada equipo.
+
+**Por confirmar:** qué columnas trae esa lista, para subirla de una vez; qué insumos se controlan y dónde se
 guardan.
 
-## 4. Horarios
+## 4. Materias y horarios
 
-**Primera versión:** capturar materias por plan, docentes con sus horas y disponibilidad, grupos y salones; generar el
-horario; revisar los choques; corregir a mano y publicar.
+La persona pidió no solo pasar aquí `sistema-horarios`, sino mejorarlo.
+
+| Paso | Qué | Estado |
+|---|---|---|
+| 1 | Las materias de cada plan (a mano o desde su Excel), los grupos del semestre y quién da cada materia, con las horas de cada docente | Hecho; falta el visto bueno |
+| 2 | Salones, y el horario a mano sin que choquen docente, salón ni grupo | Pendiente |
+| 3 | Que el sistema lo arme solo, corregirlo a mano y publicarlo, con su hoja por grupo, docente y salón | Pendiente |
+
+**Qué cambia respecto al otro:** allá se capturaba cada materia de cada grupo; aquí el grupo ya trae las de su semestre. Los
+docentes son los de Empleados: no hay otra lista. El Excel es el mismo «Formato de plan de estudios».
 
 **Notas técnicas:** el generador (`backend/app/services/optimizer.py`, con OR-Tools) ya cuida las horas de cada materia, que
-las reparta en varios días, que no choquen docente, salón ni grupo, y la disponibilidad. Se copia. Las pantallas de docentes,
-grupos y salones no existen allá: hay que hacerlas. Carreras y planes ya están en este sistema. Generar puede tardar, así que
-no debe bloquear a los demás usuarios.
+las reparta en varios días, que no choquen docente, salón ni grupo, y la disponibilidad. Se toman sus reglas, pero decide a la vez
+día, hora y salón de todo: conviene decidir primero día y hora, y luego el salón, para que no tarde tanto. No debe bloquear a los
+demás usuarios.
 
-**Por confirmar:** reglas propias de la facultad (horas máximas por día, turnos, materias en laboratorio) y de dónde se
-obtiene la lista de materias por plan.
+**Límites:** un grupo lleva todas las materias de su semestre, así que las optativas salen completas. Una materia común a varias
+carreras se captura en cada plan. Los grupos se abren uno por uno; cuando haya un semestre completo convendrá copiarlo.
+
+**Por confirmar:** horas máximas de un docente (a la semana y por día), turnos, qué materias van en laboratorio, si se juntan
+grupos de varias carreras en una clase, y cómo se manejan las optativas.
 
 ## 5. Docentes
 

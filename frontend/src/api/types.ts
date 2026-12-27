@@ -26,6 +26,7 @@ export interface AlumnoConsulta extends Alumno {
 }
 
 export interface Plan {
+  id?: number
   clave: string
   duracion_semestres: number
   activo: boolean
@@ -145,6 +146,7 @@ export interface Perfil {
     concilia_pagos?: boolean
     maneja_compras?: boolean
     autoriza_compras?: boolean
+    arma_horarios?: boolean
   }
 }
 
@@ -155,6 +157,7 @@ export interface Permisos {
   usa_pagos: boolean
   usa_solicitudes: boolean
   usa_compras: boolean
+  usa_horarios: boolean
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -178,6 +181,8 @@ export interface Permisos {
   maneja_compras: boolean
   /** Autorizar órdenes de compra, y cancelar las ya autorizadas. */
   autoriza_compras: boolean
+  /** Materias, grupos y quién da cada una; verlo va con entrar. */
+  arma_horarios: boolean
   /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
   quitados?: Interruptor[]
   documentos_quitados?: number[]
@@ -1131,4 +1136,46 @@ export interface SinEntrar {
   alumno: null
   /** El sistema puede mandarle su código por correo. */
   correo: boolean
+}
+
+export interface Materia {
+  id: number
+  plan: number
+  clave: string
+  nombre: string
+  semestre: number
+  horas_teoria: number
+  horas_practica: number
+  /** A la semana, de teoría y de práctica. */
+  horas: number
+}
+
+/** Un semestre escolar: «2027-1» es «Enero – junio 2027». */
+export interface Semestre {
+  clave: string
+  texto: string
+  grupos: number
+}
+
+export interface GrupoEscolar {
+  id: number
+  periodo: string
+  plan: number
+  semestre: number
+  nombre: string
+  texto: string
+  materias: number
+  con_docente: number
+}
+
+export interface GrupoDetalle extends GrupoEscolar {
+  clases: { materia: Materia; docente: number | null; docente_nombre: string }[]
+}
+
+export interface Docente {
+  id: number
+  nombre: string
+  /** A la semana, en el semestre que se pide. */
+  horas: number
+  clases: { grupo: number; grupo_texto: string; materia: string; horas: number }[]
 }

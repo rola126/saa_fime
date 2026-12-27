@@ -111,6 +111,7 @@ INSTALLED_APPS = [
     "pagos",
     "solicitudes",
     "compras",
+    "horarios",
     "acceso",
 ]
 

@@ -37,12 +37,19 @@ class MachoteInvalidoError(Exception):
         self.errores = errores
 
 
-def machote() -> bytes:
+def recortar(errores: list[str]) -> list[str]:
+    """Los primeros, y cuántos faltan."""
+    if (resto := len(errores) - _ERRORES_QUE_SE_MUESTRAN) <= 0:
+        return errores
+    return [*errores[:_ERRORES_QUE_SE_MUESTRAN], f"…y {resto} filas más."]
+
+
+def machote(nombre: str = "Empleados", columnas=COLUMNAS) -> bytes:
     """El Excel vacío, con sus columnas, listo para llenar."""
     libro = openpyxl.Workbook()
     hoja = libro.active
-    hoja.title = "Empleados"
-    for numero, (titulo, _, ancho, formato) in enumerate(COLUMNAS, start=1):
+    hoja.title = nombre
+    for numero, (titulo, _, ancho, formato) in enumerate(columnas, start=1):
         hoja.cell(row=1, column=numero, value=titulo).font = Font(bold=True)
         columna = hoja.column_dimensions[get_column_letter(numero)]
         columna.width = ancho
@@ -129,11 +136,8 @@ def _leer(contenido: bytes) -> dict[str, dict]:
             errores.append(f"Fila {numero}: {'; '.join(mal)}.")
         leidos[expediente] = datos
 
-    if len(errores) > _ERRORES_QUE_SE_MUESTRAN:
-        resto = len(errores) - _ERRORES_QUE_SE_MUESTRAN
-        errores = [*errores[:_ERRORES_QUE_SE_MUESTRAN], f"…y {resto} filas más."]
     if errores:
-        raise MachoteInvalidoError(errores)
+        raise MachoteInvalidoError(recortar(errores))
     if not leidos:
         raise MachoteInvalidoError(["El archivo no trae ningún empleado."])
     return leidos

@@ -81,6 +81,15 @@ const AREAS: Area[] = [
     ],
   },
   {
+    clave: 'horarios',
+    nombre: 'Materias',
+    enlaces: [
+      { a: '/grupos', texto: 'Grupos' },
+      { a: '/docentes', texto: 'Docentes' },
+      { a: '/materias', texto: 'Materias' },
+    ],
+  },
+  {
     clave: 'personas',
     nombre: 'Personas',
     base: true,
@@ -127,6 +136,7 @@ export const NINGUNO: Permisos = {
   usa_pagos: false,
   usa_solicitudes: false,
   usa_compras: false,
+  usa_horarios: false,
   todos_los_documentos: false,
   documentos: [],
   puede_cancelar: false,
@@ -140,6 +150,7 @@ export const NINGUNO: Permisos = {
   concilia_pagos: false,
   maneja_compras: false,
   autoriza_compras: false,
+  arma_horarios: false,
   quitados: [],
   documentos_quitados: [],
 }

@@ -40,7 +40,7 @@ class PlanSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PlanEstudios
-        fields = ["clave", "duracion_semestres", "activo"]
+        fields = ["id", "clave", "duracion_semestres", "activo"]
 
 
 class CarreraSerializer(serializers.ModelSerializer):

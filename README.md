@@ -9,6 +9,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Mantenimiento**: fallas de las instalaciones, de que se reportan a que se terminan, y el equipo de cada taller.
 - **Pagos**: fichas de pago, validar que se pagaron y conciliarlas con el banco.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos.
+- **Materias y horarios**: las materias de cada plan, los grupos del semestre y quién da cada una (el horario, después).
 
 **Personas** (padrón de estudiantes y empleados) y **Configuración** (módulos, usuarios, grupos de permisos y bitácora) son
 la base y no se apagan.
@@ -16,7 +17,7 @@ la base y no se apagan.
 **Inicio** junta lo pendiente de los módulos de cada quien: documentos sin pagar, fallas abiertas, solicitudes en línea,
 fichas por pagar y compras por autorizar.
 
-**Hacia dónde va.** Todo lo de la facultad que la UAdeC no tiene ya en sus sistemas: extracurriculares, horarios,
+**Hacia dónde va.** Todo lo de la facultad que la UAdeC no tiene ya en sus sistemas: extracurriculares, el horario,
 docentes, insumos, cursos y badges. Cada parte llegará como un módulo; **todavía no están hechos** (el orden, en
 [docs/plan-de-modulos.md](docs/plan-de-modulos.md)).
 
@@ -27,6 +28,7 @@ backend/    API REST (Django + Django REST Framework + JWT)
   pagos/           Fichas de pago, validarlas, conciliarlas y los precios
   solicitudes/     La página de los alumnos y lo que piden en ella
   compras/         Órdenes de compra, proveedores y el catálogo completo
+  horarios/        Materias de cada plan, grupos del semestre y quién da cada una
   acceso/          Entrada en dos pasos, bitácora y módulos
 frontend/   SPA responsiva (React + TypeScript + Vite)
 Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker
@@ -203,9 +205,10 @@ base, y a la aplicación solo se entra con usuario y contraseña.
 
 | Se borra | Se conserva |
 |---|---|
-| Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio |
+| Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio, con sus materias |
 | Fichas de pago, sus validaciones, las fotos de los tickets, los recibos oficiales, los depósitos del banco, las órdenes de compra, los clientes sin matrícula y los proveedores | Productos y servicios, con sus precios |
 | Alumnos capturados (se crean solos al emitir), sus cuentas y lo que pidieron en línea | Tipos de documento (texto, campos, prefijo de folio) y puestos y firmas |
+| Los grupos de cada semestre y quién da cada materia | Empleados |
 | Los folios vuelven a empezar en `00001` (se cuentan con los documentos que existen) | Usuarios y contraseñas (también el administrador) |
 
 Sin `--confirmar` solo **muestra** lo que borraría; con `--confirmar` lo borra en una sola operación (todo o nada),
@@ -627,6 +630,19 @@ se vende es lo mismo que en Conceptos y precios, y es lo único que sale en las 
 y correo; si alguien ya era cliente, es el mismo registro. Con una orden ya autorizada, sus datos los cambia quien autoriza, porque salen
 en la hoja.
 
+### Materias y horarios
+
+Llega apagado: se enciende en Módulos. Quien entra (`usa_horarios`) lo ve; lo cambia quien tiene además `arma_horarios`.
+
+1. **Materias**: se elige un plan y se cargan desde Excel o a mano, con su clave, sus horas a la semana (HT de teoría, HP de
+   práctica) y su semestre. Sirve el «Formato de plan de estudios» de la Facultad o el machote. La que ya está se actualiza por
+   su clave; si un renglón está mal no se carga ninguno, y no deja subir el de otro plan.
+2. **Grupos**: se abre un grupo (semestre escolar, plan, semestre y nombre) y ya trae sus materias. Se elige quién da cada una y se
+   guarda solo.
+3. **Docentes**: qué da cada quien en el semestre y cuántas horas suma. Los docentes son los de Personas → Empleados.
+
+Una materia con docente o un grupo con docentes no se pueden quitar. El horario (días, horas y salones) todavía no está.
+
 ### Padrón de estudiantes (pestaña Alumnos)
 
 Sirve para tener a los alumnos en el sistema sin capturarlos uno por uno y para saber quién sigue activo.
@@ -682,6 +698,10 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/mantenimiento/{id}/atender/` | **Quien atiende mantenimiento**: `estado`, `responsable`, `nota` (obligatoria para cerrar) y `costo` |
 | `GET/POST /api/mantenimiento/equipos/`, `GET/PATCH …/{id}/`, `GET …/resumen/` | Equipo de los talleres: listar (`q`, `lugar`, `estado`: `sirve`, `por_reparar` o `baja`) y ver; agregarlo (`falla`: lo que tiene, si no sirve), cambiarlo y el resumen por taller, **quien atiende mantenimiento** |
 | `POST /api/mantenimiento/equipos/{id}/baja/`, `…/alta/` | **Quien atiende mantenimiento**: darlo de baja con su `motivo` y volver a usarlo |
+| `GET/POST /api/horarios/materias/`, `PATCH/DELETE …/{id}/` | Las materias de un `plan`. Cambiarlas, como todo lo de este módulo, **quien arma horarios** |
+| `GET /api/horarios/materias/machote/`, `POST …/importar/` | El Excel vacío, y subirlo lleno (multipart: `plan` y `archivo`) |
+| `GET /api/horarios/periodos/`, `GET …/docentes/` | Los semestres (`2027-1` es enero – junio) y, de un `periodo`, lo que da cada quien |
+| `GET/POST /api/horarios/grupos/`, `GET/DELETE …/{id}/`, `POST …/{id}/asignar/` | Los grupos de un `periodo`; uno, con sus materias; y quién da una `materia`: `docente`, o nada para quitarlo |
 | `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`, `tipo`, `documento`: su código), hacer (`tipo`: `alumno`, `exalumno` o `externo`; `matricula` o, sin ella, `cliente`: su nombre; `renglones`: cada `concepto` con su `cantidad`; y, si ya está hecho, `documento`), ver e imprimir |
 | `POST /api/pagos/fichas/{id}/avisar/` | `avisada`: el alumno dice que ya transfirió (o se quita el aviso), y `folio`: su clave de rastreo si la trae |
 | `GET/POST /api/pagos/avisos/{codigo}/` | **Sin sesión**, con el código de la ficha: en qué va, y avisar: `forma` (`spei` o `ticket`), `folio` (el del ticket o la clave de rastreo) y, con ticket, `fotos` (1 o 2). Una sola vez |
@@ -913,7 +933,7 @@ antivirus y el «Acceso controlado a carpetas» de Windows, y no navegar ni leer
 python -m venv $env:TEMP\seguridad; & $env:TEMP\seguridad\Scripts\pip install semgrep bandit pip-audit
 $env:PYTHONUTF8 = "1"
 & $env:TEMP\seguridad\Scripts\semgrep scan --metrics=off --config p/python --config p/django --config p/security-audit --config p/owasp-top-ten --config p/secrets --config p/react --config p/typescript --config p/dockerfile backend frontend/src Dockerfile docker
-& $env:TEMP\seguridad\Scripts\bandit -r backend -x backend/.venv,backend/constancias/tests,backend/mantenimiento/tests,backend/acceso/tests,backend/pagos/tests
+& $env:TEMP\seguridad\Scripts\bandit -r backend -x backend/.venv,backend/constancias/tests,backend/mantenimiento/tests,backend/acceso/tests,backend/pagos/tests,backend/horarios/tests
 & $env:TEMP\seguridad\Scripts\pip-audit -r backend/requirements.txt --no-deps --disable-pip
 cd frontend; npm audit
 ```

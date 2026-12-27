@@ -76,6 +76,7 @@ class PerfilView(APIView):
                     "concilia_pagos": perfil.concilia_pagos,
                     "maneja_compras": perfil.maneja_compras,
                     "autoriza_compras": perfil.autoriza_compras,
+                    "arma_horarios": perfil.arma_horarios,
                 },
                 "correo_configurado": settings.CORREO_ACTIVO,
                 "correo_dominio": settings.CORREO_DOMINIO,

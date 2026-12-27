@@ -514,7 +514,8 @@ a {
   background: var(--azul);
 }
 
-.derivaciones a {
+.derivaciones a,
+.derivaciones .como-enlace {
   font-weight: 650;
   text-decoration: none;
 }
@@ -804,7 +805,12 @@ h3 .etiqueta {
   margin-top: 1.25rem;
 }
 
-/* El nombre filtra la lista de abajo: se ve como enlace, no como botón. */
+/* Es un botón, pero se lee como el nombre de la fila. */
+.como-enlace {
+  justify-self: start;
+}
+
+.como-enlace,
 .tabla-montos button {
   padding: 0.25rem 0.4rem;
   margin-left: -0.4rem;
