@@ -50,9 +50,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   pago, con sus papeles. **Sigue, en este orden:** conciliar los retiros del banco con esos pagos; la pantalla del secretario.
   Un solo catálogo de lo que se vende y lo que se compra (el mismo de Pagos), proveedores y órdenes de compra con los pasos de
   Dolibarr (por autorizar → autorizada → pedida → recibida), con su hoja en PDF, los números de parte (el nuestro y el del proveedor) y la recepción confirmada
-  producto por producto, aunque llegue en partes, con fotos de evidencia si fue un servicio. Falta que diga si las fotos deben ser
-  obligatorias en algunos casos, si la Universidad pide su propio formato y si también se guarda el
-  XML de la factura. Sin existencias todavía.
+  producto por producto, aunque llegue en partes, con fotos de evidencia, opcionales, si fue un servicio (no siempre hay
+  un antes). Falta que diga si la Universidad pide su propio formato y si también se guarda el XML de la factura. Sin existencias todavía.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir la prueba de ataques con `DEBUG` apagado; sellar los
   PDF con una clave (HMAC).
 

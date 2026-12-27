@@ -585,8 +585,8 @@ Llega apagado: se enciende en Módulos. Sirve para lo que se compra y para tener
 5. **Se confirma la recepción**, producto por producto: lo que salió de una solicitud lo confirma quien lo pidió (o quien autoriza, si
    no está), y lo demás, quien compra. Se anota cuánto llegó, qué día, con qué remisión o factura, y si algo venía mal. Si llega
    en partes, la orden sigue abierta hasta que llegue lo demás, o hasta que se marque que ya no va a llegar y por qué. Queda
-   quién recibió cada entrega. Si fue un servicio, se le pueden poner hasta 5 fotos como evidencia de que se hizo: las ve en la
-   orden quien paga y quien autoriza. Si se anotó mal, quien autoriza quita la última, con sus fotos.
+   quién recibió cada entrega. Si fue un servicio, se le pueden poner hasta 5 fotos como evidencia de que se hizo: cómo quedó y,
+   solo si lo había, el antes. Las ve en la orden quien paga y quien autoriza. Si se anotó mal, quien autoriza quita la última, con sus fotos.
 6. **Se guarda la factura del proveedor**: folio, fecha, total y su PDF (hasta 7 MB) o una foto del celular, que se reduce sola.
    La misma factura no entra dos veces, ni en otra orden. Si pasa de lo autorizado por más de un peso, la guarda quien autoriza.
    La orden enseña juntos lo autorizado, lo que vale lo que llegó, lo facturado y lo pagado.

@@ -158,7 +158,7 @@ export default function ConfirmarRecepcion({
         {!soloCierra && (
           <Campo
             etiqueta="Fotos (opcional)"
-            ayuda={`Si fue un servicio, la evidencia de que se hizo. Hasta ${MAXIMO_FOTOS} fotos.`}
+            ayuda={`Si fue un servicio, cómo quedó. El antes, solo si lo había. Hasta ${MAXIMO_FOTOS} fotos.`}
             error={errores.campos.fotos}
           >
             <input

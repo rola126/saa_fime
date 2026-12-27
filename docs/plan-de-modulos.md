@@ -239,7 +239,7 @@ de compra.
 - **Recepción confirmada** (también la pidió): cuánto llegó de cada cosa, cuándo, con qué remisión y quién la recibió. Puede llegar en
   partes, y lo que ya no va a llegar se cierra con su motivo. Una recepción mal anotada la quita quien autoriza.
 - **Fotos de evidencia** (las pidió el 26 de diciembre de 2026): de que un servicio se hizo. Se toman al confirmar, hasta 5 por entrega, y
-  son opcionales: dijo que «a veces». El catálogo no distingue productos de servicios; haría falta para exigirlas.
+  son opcionales: dijo que «a veces», y que no siempre hay un antes, porque hay servicios que se compran nuevos.
 - **Orden de compra**, con los pasos de Dolibarr (lo pidió así): por autorizar → autorizada → pedida al proveedor (cuándo, cómo y con qué
   número de pedido de él) → llegó una parte → recibida, o cancelada con su motivo. Lo autorizado ya no se cambia. Si alguien la
   cambia mientras otra persona la ve, no se autoriza lo que no se vio. Lo que se escribe por primera vez (proveedor o
