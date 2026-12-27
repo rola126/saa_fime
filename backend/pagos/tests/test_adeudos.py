@@ -9,6 +9,7 @@ import openpyxl
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from acceso.models import Evento
@@ -252,6 +253,150 @@ class AdeudosTest(BaseDePagos):
         # si se anula el pago, vuelve a deberlo
         self.anular({"id": ficha.pk}, ficha.pagos.get().pk)
         self.assertEqual(self.cuenta()["debe"], "1300.00")
+
+    def test_si_el_concepto_lo_permite_se_paga_en_parcialidades(self):
+        self.cargar()
+        self.cargar(concepto=self.quinta, detalle="Física")
+        cuota, quinta = Adeudo.objects.order_by("concepto__clave")
+        ruta = f"{CUENTAS}25059812/ficha/"
+
+        def pagar(adeudo, monto):
+            montos = {str(adeudo.pk): monto}
+            return self.poner(ruta, self.sec, adeudos=[adeudo.pk], montos=montos)
+
+        # si no se marcó, se paga completa
+        self.assertIn("se paga completo", str(pagar(quinta, "300").data["adeudos"]))
+        Concepto.objects.filter(pk=self.quinta.pk).update(en_parcialidades=True)
+        self.assertIn("se paga completo", str(pagar(cuota, "300").data["adeudos"]))
+        self.assertIn("solo falta $900.00", str(pagar(quinta, "901").data["adeudos"]))
+        self.assertEqual(pagar(quinta, "0").status_code, 400)
+        # el primer pago: baja lo que debe, y sigue debiendo
+        self.assertEqual(pagar(quinta, "300").status_code, 201)
+        self.assertEqual(pagar(quinta, "300").status_code, 400)  # ya tiene su ficha
+        primera = Ficha.objects.get()
+        self.assertEqual(
+            (primera.monto, primera.concepto),
+            (300, "Quinta oportunidad, enero – junio 2027, Física, parcialidad"),
+        )
+        self.confirmar({"id": primera.pk}, monto="300.00", clave="P-1")
+        hoy = timezone.localdate().isoformat()
+        c = self.cuenta()
+        suya = next(a for a in c["adeudos"] if a["id"] == quinta.pk)
+        self.assertEqual(
+            (c["debe"], suya["saldo"], suya["situacion"], suya["pagado"]),
+            ("1000.00", "600.00", "por_cobrar", None),
+        )
+        abono = {"ficha": primera.pk, "fecha": hoy, "monto": "300.00"}
+        self.assertEqual(list(map(dict, suya["abonos"])), [abono])
+        r = self.resumen()
+        self.assertEqual(r["por_cobrar"], "1000.00")
+        cobro = next(x for x in r["cobros"] if "Quinta" in x["nombre"])
+        self.assertEqual(
+            (cobro["cargados"], cobro["pagados"], cobro["pagado"], cobro["falta"]),
+            (1, 0, "300.00", "600.00"),
+        )
+        # sin decir cuánto, lo que falta; al validarlo queda cubierto
+        self.hacer_ficha(quinta)
+        ultima = Ficha.objects.latest("pk")
+        self.assertEqual(ultima.monto, 600)
+        self.confirmar({"id": ultima.pk}, monto="600.00", clave="P-2")
+        suya = next(a for a in self.cuenta()["adeudos"] if a["id"] == quinta.pk)
+        self.assertEqual(
+            (suya["situacion"], suya["pagado"], suya["ficha"], len(suya["abonos"])),
+            ("pagado", hoy, ultima.pk, 2),
+        )
+        self.assertEqual(self.cuenta()["debe"], "400.00")
+        # si un pago se anula, vuelve a deber solo eso
+        self.anular({"id": primera.pk}, primera.pago.pk)
+        self.assertEqual(self.cuenta()["debe"], "700.00")
+
+    def test_una_parcialidad_vieja_no_cobra_de_mas_sin_que_se_diga(self):
+        Concepto.objects.filter(pk=self.quinta.pk).update(en_parcialidades=True)
+        self.cargar(concepto=self.quinta)
+        adeudo = Adeudo.objects.get()
+        for monto in ("500", "700"):
+            r = self.poner(
+                f"{CUENTAS}25059812/ficha/",
+                self.sec,
+                adeudos=[adeudo.pk],
+                montos={str(adeudo.pk): monto},
+            )
+            self.assertEqual(r.status_code, 201, r.data)
+            # vence sin pagarse, y se hace otra
+            Ficha.objects.update(vence=timezone.now() - timedelta(minutes=1))
+        vieja, nueva = Ficha.objects.order_by("pk")
+        self.confirmar({"id": nueva.pk}, monto="700.00", clave="P-1")
+        r = self.confirmar({"id": vieja.pk}, monto="500.00", clave="P-2")
+        self.assertIn("ya solo debe $200.00", str(r.data["motivo"]))
+        # si aun así se acepta, lo pagado de más no baja lo que deben los otros
+        self.cargar("25059813", concepto=self.quinta)
+        pago = {"monto": "500.00", "clave": "P-2", "motivo": "Sí llegó"}
+        self.assertEqual(self.confirmar({"id": vieja.pk}, **pago).status_code, 200)
+        cobro = self.resumen()["cobros"][0]
+        self.assertEqual((cobro["pagado"], cobro["falta"]), ("1200.00", "900.00"))
+        self.anular({"id": vieja.pk}, vieja.pago.pk)
+        # lo que falta se puede condonar, y lo pagado se sigue contando
+        self.poner(f"{ADEUDOS}{adeudo.pk}/condonar/", self.admin, motivo="Beca")
+        self.assertEqual(self.cuenta()["debe"], None)
+        cobro = self.resumen()["cobros"][0]
+        self.assertEqual((cobro["pagado"], cobro["falta"]), ("700.00", "900.00"))
+
+    def test_se_descuenta_lo_que_de_verdad_deposito(self):
+        Concepto.objects.filter(pk=self.quinta.pk).update(en_parcialidades=True)
+        self.cargar()
+        for detalle in ("Física", "Cálculo"):
+            self.cargar(concepto=self.quinta, detalle=detalle)
+
+        def saldos():
+            return [int(a["saldo"][:-3]) for a in self.cuenta()["adeudos"]]
+
+        self.assertEqual(sorted(saldos()), [400, 900, 900])
+        self.hacer_ficha()  # por los 2,200
+        ficha = Ficha.objects.get()
+        # depositó de menos: la cuota va completa, y lo que falta lo sigue debiendo
+        pago = {"monto": "1000.00", "clave": "P-1", "motivo": "Lo demás, después"}
+        self.assertEqual(self.confirmar({"id": ficha.pk}, **pago).status_code, 200)
+        self.assertEqual((self.cuenta()["debe"], sum(saldos())), ("1200.00", 1200))
+        self.assertEqual(self.resumen()["por_cobrar"], "1200.00")
+        cuota = next(a for a in self.cuenta()["adeudos"] if a["monto"] == "400.00")
+        self.assertEqual(cuota["situacion"], "pagado")
+        # al anularlo se olvida ese reparto
+        self.anular({"id": ficha.pk}, ficha.pago.pk)
+        self.assertEqual(self.cuenta()["debe"], "2200.00")
+        ficha = Ficha.objects.get()
+        self.confirmar({"id": ficha.pk}, monto="2200.00", clave="P-2")
+        self.assertEqual(self.cuenta()["debe"], None)
+
+    def test_si_deposita_de_mas_se_abona_hasta_cubrir_lo_que_debe(self):
+        Concepto.objects.filter(pk=self.quinta.pk).update(en_parcialidades=True)
+        self.cargar(concepto=self.quinta)
+        adeudo = Adeudo.objects.get()
+        for monto, deposito, debe in (("200", "350", "550.00"), ("100", "600", None)):
+            r = self.poner(
+                f"{CUENTAS}25059812/ficha/",
+                self.sec,
+                adeudos=[adeudo.pk],
+                montos={str(adeudo.pk): monto},
+            )
+            pago = {"monto": deposito, "clave": f"P-{monto}", "motivo": "Pagó más"}
+            self.confirmar({"id": r.data["id"]}, **pago)
+            self.assertEqual(self.cuenta()["debe"], debe)
+
+    def test_la_cuota_interna_nunca_acepta_parcialidades(self):
+        ruta = f"/api/pagos/conceptos/{self.cuota.pk}/"
+        cliente = self.cliente(self.admin)
+        r = cliente.patch(ruta, {"en_parcialidades": True}, format="json")
+        self.assertEqual((r.status_code, r.data["en_parcialidades"]), (200, False))
+        ruta = f"/api/pagos/conceptos/{self.quinta.pk}/"
+        for cambio, queda in (
+            ({"en_parcialidades": True}, True),
+            ({"cada_ciclo": True}, False),  # si pasa a ser la cuota, deja de aceptarlas
+        ):
+            r = cliente.patch(ruta, cambio, format="json")
+            self.assertEqual((r.status_code, r.data["en_parcialidades"]), (200, queda))
+        # ni escribiéndolo directo en la base
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Concepto.objects.filter(pk=self.cuota.pk).update(en_parcialidades=True)
 
     def test_una_ficha_vence_pero_lo_que_debe_no(self):
         self.a_todos()

@@ -21,7 +21,6 @@ from rest_framework.serializers import ValidationError
 from constancias.models import Alumno, Documento, permisos_de
 
 from .models import (
-    Adeudo,
     Deposito,
     Ficha,
     FotoTicket,
@@ -198,11 +197,29 @@ def _diferencias(ficha: Ficha, fecha: date, monto: Decimal) -> list[str]:
         diferencias.append("se pagó después del vencimiento")
     if monto != ficha.monto:
         diferencias.append(f"la ficha es de ${ficha.monto:,.2f}")
-    suyos = Adeudo.objects.filter(renglones__ficha=ficha)
-    if ya := suyos.exclude(pk__in=suyos.por_cobrar()).first():
-        como = "se canceló" if ya.cancelado else "ya estaba pagado con otra ficha"
-        diferencias.append(f"«{ya}» {como}")
+    cobra = ficha.renglones.exclude(adeudo=None).select_related("adeudo__concepto")
+    for r in cobra:
+        if r.adeudo.cancelado:
+            diferencias.append(f"«{r.adeudo}» se canceló")
+        elif r.precio > r.adeudo.saldo:
+            como = "ya estaba pagado con otra ficha"
+            if r.adeudo.saldo > 0:
+                como = f"ya solo debe ${r.adeudo.saldo:,.2f}"
+            diferencias.append(f"«{r.adeudo}» {como}")
     return diferencias
+
+
+def _abonar(ficha: Ficha, de_mas: Decimal) -> None:
+    """Lo que depositó de más o de menos se nota en lo que acepta parcialidades.
+
+    Así, a su adeudo se le descuenta lo que de verdad pagó, y lo que falte lo debe.
+    """
+    for r in ficha.renglones.select_related("concepto", "adeudo"):
+        if de_mas and r.en_parcialidades:
+            tope = max(r.adeudo.saldo, r.precio)
+            r.cubre = min(max(r.precio + de_mas, Decimal(0)), tope)
+            r.save(update_fields=["cubre"])
+            de_mas -= r.cubre - r.precio
 
 
 def documentos_para(ficha: Ficha, usuario):
@@ -254,6 +271,7 @@ def confirmar_pago(
     if diferencias and not motivo:
         msg = f"No cuadra: {' y '.join(diferencias)}. Escribe por qué se acepta."
         raise ValidationError({"motivo": msg})
+    _abonar(ficha, monto - ficha.monto)
     try:
         with transaction.atomic():
             pago = Pago.objects.create(
@@ -290,6 +308,7 @@ def anular_pago(ficha: Ficha, usuario, *, pago: int, motivo: str) -> None:
     ):
         msg = "Esta ficha cambió mientras la veías. Ciérrala y vuelve a abrirla."
         raise ValidationError({"detail": msg})
+    ficha.renglones.update(cubre=None)
     # Su depósito vuelve a quedar por conciliar.
     Deposito.objects.filter(pago=pago).update(
         pago=None, conciliado=None, conciliado_por=None

@@ -362,6 +362,32 @@ class PedirTest(Base):
         r = self.mandar(ana, "ficha", adeudos=[suyo.pk])
         self.assertEqual(r.status_code, 404)
 
+    def test_paga_en_parcialidades_y_ve_las_que_ya_pago(self):
+        self.encender("pagos")
+        ana = self.dentro()
+        especial = Concepto.objects.create(
+            clave=1, nombre="Examen especial", precio=700, en_cuenta=True,
+            en_parcialidades=True,
+        )  # fmt: skip
+        suyo = Adeudo.objects.create(
+            alumno=self.ana, concepto=especial, semestre="2027-1", monto=700
+        )
+        r = self.mandar(ana, "ficha", adeudos=[suyo.pk], montos={str(suyo.pk): "250"})
+        self.assertEqual((r.status_code, r.data["debe"]), (200, []), r.data)
+        ficha = Ficha.objects.get()
+        # la pagó en la ventanilla, sin avisar, y el plazo de la ficha ya pasó
+        ficha.pagos.create(
+            fecha=timezone.localdate(), monto=250, clave="R-1", confirmado_por=self.sec
+        )
+        Ficha.objects.update(vence=timezone.now() - timedelta(hours=1))
+        datos = ana.get(PORTAL).data
+        debe = datos["debe"][0]
+        self.assertEqual(
+            (debe["monto"], debe["saldo"], debe["parcialidades"]),
+            ("700.00", "450.00", True),
+        )
+        self.assertEqual([f["codigo"] for f in datos["fichas"]], [ficha.codigo])
+
     def test_mientras_deba_su_cuota_no_pide_ni_se_le_hace_nada(self):
         self.encender("pagos")
         ana = self.dentro()

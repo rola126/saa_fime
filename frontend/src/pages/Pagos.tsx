@@ -662,6 +662,11 @@ function FormConfirmar({ ficha, onGuardada }: FormFichaProps) {
     datos.monto && Number(datos.monto) !== Number(ficha.monto)
       ? `La ficha es de ${pesos(ficha.monto)}.`
       : '',
+    ficha.renglones.some((r) => r.en_parcialidades) &&
+    datos.monto &&
+    Number(datos.monto) !== Number(ficha.monto)
+      ? 'Se le descuenta lo que depositó: lo que falte lo sigue debiendo.'
+      : '',
     datos.fecha > comoCampo(ficha.vence) ? 'Se pagó después del vencimiento.' : '',
   ].filter(Boolean)
 

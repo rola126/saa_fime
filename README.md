@@ -513,13 +513,17 @@ a quien repite o lleva más semestres que su plan también le toca, una vez por 
 1. En **Conceptos y precios** el administrador o el secretario administrativo (permiso `pone_precios`) pone cuánto cuesta
    cada uno, y lo cambia cuando haga falta. Ahí se proponen los que faltan (cuota interna, quinta oportunidad, examen
    especial, reingreso y baja) y solo escribe el precio; para otro, se marca «Se carga en la cuenta del alumno». Eso ya no se
-   cobra con una ficha suelta, para no cobrarlo dos veces.
+   cobra con una ficha suelta, para no cobrarlo dos veces. Ahí mismo se dice si **se puede pagar en parcialidades**; la cuota
+   interna, nunca: siempre se paga completa.
 2. Se carga de tres maneras: a **todos los activos** de una vez (antes de guardar dice a cuántos y cuánto
    suma), a **uno** desde su cuenta, o en **Excel**, con su machote (para lo que deben de antes). Lo que ya se cargó, se pagó o se
    canceló no se repite, aunque se suba el mismo archivo otra vez; si un renglón está mal, no se carga ninguno.
 3. Se copia el precio del día: si la cuota sube, lo que ya se debía vale igual. Al cargarlo a uno o en Excel se puede poner otro monto.
 4. La secretaria le hace la **ficha** con lo que va a pagar hoy, o se la hace el alumno en su página. Desde ahí es una ficha como
    todas; al validarse el pago, lo que cobra queda pagado solo, y si el pago se anula, lo vuelve a deber.
+   Si acepta **parcialidades**, al hacer la ficha se escribe cuánto se paga hoy. Como en Dolibarr, cada pago se registra aparte (su
+   ficha, su recibo y su conciliación) y se descuenta hasta cubrir lo que debe; en la cuenta se ve cuánto lleva pagado, qué días y
+   cuánto le falta. Va una ficha a la vez. Si depositó otra cantidad, se le descuenta lo que de verdad pagó.
 5. Lo que no debía se le **quita** (ya no es alumno, pidió su baja o se cargó por error). Lo que sí debe pero se le perdona se
    **condona**, y eso solo lo hace el administrador. Nada se borra: queda quién fue y por qué. Lo pagado o en revisión no se toca.
 
@@ -757,7 +761,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/pagos/fichas/{id}/confirmar/`, `…/anular/` | **Quien valida pagos**: `clave`, `fecha`, `monto` y `motivo` si no cuadra; para anular, `pago` y `motivo` |
 | `GET/POST /api/pagos/conceptos/`, `PATCH …/{id}/` | Lo que se cobra, y `para` quién; crear y cambiar, `pone_precios` |
 | `GET /api/pagos/cuentas/`, `GET …/{matricula}/`, `GET …/excel/`, `GET …/cuotas/` | Lo que debe cada alumno: `estado` (`deben`, `al_corriente`, `sin_revisar`), `cobro` (ciclo y concepto: quién falta de ese), `q` y `page`; su cuenta completa; la lista en Excel; y el histórico de cuotas en Excel |
-| `POST /api/pagos/cuentas/{matricula}/ficha/` | La ficha de lo que va a pagar (`adeudos`) |
+| `POST /api/pagos/cuentas/{matricula}/ficha/` | La ficha de lo que va a pagar (`adeudos` y, de lo que acepta parcialidades, `montos`: cuánto de cada uno) |
 | `POST/DELETE /api/pagos/cuentas/{matricula}/revisado/`, `POST …/revisar-a-todos/` | **Quien carga adeudos**: ya está cargado lo que debía de antes, uno o todos los activos |
 | `POST /api/pagos/adeudos/`, `POST …/{id}/cancelar/` | **Quien carga adeudos**: `matricula`, `concepto`, `semestre` (`2027-1`), `detalle` y `monto` opcional; quitarlo, con su `motivo` (uno de tres) |
 | `POST /api/pagos/adeudos/{id}/condonar/` | **Solo admin**: se le perdona, con `motivo` |

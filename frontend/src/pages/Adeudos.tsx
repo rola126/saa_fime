@@ -10,8 +10,9 @@ import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import CargarExcel from '../components/CargarExcel'
 import Paginacion from '../components/Paginacion'
+import QueSePaga from '../components/QueSePaga'
 import { useAvisar } from '../components/administracion/contextoAvisos'
-import { Campo, Casilla, MarcoDeFormulario } from '../components/administracion/Formulario'
+import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
 import { ponePrecios } from '../modulos'
 import { soloDia } from '../utils/fecha'
@@ -557,11 +558,8 @@ function PanelCuenta({
   const navegar = useNavigate()
   const ruta = `/pagos/cuentas/${encodeURIComponent(matricula)}/`
   const { datos: c, error, recargar } = useDatos<CuentaDetalle>(ruta, 'No se encontró al alumno.')
-  const [quitados, setQuitados] = useState<number[]>([]) // lo que hoy no va a pagar
   const [aviso, setAviso] = useState('')
   const porCobrar = c?.adeudos.filter((a) => a.situacion === 'por_cobrar') ?? []
-  const elegidos = porCobrar.filter((a) => !quitados.includes(a.id))
-  const total = elegidos.reduce((suma, a) => suma + Number(a.monto), 0)
 
   async function hacer(accion: () => Promise<unknown>) {
     setAviso('')
@@ -574,12 +572,10 @@ function PanelCuenta({
     }
   }
 
-  async function hacerFicha() {
+  async function hacerFicha(elegidos: object) {
     setAviso('')
     try {
-      const f = await api.post<{ id: number }>(`${ruta}ficha/`, {
-        adeudos: elegidos.map((a) => a.id),
-      })
+      const f = await api.post<{ id: number }>(`${ruta}ficha/`, elegidos)
       void navegar(`/pagos/${f.id}`)
     } catch (e) {
       setAviso(primerMensaje(e))
@@ -602,25 +598,11 @@ function PanelCuenta({
           {porCobrar.length > 0 && (
             <fieldset className="campo">
               <legend>Qué va a pagar</legend>
-              {porCobrar.map((a) => (
-                <Casilla
-                  key={a.id}
-                  etiqueta={`${nombreDe(a)}: ${pesos(a.monto)}`}
-                  marcada={!quitados.includes(a.id)}
-                  onCambio={(si) =>
-                    setQuitados(si ? quitados.filter((id) => id !== a.id) : [...quitados, a.id])
-                  }
-                />
-              ))}
-              <div className="acciones">
-                <button
-                  className="btn"
-                  disabled={elegidos.length === 0}
-                  onClick={() => void hacerFicha()}
-                >
-                  Hacer su ficha por {pesos(total)}
-                </button>
-              </div>
+              <QueSePaga
+                debe={porCobrar.map((a) => ({ ...a, nombre: nombreDe(a) }))}
+                boton="Hacer su ficha"
+                onHacer={(elegidos) => void hacerFicha(elegidos)}
+              />
             </fieldset>
           )}
           {aviso && (
@@ -734,6 +716,7 @@ function RenglonDeCuenta({ de: a, puede, onHacer }: RenglonProps) {
           SITUACION[a.situacion]
         )}
         {a.pagado && ` el ${soloDia(a.pagado)}`}
+        {sinPagar(a) && a.abonos.length > 0 && `, le faltan ${pesos(a.saldo)}`}
         {sinPagar(a) && a.limite && `, con plazo hasta el ${soloDia(a.limite)}`}
         {a.cancelado
           ? `: ${a.motivo}. Lo hizo ${a.cancelado_por}, ${soloDia(a.cancelado)}`
@@ -755,6 +738,20 @@ function RenglonDeCuenta({ de: a, puede, onHacer }: RenglonProps) {
             </Fragment>
           ))}
       </span>
+      {Number(a.abonos[0]?.monto ?? a.monto) < Number(a.monto) && (
+        <span className="sub">
+          Ya pagó:{' '}
+          {a.abonos.map((p, i) => (
+            <Fragment key={p.ficha}>
+              {i > 0 && ', '}
+              <Link to={`/pagos/${p.ficha}`}>
+                {pesos(p.monto)} el {soloDia(p.fecha)}
+              </Link>
+            </Fragment>
+          ))}
+          .
+        </span>
+      )}
       {haciendo && puede.includes(haciendo) && (
         <form
           className="edicion"

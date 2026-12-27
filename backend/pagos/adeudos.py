@@ -4,14 +4,16 @@ Se cobra por ciclo (enero – junio 2027), no por el semestre en que va cada qui
 quien repite o lleva más semestres que su plan también le toca, una vez por ciclo.
 
 Un adeudo no es una ficha: la ficha vence a los días y el adeudo se queda hasta que se
-paga o se cancela. Al pagarse una ficha, quedan pagados los adeudos que cobra.
+paga o se cancela. Al pagarse una ficha, quedan pagados los adeudos que cobra; si su
+concepto acepta parcialidades, cada una es una ficha y se descuenta de lo que falta.
 """
 
+from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef, Subquery, Sum
+from django.db.models import Exists, F, OuterRef, Subquery, Sum
 from django.utils import timezone
 from rest_framework.serializers import ValidationError
 
@@ -71,7 +73,7 @@ def cuentas():
         .filter(alumno=OuterRef("pk"))
         .order_by()
         .values("alumno")
-        .annotate(total=Sum("monto"))
+        .annotate(total=Sum(F("monto") - F("cubierto")))
         .values("total")
     )
     return Alumno.objects.annotate(
@@ -103,29 +105,37 @@ def filtrar(qs, estado: str, cobro: str = ""):
 
 def resumen() -> dict:
     """Cuánto nos deben, quiénes, y cómo va cada cobro, del ciclo más nuevo atrás."""
-    por = ("semestre", "concepto", "concepto__nombre")
-    cuenta = {"n": Count("pk"), "total": Sum("monto")}
-    cargado = Adeudo.objects.filter(cancelado=None).values(*por).annotate(**cuenta)
-    pagado = {
-        (f["semestre"], f["concepto"]): f
-        for f in cargado.filter(pk__in=Adeudo.objects.pagados()).order_by()
-    }
-    nada = {"n": 0, "total": Decimal(0)}
+    # Se suma aquí: en la base, lo cubierto se calcularía una vez por cada columna.
+    grupos = defaultdict(lambda: [0, 0, Decimal(0), Decimal(0)])
+    for semestre, concepto, nombre, monto, cubierto, cancelado in (
+        Adeudo.objects.con_cubierto()
+        .order_by("-semestre", "concepto__nombre")
+        .values_list(
+            "semestre", "concepto", "concepto__nombre", "monto", "cubierto", "cancelado"
+        )
+    ):
+        # De lo cancelado solo cuenta lo que ya se había pagado.
+        if cancelado and not cubierto:
+            continue
+        g = grupos[semestre, concepto, nombre]
+        g[2] += cubierto
+        if not cancelado:
+            g[0] += 1
+            g[1] += cubierto >= monto
+            g[3] += max(monto - cubierto, 0)  # lo de más no baja lo que deben otros
     cobros = [
         {
-            "cobro": f"{f['semestre']},{f['concepto']}",
-            "nombre": f"{f['concepto__nombre']}, {texto_de(f['semestre']).lower()}",
-            "cargados": f["n"],
-            "pagados": ya["n"],
-            "pagado": f"{ya['total']:.2f}",
-            "falta": f"{f['total'] - ya['total']:.2f}",
+            "cobro": f"{semestre},{concepto}",
+            "nombre": f"{nombre}, {texto_de(semestre).lower()}",
+            "cargados": g[0],
+            "pagados": g[1],
+            "pagado": f"{g[2]:.2f}",
+            "falta": f"{g[3]:.2f}",
         }
-        for f in cargado.order_by("-semestre", "concepto__nombre")
-        for ya in [pagado.get((f["semestre"], f["concepto"]), nada)]
+        for (semestre, concepto, nombre), g in grupos.items()
     ]
-    total = Adeudo.objects.por_cobrar().aggregate(t=Sum("monto", default=0))["t"]
     return {
-        "por_cobrar": f"{total:.2f}",
+        "por_cobrar": f"{sum((g[3] for g in grupos.values()), Decimal(0)):.2f}",
         **{
             estado: filtrar(cuentas(), estado).count()
             for estado in ("deben", "al_corriente", "sin_revisar")
@@ -308,7 +318,7 @@ def cancelar(adeudo: Adeudo, usuario, motivo: str, *, condonado=False) -> None:
 
 
 def _sin_pagar(adeudo: Adeudo) -> bool:
-    """Ni pagado ni avisado: nadie ha dicho que ya dio ese dinero."""
+    """Ni pagado ni avisado: nadie ha dicho que ya dio lo que falta."""
     return adeudo.ficha is None or adeudo.ficha.situacion == "por_pagar"
 
 
@@ -360,8 +370,17 @@ def cuotas_por_ciclo() -> tuple[list[str], list[tuple[Alumno, dict[str, str]]]]:
 
 
 @transaction.atomic
-def hacer_ficha(alumno: Alumno, adeudos: list[int], usuario=None) -> Ficha:
-    """Con lo que debe; sin ``usuario``, se la hace el alumno en su página."""
+def hacer_ficha(
+    alumno: Alumno,
+    adeudos: list[int],
+    usuario=None,
+    *,
+    montos: dict[str, Decimal] | None = None,
+) -> Ficha:
+    """Con lo que debe; sin ``usuario``, se la hace el alumno en su página.
+
+    ``montos`` dice, por adeudo, cuánto se paga hoy si no es todo lo que falta.
+    """
     # Dos a la vez no hacen dos fichas de lo mismo.
     alumno = Alumno.objects.select_for_update().get(pk=alumno.pk)
     suyos = list(
@@ -376,6 +395,12 @@ def hacer_ficha(alumno: Alumno, adeudos: list[int], usuario=None) -> Ficha:
         msg = f"En una ficha caben {MAXIMO_EN_FICHA}: haz varias."
     elif any(a.situacion != "por_cobrar" for a in suyos):
         msg = "Algo de eso ya tiene ficha, está pagado o se canceló. Vuelve a abrirlo."
+    pagar = {a: (montos or {}).get(str(a.pk), a.saldo) for a in suyos}
+    for a, monto in pagar.items():
+        if monto > a.saldo:
+            msg = msg or f"De «{a}» solo falta ${a.saldo:,.2f}."
+        elif monto < a.saldo and not a.concepto.en_parcialidades:
+            msg = msg or f"«{a}» se paga completo: ${a.saldo:,.2f}."
     if msg:
         raise ValidationError({"adeudos": msg})
     egresado = alumno.estado == Alumno.Estado.EGRESADO
@@ -387,11 +412,11 @@ def hacer_ficha(alumno: Alumno, adeudos: list[int], usuario=None) -> Ficha:
             {
                 "concepto": a.concepto,
                 "cantidad": 1,
-                "precio": a.monto,
+                "precio": monto,
                 "adeudo": a,
-                "detalle": a.de,
+                "detalle": a.de if monto == a.monto else f"{a.de}, parcialidad",
             }
-            for a in suyos
+            for a, monto in pagar.items()
         ],
     )
     if usuario is None:  # la hizo él: no hay nada que revisar

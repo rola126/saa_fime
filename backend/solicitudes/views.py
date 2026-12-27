@@ -26,7 +26,7 @@ from constancias.serializers import DocumentoSerializer, EmitirSerializer
 from constancias.services import pdf_de
 from constancias.throttles import LoginPorUsuarioThrottle
 from pagos import adeudos
-from pagos.models import Adeudo, CuentaRevisada, Ficha, TipoPersona
+from pagos.models import Adeudo, CuentaRevisada, Ficha, Pago, TipoPersona
 from pagos.serializers import ElegidosSerializer
 
 from . import acceso, services
@@ -98,9 +98,10 @@ class PortalView(APIView):
         debe = Adeudo.objects.por_cobrar().filter(alumno=alumno)
         fichas = Ficha.objects.filter(alumno=alumno, documento__solicitud=None)
         # La vencida de algo que todavía debe estorba: arriba se hace otra.
-        fichas = fichas.exclude(
+        vencidas = Ficha.objects.filter(
             vence__lte=timezone.now(), avisada=None, renglones__adeudo__in=debe
-        )
+        ).exclude(pagos__in=Pago.objects.filter(anulado=None))
+        fichas = fichas.exclude(pk__in=vencidas)
         debe = debe.select_related("concepto").prefetch_related(
             "renglones__ficha__pagos"
         )

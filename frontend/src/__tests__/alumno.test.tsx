@@ -81,6 +81,15 @@ function abrir(...respuestas: [object, number?][]) {
   return enviadas
 }
 
+const DEBIDO = {
+  id: 1,
+  concepto: 'Cuota interna',
+  monto: '400.00',
+  saldo: '400.00',
+  parcialidades: false,
+  limite: null,
+}
+
 const escribir = (etiqueta: string, value: string) =>
   fireEvent.change(screen.getByLabelText(etiqueta), { target: { value } })
 const oprimir = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
@@ -137,11 +146,13 @@ describe('La página de los alumnos', () => {
 
   it('elige qué paga de lo que debe y se hace su ficha', async () => {
     const debe = [
-      { id: 7, concepto: 'Cuota interna, enero – junio 2027', monto: '400.00', limite: null },
+      { ...DEBIDO, id: 7, concepto: 'Cuota interna, enero – junio 2027' },
       {
         id: 8,
         concepto: 'Quinta oportunidad, enero – junio 2027, Física',
         monto: '900.00',
+        saldo: '900.00',
+        parcialidades: true,
         limite: null,
       },
     ]
@@ -153,16 +164,21 @@ describe('La página de los alumnos', () => {
     await screen.findByRole('heading', { name: 'Lo que debes' })
     expect(screen.queryByText(/Vas al corriente/)).toBeNull()
     expect(screen.getByRole('button', { name: 'Hacer mi ficha por $1,300.00' })).toBeEnabled()
+    escribir('Cuánto se paga hoy de Quinta oportunidad, enero – junio 2027, Física', '250')
+    expect(screen.getByRole('button', { name: 'Hacer mi ficha por $650.00' })).toBeEnabled()
     fireEvent.click(screen.getByLabelText(/^Quinta oportunidad/))
     oprimir('Hacer mi ficha por $400.00')
     expect(await screen.findByRole('alert')).toHaveTextContent('ya tiene ficha')
     oprimir('Hacer mi ficha por $400.00')
     expect(await screen.findByText('Su ficha')).toBeInTheDocument()
-    expect(enviadas[1]).toMatchObject({ ruta: '/api/portal/ficha/', cuerpo: { adeudos: [7] } })
+    expect(enviadas[1]).toMatchObject({
+      ruta: '/api/portal/ficha/',
+      cuerpo: { adeudos: [7], montos: {} },
+    })
   })
 
   it('la cuota dice hasta cuándo, y mientras puede pedir', async () => {
-    const cuota = { id: 1, concepto: 'Cuota interna', monto: '400.00', limite: '2027-01-17' }
+    const cuota = { ...DEBIDO, limite: '2027-01-17' }
     abrir([{ ...PAGINA, debe: [cuota] }])
     expect(await screen.findByText('Tienes hasta el 17 ene 2027 para pagarla.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Pedirlo' })).toBeEnabled()

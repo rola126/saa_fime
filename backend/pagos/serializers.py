@@ -48,7 +48,7 @@ class ConceptoSerializer(serializers.ModelSerializer):
         fields = [
             "id", "clave", "nombre", "numero", "unidad", "precio",
             "es_inscripcion", "para", "en_linea", "en_cuenta", "cada_ciclo",
-            "activo", "se_compra",
+            "en_parcialidades", "activo", "se_compra",
         ]  # fmt: skip
 
     def validate_nombre(self, valor: str) -> str:
@@ -85,9 +85,11 @@ class ConceptoSerializer(serializers.ModelSerializer):
         if queda["activo"] and faltan:
             msg = "Hace falta para poder cobrarlo."
             raise serializers.ValidationError(dict.fromkeys(faltan, msg))
-        # Fuera de la cuenta no hay a dónde cargarla cada ciclo.
+        # Fuera de la cuenta no hay a dónde cargarla cada ciclo, ni saldo que llevar.
         if not attrs.get("en_cuenta", getattr(self.instance, "en_cuenta", False)):
-            attrs["cada_ciclo"] = False
+            attrs["cada_ciclo"] = attrs["en_parcialidades"] = False
+        if attrs.get("cada_ciclo", getattr(self.instance, "cada_ciclo", False)):
+            attrs["en_parcialidades"] = False
         return attrs
 
 
@@ -144,7 +146,7 @@ class RenglonSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Renglon
-        fields = ["concepto", "cantidad", "precio", "importe"]
+        fields = ["concepto", "cantidad", "precio", "importe", "en_parcialidades"]
 
 
 class RenglonNuevoSerializer(serializers.Serializer):
@@ -248,6 +250,17 @@ class CuentaSerializer(serializers.ModelSerializer):
         ]  # fmt: skip
 
 
+class AbonoSerializer(serializers.ModelSerializer):
+    """Un pago ya validado de un adeudo."""
+
+    fecha = serializers.DateField(source="ficha.pago.fecha")
+    monto = serializers.DecimalField(source="cubierto", max_digits=8, decimal_places=2)
+
+    class Meta:
+        model = Renglon
+        fields = ["ficha", "fecha", "monto"]
+
+
 class AdeudoSerializer(serializers.ModelSerializer):
     """Un renglón de la cuenta del alumno, y la ficha con que se paga."""
 
@@ -257,6 +270,9 @@ class AdeudoSerializer(serializers.ModelSerializer):
     ficha = serializers.IntegerField(source="ficha.pk", default=None)
     pagado = serializers.DateField(source="ficha.pago.fecha", default=None)
     limite = serializers.DateField()
+    saldo = serializers.DecimalField(max_digits=8, decimal_places=2)
+    parcialidades = serializers.BooleanField(source="concepto.en_parcialidades")
+    abonos = AbonoSerializer(many=True)
     cargado_por = serializers.StringRelatedField()
     cancelado_por = serializers.StringRelatedField()
 
@@ -264,7 +280,7 @@ class AdeudoSerializer(serializers.ModelSerializer):
         model = Adeudo
         fields = [
             "id", "nombre", "concepto", "semestre", "detalle", "monto", "situacion",
-            "ficha", "pagado", "limite",
+            "ficha", "pagado", "limite", "saldo", "parcialidades", "abonos",
             "cargado", "cargado_por", "cancelado", "cancelado_por", "motivo",
         ]  # fmt: skip
 
@@ -322,10 +338,16 @@ class QuitarSerializer(serializers.Serializer):
 
 
 class ElegidosSerializer(serializers.Serializer):
-    """Qué adeudos se van a pagar."""
+    """Qué adeudos se van a pagar y, si no es todo lo que falta, cuánto de cada uno."""
 
     adeudos = serializers.ListField(
         child=serializers.IntegerField(), allow_empty=False, max_length=200
+    )
+    montos = serializers.DictField(
+        child=serializers.DecimalField(
+            max_digits=8, decimal_places=2, min_value=Decimal("0.01")
+        ),
+        required=False,
     )
 
 

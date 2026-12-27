@@ -89,10 +89,12 @@ class AdeudoDeAlumnoSerializer(serializers.ModelSerializer):
 
     concepto = serializers.CharField(source="__str__")
     limite = serializers.DateField()
+    saldo = serializers.DecimalField(max_digits=8, decimal_places=2)
+    parcialidades = serializers.BooleanField(source="concepto.en_parcialidades")
 
     class Meta:
         model = Adeudo
-        fields = ["id", "concepto", "monto", "limite"]
+        fields = ["id", "concepto", "monto", "saldo", "parcialidades", "limite"]
 
 
 class SolicitudDeAlumnoSerializer(serializers.ModelSerializer):

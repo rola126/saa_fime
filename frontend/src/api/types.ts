@@ -618,6 +618,8 @@ export interface Concepto {
   en_cuenta: boolean
   /** La cuota interna: se carga sola a los activos y, vencido su plazo, no hay otro servicio. */
   cada_ciclo: boolean
+  /** Lo que se debe se puede pagar en partes; la cuota interna, nunca. */
+  en_parcialidades: boolean
   activo: boolean
 }
 
@@ -635,19 +637,28 @@ export interface Cuenta {
   adeudos: string[]
 }
 
-export interface Adeudo {
+/** Algo que se debe y se puede pagar hoy, todo o, si acepta parcialidades, una parte. */
+export interface PorPagar {
   id: number
+  monto: string
+  /** Lo que falta: baja con cada pago que se valida. */
+  saldo: string
+  parcialidades: boolean
+}
+
+export interface Adeudo extends PorPagar {
   concepto: string
   semestre: string
   /** La materia del examen, por ejemplo. */
   detalle: string
-  monto: string
   situacion: 'por_cobrar' | 'en_ficha' | 'pagado' | 'cancelado' | 'condonado'
   ficha: number | null
   /** El día que lo pagó. */
   pagado: string | null
   /** El último día para pagar la cuota de este ciclo, si ya se dijo cuántos hay. */
   limite: string | null
+  /** Los pagos ya validados, del más viejo al más nuevo. */
+  abonos: { ficha: number; fecha: string; monto: string }[]
   cargado: string
   /** `null`: lo cargó el sistema, al empezar el ciclo. */
   cargado_por: string | null
@@ -975,7 +986,14 @@ export interface FichaDePago {
   tercero: number | null
   /** Todo lo que cobra, en una línea. */
   concepto: string
-  renglones: { concepto: string; cantidad: number; precio: string; importe: string }[]
+  renglones: {
+    concepto: string
+    cantidad: number
+    precio: string
+    importe: string
+    /** Es algo que debe y se puede pagar en partes. */
+    en_parcialidades: boolean
+  }[]
   monto: string
   creada: string
   vence: string
@@ -1205,7 +1223,7 @@ export interface PaginaDeAlumno {
   tipos: Pick<TipoDocumento, 'id' | 'nombre' | 'lleva_pago' | 'campos'>[]
   solicitudes: SolicitudDeAlumno[]
   /** Lo que debe y todavía no tiene ficha. */
-  debe: { id: number; concepto: string; monto: string; limite: string | null }[]
+  debe: (PorPagar & { concepto: string; limite: string | null })[]
   /** Ya se revisó y no debe nada. */
   al_corriente: boolean
   /** Cuotas internas que no pagó a tiempo: mientras, no puede pedir nada. */

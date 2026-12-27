@@ -73,7 +73,12 @@ dan unos días para pagarla antes de que estorbe: los pone el **secretario admin
 Los precios los ponen y los cambian el administrador y el secretario administrativo en «Conceptos y precios», que propone los
 que faltan; un precio nuevo no mueve lo que ya se debía.
 
-**Por confirmar:** si se permite pagar en abonos o hay recargo por pagar tarde (hoy no).
+**Parcialidades** (lo definió ese día): la cuota interna siempre se paga completa; lo demás, según el producto o servicio, se
+marca en «Conceptos y precios». Como en Dolibarr, se registran pagos hasta cubrir lo que debe cada persona. Hoy es para quien
+tiene matrícula, que es quien tiene cuenta.
+
+**Por confirmar:** si a los externos, que no tienen matrícula, también se les permite pagar en parcialidades, y si hay recargo
+por pagar tarde (hoy no).
 
 **Ticket:** para saber de quién es, el alumno escribe atrás su nombre y matrícula, o lo firma por enfrente. Las indicaciones
 salen junto a donde se sube la foto y en la ficha impresa.

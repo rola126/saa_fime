@@ -45,7 +45,15 @@ const FICHA: FichaDePago = {
   alumno: { matricula: '25059812', nombre: 'Ana Peña' },
   tercero: null,
   tipo: 'alumno',
-  renglones: [{ concepto: 'Constancia', cantidad: 1, precio: '80.00', importe: '80.00' }],
+  renglones: [
+    {
+      concepto: 'Constancia',
+      cantidad: 1,
+      precio: '80.00',
+      importe: '80.00',
+      en_parcialidades: false,
+    },
+  ],
   concepto: 'Constancia',
   monto: '80.00',
   creada: '2026-12-20T16:00:00Z',
@@ -61,6 +69,7 @@ const FICHA: FichaDePago = {
   pagos: [],
   fotos: [],
 }
+const UNA_VEZ = FICHA.renglones[0]
 const RECIBO = {
   folio: 'UA-7',
   con_pdf: true,
@@ -214,6 +223,16 @@ describe('Fichas de pago', () => {
         },
       },
     ])
+  })
+
+  it('si acepta parcialidades, dice que se descuenta lo que depositó', async () => {
+    perfil = CAJA
+    abrir('/pagos/1', { ...FICHA, renglones: [{ ...UNA_VEZ, en_parcialidades: true }] })
+    await screen.findByLabelText('Monto depositado')
+    escribir('Monto depositado', '80')
+    expect(screen.queryByText(/lo que falte lo sigue debiendo/)).toBeNull()
+    escribir('Monto depositado', '70')
+    expect(screen.getByText(/lo que falte lo sigue debiendo/)).toBeInTheDocument()
   })
 
   it('confirma con lo del estado de cuenta; si no cuadra, pide por qué se acepta', async () => {
@@ -509,8 +528,8 @@ describe('Fichas de pago', () => {
       concepto: 'Curso (3), Renta de aula',
       monto: '2400.50',
       renglones: [
-        { concepto: 'Curso', cantidad: 3, precio: '500.00', importe: '1500.00' },
-        { concepto: 'Renta de aula', cantidad: 1, precio: '900.50', importe: '900.50' },
+        { ...UNA_VEZ, concepto: 'Curso', cantidad: 3, precio: '500.00', importe: '1500.00' },
+        { ...UNA_VEZ, concepto: 'Renta de aula', precio: '900.50', importe: '900.50' },
       ],
     }
     const enviadas = abrir('/pagos/nueva', deFuera, (_, ruta) =>
@@ -950,6 +969,11 @@ describe('Conceptos y precios', () => {
     expect(screen.queryByRole('button', { name: 'Cuota interna' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Nuevo concepto' })).toBeInTheDocument()
     escribir('Precio', '900')
+    // la cuota interna no acepta parcialidades; lo demás, si se marca
+    fireEvent.click(screen.getByLabelText(/^Todos la pagan cada ciclo/))
+    expect(screen.queryByLabelText('Se puede pagar en parcialidades')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText(/^Todos la pagan cada ciclo/))
+    fireEvent.click(screen.getByLabelText('Se puede pagar en parcialidades'))
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     await screen.findByText('Se guardó «Quinta oportunidad».')
     expect(enviadas).toHaveLength(1)
@@ -957,7 +981,11 @@ describe('Conceptos y precios', () => {
       ruta: '/pagos/conceptos/',
       cuerpo: { nombre: 'Quinta oportunidad', precio: '900', clave: '1' },
     })
-    expect(enviadas[0].cuerpo).toMatchObject({ en_cuenta: true, cada_ciclo: false })
+    expect(enviadas[0].cuerpo).toMatchObject({
+      en_cuenta: true,
+      cada_ciclo: false,
+      en_parcialidades: true,
+    })
   })
 
   it('cambia el precio sin mover la clave, y apaga lo que ya no se cobra', async () => {

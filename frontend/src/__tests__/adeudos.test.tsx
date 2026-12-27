@@ -51,6 +51,9 @@ const DEBIDO: Adeudo = {
   semestre: 'enero – junio 2027',
   detalle: '',
   monto: '400.00',
+  saldo: '400.00',
+  parcialidades: false,
+  abonos: [],
   situacion: 'por_cobrar',
   ficha: null,
   pagado: null,
@@ -65,7 +68,14 @@ const CUENTA: CuentaDetalle = {
   ...ANA,
   adeudos: [
     DEBIDO,
-    { ...DEBIDO, id: 8, concepto: 'Quinta oportunidad', detalle: 'Física', monto: '900.00' },
+    {
+      ...DEBIDO,
+      id: 8,
+      concepto: 'Quinta oportunidad',
+      detalle: 'Física',
+      monto: '900.00',
+      saldo: '900.00',
+    },
     {
       ...DEBIDO,
       id: 9,
@@ -81,6 +91,7 @@ const CUENTA: CuentaDetalle = {
 let pedidas: { ruta: string; metodo: string; cuerpo?: unknown }[]
 let conceptos: object[]
 let resumen: ResumenAdeudos
+let cuenta: CuentaDetalle
 
 function abrir(ruta = '/adeudos', error?: { en: string; datos: object }) {
   pedidas = []
@@ -105,7 +116,7 @@ function abrir(ruta = '/adeudos', error?: { en: string; datos: object }) {
               ? { id: 31, referencia: '270125059812015' }
               : url.includes('/cuentas/?')
                 ? { count: 1, results: [ANA] }
-                : CUENTA
+                : cuenta
     return Promise.resolve(new Response(JSON.stringify(datos)))
   })
   render(
@@ -126,6 +137,7 @@ beforeEach(() => {
   perfil = permisos(true)
   conceptos = CONCEPTOS
   resumen = RESUMEN
+  cuenta = CUENTA
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -168,6 +180,27 @@ it('hace la ficha solo con lo que va a pagar hoy', async () => {
   fireEvent.click(panel.getByRole('button', { name: 'Hacer su ficha por $400.00' }))
   expect(await screen.findByText('Ficha hecha')).toBeInTheDocument()
   expect(enviado()).toMatchObject({ ruta: '/cuentas/25059812/ficha/', cuerpo: { adeudos: [7] } })
+})
+
+it('lo que acepta parcialidades se paga en partes, y se ve lo que ya pagó', async () => {
+  const abonos = [
+    { ficha: 21, fecha: '2027-01-15', monto: '300.00' },
+    { ficha: 25, fecha: '2027-02-15', monto: '100.00' },
+  ]
+  cuenta = {
+    ...CUENTA,
+    adeudos: [DEBIDO, { ...CUENTA.adeudos[1], saldo: '500.00', parcialidades: true, abonos }],
+  }
+  abrir('/adeudos/25059812')
+  const panel = within(await screen.findByRole('dialog', { name: 'ANA PEÑA RUIZ' }))
+  expect(panel.getByText('Es lo que falta de $900.00.')).toBeInTheDocument()
+  expect(panel.getByText(/Lo debe, le faltan \$500.00/)).toBeInTheDocument()
+  expect(panel.getByRole('link', { name: '$300.00 el 15 ene 2027' })).toBeInTheDocument()
+  // la cuota no pregunta cuánto
+  fireEvent.change(panel.getByLabelText(/^Cuánto se paga hoy/), { target: { value: '200' } })
+  fireEvent.click(panel.getByRole('button', { name: 'Hacer su ficha por $600.00' }))
+  expect(await screen.findByText('Ficha hecha')).toBeInTheDocument()
+  expect(enviado()?.cuerpo).toEqual({ adeudos: [7, 8], montos: { 8: '200' } })
 })
 
 it('se le carga la quinta con su materia, y dice si ya la tenía', async () => {

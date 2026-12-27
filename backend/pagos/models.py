@@ -1,6 +1,7 @@
 """Lo que se cobra, las fichas que se entregan y los pagos que se confirman."""
 
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.validators import (
@@ -9,7 +10,7 @@ from django.core.validators import (
     RegexValidator,
 )
 from django.db import models
-from django.db.models.functions import Upper
+from django.db.models.functions import Coalesce, Upper
 from django.utils import timezone
 
 from constancias.models import LARGO_CODIGO, Alumno, Documento, nuevo_codigo
@@ -63,6 +64,8 @@ class Concepto(models.Model):
     cada_ciclo = models.BooleanField(default=False)
     # Desde que se le carga a cada quien; vacío, nadie ha dicho cuántos.
     dias_para_pagar = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Lo que se debe se puede ir pagando en partes; la cuota interna, nunca.
+    en_parcialidades = models.BooleanField(default=False)
     activo = models.BooleanField("se cobra", default=True)
     se_compra = models.BooleanField(default=False)
 
@@ -73,6 +76,10 @@ class Concepto(models.Model):
                 condition=models.Q(activo=False)
                 | models.Q(clave__isnull=False, precio__isnull=False),
                 name="lo_que_se_cobra_lleva_precio",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(cada_ciclo=True, en_parcialidades=True),
+                name="la_cuota_se_paga_completa",
             ),
             models.UniqueConstraint(
                 Upper("numero"),
@@ -193,18 +200,26 @@ class Ficha(models.Model):
 class AdeudoQuerySet(models.QuerySet):
     """Lo que se les ha cargado a los alumnos."""
 
-    def pagados(self):
-        """Los de una ficha cuyo pago se validó."""
-        return self.filter(models.Exists(self._pagos()))
+    def con_cubierto(self):
+        """Cuánto se validó ya de cada uno, sumadas sus parcialidades."""
+        # Una ficha tiene a lo más un pago sin anular: ningún renglón se suma dos veces.
+        suyo = (
+            Renglon.objects.filter(
+                adeudo=models.OuterRef("pk"),
+                ficha__pagos__isnull=False,
+                ficha__pagos__anulado=None,
+            )
+            .order_by()
+            .values("adeudo")
+            .annotate(total=models.Sum(Coalesce("cubre", "precio")))
+            .values("total")
+        )
+        return self.annotate(cubierto=Coalesce(models.Subquery(suyo), Decimal(0)))
 
     def por_cobrar(self):
-        """Ni pagados ni cancelados."""
-        return self.filter(~models.Exists(self._pagos()), cancelado=None)
-
-    @staticmethod
-    def _pagos():
-        return Pago.objects.filter(
-            anulado=None, ficha__renglones__adeudo=models.OuterRef("pk")
+        """Ni cancelados ni pagados por completo."""
+        return self.con_cubierto().filter(
+            cubierto__lt=models.F("monto"), cancelado=None
         )
 
 
@@ -270,22 +285,33 @@ class Adeudo(models.Model):
         return timezone.localtime(self.cargado).date() + timedelta(days=dias)
 
     @property
+    def abonos(self) -> list:
+        """Los renglones ya validados, del más viejo al más nuevo."""
+        suyos = [r for r in self.renglones.all() if r.ficha.pago and r.cubierto]
+        return sorted(suyos, key=lambda r: r.ficha.pago.pk)
+
+    @property
+    def saldo(self) -> Decimal:
+        """Lo que falta para cubrirlo."""
+        return self.monto - sum(r.cubierto for r in self.abonos)
+
+    @property
     def ficha(self) -> Ficha | None:
-        """Con la que se pagó o, si no, con la que se puede pagar hoy."""
-        fichas = [r.ficha for r in self.renglones.all()]
-        return next(
-            (f for f in fichas if f.pago),
-            next((f for f in fichas if f.situacion != "vencida"), None),
-        )
+        """Con la que se acabó de pagar o, si no, con la que se puede pagar hoy."""
+        if self.saldo <= 0:
+            return self.abonos[-1].ficha
+        fichas = (r.ficha for r in self.renglones.all())
+        abiertas = ("por_pagar", "por_rastrear")
+        return next((f for f in fichas if f.situacion in abiertas), None)
 
     @property
     def situacion(self) -> str:
         """No se guarda: sale de su ficha."""
         if self.cancelado:
             return "condonado" if self.condonado else "cancelado"
-        if self.ficha is None:
-            return "por_cobrar"
-        return "pagado" if self.ficha.pago else "en_ficha"
+        if self.saldo <= 0:
+            return "pagado"
+        return "en_ficha" if self.ficha else "por_cobrar"
 
 
 class CuentaRevisada(models.Model):
@@ -311,10 +337,12 @@ class Renglon(models.Model):
     adeudo = models.ForeignKey(
         Adeudo, on_delete=models.PROTECT, null=True, related_name="renglones"
     )
-    detalle = models.CharField(max_length=130, blank=True)  # de cuándo es lo que debía
+    detalle = models.CharField(max_length=150, blank=True)  # de cuándo es lo que debía
     cantidad = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
     # Copia del precio: si el catálogo cambia, lo ya entregado vale igual.
     precio = models.DecimalField(max_digits=8, decimal_places=2)
+    # Lo que se le abona a su adeudo si no depositó justo lo de la ficha.
+    cubre = models.DecimalField(max_digits=8, decimal_places=2, null=True)
 
     class Meta:
         ordering = ["id"]
@@ -331,6 +359,16 @@ class Renglon(models.Model):
     def importe(self):
         """Lo que suma a la ficha."""
         return self.cantidad * self.precio
+
+    @property
+    def cubierto(self) -> Decimal:
+        """Lo que se le descuenta a su adeudo cuando la ficha está pagada."""
+        return self.precio if self.cubre is None else self.cubre
+
+    @property
+    def en_parcialidades(self) -> bool:
+        """Si a su adeudo se le puede abonar cualquier cantidad."""
+        return self.adeudo_id is not None and self.concepto.en_parcialidades
 
 
 class FotoTicket(models.Model):

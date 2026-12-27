@@ -134,6 +134,7 @@ export default function Conceptos({ completo = false }: { completo?: boolean }) 
                     (c.cada_ciclo
                       ? 'Se carga sola a todos cada ciclo'
                       : 'Se carga en la cuenta del alumno'),
+                  c.precio && c.en_parcialidades && 'Acepta parcialidades',
                 ]
                   .filter(Boolean)
                   .join('. ')}
@@ -217,6 +218,7 @@ function FormConcepto({
     en_linea: concepto.en_linea ?? false,
     en_cuenta: concepto.en_cuenta ?? false,
     cada_ciclo: concepto.cada_ciclo ?? false,
+    en_parcialidades: concepto.en_parcialidades ?? false,
     para: concepto.para ?? (['alumno'] as TipoPersona[]),
   })
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
@@ -383,7 +385,7 @@ function FormConcepto({
           </fieldset>
           <Casilla
             etiqueta="Se carga en la cuenta del alumno"
-            ayuda="Para lo que se cobra por ciclo: cuota interna, exámenes, reingresos, bajas. Se cobra desde Adeudos, no con una ficha suelta."
+            ayuda="Para lo que se cobra por ciclo (cuota interna, exámenes, reingresos, bajas) y lo que se quiera cobrar en parcialidades. Se cobra desde Adeudos, no con una ficha suelta."
             marcada={datos.en_cuenta}
             onCambio={(en_cuenta) => poner({ en_cuenta })}
           />
@@ -393,6 +395,14 @@ function FormConcepto({
               ayuda="Solo para la cuota interna. Al empezar enero y agosto se le carga sola a cada alumno activo, vaya en el semestre que vaya, y si no la paga en el plazo que pone el secretario administrativo, no puede pedir otro servicio."
               marcada={datos.cada_ciclo}
               onCambio={(cada_ciclo) => poner({ cada_ciclo })}
+            />
+          )}
+          {datos.en_cuenta && !datos.cada_ciclo && (
+            <Casilla
+              etiqueta="Se puede pagar en parcialidades"
+              ayuda="En cada ficha se elige cuánto pagar, hasta cubrir lo que debe. La cuota interna siempre se paga completa."
+              marcada={datos.en_parcialidades}
+              onCambio={(en_parcialidades) => poner({ en_parcialidades })}
             />
           )}
           <Casilla

@@ -143,7 +143,7 @@ class CuentaViewSet(
         entrada = ElegidosSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         ficha = adeudos.hacer_ficha(
-            self.get_object(), entrada.validated_data["adeudos"], request.user
+            self.get_object(), usuario=request.user, **entrada.validated_data
         )
         datos = {"id": ficha.pk, "referencia": ficha.referencia}
         return Response(datos, status=status.HTTP_201_CREATED)
