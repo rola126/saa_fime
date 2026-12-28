@@ -39,7 +39,7 @@ export default function Docentes() {
       <ul className="derivaciones">
         {visibles.map((d) => (
           <li key={d.id}>
-            <strong>{d.nombre}</strong>
+            <Link to={`/horario?periodo=${semestre.periodo}&docente=${d.id}`}>{d.nombre}</Link>
             <span>{d.horas} h</span>
             {d.clases.map((c) => (
               <span key={`${c.grupo} ${c.materia}`} className="entero">

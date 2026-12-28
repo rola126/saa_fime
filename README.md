@@ -10,7 +10,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Pagos**: fichas de pago, validar que se pagaron, conciliarlas con el banco y carpeta de auditoría en ZIP.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos (con pestañas y manifest para celular).
 - **Productos y compras**: solicitudes de compra, órdenes, recepciones, facturas XML/PDF y pagos a proveedores.
-- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre y quién da cada una (el horario, después).
+- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón.
 - **Protección de datos**: el aviso de privacidad, quién lo leyó y lo que cada persona pide sobre sus datos.
 - **Laboratorios**: préstamos de herramienta y equipo de talleres, con bloqueo para no adeudo.
 - **Calendario y avisos**: calendario interno (incluyendo días inhábiles y vacaciones) y avisos oficiales segmentados.
@@ -39,7 +39,7 @@ backend/    API REST (Django + Django REST Framework + JWT)
   pagos/           Fichas de pago, validarlas, conciliarlas, precios y carpeta de auditoría ZIP
   solicitudes/     La página de los alumnos y lo que piden en ella
   compras/         Órdenes de compra, proveedores y el catálogo completo
-  horarios/        Materias de cada plan, grupos del semestre y quién da cada una
+  horarios/        Materias de cada plan, grupos del semestre, quién da cada una, salones y horario
   privacidad/      Aviso de privacidad y peticiones sobre datos personales
   laboratorios/    Material prestable y préstamos de talleres y laboratorios
   comunicacion/    Calendario interno (días inhábiles) y avisos oficiales segmentados
@@ -759,9 +759,14 @@ Llega apagado: se enciende en Módulos. Quien entra (`usa_horarios`) lo ve; lo c
    llaman igual en otro plan en curso («FISICA 2» y «Física II»), y una persona dice cuáles son la misma; lo que dijo que no, no se
    vuelve a preguntar. Las que no se llaman igual se juntan a mano. Las juntas comparten `Materia.equivalencia`, una de cada plan.
    Al abrir un grupo, cada materia dice qué grupos de otra carrera la llevan ese semestre y con quién.
+5. **Salones**: aulas, laboratorios y salas de cómputo. El que ya tuvo clases no se borra: se marca que ya no se usa.
+6. **Horario** (`backend/horarios/horario.py`): se elige un grupo, una materia y un salón, y se tocan las horas; cada una se guarda
+   sola. Donde no cabe dice por qué. No deja que coincidan el grupo, el docente ni el salón, ni poner más horas de las que lleva la
+   materia; tampoco dar una materia a quien ya está ocupado a esa hora. Dos grupos sí pueden tomar juntos una clase: la misma materia o
+   una equivalente, a la misma hora, en el mismo salón y con el mismo docente (a él se le cuentan una vez). El de un docente y el de un
+   salón salen de ahí. Cada clase es de 50 minutos; van seguidas desde las 7:00 (`MINUTOS`, `ENTRADA` y `tramo` en `models.py`).
 
-Cambiar el plan no cambia los grupos ya abiertos. No se puede quitar una materia que ya lleva un grupo, ni un grupo con docentes. El horario (días, horas y salones) todavía no está.
-
+Cambiar el plan no cambia los grupos ya abiertos. No se puede quitar una materia que ya lleva un grupo, ni un grupo con docentes.
 ### Protección de datos
 
 Llega apagado: se enciende en Módulos. Lo atiende quien tiene `usa_privacidad`, en Privacidad → Datos personales.
@@ -861,6 +866,9 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/horarios/equivalentes/`, `POST …/materias/{id}/separar/` | Lo que falta de revisar (`por_revisar`) y lo confirmado (`juntas`); decir cuáles `materias` son la misma y cuáles de las `otras` no; y quitar una de su conjunto |
 | `GET /api/horarios/periodos/`, `GET …/docentes/` | Los semestres (`2027-1` es enero – junio) y, de un `periodo`, lo que da cada quien |
 | `GET/POST /api/horarios/grupos/`, `GET/DELETE …/{id}/` | Los grupos de un `periodo`; uno, con sus materias; y abrir los de una carrera: `periodo`, `plan` y `semestres` (`semestre`, `nombres`, `optativas`) |
+| `GET/POST /api/horarios/salones/`, `PATCH/DELETE …/{id}/` | Los salones (`nombre`, `tipo`, `lugares`, `activo`) |
+| `GET /api/horarios/horario/` | De un `periodo`, las horas de un `grupo`, un `docente` o un `salon`, y de qué hora a qué hora es cada clase (`tramos`) |
+| `POST /api/horarios/grupos/{id}/hora/`, `GET …/ocupadas/` | Poner o quitar (`va`) una hora de una `materia` en un `salon` (`dia`, `numero`), y lo que ya hay a cada hora |
 | `POST /api/horarios/grupos/{id}/asignar/`, `…/llevar/` | Quién da una `materia` (`docente`, o nada para quitarlo), y si el grupo la `lleva` |
 | `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`, `tipo`, `documento`: su código), hacer (`tipo`: `alumno`, `exalumno` o `externo`; `matricula` o, sin ella, `cliente`: su nombre; `renglones`: cada `concepto` con su `cantidad`; y, si ya está hecho, `documento`), ver e imprimir |
 | `GET /api/privacidad/aviso/` | **Pública**: el aviso de privacidad vigente |

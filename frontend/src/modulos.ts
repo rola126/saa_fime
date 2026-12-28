@@ -95,7 +95,9 @@ const AREAS: Area[] = [
     nombre: 'Materias',
     enlaces: [
       { a: '/grupos', texto: 'Grupos' },
+      { a: '/horario', texto: 'Horario' },
       { a: '/docentes', texto: 'Docentes' },
+      { a: '/salones', texto: 'Salones' },
       { a: '/materias', texto: 'Materias' },
       { a: '/equivalentes', texto: 'Equivalentes' },
     ],

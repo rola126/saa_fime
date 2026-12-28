@@ -13,7 +13,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 | **1** | Antes de los pagos de enero | La **prueba de ataques** ya se hizo (`README.md`, «Seguridad»), el **cifrado de respaldos** (`RESPALDO_CLAVE_CIFRADO`) y el **sello HMAC** (`SELLO_CLAVE`) ya están implementados: falta que la persona diga quién guarda las claves y adónde va la copia | En enero hay pagos de verdad |
 | **2** | Enero – febrero de 2027 | **Adeudos y Pagos** en la prueba: corregir lo que salga y leer un archivo real de Banorte. Los depósitos sin identificar y lo pagado que falta entregar ya están | Es lo más urgente de la persona |
 | **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B): **hechos**, llegan apagados; falta probarlos con la Facultad | Responden a infraestructura y burocracia |
-| **4** | Marzo – mayo de 2027 | **Materias y horarios**, pasos 3 y 4 (sección 4); el 2 ya está | Pilotos desde mayo, para agosto |
+| **4** | Marzo – mayo de 2027 | **Materias y horarios**, paso 4 (sección 4): que el horario se arme solo; el 2 y el 3 ya están | Pilotos desde mayo, para agosto |
 | **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C): **hecho**, llega apagado; falta visto bueno con datos reales | Muestra el comparativo del semestre |
 | **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5) y **Extracurriculares** (sección 2) | Docentes sale del horario ya publicado |
 | **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E) con Contabilidad (sección 9) | Traen ingresos y dicen en qué se gastan |
@@ -34,7 +34,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Solicitudes** (sección 6) | La página de los alumnos (pestañas para celular, manifest PWA, reportes de fallas con QR y buzón de Atención) y la de los externos | Avisar por correo; que un externo también pida ahí |
 | **Mantenimiento** (sección 3) | Fallas (incluye reportes de alumnos con foto y QR del equipo), limpieza, rutinas (TPM con hoja PDF imprimible, respetan recesos del calendario), equipo de talleres e insumos, ambos con carga desde Excel | Pruebas en uso real |
 | **Compras** (sección 10) | Pedir, autorizar, ordenar, recibir, factura y pago al proveedor | Comisiones del banco; revisar el RFC de las facturas |
-| **Materias** (sección 4) | Materias de cada plan, cuáles son la misma en otra carrera, grupos y quién da cada una | Pasos 3 a 5: salones, horario y encuesta |
+| **Materias** (sección 4) | Materias de cada plan, cuáles son la misma en otra carrera, grupos, quién da cada una, salones y el horario a mano, sin choques | Pasos 4 y 5: que el horario se arme solo, publicarlo, y la encuesta |
 | **Privacidad** (sección 11) | Aviso, peticiones de cada alumno (incluye Excel con préstamos de laboratorio, reportes de fallas y casos de Atención) y quién vio sus datos | Que lo revise la Unidad de Transparencia; plazos para borrar |
 | **Laboratorios** (sección 12) | Catálogo prestable, préstamos/devoluciones a alumnos o empleados, daño → falla automática en Mantenimiento y bloqueo para constancia de no adeudo | Pruebas en uso real (llega apagado) |
 | **Calendario y avisos** (sección 13) | Fechas internas (los inhábiles y las vacaciones descuentan días hábiles y pausan atraso de rutinas) y avisos oficiales segmentados por público, carrera y semestre | Pruebas en uso real (llega apagado) |
@@ -353,7 +353,7 @@ pulirlo, y desde mayo se hacen pilotos (lo dijo el 26 de diciembre de 2026).
 |---|---|---|
 | 1 | Las materias de cada plan (a mano o desde su Excel), los grupos de una carrera, que se abren ya con sus materias y preguntan por las optativas, y quién da cada una, con las horas de cada docente | Hecho; falta el visto bueno |
 | 2 | Materias equivalentes (`/equivalentes`): el sistema propone las que se llaman igual en otro plan y una persona lo confirma; las que no se llaman igual se juntan a mano. Cada grupo dice qué grupos de otra carrera llevan la misma ese semestre | Hecho; falta el visto bueno |
-| 3 | Salones, y el horario a mano sin que choquen docente, salón ni grupo | Pendiente |
+| 3 | Salones (`/salones`), y el horario a mano (`/horario`) sin que choquen docente, salón ni grupo: se elige materia y salón, se tocan las horas y donde no cabe dice por qué. Dos grupos pueden tomar juntos una equivalente. También se ve el de un docente y el de un salón | Hecho; falta el visto bueno |
 | 4 | Que el sistema lo arme solo, corregirlo a mano y publicarlo, con su hoja por grupo, docente y salón | Pendiente |
 | 5 | En la página de los alumnos, las materias que no se abrieron: una encuesta de quién las llevaría, y solicitarlas como intrasemestral | Pendiente |
 
@@ -372,12 +372,16 @@ las reparta en varios días, que no choquen docente, salón ni grupo, y la dispo
 día, hora y salón de todo: conviene decidir primero día y hora, y luego el salón, para que no tarde tanto. No debe bloquear a los
 demás usuarios.
 
-**Límites:** una materia común a varias carreras se captura en cada plan. Las equivalentes dicen qué grupos podrían tomarla juntos,
-pero todavía no los juntan en una clase: eso va con el horario (paso 3). Al abrir, pregunta por las optativas de ese semestre; las
+**Límites:** una materia común a varias carreras se captura en cada plan. Para que dos grupos la tomen juntos se les
+pone a mano el mismo docente, la misma hora y el mismo salón. Todavía no se anota a qué horas puede venir cada docente ni cuántos alumnos
+tiene cada grupo: hacen falta en el paso 4. Al abrir, pregunta por las optativas de ese semestre; las
 de otro semestre se agregan después, en el grupo.
 
-**Por confirmar:** horas máximas de un docente (a la semana y por día), turnos, qué materias van en laboratorio, si se juntan
-grupos de varias carreras en una clase; y de las intrasemestrales, quién las autoriza, si se cobran, si piden un mínimo de alumnos y si
+**Clases de 50 minutos** (lo dijo la persona el 27 de diciembre de 2026). Se pusieron seguidas, desde las 7:00 y hasta las 21:10, de lunes a
+sábado: falta que confirme si son así o si hay receso.
+
+**Por confirmar:** eso; horas máximas de un docente (a la semana y por día), turnos, qué materias van en laboratorio, si de verdad se juntan
+grupos de varias carreras en una clase (el sistema ya lo permite); y de las intrasemestrales, quién las autoriza, si se cobran, si piden un mínimo de alumnos y si
 la Universidad ya tiene un trámite para eso.
 
 ## 5. Docentes

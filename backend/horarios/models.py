@@ -1,12 +1,20 @@
-"""Las materias de cada plan, los grupos de cada semestre y quién da cada materia."""
+"""Las materias de cada plan, los grupos del semestre, quién las da, cuándo y dónde."""
 
-from django.core.validators import RegexValidator
+from django.core.validators import (
+    MaxValueValidator,
+    MinValueValidator,
+    RegexValidator,
+)
 from django.db import models
+from django.db.models.functions import Upper
 
 from constancias.models import Empleado, PlanEstudios
 from constancias.periodos import SEMESTRE
 
 HORAS_MAXIMAS = 20  # a la semana, de teoría o de práctica
+# Cada hora de clase es de 50 minutos (lo dijo la persona).
+# shortcut: van seguidas desde las 7:00, sin receso; si no, se cambia aquí y en `tramo`.
+MINUTOS, ENTRADA, CLASES_AL_DIA = 50, 7 * 60, 17
 
 
 class Materia(models.Model):
@@ -95,3 +103,69 @@ class Clase(models.Model):
 
     def __str__(self):
         return f"{self.materia} en {self.grupo}"
+
+
+class Salon(models.Model):
+    """Dónde se da una clase. El que ya tuvo clases no se borra: se deja de usar."""
+
+    class Tipo(models.TextChoices):
+        """Los de su sistema de horarios."""
+
+        AULA = "aula", "Aula"
+        LABORATORIO = "laboratorio", "Laboratorio"
+        COMPUTO = "computo", "Cómputo"
+
+    nombre = models.CharField(max_length=60)
+    tipo = models.CharField(max_length=12, choices=Tipo, default=Tipo.AULA)
+    lugares = models.PositiveSmallIntegerField(null=True, blank=True)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["tipo", "nombre"]
+        constraints = [
+            models.UniqueConstraint(Upper("nombre"), name="salon_una_sola_vez"),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Hora(models.Model):
+    """Una hora de clase (50 minutos) a la semana; el salón puede ir después."""
+
+    class Dia(models.IntegerChoices):
+        """De lunes a sábado."""
+
+        LUNES = 1, "Lunes"
+        MARTES = 2, "Martes"
+        MIERCOLES = 3, "Miércoles"
+        JUEVES = 4, "Jueves"
+        VIERNES = 5, "Viernes"
+        SABADO = 6, "Sábado"
+
+    clase = models.ForeignKey(Clase, on_delete=models.PROTECT, related_name="horas")
+    dia = models.PositiveSmallIntegerField(choices=Dia)
+    numero = models.PositiveSmallIntegerField(
+        "qué clase del día es",
+        validators=[MinValueValidator(1), MaxValueValidator(CLASES_AL_DIA)],
+    )
+    salon = models.ForeignKey(
+        Salon, on_delete=models.PROTECT, related_name="horas", null=True, blank=True
+    )
+
+    class Meta:
+        ordering = ["dia", "numero"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["clase", "dia", "numero"], name="una_vez_a_esa_hora"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.clase}, {self.get_dia_display()} de {tramo(self.numero)}"
+
+
+def tramo(numero: int) -> str:
+    """De qué hora a qué hora es esa clase del día: «7:50 a 8:40»."""
+    empieza = ENTRADA + (numero - 1) * MINUTOS
+    return " a ".join(f"{m // 60}:{m % 60:02}" for m in (empieza, empieza + MINUTOS))

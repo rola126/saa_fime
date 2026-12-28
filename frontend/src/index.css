@@ -1892,6 +1892,75 @@ h3 {
   row-gap: 0.6rem;
 }
 
+/* El horario: en pantallas chicas se recorre hacia los lados y la hora se queda a la vista. */
+.semana {
+  margin: 1rem 0;
+  overflow-x: auto;
+}
+
+.semana table {
+  width: 100%;
+  min-width: 52rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.semana :is(th, td) {
+  height: 3.5rem;
+  padding: 0.35rem 0.5rem;
+  border: 2px solid var(--borde);
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.25;
+}
+
+.semana thead th {
+  height: auto;
+  border-bottom-color: var(--azul);
+}
+
+.semana :is(tr > th:first-child) {
+  position: sticky;
+  left: 0;
+  width: 5.5rem;
+  background: var(--fondo);
+  font-weight: 650;
+}
+
+.semana td.con-clase {
+  background: #fff;
+  border-left-color: var(--azul);
+}
+
+.semana small {
+  display: block;
+  color: var(--suave);
+}
+
+.semana td div + div {
+  margin-top: 0.4rem;
+}
+
+.semana .libre {
+  width: 100%;
+  min-height: 2.75rem;
+  border: 2px dashed var(--borde);
+  border-radius: var(--radio);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.opcion small {
+  font-weight: 400;
+}
+
+.semana .libre:hover {
+  border-color: var(--azul);
+  background: #fff;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .panel,
   .panel-fondo,

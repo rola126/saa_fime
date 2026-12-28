@@ -1,7 +1,8 @@
 """API de materias y horarios (prefijo ``/api/horarios/``)."""
 
 from django.db import transaction
-from django.db.models import Count, ProtectedError
+from django.db.models import Count, F, OuterRef, ProtectedError, Subquery, Sum
+from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
@@ -16,24 +17,27 @@ from constancias.models import Empleado, permisos_de
 from constancias.pdf import texto_de
 from constancias.periodos import semestre_de, siguiente
 
-from . import equivalentes, materias
-from .models import Clase, Grupo, Materia
+from . import equivalentes, horario, materias
+from .models import CLASES_AL_DIA, Clase, Grupo, Hora, Materia, Salon, tramo
 from .serializers import (
     AbrirSerializer,
     AsignarSerializer,
     CargaSerializer,
+    DondeSerializer,
     EquivalenteSerializer,
     GrupoSerializer,
+    HoraSerializer,
     LlevarSerializer,
     MateriaSerializer,
     RevisarSerializer,
+    SalonSerializer,
 )
 
 
 class ArmaHorarios(IsAuthenticated):
     """Todos los del módulo lo ven; lo cambia quien arma los horarios."""
 
-    message = "No tienes permiso para cambiar materias ni grupos."
+    message = "No tienes permiso para cambiar materias, grupos ni horarios."
 
     def has_permission(self, request, view) -> bool:
         """Lo deciden los permisos del usuario."""
@@ -178,13 +182,23 @@ class GrupoViewSet(
     serializer_class = GrupoSerializer
     pagination_class = None
     lookup_value_regex = r"\d+"
-    en_uso = "Primero quita a sus docentes."
+    en_uso = "Primero quita a sus docentes y sus horas."
 
     def get_queryset(self):
-        """Cada uno con cuántas materias lleva y cuántas ya tienen docente."""
+        """Cada uno con sus materias, sus horas y cuántas ya tienen docente y hora."""
+        puestas = Hora.objects.filter(clase__grupo=OuterRef("pk")).order_by()
+        puestas = puestas.values("clase__grupo").annotate(n=Count("pk")).values("n")
+        horas = F("clases__materia__horas_teoria") + F(
+            "clases__materia__horas_practica"
+        )
         qs = (
             Grupo.objects.select_related("plan__carrera")
-            .annotate(materias=Count("clases"), con_docente=Count("clases__docente"))
+            .annotate(
+                materias=Count("clases"),
+                con_docente=Count("clases__docente"),
+                horas=Coalesce(Sum(horas), 0),
+                puestas=Coalesce(Subquery(puestas), 0),
+            )
             .order_by(*Grupo._meta.ordering)
         )
         if self.action != "list":
@@ -203,8 +217,8 @@ class GrupoViewSet(
 
     @transaction.atomic
     def perform_destroy(self, instance):
-        """Con sus materias, si nadie las da todavía."""
-        instance.clases.filter(docente=None).delete()
+        """Con sus materias, si nadie las da todavía ni tienen horas."""
+        instance.clases.filter(docente=None, horas=None).delete()
         super().perform_destroy(instance)
 
     def retrieve(self, request, pk=None):
@@ -232,12 +246,44 @@ class GrupoViewSet(
         """Pone o quita a quien da una de sus materias."""
         entrada = AsignarSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
-        clases = self.get_object().clases.filter(
-            materia=entrada.validated_data["materia"]
-        )
-        if not clases.update(docente=entrada.validated_data["docente"]):
+        clase = self._clase(entrada.validated_data["materia"])
+        horario.asignar(clase, entrada.validated_data["docente"])
+        return self.retrieve(request, pk)
+
+    def _clase(self, materia: int) -> Clase:
+        """La de este grupo."""
+        clases = Clase.objects.select_related("grupo", "materia")
+        clase = clases.filter(grupo=self.get_object().pk, materia=materia).first()
+        if not clase:
             msg = "El grupo no lleva esa materia."
             raise serializers.ValidationError({"materia": msg})
+        return clase
+
+    @action(detail=True)
+    def ocupadas(self, request, pk=None):
+        """Lo que ya hay cada hora, para saber dónde cabe una materia en un salón."""
+        entrada = DondeSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        clase = self._clase(entrada.validated_data["materia"])
+        hay = horario.ocupadas(clase, entrada.validated_data["salon"])
+        return Response(
+            [
+                {"dia": dia, "numero": numero, "cabe": cabe, "que": que}
+                for (dia, numero), (cabe, que) in hay.items()
+            ]
+        )
+
+    @action(detail=True, methods=["post"])
+    def hora(self, request, pk=None):
+        """Pone o quita una hora de una de sus materias."""
+        entrada = HoraSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        clase = self._clase(datos["materia"])
+        if datos["va"]:
+            horario.poner(clase, datos["salon"], datos["dia"], datos["numero"])
+        else:
+            clase.horas.filter(dia=datos["dia"], numero=datos["numero"]).delete()
         return self.retrieve(request, pk)
 
     @action(detail=True, methods=["post"])
@@ -248,9 +294,9 @@ class GrupoViewSet(
         entrada.is_valid(raise_exception=True)
         materia = entrada.validated_data["materia"]
         if not entrada.validated_data["lleva"]:
-            grupo.clases.filter(materia=materia, docente=None).delete()
+            grupo.clases.filter(materia=materia, docente=None, horas=None).delete()
             if grupo.clases.filter(materia=materia).exists():
-                msg = "Primero quítale a su docente."
+                msg = "Primero quítale a su docente y sus horas."
                 raise serializers.ValidationError({"materia": msg})
         elif materia.plan_id != grupo.plan_id:
             msg = "Esa materia es de otro plan."
@@ -267,11 +313,10 @@ class DocentesView(APIView):
 
     def get(self, request):
         """Todos los empleados: el padrón no dice quiénes son docentes."""
+        periodo = request.query_params.get("periodo", "")
+        repetidas = horario.repetidas(periodo)
         clases = (
-            Clase.objects.filter(
-                docente__isnull=False,
-                grupo__periodo=request.query_params.get("periodo", ""),
-            )
+            Clase.objects.filter(docente__isnull=False, grupo__periodo=periodo)
             .select_related("materia", "grupo__plan__carrera")
             .order_by(*(f"grupo__{c}" for c in Grupo._meta.ordering), "materia__clave")
         )
@@ -290,9 +335,53 @@ class DocentesView(APIView):
                 {
                     "id": e.pk,
                     "nombre": e.nombre,
-                    "horas": sum(c["horas"] for c in suyas.get(e.pk, [])),
+                    "horas": sum(c["horas"] for c in suyas.get(e.pk, []))
+                    - repetidas[e.pk],
                     "clases": suyas.get(e.pk, []),
                 }
                 for e in Empleado.objects.order_by("nombre", "pk")
             ]
+        )
+
+
+class SalonViewSet(
+    _SeQuitaSiNoSeUsa,
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Los salones, laboratorios y salas de cómputo."""
+
+    permission_classes = [ArmaHorarios]
+    serializer_class = SalonSerializer
+    queryset = Salon.objects.all()
+    pagination_class = None
+    lookup_value_regex = r"\d+"
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    en_uso = "Ya tuvo clases: en lugar de quitarlo, márcalo como que ya no se usa."
+
+
+class HorarioView(APIView):
+    """El horario de un grupo, un docente o un salón en un semestre."""
+
+    permission_classes = [ArmaHorarios]
+
+    def get(self, request):
+        """Las horas de clase del día y lo que hay del que se pide, uno de los tres."""
+        de = {
+            campo: int(valor)
+            for nombre, campo in (
+                ("grupo", "clase__grupo"),
+                ("docente", "clase__docente"),
+                ("salon", "salon"),
+            )
+            if (valor := request.query_params.get(nombre, "")).isdecimal()
+        }
+        periodo = request.query_params.get("periodo", "")
+        return Response(
+            {
+                "tramos": [tramo(n) for n in range(1, CLASES_AL_DIA + 1)],
+                "horas": horario.ver(periodo, **de) if de else [],
+            }
         )

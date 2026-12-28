@@ -33,8 +33,10 @@ import Equivalentes from './pages/Equivalentes'
 import EntradasYSalidas from './pages/EntradasYSalidas'
 import Equipos from './pages/Equipos'
 import GruposEscolares from './pages/GruposEscolares'
+import Horario from './pages/Horario'
 import Mantenimiento from './pages/Mantenimiento'
 import Rutinas from './pages/Rutinas'
+import Salones from './pages/Salones'
 import Manual from './pages/Manual'
 import Materias from './pages/Materias'
 import Pagos from './pages/Pagos'
@@ -85,6 +87,8 @@ export default function App() {
             <Route path="equipos/:id?" element={<Equipos />} />
             <Route path="insumos/:id?" element={<Insumos />} />
             <Route path="grupos/:id?" element={<GruposEscolares />} />
+            <Route path="horario" element={<Horario />} />
+            <Route path="salones" element={<Salones />} />
             <Route path="docentes" element={<Docentes />} />
             <Route path="materias" element={<Materias />} />
             <Route path="equivalentes" element={<Equivalentes />} />

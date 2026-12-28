@@ -1,4 +1,4 @@
-"""Serializadores de materias, grupos y docentes."""
+"""Serializadores de materias, grupos, docentes, salones y horario."""
 
 from django.db import transaction
 from rest_framework import serializers
@@ -7,7 +7,15 @@ from constancias.models import Empleado, PlanEstudios
 from constancias.periodos import SEMESTRE
 
 from .equivalentes import plan_en_texto
-from .models import HORAS_MAXIMAS, Clase, Grupo, Materia
+from .models import (
+    CLASES_AL_DIA,
+    HORAS_MAXIMAS,
+    Clase,
+    Grupo,
+    Hora,
+    Materia,
+    Salon,
+)
 
 
 def _plan():
@@ -103,17 +111,19 @@ class CargaSerializer(serializers.Serializer):
 
 
 class GrupoSerializer(serializers.ModelSerializer):
-    """Un grupo y cuántas de sus materias ya tienen docente."""
+    """Un grupo, cuántas de sus materias tienen docente y cuántas horas ya puestas."""
 
     texto = serializers.CharField(source="__str__")
     materias = serializers.IntegerField()
     con_docente = serializers.IntegerField()
+    horas = serializers.IntegerField()
+    puestas = serializers.IntegerField()
 
     class Meta:
         model = Grupo
         fields = [
             "id", "periodo", "plan", "semestre", "nombre", "texto", "materias",
-            "con_docente",
+            "con_docente", "horas", "puestas",
         ]  # fmt: skip
         read_only_fields = fields
 
@@ -200,3 +210,38 @@ class LlevarSerializer(serializers.Serializer):
 
     materia = serializers.PrimaryKeyRelatedField(queryset=Materia.objects.all())
     lleva = serializers.BooleanField()
+
+
+class SalonSerializer(serializers.ModelSerializer):
+    """Un salón, con su nombre una sola vez."""
+
+    class Meta:
+        model = Salon
+        fields = ["id", "nombre", "tipo", "lugares", "activo"]
+        extra_kwargs = {"lugares": {"min_value": 1, "max_value": 1000}}
+
+    def validate_nombre(self, nombre) -> str:
+        """Sin espacios de más; «aula 1» y «Aula 1» son el mismo."""
+        nombre = " ".join(nombre.split())
+        otros = Salon.objects.exclude(pk=self.instance.pk if self.instance else None)
+        if otros.filter(nombre__iexact=nombre).exists():
+            msg = "Ya hay un salón con ese nombre."
+            raise serializers.ValidationError(msg)
+        return nombre
+
+
+class DondeSerializer(serializers.Serializer):
+    """Una materia del grupo y el salón en que se quiere poner; vacío, sin salón."""
+
+    materia = serializers.IntegerField()
+    salon = serializers.PrimaryKeyRelatedField(
+        queryset=Salon.objects.filter(activo=True), allow_null=True, default=None
+    )
+
+
+class HoraSerializer(DondeSerializer):
+    """Una hora de la semana, que se pone o se quita."""
+
+    dia = serializers.ChoiceField(choices=Hora.Dia.choices)
+    numero = serializers.IntegerField(min_value=1, max_value=CLASES_AL_DIA)
+    va = serializers.BooleanField()

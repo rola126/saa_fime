@@ -10,5 +10,6 @@ export function useSemestre() {
     'No se pudieron cargar los semestres.',
   )
   const periodo = elegido || (datos && (datos.find((s) => s.grupos > 0) ?? datos[0])?.clave) || null
-  return { periodo, semestres: datos ?? [], error, recargar, setElegido }
+  const elegir: (clave: string) => void = setElegido
+  return { periodo, semestres: datos ?? [], error, recargar, setElegido: elegir }
 }

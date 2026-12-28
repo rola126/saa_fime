@@ -1,0 +1,135 @@
+"""El horario a mano, sin que choquen el grupo, el docente ni el salón.
+
+Dos grupos pueden tomar juntos una clase: la misma materia o una equivalente, a la misma
+hora, en el mismo salón y con el mismo docente. Todo lo demás que coincida es un choque.
+"""
+
+from collections import Counter
+
+from django.db import transaction
+from django.db.models import Q
+from rest_framework import serializers
+
+from constancias.models import Empleado
+
+from .models import Clase, Grupo, Hora, Salon, tramo
+
+
+def _de_uno_en_uno(clase: Clase) -> None:
+    """Dos personas no ponen a la vez dos clases que chocan."""
+    grupos = Grupo.objects.filter(periodo=clase.grupo.periodo).order_by("pk")
+    list(grupos.select_for_update().values_list("pk"))
+    clase.refresh_from_db(fields=["docente"])  # pudo cambiar mientras se esperaba
+
+
+def _juntos(hora: Hora, clase: Clase, salon: Salon | None) -> bool:
+    """¿Sería la misma clase? A quien le falta docente todavía no choca por eso."""
+    suya, otra = clase.materia, hora.clase.materia
+    misma = suya == otra or (
+        suya.equivalencia and suya.equivalencia == otra.equivalencia
+    )
+    docentes = {clase.docente_id, hora.clase.docente_id} - {None}
+    return bool(misma and salon and hora.salon_id == salon.pk and len(docentes) < 2)
+
+
+def ocupadas(clase: Clase, salon: Salon | None) -> dict[tuple, tuple[bool, str]]:
+    """Por día y hora, lo que ya hay a esa hora: si aun así cabe la clase, y qué es."""
+    de = Q(clase__grupo=clase.grupo_id)
+    if clase.docente_id:
+        de |= Q(clase__docente=clase.docente_id)
+    if salon:
+        de |= Q(salon=salon)
+    hay: dict[tuple, tuple[bool, str]] = {}
+    for h in (
+        Hora.objects.filter(de, clase__grupo__periodo=clase.grupo.periodo)
+        .exclude(clase=clase)
+        .select_related(
+            "clase__grupo__plan__carrera", "clase__materia", "clase__docente", "salon"
+        )
+    ):
+        cabe = False
+        if h.clase.grupo_id == clase.grupo_id:
+            que = f"El grupo tiene {h.clase.materia.nombre}"
+        elif _juntos(h, clase, salon):
+            cabe, que = True, f"Junto con {h.clase.grupo}"
+        elif salon and h.salon_id == salon.pk:
+            que = f"{salon.nombre} lo tiene {h.clase.grupo}"
+        else:
+            que = f"{h.clase.docente.nombre} está con {h.clase.grupo}"
+        if not cabe or (h.dia, h.numero) not in hay:  # lo que choca se dice primero
+            hay[h.dia, h.numero] = cabe, que
+    return hay
+
+
+def _no_choca(clase: Clase, salon: Salon | None, dia: int, numero: int) -> None:
+    cabe, que = ocupadas(clase, salon).get((dia, numero), (True, ""))
+    if not cabe:
+        cuando = f"el {Hora.Dia(dia).label.lower()} de {tramo(numero)}"
+        raise serializers.ValidationError({"non_field_errors": [f"{que} {cuando}."]})
+
+
+@transaction.atomic
+def poner(clase: Clase, salon: Salon | None, dia: int, numero: int) -> None:
+    """Pone una hora de la clase; si ya estaba ahí, la pasa a ese salón."""
+    _de_uno_en_uno(clase)
+    otras = clase.horas.exclude(dia=dia, numero=numero).count()
+    if otras >= clase.materia.horas:
+        msg = f"{clase.materia.nombre} ya tiene sus {clase.materia.horas} horas."
+        raise serializers.ValidationError({"non_field_errors": [msg]})
+    _no_choca(clase, salon, dia, numero)
+    clase.horas.update_or_create(dia=dia, numero=numero, defaults={"salon": salon})
+
+
+@transaction.atomic
+def asignar(clase: Clase, docente: Empleado | None) -> None:
+    """Pone o quita a quien la da, si está libre a las horas que ya tiene la clase."""
+    _de_uno_en_uno(clase)
+    clase.docente = docente
+    if docente:
+        for h in clase.horas.select_related("salon"):
+            _no_choca(clase, h.salon, h.dia, h.numero)
+    clase.save(update_fields=["docente"])
+
+
+def repetidas(periodo: str) -> Counter:
+    """Por docente, las horas que no se le cuentan dos veces: da juntos a dos grupos."""
+    veces = Counter(
+        Hora.objects.filter(clase__grupo__periodo=periodo)
+        .exclude(clase__docente=None)
+        .order_by()
+        .values_list("clase__docente", "dia", "numero")
+    )
+    de_mas: Counter = Counter()
+    for (docente, _dia, _numero), n in veces.items():
+        de_mas[docente] += n - 1
+    return de_mas
+
+
+def ver(periodo: str, **de) -> list[dict]:
+    """Las horas de un grupo, un docente o un salón."""
+    del_semestre = Hora.objects.filter(clase__grupo__periodo=periodo).select_related(
+        "clase__grupo__plan__carrera", "clase__materia", "clase__docente", "salon"
+    )
+    horas = list(del_semestre.filter(**de).order_by("dia", "numero", "clase__grupo"))
+    en_salon: dict[tuple, list[Grupo]] = {}
+    for h in del_semestre.filter(salon__in={h.salon_id for h in horas} - {None}):
+        en_salon.setdefault((h.salon_id, h.dia, h.numero), []).append(h.clase.grupo)
+    return [
+        {
+            "dia": h.dia,
+            "numero": h.numero,
+            "grupo": h.clase.grupo_id,
+            "grupo_texto": str(h.clase.grupo),
+            "materia": h.clase.materia_id,
+            "materia_nombre": h.clase.materia.nombre,
+            "docente_nombre": h.clase.docente.nombre if h.clase.docente else "",
+            "salon": h.salon_id,
+            "salon_nombre": h.salon.nombre if h.salon else "",
+            "junto": [
+                str(g)
+                for g in en_salon.get((h.salon_id, h.dia, h.numero), [])
+                if g != h.clase.grupo
+            ],
+        }
+        for h in horas
+    ]

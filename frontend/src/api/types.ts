@@ -1582,6 +1582,9 @@ export interface GrupoEscolar {
   texto: string
   materias: number
   con_docente: number
+  /** Las que lleva a la semana y las que ya tienen día y hora. */
+  horas: number
+  puestas: number
 }
 
 export interface GrupoDetalle extends GrupoEscolar {
@@ -1592,6 +1595,45 @@ export interface GrupoDetalle extends GrupoEscolar {
     /** Los grupos de otra carrera que llevan la misma ese semestre. */
     tambien: { grupo: number; texto: string; docente: string }[]
   }[]
+}
+
+export interface Salon {
+  id: number
+  nombre: string
+  tipo: 'aula' | 'laboratorio' | 'computo'
+  lugares: number | null
+  activo: boolean
+}
+
+/** Una hora de clase (50 minutos) en la semana. */
+export interface HoraDeClase {
+  /** 1 es lunes. */
+  dia: number
+  /** Qué clase del día es: la 1 es la primera. */
+  numero: number
+  grupo: number
+  grupo_texto: string
+  materia: number
+  materia_nombre: string
+  docente_nombre: string
+  salon: number | null
+  salon_nombre: string
+  /** Los otros grupos que toman ahí la misma clase. */
+  junto: string[]
+}
+
+export interface Horario {
+  /** De qué hora a qué hora es cada clase del día. */
+  tramos: string[]
+  horas: HoraDeClase[]
+}
+
+/** Lo que ya hay a esa hora; `cabe` si aun así se puede poner ahí la materia. */
+export interface HoraOcupada {
+  dia: number
+  numero: number
+  cabe: boolean
+  que: string
 }
 
 export interface Docente {

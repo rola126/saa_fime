@@ -315,6 +315,10 @@ function Ficha({ id, arma, onCambio, onQuitado, onCerrar }: FichaProps) {
               ? 'Elige quién da cada materia: se guarda solo. Entre paréntesis, las horas que ya suma en el semestre.'
               : 'Quién da cada materia y las horas que suma en el semestre.'}
           </p>
+          <p>
+            <Link to={`/horario?periodo=${g.periodo}&grupo=${g.id}`}>Ver su horario</Link> (
+            {g.puestas} de {g.horas} h puestas)
+          </p>
           <div className="edicion-campos">
             {g.clases.map((c) =>
               arma ? (
@@ -354,7 +358,7 @@ function Ficha({ id, arma, onCambio, onQuitado, onCerrar }: FichaProps) {
             </p>
           )}
           {arma && <CambiarMaterias grupo={g} guardando={guardando} onLlevar={llevar} />}
-          {arma && g.con_docente === 0 && (
+          {arma && g.con_docente + g.puestas === 0 && (
             <div className="acciones">
               <button
                 className="btn secundario"
@@ -389,7 +393,9 @@ function CambiarMaterias({ grupo, guardando, onLlevar }: CambiarMateriasProps) {
   return (
     <details onToggle={(e) => setAbierto(e.currentTarget.open)}>
       <summary>Cambiar las materias que lleva</summary>
-      <p className="ayuda">Se guarda solo. Para quitar una que ya tiene docente, déjala sin él.</p>
+      <p className="ayuda">
+        Se guarda solo. Para quitar una que ya tiene docente u horas, déjala sin ellos.
+      </p>
       {error && <p className="error">{error}</p>}
       {opciones?.map((m) => (
         <Casilla

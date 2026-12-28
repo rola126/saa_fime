@@ -409,12 +409,42 @@ export const GUIAS: Record<string, Guia> = {
       '«Abrir grupos»: elige la carrera y escribe qué grupos hay en cada semestre, separados por comas.',
       'Se abren ya con sus materias. Si hay optativas, pregunta cuáles llevan.',
       'Abre un grupo y elige quién da cada materia: se guarda solo.',
+      'Con «Ver su horario» le pones días, horas y salón.',
     ],
-    saber: ['El horario, con días, horas y salones, todavía no está.'],
+    saber: [
+      'No deja darle una materia a un docente que a esa hora ya está con otro grupo.',
+      'Para quitar un grupo o una de sus materias, primero déjala sin docente y sin horas.',
+    ],
+  },
+  '/horario': {
+    para: 'Qué día, a qué hora y en qué salón es cada clase, sin que choquen el grupo, el docente ni el salón.',
+    pasos: [
+      'Elige el semestre y el grupo. En la lista se ve cuántas horas le faltan a cada uno.',
+      'Elige la materia y el salón, y toca las horas marcadas con «+»: cada una se guarda sola.',
+      'Donde no se puede, dice por qué: qué docente o qué salón está ocupado, y con qué grupo.',
+      'Para quitar una hora, elige su materia y pulsa «Quitar». Para cambiarla de salón, elige el otro salón y pulsa «Pasar a este salón».',
+      'En «Horario de» también puedes ver el de un docente o el de un salón.',
+    ],
+    saber: [
+      'Cada clase es de 50 minutos, seguidas desde las 7:00. «Ver las de la tarde» muestra las demás.',
+      'No deja poner más horas de las que lleva la materia a la semana.',
+      'Dos grupos pueden tomar juntos una clase si es la misma materia o una equivalente, con el mismo docente, a la misma hora y en el mismo salón. Al docente esas horas se le cuentan una sola vez.',
+      'Se pueden poner las horas sin salón y elegirlo después.',
+    ],
+  },
+  '/salones': {
+    para: 'Las aulas, los laboratorios y las salas de cómputo donde se dan las clases.',
+    pasos: [
+      '«Agregar salón»: su nombre, qué es y cuántos lugares tiene.',
+      'Tócalo para corregirlo.',
+    ],
+    saber: [
+      'El que ya tuvo clases no se borra: desmarca «Se usa» y ya no sale al armar un horario.',
+    ],
   },
   '/docentes': {
     para: 'Qué da cada docente en el semestre y cuántas horas suma.',
-    pasos: ['Elige el semestre y busca por nombre.'],
+    pasos: ['Elige el semestre y busca por nombre.', 'Toca su nombre para ver su horario.'],
     saber: ['Los docentes salen de Personas, Empleados.'],
   },
   '/materias': {
@@ -440,7 +470,7 @@ export const GUIAS: Record<string, Guia> = {
       'Solo puede ir una materia de cada plan.',
       'Al cargar un plan nuevo, o si una materia cambia de nombre, vuelve a preguntar por ella.',
       'Al abrir un grupo, cada materia dice qué grupos de otra carrera la llevan ese semestre y con qué docente.',
-      'Todavía no junta los grupos en una clase: eso viene con el horario.',
+      'Para que la tomen juntos, ponles en Horario el mismo docente, la misma hora y el mismo salón.',
     ],
   },
   '/administracion/alumnos': {

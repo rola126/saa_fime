@@ -57,6 +57,8 @@ const GRUPO: GrupoDetalle = {
   texto: 'IMTC 1.º A',
   materias: 1,
   con_docente: 0,
+  horas: 5,
+  puestas: 0,
   clases: [
     {
       materia: MATERIA,

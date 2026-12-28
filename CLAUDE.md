@@ -101,12 +101,15 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   mientras tenga una falla abierta. El inventario oficial (qué hay y quién es el responsable) es de **Activo Fijo**: aquí no se duplica.
   Ellos lo llevan en un sistema de la Universidad.
 - **Sin prisa, para agosto de 2027** (pulirlo hasta mayo y entonces hacer pilotos): «Materias y horarios» (sección 4 del plan), que la
-  persona eligió antes que Extracurriculares y pidió mejorar respecto a `sistema-horarios`. Hechos los pasos 1 y 2, falta su visto bueno:
+  persona eligió antes que Extracurriculares y pidió mejorar respecto a `sistema-horarios`. Hechos los pasos 1 a 3, falta su visto bueno:
   las materias de cada plan (también desde su Excel), los grupos de una carrera, que se abren juntos y ya con sus materias y preguntan por
   las optativas, y quién da cada una, con las horas de cada docente. **Falta** que mande el Excel de materias de cada plan, porque las
   quiere cargadas desde un principio. Las **equivalentes** (`/equivalentes`): el sistema propone las que se llaman igual en otro plan y una
-  persona dice si son la misma; así cada grupo muestra qué grupos de otra carrera la llevan. **Sigue** el paso 3: salones y horario a mano.
-  Al final, en la página de los alumnos, la encuesta de las materias que no se abrieron y las intrasemestrales.
+  persona dice si son la misma; así cada grupo muestra qué grupos de otra carrera la llevan. Y los **salones** y el **horario a mano**
+  (`/horario`, `backend/horarios/horario.py`): se elige materia y salón y se tocan las horas; no deja que choquen grupo, docente ni salón, y
+  dos grupos pueden tomar juntos una equivalente. **Las clases son de 50 minutos** (lo dijo el 27 de diciembre de 2026); se pusieron
+  seguidas desde las 7:00: falta que confirme si es así o hay receso. **Sigue** el paso 4: que el horario se arme solo, y publicarlo. Al
+  final, en la página de los alumnos, la encuesta de las materias que no se abrieron y las intrasemestrales.
 - **Hecho, falta su visto bueno:** «Protección de datos» (sección 11 del plan), que le van a pedir: el aviso de privacidad y quién lo leyó, lo
   que cada alumno pide sobre sus datos (verlos, corregirlos, borrarlos) con su día límite, todo lo suyo en un Excel, y en la bitácora
   quién vio los datos de alguien. **Antes de encenderlo**, la Unidad de Transparencia debe revisar el texto, que es una propuesta, y los
