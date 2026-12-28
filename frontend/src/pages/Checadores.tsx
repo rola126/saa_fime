@@ -33,7 +33,7 @@ export default function Checadores() {
   const [serie, setSerie] = useState('')
   const [nuevo, setNuevo] = useState<Checador | null>(null)
   const { datos, error, recargar } = useDatos<Checador[]>(
-    '/horarios/checadores/',
+    '/docentes/checadores/',
     'No se pudieron cargar los checadores.',
     CADA_MINUTO,
   )
@@ -54,7 +54,7 @@ export default function Checadores() {
   async function agregar(e: FormEvent) {
     e.preventDefault()
     const datos = { nombre, serie: serie.trim() }
-    if (await hacer(api.post<Checador>('/horarios/checadores/', datos))) {
+    if (await hacer(api.post<Checador>('/docentes/checadores/', datos))) {
       setNombre('')
       setSerie('')
     }
@@ -148,7 +148,7 @@ export default function Checadores() {
                     if (
                       window.confirm(`La pantalla que ya está abierta en «${c.nombre}» se apagará.`)
                     )
-                      void hacer(api.post<Checador>(`/horarios/checadores/${c.id}/enlace/`, {}))
+                      void hacer(api.post<Checador>(`/docentes/checadores/${c.id}/enlace/`, {}))
                   }}
                 >
                   Otro enlace
@@ -159,7 +159,7 @@ export default function Checadores() {
                 aria-label={`Quitar ${c.nombre}`}
                 onClick={() => {
                   if (window.confirm(`¿Quitar «${c.nombre}»? Lo que ya se registró se conserva.`))
-                    void hacer(api.delete(`/horarios/checadores/${c.id}/`))
+                    void hacer(api.delete(`/docentes/checadores/${c.id}/`))
                 }}
               >
                 Quitar

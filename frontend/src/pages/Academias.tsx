@@ -24,16 +24,16 @@ type Abierto =
 export default function Academias() {
   const { perfil } = useAuth()
   const avisar = useAvisar()
-  const arma = perfil?.es_admin || perfil?.permisos?.arma_horarios === true
+  const arma = perfil?.es_admin || perfil?.permisos?.coordina_docentes === true
   const [abierto, setAbierto] = useState<Abierto | null>(null)
   const error = 'No se pudieron cargar las academias.'
   const [elegido, setElegido] = useState('')
   const [trayendo, setTrayendo] = useState(false)
   const todas = useDatos<AcademiasDeSemestre>(
-    `/horarios/academias/${elegido && `?periodo=${elegido}`}`,
+    `/docentes/academias/${elegido && `?periodo=${elegido}`}`,
     error,
   )
-  const mias = useDatos<ReunionDeAcademia[]>('/horarios/mio/reuniones/', error)
+  const mias = useDatos<ReunionDeAcademia[]>('/docentes/mio/reuniones/', error)
   const datos = todas.datos
 
   function recargar() {
@@ -53,20 +53,20 @@ export default function Academias() {
 
   function quitar(a: Academia) {
     if (!window.confirm(`¿Quitar la academia «${a.nombre}»?`)) return
-    void hacer(() => api.delete(`/horarios/academias/${a.id}/`), 'Se quitó la academia.')
+    void hacer(() => api.delete(`/docentes/academias/${a.id}/`), 'Se quitó la academia.')
   }
 
   function cancelar(r: ReunionDeAcademia) {
     if (!window.confirm(`¿Cancelar la del ${cuandoEs(r)}? A todos les va a salir cancelada.`)) {
       return
     }
-    void hacer(() => api.post(`/horarios/reuniones/${r.id}/cancelar/`, {}), 'Se canceló.')
+    void hacer(() => api.post(`/docentes/reuniones/${r.id}/cancelar/`, {}), 'Se canceló.')
   }
 
   async function traer(periodo: string) {
     setTrayendo(true)
     await hacer(
-      () => api.post('/horarios/academias/traer/', { periodo }),
+      () => api.post('/docentes/academias/traer/', { periodo }),
       'Ya están. Cambia a quien ya no esté o entre.',
     )
     setTrayendo(false)
@@ -127,7 +127,7 @@ export default function Academias() {
         <p className="vacio">
           {arma
             ? 'En este semestre todavía no hay ninguna.'
-            : 'No estás en ninguna academia. Te agrega quien arma los horarios.'}
+            : 'No estás en ninguna academia. Te agrega quien coordina a los docentes.'}
         </p>
       )}
       {datos?.academias.map((a) => (
@@ -263,7 +263,7 @@ function Reunion({ r, convoca, onCambiar, onLista, onCancelar }: ReunionProps) {
           <button
             className="btn secundario"
             onClick={() =>
-              abrirArchivo(`/horarios/reuniones/${r.id}/minuta/`).catch((e) =>
+              abrirArchivo(`/docentes/reuniones/${r.id}/minuta/`).catch((e) =>
                 avisar(mensajeDePdf(e), 'error'),
               )
             }
@@ -337,7 +337,7 @@ function FormAcademia({
   const [busqueda, setBusqueda] = useState('')
   const { errores, guardando, guardar } = useGuardar(onGuardada)
   const { datos, error } = useDatos<{ id: number; nombre: string }[]>(
-    '/horarios/docentes/',
+    '/docentes/',
     'No se pudo cargar la lista de docentes.',
   )
 
@@ -348,8 +348,8 @@ function FormAcademia({
         const cuerpo = { nombre, coordina: coordina ? Number(coordina) : null, miembros }
         void guardar(() =>
           academia
-            ? api.patch(`/horarios/academias/${academia.id}/`, cuerpo)
-            : api.post('/horarios/academias/', { ...cuerpo, periodo }),
+            ? api.patch(`/docentes/academias/${academia.id}/`, cuerpo)
+            : api.post('/docentes/academias/', { ...cuerpo, periodo }),
         )
       }}
       onCancelar={onCancelar}
@@ -368,7 +368,7 @@ function FormAcademia({
       </Campo>
       <Campo
         etiqueta="Quién la coordina"
-        ayuda="Es quien convoca y pasa lista. También puede hacerlo quien arma los horarios."
+        ayuda="Es quien convoca y pasa lista. También puede hacerlo quien coordina a los docentes."
         error={errores.campos.coordina}
       >
         <select value={coordina} onChange={(e) => setCoordina(e.target.value)}>
@@ -447,8 +447,8 @@ function FormReunion({
       onSubmit={() =>
         void guardar(() =>
           reunion
-            ? api.patch(`/horarios/reuniones/${reunion.id}/`, campos)
-            : api.post(`/horarios/academias/${academia.id}/reuniones/`, campos),
+            ? api.patch(`/docentes/reuniones/${reunion.id}/`, campos)
+            : api.post(`/docentes/academias/${academia.id}/reuniones/`, campos),
         )
       }
       onCancelar={onCancelar}
@@ -499,7 +499,7 @@ function FormLista({
       titulo={reunion.folio ? 'Corregir la lista' : 'Pasar lista'}
       onSubmit={() =>
         void guardar(() =>
-          api.post(`/horarios/reuniones/${reunion.id}/lista/`, { fueron, acuerdos }),
+          api.post(`/docentes/reuniones/${reunion.id}/lista/`, { fueron, acuerdos }),
         )
       }
       onCancelar={onCancelar}

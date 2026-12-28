@@ -10,7 +10,8 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Pagos**: fichas de pago, validar que se pagaron, conciliarlas con el banco y carpeta de auditoría en ZIP.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos (con pestañas y manifest para celular).
 - **Productos y compras**: solicitudes de compra, órdenes, recepciones, facturas XML/PDF y pagos a proveedores.
-- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón. Se pone a mano o lo arma el sistema. Y las materias con costo, intrasemestrales e intersemestrales: la encuesta de cuáles abrir, que el alumno se apunte y pague, y su docente, salón y hora. Y la carta descriptiva y la planeación, hora por hora, que cada docente escribe de sus materias. Y las academias: convocar, saber quién va, pasar lista y sacar la minuta. Y la asistencia de los docentes, con un checador de red que manda solo cada registro.
+- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón. Se pone a mano o lo arma el sistema. Y las materias con costo, intrasemestrales e intersemestrales: la encuesta de cuáles abrir, que el alumno se apunte y pague, y su docente, salón y hora.
+- **Docentes**: qué da cada uno y a qué horas puede, su horario, y la carta descriptiva y la planeación, hora por hora, que escribe de sus materias. Las academias: convocar, saber quién va, pasar lista y sacar la minuta. Y la asistencia de los docentes, con un checador de red que manda solo cada registro.
 - **Protección de datos**: el aviso de privacidad, quién lo leyó y lo que cada persona pide sobre sus datos.
 - **Laboratorios**: préstamos de herramienta y equipo de talleres, con bloqueo para no adeudo.
 - **Calendario y avisos**: calendario interno (incluyendo días inhábiles y vacaciones) y avisos oficiales segmentados.
@@ -762,10 +763,14 @@ se vende es lo mismo que en Conceptos y precios, y es lo único que sale en las 
 y correo; si alguien ya era cliente, es el mismo registro. Con una orden ya autorizada, sus datos los cambia quien autoriza, porque salen
 en la hoja.
 
-### Materias y horarios
+### Materias y horarios, y Docentes
 
-Llega apagado: se enciende en Módulos. Con solo entrar (`usa_horarios`), cada docente ve **lo suyo**. Ver lo de todos pide `ve_horarios`, y
-cambiarlo, `arma_horarios`.
+Son **dos módulos**, que llegan apagados y se encienden por separado en Módulos, con las mismas tablas (`backend/horarios/`):
+
+- **Materias y horarios** (`/api/horarios/`): con entrar (`usa_horarios`) se ve todo; cambiarlo pide `arma_horarios`.
+- **Docentes** (`/api/docentes/`, en `urls_docentes.py`): con entrar (`usa_docentes`), cada docente ve **lo suyo**. Ver lo de todos pide
+  `ve_docentes`; anotar qué dan, pedir planeaciones y armar academias, `coordina_docentes`; y la asistencia, `lleva_asistencia`. Son los
+  puntos 3, 8 (Mi horario) y 10 a 12. Cada docente ve su horario aunque Materias esté apagado.
 
 1. **Materias**: se elige un plan y se cargan desde Excel o a mano, con su clave, sus horas a la semana (HT de teoría, HP de
    práctica) y su semestre. Sirve el «Formato de plan de estudios» de la Facultad o el machote. La que ya está se actualiza por
@@ -797,7 +802,7 @@ cambiarlo, `arma_horarios`.
    dos minutos y usa unos 450 MB de memoria mientras tanto: por eso va en un proceso aparte (`manage.py armar_horario 2027-2`), con menos
    prioridad y dos hilos.
 8. **Publicarlo**: cada docente ve el suyo en **Mi horario** y baja su PDF; ahí mismo dice a qué horas puede y qué prefiere. Su cuenta es su
-   número de expediente. Para que entren, al grupo «Docentes» se le da `usa_horarios`. También salen las hojas de todos, por docente, grupo
+   número de expediente. Para que entren, al grupo «Docentes» se le da `usa_docentes`. También salen las hojas de todos, por docente, grupo
    o salón; antes de publicar dicen «borrador».
 9. **Intrasemestrales e intersemestrales** (`backend/horarios/encuestas.py`): las materias con costo que se abren aparte. Quien arma
    los horarios abre la encuesta de un semestre (`Encuesta`: intrasemestral, o intersemestral para verano o invierno, hasta qué día y con
@@ -822,10 +827,10 @@ cambiarlo, `arma_horarios`.
    asignó el sistema no se pide mientras no se publique el horario. Se llena en pantalla o en Excel, y el PDF (`syllabus.py`) lleva el membrete y
    el renglón para su firma. No se suben archivos ni se piden exámenes: así lo decidió la persona, para que no se filtren.
 11. **Academias** (`backend/horarios/academias.py`): una por semestre (`Academia.periodo`), porque sus miembros cambian; `traer` copia las del
-   semestre anterior con su gente. Las arma quien arma los horarios; convoca, cambia, cancela y pasa lista quien la coordina
-   (`Academia.coordina`) o quien arma los horarios. Cada docente contesta por sí mismo mientras la reunión no pase; si cambia el día o la hora,
+   semestre anterior con su gente. Las arma quien coordina a los docentes (`coordina_docentes`); convoca, cambia, cancela y pasa lista quien la coordina
+   (`Academia.coordina`) o quien coordina a los docentes. Cada docente contesta por sí mismo mientras la reunión no pase; si cambia el día o la hora,
    se borra lo contestado. Al pasar lista nace la `Minuta` de Oficios y minutas, con su folio, y se corrige mientras no la aprueben; si ahí la
-   cancelan, se puede hacer otra. Los choques con clases y los días inhábiles solo se avisan. Cada quien ve sus academias; con `ve_horarios`, todas.
+   cancelan, se puede hacer otra. Los choques con clases y los días inhábiles solo se avisan. Cada quien ve sus academias; con `ve_docentes`, todas.
    Haber ido cuenta en Evidencias de PTC, con su hoja (`academias.constancia`).
 12. **Asistencia de los docentes** (`backend/horarios/asistencia.py`): la lleva quien tiene `lleva_asistencia`. Se cuenta desde que dice los días de
    clase del periodo y la tolerancia (`DiasDeClase`; 10 minutos si no se cambia). Las faltas no se guardan: se comparan las clases que tocaban con
@@ -957,23 +962,23 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/horarios/periodos/`, `GET …/docentes/` | Los semestres (`2027-1` es enero – junio y `2027-1V`, el verano) y, de un `periodo`, lo que da cada quien |
 | `GET/POST /api/horarios/grupos/`, `GET/DELETE …/{id}/` | Los grupos de un `periodo`; uno, con sus materias; y abrir los de una carrera: `periodo`, `plan` y `semestres` (`semestre`, `nombres`, `optativas`) |
 | `PATCH /api/horarios/grupos/{id}/`, `GET …/proyeccion/` | Los `alumnos` que se esperan en un grupo y su `turno`; y cuántos se esperan en cada semestre de un `plan` según el padrón |
-| `GET/PATCH /api/horarios/docentes/{id}/` | Qué materias da un docente, sus horas máximas y a qué horas no puede o prefiere (`dia * 100 + numero`) |
+| `GET /api/docentes/`, `GET/PATCH …/{id}/` | Lo que da cada quien en un `periodo`; y de un docente, qué materias da, sus horas máximas y a qué horas no puede o prefiere (`dia * 100 + numero`) |
 | `GET/POST /api/horarios/turnos/`, `PATCH/DELETE …/{id}/` | Los turnos (`nombre`, y `desde` y `hasta` qué clase del día) |
 | `GET/POST /api/horarios/armado/`, `POST …/quitar/`, `POST …/publicar/` | Cómo va y cómo quedó el horario de un `periodo`, y mandarlo armar (`sabado`); quitar lo que puso el sistema; publicarlo o dejar de hacerlo (`publicado`) |
 | `GET /api/horarios/hojas/` | El PDF de un `periodo`, `de` cada grupo, docente o salon (con `id`, solo uno) |
-| `GET/PATCH /api/horarios/mio/`, `GET …/mio/hoja/` | Lo del docente que pregunta: su horario publicado, sus horas y su PDF |
-| `GET/POST /api/horarios/mio/planeaciones/` | Las materias del docente que pregunta en un `periodo` y cómo va la planeación de cada una; y empezar la de una `materia` |
-| `GET/POST/DELETE /api/horarios/planeaciones/` | De un `periodo`, cómo va cada docente; y pedirlas o cambiar el plazo (`periodo`, `hasta`, `semanas`), o dejar de pedirlas |
-| `GET /api/horarios/mio/asistencia/`, `POST …/mio/celular/`, `POST/DELETE …/mio/justificaciones/` | La asistencia de quien pregunta en un `periodo`; enlazar el celular con que lo pide (deja su cookie); y pedir o retirar una justificación (`desde`, `hasta`, `motivo`, `nota`) |
-| `POST /api/horarios/checar/codigo/`, `POST /api/horarios/checar/` | **Sin sesión**, con la cookie del aparato: el código que muestra la pantalla (la primera vez, con la `clave` de su enlace), y registrar la llegada con el `codigo` escaneado |
-| `GET/POST /api/horarios/asistencia/`, `DELETE …/registros/{id}/`, `GET …/docentes/`, `GET …/pendientes/` | Solo `lleva_asistencia`: la de una `fecha`, anotar que sí se dio una clase y quitar lo anotado; y cómo va cada docente (`desde`, `hasta`; con `excel`, el archivo, hasta dos meses) |
-| `GET/POST /api/horarios/asistencia/dias/`, `POST …/reloj/`, `POST /api/horarios/justificaciones/`, `POST …/{id}/resolver/` | Los días de clase y la tolerancia; subir el `archivo` del reloj; y poner o revisar (`acepta`, `respuesta`) una justificación |
-| `GET/POST /api/horarios/checadores/`, `DELETE …/{id}/`, `POST …/{id}/enlace/` | Los aparatos de red (con `serie`) y las tabletas; el enlace de estas solo se dice al hacerlo o al pedir otro |
+| `GET/PATCH /api/docentes/mio/`, `GET …/mio/hoja/` | Lo del docente que pregunta: su horario publicado, sus horas y su PDF |
+| `GET/POST /api/docentes/mio/planeaciones/` | Las materias del docente que pregunta en un `periodo` y cómo va la planeación de cada una; y empezar la de una `materia` |
+| `GET/POST/DELETE /api/docentes/planeaciones/` | De un `periodo`, cómo va cada docente; y pedirlas o cambiar el plazo (`periodo`, `hasta`, `semanas`), o dejar de pedirlas |
+| `GET /api/docentes/mio/asistencia/`, `POST …/mio/celular/`, `POST/DELETE …/mio/justificaciones/` | La asistencia de quien pregunta en un `periodo`; enlazar el celular con que lo pide (deja su cookie); y pedir o retirar una justificación (`desde`, `hasta`, `motivo`, `nota`) |
+| `POST /api/docentes/checar/codigo/`, `POST /api/docentes/checar/` | **Sin sesión**, con la cookie del aparato: el código que muestra la pantalla (la primera vez, con la `clave` de su enlace), y registrar la llegada con el `codigo` escaneado |
+| `GET/POST /api/docentes/asistencia/`, `DELETE …/registros/{id}/`, `GET …/docentes/`, `GET …/pendientes/` | Solo `lleva_asistencia`: la de una `fecha`, anotar que sí se dio una clase y quitar lo anotado; y cómo va cada docente (`desde`, `hasta`; con `excel`, el archivo, hasta dos meses) |
+| `GET/POST /api/docentes/asistencia/dias/`, `POST …/reloj/`, `POST /api/docentes/justificaciones/`, `POST …/{id}/resolver/` | Los días de clase y la tolerancia; subir el `archivo` del reloj; y poner o revisar (`acepta`, `respuesta`) una justificación |
+| `GET/POST /api/docentes/checadores/`, `DELETE …/{id}/`, `POST …/{id}/enlace/` | Los aparatos de red (con `serie`) y las tabletas; el enlace de estas solo se dice al hacerlo o al pedir otro |
 | `GET/POST /iclock/cdata`, `GET /iclock/getrequest`, `/iclock/devicecmd`, `/iclock/ping` | **Sin sesión**, para el checador de red (protocolo ADMS): se identifica con `SN`, su número de serie ya dado de alta. Solo se guarda `table=ATTLOG` |
-| `GET /api/horarios/mio/reuniones/` | Las reuniones de academia de hoy en adelante de quien pregunta, con lo que contestó |
-| `GET/POST/PATCH/DELETE /api/horarios/academias/`, `POST …/traer/`, `POST …/{id}/reuniones/` | De un `periodo`, las academias que puede ver, con su gente y sus reuniones; armarlas o traer las del semestre anterior (`arma_horarios`) y convocar (quien la coordina, o `arma_horarios`) |
-| `PATCH /api/horarios/reuniones/{id}/`, `POST …/cancelar/`, `POST …/contestar/`, `POST …/lista/`, `GET …/minuta/` | Cambiarla o cancelarla; decir si `va`; pasar lista (`fueron` y `acuerdos`), que hace la minuta; y su PDF |
-| `GET/PATCH /api/horarios/planeaciones/{id}/`, `POST …/hora/`, `GET …/pdf/`, `GET …/machote/`, `POST …/importar/` | Una planeación: su carta, cada hora (`numero` y sus textos; en blanco, se quita), el PDF y el Excel con un renglón por hora. La escribe solo su docente |
+| `GET /api/docentes/mio/reuniones/` | Las reuniones de academia de hoy en adelante de quien pregunta, con lo que contestó |
+| `GET/POST/PATCH/DELETE /api/docentes/academias/`, `POST …/traer/`, `POST …/{id}/reuniones/` | De un `periodo`, las academias que puede ver, con su gente y sus reuniones; armarlas o traer las del semestre anterior (`coordina_docentes`) y convocar (quien la coordina, o `coordina_docentes`) |
+| `PATCH /api/docentes/reuniones/{id}/`, `POST …/cancelar/`, `POST …/contestar/`, `POST …/lista/`, `GET …/minuta/` | Cambiarla o cancelarla; decir si `va`; pasar lista (`fueron` y `acuerdos`), que hace la minuta; y su PDF |
+| `GET/PATCH /api/docentes/planeaciones/{id}/`, `POST …/hora/`, `GET …/pdf/`, `GET …/machote/`, `POST …/importar/` | Una planeación: su carta, cada hora (`numero` y sus textos; en blanco, se quita), el PDF y el Excel con un renglón por hora. La escribe solo su docente |
 | `GET/POST /api/horarios/salones/`, `PATCH/DELETE …/{id}/` | Los salones (`nombre`, `tipo`, `lugares`, `activo`) |
 | `GET /api/horarios/horario/` | De un `periodo`, las horas de un `grupo`, un `docente` o un `salon`, y de qué hora a qué hora es cada clase (`tramos`) |
 | `POST /api/horarios/grupos/{id}/hora/`, `GET …/ocupadas/` | Poner o quitar (`va`) una hora de una `materia` en un `salon` (`dia`, `numero`), y lo que ya hay a cada hora |

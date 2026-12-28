@@ -159,19 +159,33 @@ MODULOS = (
         clave="horarios",
         nombre="Materias y horarios",
         descripcion=(
-            "Las materias, los grupos, quién da cada una, su horario, su "
-            "planeación, las academias y la asistencia."
+            "Las materias, los grupos, quién da cada una, los salones y el horario."
         ),
         rutas=("/api/horarios",),
         permisos=(
+            ("usa_horarios", "Entrar: ver las materias, los grupos y los horarios"),
+            ("arma_horarios", "Armar: materias, grupos, horarios, y publicarlos"),
+        ),
+    ),
+    Modulo(
+        clave="docentes",
+        nombre="Docentes",
+        descripcion=(
+            "Su horario, qué materias dan, sus planeaciones, las academias y la "
+            "asistencia."
+        ),
+        rutas=("/api/docentes",),
+        permisos=(
             (
-                "usa_horarios",
-                "Entrar: el docente ve su horario, sus planeaciones y sus academias",
+                "usa_docentes",
+                "Entrar: cada docente ve su horario, sus planeaciones, sus academias "
+                "y su asistencia",
             ),
-            ("ve_horarios", "Ver las materias, los grupos y los horarios de todos"),
+            ("ve_docentes", "Ver a todos: qué dan, sus planeaciones y academias"),
             (
-                "arma_horarios",
-                "Armar: materias, grupos, docentes, horarios, y publicarlos",
+                "coordina_docentes",
+                "Coordinar: anotar qué da cada quien y cuándo puede, pedir "
+                "planeaciones y armar academias",
             ),
             (
                 "lleva_asistencia",

@@ -66,7 +66,7 @@ def _recordar(respuesta: Response, cual: str, clave: str) -> Response:
         cual,
         clave,
         max_age=timedelta(days=400),  # lo más que acepta un navegador; se renueva
-        path="/api/horarios/",
+        path="/api/docentes/",
         secure=settings.SESSION_COOKIE_SECURE,
         httponly=True,
         samesite="Lax",
@@ -84,7 +84,7 @@ class _SinCuenta(APIView):
     def initial(self, request, *args, **kwargs):
         """Con el módulo apagado no existe."""
         super().initial(request, *args, **kwargs)
-        if "horarios" not in encendidos():
+        if "docentes" not in encendidos():
             raise NotFound
 
 

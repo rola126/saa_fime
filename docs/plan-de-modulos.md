@@ -35,7 +35,8 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Solicitudes** (sección 6) | La página de los alumnos (pestañas para celular, manifest PWA, reportes de fallas con QR y buzón de Atención) y la de los externos | Avisar por correo; que un externo también pida ahí |
 | **Mantenimiento** (sección 3) | Fallas (incluye reportes de alumnos con foto y QR del equipo), limpieza, rutinas (TPM con hoja PDF imprimible, respetan recesos del calendario), equipo de talleres e insumos, ambos con carga desde Excel | Pruebas en uso real |
 | **Compras** (sección 10) | Pedir, autorizar, ordenar, recibir, factura y pago al proveedor | Revisar el RFC de las facturas |
-| **Materias** (sección 4) | Materias de cada plan, cuáles son la misma en otra carrera, grupos, quién da cada una, salones, y el horario: a mano o armado por el sistema, sin choques, publicado a cada docente y con sus hojas en PDF; las intrasemestrales e intersemestrales: la encuesta, que el alumno se apunte y pague, y su docente, salón y hora; y de los docentes (sección 5), la carta descriptiva y la planeación por hora, las academias con sus reuniones y la asistencia con checador de red | Probarlo con las materias, los docentes, los salones y el checador de verdad |
+| **Materias** (sección 4) | Materias de cada plan, cuáles son la misma en otra carrera, grupos, quién da cada una, salones, y el horario: a mano o armado por el sistema, sin choques, publicado a cada docente y con sus hojas en PDF; las intrasemestrales e intersemestrales: la encuesta, que el alumno se apunte y pague, y su docente, salón y hora | Probarlo con las materias, los docentes y los salones de verdad |
+| **Docentes** (sección 5) | Módulo aparte desde el 28 de diciembre de 2026: qué da cada uno y a qué horas puede, su horario, la carta descriptiva y la planeación por hora, las academias con sus reuniones y la asistencia con checador de red | Probarlo con los docentes y el checador de verdad |
 | **Privacidad** (sección 11) | Aviso, peticiones de cada alumno (incluye Excel con préstamos de laboratorio, reportes de fallas y casos de Atención) y quién vio sus datos | Que lo revise la Unidad de Transparencia; plazos para borrar |
 | **Laboratorios** (sección 12) | Catálogo prestable, préstamos/devoluciones a alumnos o empleados, daño → falla automática en Mantenimiento y bloqueo para constancia de no adeudo | Pruebas en uso real (llega apagado) |
 | **Calendario y avisos** (sección 13) | Fechas internas (los inhábiles y las vacaciones descuentan días hábiles y pausan atraso de rutinas) y avisos oficiales segmentados por público, carrera y semestre | Pruebas en uso real (llega apagado) |
@@ -445,7 +446,9 @@ necesita más de un grupo y si la Universidad ya tiene un trámite para eso.
 
 ## 5. Docentes
 
-La persona pidió empezar este módulo el 27 de diciembre de 2026. Va dentro de «Materias y horarios», por pasos:
+La persona pidió empezar este módulo el 27 de diciembre de 2026. Iba dentro de «Materias y horarios»; el 28 de
+diciembre de 2026 pidió separarlos («módulos diferentes, aunque estén unidos»): cada uno se enciende y da sus permisos por su lado, y usan
+los mismos datos. Por pasos:
 
 | Paso | Qué | Cómo va |
 |---|---|---|

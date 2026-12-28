@@ -40,16 +40,16 @@ def _no(mensaje: str) -> serializers.ValidationError:
 def de_quien(usuario) -> QuerySet[Academia]:
     """Las que puede ver: las suyas o, con permiso, todas."""
     permisos = permisos_de(usuario)
-    if permisos.ve_horarios or permisos.arma_horarios:
+    if permisos.ve_docentes or permisos.coordina_docentes:
         return Academia.objects.all()
     yo = horario.docente_de(usuario)
     return Academia.objects.filter(miembros=yo) if yo else Academia.objects.none()
 
 
 def convoca(academia: Academia, usuario, yo: Empleado | None) -> bool:
-    """La coordina, o arma los horarios."""
+    """La coordina, o coordina a los docentes."""
     suya = yo is not None and academia.coordina_id == yo.pk
-    return suya or permisos_de(usuario).arma_horarios
+    return suya or permisos_de(usuario).coordina_docentes
 
 
 def periodos(suyas: QuerySet[Academia], *, arma: bool) -> tuple[list[str], str]:

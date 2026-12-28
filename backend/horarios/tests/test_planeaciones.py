@@ -24,7 +24,7 @@ from horarios.models import (
 )
 from horarios.planeaciones import CAMPOS
 
-from .test_horarios import RUTA, _Base
+from .test_horarios import DOCENTES, _Base
 
 PERIODO = semestre_de(timezone.localdate())
 TODO = dict.fromkeys(CAMPOS, "Algo")
@@ -51,7 +51,7 @@ class PlaneacionesTest(_Base):
     @staticmethod
     def _docente(empleado: Empleado) -> User:
         cuenta = User.objects.create_user(empleado.expediente, password="x")
-        Permisos.objects.create(usuario=cuenta, usa_horarios=True)
+        Permisos.objects.create(usuario=cuenta, usa_docentes=True)
         return cuenta
 
     def pedir(self, dias=5, semanas=1, periodo=PERIODO, usuario=None):
@@ -64,10 +64,10 @@ class PlaneacionesTest(_Base):
         return self.poner("mio/planeaciones/", usuario or self.cuenta, **datos)
 
     def suya(self) -> str:
-        return f"{RUTA}planeaciones/{self.empezar().data['id']}/"
+        return f"{DOCENTES}planeaciones/{self.empezar().data['id']}/"
 
     def mio(self, usuario=None, **datos):
-        ruta = f"{RUTA}mio/planeaciones/"
+        ruta = f"{DOCENTES}mio/planeaciones/"
         return self.cliente(usuario or self.cuenta).get(ruta, datos).data
 
     def planear(self, ruta, *numeros, **campos):
@@ -146,7 +146,7 @@ class PlaneacionesTest(_Base):
     def test_las_pide_quien_arma_y_dice_como_va_cada_quien(self):
         self.assertEqual(self.pedir(usuario=self.mira).status_code, 403)
         self.assertEqual(self.pedir(usuario=self.cuenta).status_code, 403)
-        ruta = f"{RUTA}planeaciones/?periodo={PERIODO}"
+        ruta = f"{DOCENTES}planeaciones/?periodo={PERIODO}"
         self.assertEqual(self.cliente(self.cuenta).get(ruta).status_code, 403)
         self.pedir(dias=-1)
         self.assertEqual(PlazoDePlaneacion.objects.count(), 1)
@@ -172,7 +172,7 @@ class PlaneacionesTest(_Base):
         self.assertEqual(una, otra)
         [materia] = self.mio()["materias"]
         self.assertEqual(len(materia["grupos"]), 3)
-        ruta = f"{RUTA}planeaciones/{una}/"
+        ruta = f"{DOCENTES}planeaciones/{una}/"
         self.assertEqual(len(self.cliente(self.cuenta).get(ruta).data["programas"]), 2)
 
     def test_si_ya_no_la_da_se_conserva_y_no_le_falta(self):
@@ -193,7 +193,7 @@ class PlaneacionesTest(_Base):
         Clase.objects.update(docente=self.ana)
         self.pedir(periodo="2099-1")
         self.assertEqual(self.mio()["periodo"], PERIODO)
-        self.cliente().delete(f"{RUTA}planeaciones/?periodo={PERIODO}")
+        self.cliente().delete(f"{DOCENTES}planeaciones/?periodo={PERIODO}")
         self.assertEqual(self.mio()["periodo"], "2099-1")
         self.assertEqual(self.mio(periodo=PERIODO)["periodo"], PERIODO)
 

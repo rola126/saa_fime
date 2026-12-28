@@ -468,6 +468,7 @@ class PermisosBase(models.Model):
     usa_solicitudes = models.BooleanField(default=False)
     usa_compras = models.BooleanField(default=False)
     usa_horarios = models.BooleanField(default=False)
+    usa_docentes = models.BooleanField(default=False)
     usa_privacidad = models.BooleanField(default=False)
     # Incluye los tipos que se creen después; si no, solo los marcados.
     todos_los_documentos = models.BooleanField(default=False)
@@ -501,10 +502,11 @@ class PermisosBase(models.Model):
     maneja_compras = models.BooleanField(default=False)
     # Aparte de hacer órdenes: quien pide no debería ser quien autoriza.
     autoriza_compras = models.BooleanField(default=False)
-    # Materias, grupos y quién da cada una; verlo va con entrar.
-    # Las materias, los grupos y los horarios de todos; el suyo va con entrar.
-    ve_horarios = models.BooleanField(default=False)
+    # Materias, grupos, salones y horarios; verlos va con entrar.
     arma_horarios = models.BooleanField(default=False)
+    # Lo de todos los docentes: verlo y coordinarlo; lo suyo va con entrar.
+    ve_docentes = models.BooleanField(default=False)
+    coordina_docentes = models.BooleanField(default=False)
     # La asistencia de los docentes: verla, anotarla, justificar y poner checadores.
     lleva_asistencia = models.BooleanField(default=False)
     # Laboratorios: prestar y recibir herramienta; administrar material y adeudos.

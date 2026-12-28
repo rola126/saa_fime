@@ -80,7 +80,7 @@ function PorDia() {
   const [filtro, setFiltro] = useState(0)
   const [justificando, setJustificando] = useState<ClaseConAsistencia | null>(null)
   const { datos, error, recargar } = useDatos<Dia>(
-    `/horarios/asistencia/?fecha=${fecha}`,
+    `/docentes/asistencia/?fecha=${fecha}`,
     'No se pudo cargar la asistencia.',
     CADA_MINUTO,
   )
@@ -115,7 +115,7 @@ function PorDia() {
           pendientes={datos.por_revisar}
           onResolver={(j, acepta, respuesta) =>
             void hacer(
-              api.post(`/horarios/justificaciones/${j.id}/resolver/`, { acepta, respuesta }),
+              api.post(`/docentes/justificaciones/${j.id}/resolver/`, { acepta, respuesta }),
               acepta ? 'Quedó justificado.' : 'No se aceptó. El docente ve tu respuesta.',
             )
           }
@@ -161,7 +161,7 @@ function PorDia() {
                   aria-label={`${c.docente_nombre} sí dio la de las ${c.inicio}`}
                   onClick={() =>
                     void hacer(
-                      api.post('/horarios/asistencia/', {
+                      api.post('/docentes/asistencia/', {
                         docente: c.docente,
                         fecha: c.fecha,
                         inicio: c.inicio,
@@ -188,7 +188,7 @@ function PorDia() {
                   aria-label={`Quitar lo anotado a ${c.docente_nombre}, ${c.inicio}`}
                   onClick={() =>
                     void hacer(
-                      api.delete(`/horarios/asistencia/registros/${c.registro?.id}/`),
+                      api.delete(`/docentes/asistencia/registros/${c.registro?.id}/`),
                       'Se quitó lo anotado.',
                     )
                   }
@@ -306,7 +306,7 @@ function PorDocente() {
   const [bajando, setBajando] = useState(false)
   const dias = `desde=${desde}&hasta=${hasta}`
   const { datos, error } = useDatos<({ id: number; nombre: string } & CuentaDeAsistencia)[]>(
-    desde && hasta && desde <= hasta ? `/horarios/asistencia/docentes/?${dias}` : null,
+    desde && hasta && desde <= hasta ? `/docentes/asistencia/docentes/?${dias}` : null,
     'No se pudo cargar. Elige hasta un semestre.',
   )
   const visibles = (datos ?? []).filter((d) => contiene(d.nombre, busqueda))
@@ -314,7 +314,7 @@ function PorDocente() {
   async function bajar() {
     setBajando(true)
     try {
-      const excel = await api.blob(`/horarios/asistencia/docentes/?${dias}&excel=1`)
+      const excel = await api.blob(`/docentes/asistencia/docentes/?${dias}&excel=1`)
       guardarArchivo(excel, `asistencia-${desde}-a-${hasta}.xlsx`)
     } catch (e) {
       avisar(primerMensaje(e), 'error')
@@ -390,7 +390,7 @@ function SubirReloj({ onSubido }: { onSubido: () => void }) {
     try {
       const formulario = new FormData()
       formulario.append('archivo', archivo)
-      const r = await api.postForm<CargaDelReloj>('/horarios/asistencia/reloj/', formulario)
+      const r = await api.postForm<CargaDelReloj>('/docentes/asistencia/reloj/', formulario)
       avisar(`Registros nuevos: ${r.nuevos}. Ya estaban: ${r.ya_estaban}.`)
       if (r.desconocidos.length)
         setMensaje(
@@ -446,7 +446,7 @@ function FormDias({ onGuardado, onCancelar }: { onGuardado: () => void; onCancel
   const { datos, error } = useDatos<{
     cursos: Curso[]
     periodos: { clave: string; texto: string }[]
-  }>('/horarios/asistencia/dias/', 'No se pudieron cargar los días de clase.')
+  }>('/docentes/asistencia/dias/', 'No se pudieron cargar los días de clase.')
   const [cambios, setCambios] = useState<Partial<Record<keyof Curso, string>>>({})
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
   const [guardando, setGuardando] = useState(false)
@@ -467,7 +467,7 @@ function FormDias({ onGuardado, onCancelar }: { onGuardado: () => void; onCancel
   async function guardar() {
     setGuardando(true)
     try {
-      await api.post('/horarios/asistencia/dias/', valor)
+      await api.post('/docentes/asistencia/dias/', valor)
       onGuardado()
     } catch (e) {
       setErrores(erroresDeFormulario(e))

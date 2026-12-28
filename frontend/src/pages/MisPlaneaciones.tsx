@@ -14,14 +14,14 @@ export default function MisPlaneaciones() {
   const navegar = useNavigate()
   const [periodo, setPeriodo] = useState('')
   const { datos, error } = useDatos<Datos>(
-    `/horarios/mio/planeaciones/${periodo && `?periodo=${periodo}`}`,
+    `/docentes/mio/planeaciones/${periodo && `?periodo=${periodo}`}`,
     'No se pudieron cargar tus materias.',
   )
 
   async function empezar(materia: number, de: string) {
     try {
       const cuerpo = { periodo: de, materia }
-      const suya = await api.post<{ id: number }>('/horarios/mio/planeaciones/', cuerpo)
+      const suya = await api.post<{ id: number }>('/docentes/mio/planeaciones/', cuerpo)
       void navegar(`/mis-planeaciones/${suya.id}`)
     } catch (e) {
       avisar(primerMensaje(e), 'error')

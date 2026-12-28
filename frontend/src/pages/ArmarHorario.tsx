@@ -9,6 +9,7 @@ import { useDatos } from '../api/useDatos'
 import { useSemestre } from '../api/useSemestre'
 import { useAuth } from '../auth/AuthContext'
 import { GruposPorArmar, Turnos } from '../components/AntesDeArmar'
+import EnlaceSiEntra from '../components/EnlaceSiEntra'
 import ElegirSemestre from '../components/ElegirSemestre'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Casilla } from '../components/administracion/Formulario'
@@ -131,7 +132,16 @@ export default function ArmarHorario() {
                     <li key={r.que}>
                       <strong>{r.texto}</strong>
                       <span>
-                        {donde ? <Link to={donde.a}>{donde.texto}</Link> : 'Arriba, en «Grupos»'}
+                        {donde ? (
+                          <EnlaceSiEntra
+                            modulo={donde.a === '/docentes' ? 'docentes' : 'horarios'}
+                            to={donde.a}
+                          >
+                            {donde.texto}
+                          </EnlaceSiEntra>
+                        ) : (
+                          'Arriba, en «Grupos»'
+                        )}
                       </span>
                       <span className="entero">{r.quienes.join(', ')}</span>
                     </li>

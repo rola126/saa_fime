@@ -13,6 +13,7 @@ from constancias.periodos import semestre_de, siguiente
 from horarios.models import Grupo, Materia
 
 RUTA = "/api/horarios/"
+DOCENTES = "/api/docentes/"
 TITULOS = [
     "Clave de materia", "Nombre de la materia", "HT", "HP", "Semestre", "Observaciones",
 ]  # fmt: skip
@@ -25,9 +26,15 @@ class _Base(TestCase):
         cls.escolar = User.objects.create_user("escolar", password="x")
         cls.mira = User.objects.create_user("mira", password="x")
         Permisos.objects.create(
-            usuario=cls.escolar, usa_horarios=True, arma_horarios=True
+            usuario=cls.escolar,
+            usa_horarios=True,
+            arma_horarios=True,
+            usa_docentes=True,
+            coordina_docentes=True,
         )
-        Permisos.objects.create(usuario=cls.mira, usa_horarios=True, ve_horarios=True)
+        Permisos.objects.create(
+            usuario=cls.mira, usa_horarios=True, usa_docentes=True, ve_docentes=True
+        )
         carrera = Carrera.objects.create(nombre="Mecatrónica", siglas="IMTC")
         otra = Carrera.objects.create(nombre="Sistemas", siglas="ISC")
         cls.plan = PlanEstudios.objects.create(
@@ -56,7 +63,9 @@ class _Base(TestCase):
         )
 
     def poner(self, ruta, usuario=None, **datos):
-        return self.cliente(usuario).post(RUTA + ruta, datos, format="json")
+        suyas = ("planeaciones/", "mio/", "academias/", "reuniones/")
+        raiz = DOCENTES if ruta.startswith(suyas) else RUTA
+        return self.cliente(usuario).post(raiz + ruta, datos, format="json")
 
     def abrir(self, *nombres, semestre=1, periodo=PERIODO, optativas=()):
         de = {"semestre": semestre, "nombres": nombres or ["A"]}

@@ -127,12 +127,14 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   nace su grupo, y ahí se le ponen **docente, salón y hora**, que el alumno ve en su página; las de verano van aparte (periodo `2027-1V`), a mano y
   sin tope de horas a la semana. Falta que diga quién las autoriza, cuánto cuestan (se puso un precio por materia), si piden un mínimo de alumnos
   (no se exige) y cuántas semanas duran las intersemestrales.
-- **Docentes** (sección 5 del plan; pidió empezarlo el 27 de diciembre de 2026), dentro de «Materias y horarios». Hechos, falta su visto bueno: su
+- **Docentes** (sección 5 del plan; pidió empezarlo el 27 de diciembre de 2026) es un **módulo aparte** de «Materias y horarios» desde el 28 de
+  diciembre de 2026 («módulos diferentes, aunque estén unidos»): `/api/docentes/`, permisos `usa_docentes`, `ve_docentes`, `coordina_docentes` y
+  `lleva_asistencia`, con las mismas tablas de `backend/horarios/`. Hechos, falta su visto bueno: su
   horario, y las **planeaciones** (`backend/horarios/planeaciones.py`). Ese día decidió: **no pedir exámenes ni materiales** (para que no se
-  filtren), solo la **carta descriptiva y la planeación de clase, por hora, como el syllabus de PRODEP**. Quien arma los horarios dice hasta cuándo y
+  filtren), solo la **carta descriptiva y la planeación de clase, por hora, como el syllabus de PRODEP**. Quien coordina a los docentes dice hasta cuándo y
   de cuántas semanas (`/planeaciones`); cada docente la escribe en pantalla o en Excel (`/mis-planeaciones`) y sale en PDF para firmar. Falta que
   diga cuántas semanas tiene el semestre (se pusieron 16), hasta cuándo se piden, si alguien las aprueba y si la UAdeC tiene su propio formato.
-  Hechas también las **academias** (`/academias`, `backend/horarios/academias.py`): convoca quien la coordina o quien arma los horarios, cada docente dice
+  Hechas también las **academias** (`/academias`, `backend/horarios/academias.py`): convoca quien la coordina o quien coordina a los docentes, cada docente dice
   si va, y al pasar lista sale la minuta de Oficios con su folio; haber ido cuenta en Evidencias de PTC. **Los miembros pueden cambiar cada semestre**
   (lo dijo el 28 de diciembre de 2026): cada uno tiene los suyos y se traen los del anterior. Falta que diga cuáles hay, quién coordina y
   quiénes las forman.

@@ -41,7 +41,7 @@ export default function Calendario() {
     'No se pudo cargar el calendario.',
   )
   const mias = useDatos<ReunionDeAcademia[]>(
-    usa(perfil, 'horarios') ? '/horarios/mio/reuniones/' : null,
+    usa(perfil, 'docentes') ? '/docentes/mio/reuniones/' : null,
     'No se pudieron cargar tus reuniones de academia.',
   )
 

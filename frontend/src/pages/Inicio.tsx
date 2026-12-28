@@ -223,24 +223,24 @@ export default function Inicio() {
     CADA_MINUTO,
   )
   const planeaciones = useDatos<MisPlaneaciones>(
-    usa(perfil, 'horarios') ? '/horarios/mio/planeaciones/' : null,
+    usa(perfil, 'docentes') ? '/docentes/mio/planeaciones/' : null,
     ERROR,
     CADA_MINUTO,
   )
   const reuniones = useDatos<ReunionDeAcademia[]>(
-    usa(perfil, 'horarios') ? '/horarios/mio/reuniones/' : null,
+    usa(perfil, 'docentes') ? '/docentes/mio/reuniones/' : null,
     ERROR,
     CADA_MINUTO,
   )
   const asistencia = useDatos<{ sin_registro: number; por_revisar: number }>(
-    usa(perfil, 'horarios') && (perfil?.es_admin || perfil?.permisos?.lleva_asistencia)
-      ? '/horarios/asistencia/pendientes/'
+    usa(perfil, 'docentes') && (perfil?.es_admin || perfil?.permisos?.lleva_asistencia)
+      ? '/docentes/asistencia/pendientes/'
       : null,
     ERROR,
     CADA_MINUTO,
   )
   const miAsistencia = useDatos<MiAsistencia>(
-    usa(perfil, 'horarios') ? '/horarios/mio/asistencia/' : null,
+    usa(perfil, 'docentes') ? '/docentes/mio/asistencia/' : null,
     ERROR,
   )
   const contabilidad = useDatos<ResumenContabilidad>(

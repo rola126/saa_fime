@@ -12,7 +12,7 @@ export default function MiHorario() {
   const avisar = useAvisar()
   const [periodo, setPeriodo] = useState('')
   const { datos, error } = useDatos<Datos>(
-    `/horarios/mio/${periodo && `?periodo=${periodo}`}`,
+    `/docentes/mio/${periodo && `?periodo=${periodo}`}`,
     'No se pudo cargar tu horario.',
   )
   return (
@@ -43,7 +43,7 @@ export default function MiHorario() {
                 <button
                   className="btn secundario"
                   onClick={() =>
-                    void abrirArchivo(`/horarios/mio/hoja/?periodo=${datos.periodo}`).catch(
+                    void abrirArchivo(`/docentes/mio/hoja/?periodo=${datos.periodo}`).catch(
                       (e: unknown) => avisar(mensajeDePdf(e), 'error'),
                     )
                   }
@@ -63,7 +63,7 @@ export default function MiHorario() {
             key={datos.id}
             docencia={datos}
             onGuardar={async (cuerpo) => {
-              await api.patch('/horarios/mio/', cuerpo)
+              await api.patch('/docentes/mio/', cuerpo)
               avisar('Se guardó. Se toma en cuenta la próxima vez que se arme el horario.')
             }}
           />

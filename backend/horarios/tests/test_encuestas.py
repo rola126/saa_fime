@@ -228,12 +228,12 @@ class EncuestaTest(EncuestaBase):
 
     def test_solo_quien_arma_horarios_la_abre_y_un_docente_no_la_ve(self):
         permisos = Permisos.objects.get(usuario=self.sec)
-        permisos.usa_horarios = True
+        permisos.usa_docentes = True
         permisos.save()
         self.arma, arma = self.cliente(self.sec), self.arma
         cual = {"periodo": self.periodo, "tipo": "intrasemestral"}
         self.assertEqual(self.arma.get(RUTA, cual).status_code, 403)
-        permisos.ve_horarios = True
+        permisos.usa_horarios = True
         permisos.save()
         self.assertEqual(self.arma.get(RUTA, cual).status_code, 200)
         self.assertEqual(self.abrir().status_code, 403)
@@ -413,7 +413,7 @@ class ApuntarseTest(EncuestaBase):
         ruta = f"{RUTA}sin-pagar/"
         self.assertEqual(self.dentro().post(ruta, datos).status_code, 401)
         permisos = Permisos.objects.get(usuario=self.sec)
-        permisos.usa_horarios = permisos.ve_horarios = True
+        permisos.usa_horarios = True
         permisos.save()
         r = self.cliente(self.sec).post(ruta, datos, format="json")
         self.assertEqual(r.status_code, 403)
@@ -552,7 +552,8 @@ class GrupoConCostoTest(EncuestaBase):
 
     def test_el_docente_ve_la_suya_en_cuanto_se_pone_y_lo_automatico_al_publicar(self):
         cuenta = User.objects.create_user("901", password="x")
-        Permisos.objects.create(usuario=cuenta, usa_horarios=True)
+        Permisos.objects.create(usuario=cuenta, usa_docentes=True)
+        self.encender("docentes")
         cliente = self.cliente(cuenta)
         intra = self.se_abre(self.fisica)["grupo"]["id"]
         self.da(intra, self.fisica)
@@ -561,21 +562,21 @@ class GrupoConCostoTest(EncuestaBase):
         inter = self.se_abre(self.fisica, tipo="intersemestral")["grupo"]["id"]
         self.da(inter, self.fisica)
         self.poner(inter, self.fisica, 2, 1, self.aula)
-        mio = cliente.get("/api/horarios/mio/").data
+        mio = cliente.get("/api/docentes/mio/").data
         # De entrada el semestre; el verano se elige.
         self.assertEqual((mio["periodo"], len(mio["horas"])), (self.periodo, 1))
         verano = f"{self.periodo}V"
         self.assertEqual([p["clave"] for p in mio["periodos"]], [verano, self.periodo])
-        mio = cliente.get("/api/horarios/mio/", {"periodo": verano}).data
+        mio = cliente.get("/api/docentes/mio/", {"periodo": verano}).data
         self.assertEqual([h["dia"] for h in mio["horas"]], [2])
-        r = cliente.get("/api/horarios/mio/hoja/", {"periodo": verano})
+        r = cliente.get("/api/docentes/mio/hoja/", {"periodo": verano})
         self.assertEqual((r.status_code, r.content[:5]), (200, b"%PDF-"))
         r = self.arma.get("/api/horarios/hojas/", {"periodo": verano, "de": "docente"})
         self.assertEqual(r.status_code, 200)
         # Lo que puso el sistema todavía se puede mover: se ve al publicarlo.
         Hora.objects.filter(clase__grupo=intra).update(automatica=True)
         self.assertEqual(self.suya()["horario"], [])
-        mio = cliente.get("/api/horarios/mio/", {"periodo": self.periodo}).data
+        mio = cliente.get("/api/docentes/mio/", {"periodo": self.periodo}).data
         self.assertEqual(mio["periodo"], verano)
         Armado.objects.create(periodo=self.periodo, publicado=timezone.now())
         self.assertEqual(self.suya()["horario"], ["Lunes, 7:00 a 7:50, Aula 3"])

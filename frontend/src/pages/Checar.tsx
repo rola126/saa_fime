@@ -26,7 +26,7 @@ export default function Checar() {
     // Que al recargar no se mande otra vez.
     void navegar('/checar', { replace: true })
     api
-      .publico<Llegada>('/horarios/checar/', { codigo })
+      .publico<Llegada>('/docentes/checar/', { codigo })
       .then((r) => {
         setLlegada(r)
         setError('')

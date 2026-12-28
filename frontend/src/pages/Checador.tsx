@@ -30,7 +30,7 @@ export default function Checador() {
       let espera = OTRA_VEZ
       try {
         const p = await api.publico<Pantalla>(
-          '/horarios/checar/codigo/',
+          '/docentes/checar/codigo/',
           clave.current ? { clave: clave.current } : {},
         )
         if (!vigente) return

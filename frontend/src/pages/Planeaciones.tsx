@@ -28,12 +28,12 @@ interface Datos {
 export default function Planeaciones() {
   const { perfil } = useAuth()
   const avisar = useAvisar()
-  const arma = perfil?.es_admin || perfil?.permisos?.arma_horarios === true
-  const semestre = useSemestre(true)
+  const arma = perfil?.es_admin || perfil?.permisos?.coordina_docentes === true
+  const semestre = useSemestre(true, 'docentes')
   const [pidiendo, setPidiendo] = useState(false)
   const [busqueda, setBusqueda] = useState('')
   const [soloFaltan, setSoloFaltan] = useState(false)
-  const ruta = `/horarios/planeaciones/?periodo=${semestre.periodo}`
+  const ruta = `/docentes/planeaciones/?periodo=${semestre.periodo}`
   const { datos, error, recargar } = useDatos<Datos>(
     semestre.periodo && ruta,
     'No se pudieron cargar las planeaciones.',
@@ -167,7 +167,7 @@ function Materia({ m }: { m: AvanceDePlaneacion }) {
             className="como-enlace"
             aria-label={`Ver la planeación de ${m.nombre}`}
             onClick={() =>
-              abrirArchivo(`/horarios/planeaciones/${m.planeacion}/pdf/`).catch((e) =>
+              abrirArchivo(`/docentes/planeaciones/${m.planeacion}/pdf/`).catch((e) =>
                 avisar(mensajeDePdf(e), 'error'),
               )
             }
@@ -198,7 +198,7 @@ function FormPlazo({ plazo, periodo, onGuardado, onCancelar }: FormProps) {
   async function guardar() {
     setGuardando(true)
     try {
-      await api.post('/horarios/planeaciones/', { periodo, hasta, semanas })
+      await api.post('/docentes/planeaciones/', { periodo, hasta, semanas })
       onGuardado()
     } catch (e) {
       setErrores(erroresDeFormulario(e))

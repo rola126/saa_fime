@@ -44,7 +44,7 @@ const VACIA = { tema: '', objetivo: '', metodologia: '', evaluacion: '', recurso
 export default function MiPlaneacion() {
   const { id } = useParams()
   const avisar = useAvisar()
-  const ruta = `/horarios/planeaciones/${id}/`
+  const ruta = `/docentes/planeaciones/${id}/`
   const { datos, error, recargar, modificar } = useDatos<Planeacion>(
     ruta,
     'No se pudo cargar tu planeación.',

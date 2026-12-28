@@ -23,13 +23,13 @@ from .serializers import (
     PlaneacionSerializer,
     PlazoDePlaneacionSerializer,
 )
-from .views import ArmaHorarios
+from .views import CoordinaDocentes
 
 
 class PlaneacionesView(APIView):
     """Cómo van las de todos, y hasta cuándo se piden."""
 
-    permission_classes = [ArmaHorarios]
+    permission_classes = [CoordinaDocentes]
 
     def get(self, request):
         """Las de un semestre."""
@@ -101,7 +101,7 @@ class MisPlaneacionesView(APIView):
 class PlaneacionViewSet(
     mixins.RetrieveModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet
 ):
-    """Una: la escribe solo su docente y la ve también quien ve los horarios."""
+    """Una: la escribe solo su docente y la ve también quien ve lo de todos."""
 
     permission_classes = [IsAuthenticated]
     serializer_class = PlaneacionSerializer
@@ -114,7 +114,7 @@ class PlaneacionViewSet(
         suyas = Q(docente=yo) if yo else Q(pk__in=[])
         permisos = permisos_de(self.request.user)
         if self.request.method in SAFE_METHODS and (
-            permisos.ve_horarios or permisos.arma_horarios
+            permisos.ve_docentes or permisos.coordina_docentes
         ):
             suyas = Q()
         return (

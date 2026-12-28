@@ -64,17 +64,17 @@ let respuestas: Record<string, unknown>
 beforeEach(() => {
   perfil = { es_admin: true }
   respuestas = {
-    '/horarios/planeaciones/?periodo=2027-1': {
+    '/docentes/planeaciones/?periodo=2027-1': {
       plazo: { hasta: '2027-01-15', semanas: 16 },
       docentes: [ANA, BETO],
     },
-    '/horarios/mio/planeaciones/': {
+    '/docentes/mio/planeaciones/': {
       ...ANA,
       periodo: '2027-1',
       periodos: [{ clave: '2027-1', texto: 'Enero – junio 2027' }],
       hasta: '2027-01-15',
     },
-    '/horarios/planeaciones/3/': PLANEACION,
+    '/docentes/planeaciones/3/': PLANEACION,
   }
   vi.spyOn(api, 'get').mockImplementation((ruta) => Promise.resolve(respuestas[ruta]))
 })
@@ -113,7 +113,7 @@ it('quien arma los horarios las pide y ve quién las debe', async () => {
   await tocar('Cambiar el plazo')
   escribir('Semanas de clase', '15')
   await tocar('Guardar')
-  expect(guardar).toHaveBeenCalledWith('/horarios/planeaciones/', {
+  expect(guardar).toHaveBeenCalledWith('/docentes/planeaciones/', {
     periodo: '2027-1',
     hasta: '2027-01-15',
     semanas: '15',
@@ -121,7 +121,7 @@ it('quien arma los horarios las pide y ve quién las debe', async () => {
 })
 
 it('quien solo consulta no cambia el plazo', async () => {
-  perfil = { es_admin: false, permisos: { arma_horarios: false } as Perfil['permisos'] }
+  perfil = { es_admin: false, permisos: { coordina_docentes: false } as Perfil['permisos'] }
   await abrir('/planeaciones')
   expect(screen.queryByRole('button', { name: 'Cambiar el plazo' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Ya no pedirlas' })).toBeNull()
@@ -136,7 +136,7 @@ it('el docente ve lo que le falta y empieza la de una materia', async () => {
   )
   const empezar = vi.spyOn(api, 'post').mockResolvedValue({ id: 3 })
   await tocar('Empezar la de Cálculo')
-  expect(empezar).toHaveBeenCalledWith('/horarios/mio/planeaciones/', {
+  expect(empezar).toHaveBeenCalledWith('/docentes/mio/planeaciones/', {
     periodo: '2027-1',
     materia: 7,
   })
@@ -153,7 +153,7 @@ it('la carta se guarda sin los criterios vacíos y dice cuánto suman', async ()
   escribir('Objetivos de aprendizaje', 'Resolver')
   const guardar = vi.spyOn(api, 'patch').mockResolvedValue(PLANEACION)
   await tocar('Guardar la carta')
-  expect(guardar).toHaveBeenCalledWith('/horarios/planeaciones/3/', {
+  expect(guardar).toHaveBeenCalledWith('/docentes/planeaciones/3/', {
     objetivo: 'Resolver',
     metodologia: '',
     recursos: '',
@@ -182,7 +182,7 @@ it('planea hora por hora: copia la anterior, la cambia y sigue con la otra', asy
     .spyOn(api, 'post')
     .mockResolvedValue({ ...PLANEACION, horas: [...PLANEACION.horas, segunda], hechas: 2 })
   await tocar('Guardar y seguir')
-  expect(guardar).toHaveBeenCalledWith('/horarios/planeaciones/3/hora/', segunda)
+  expect(guardar).toHaveBeenCalledWith('/docentes/planeaciones/3/hora/', segunda)
   expect(screen.getByRole('dialog', { name: 'Hora 3 de 4' })).toBeInTheDocument()
   expect(screen.getByText('2 de 2 horas')).toBeInTheDocument()
 })

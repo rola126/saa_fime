@@ -21,7 +21,7 @@ export default function MiAsistencia() {
   const [periodo, setPeriodo] = useState('')
   const [justificando, setJustificando] = useState('')
   const { datos, error, recargar } = useDatos<Datos>(
-    `/horarios/mio/asistencia/${periodo && `?periodo=${periodo}`}`,
+    `/docentes/mio/asistencia/${periodo && `?periodo=${periodo}`}`,
     'No se pudo cargar tu asistencia.',
   )
 
@@ -41,7 +41,7 @@ export default function MiAsistencia() {
       !window.confirm('El celular que tenías enlazado dejará de servir. ¿Usar este?')
     )
       return
-    void hacer(api.post('/horarios/mio/celular/', {}), 'Listo: ya te registras con este celular.')
+    void hacer(api.post('/docentes/mio/celular/', {}), 'Listo: ya te registras con este celular.')
   }
 
   return (
@@ -164,7 +164,7 @@ export default function MiAsistencia() {
                           aria-label={`Retirar la del ${soloDia(j.desde)}`}
                           onClick={() =>
                             void hacer(
-                              api.delete(`/horarios/mio/justificaciones/${j.id}/`),
+                              api.delete(`/docentes/mio/justificaciones/${j.id}/`),
                               'Se retiró.',
                             )
                           }

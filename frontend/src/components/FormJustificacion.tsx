@@ -25,7 +25,7 @@ export default function FormJustificacion({ fecha, docente, onGuardada, onCancel
   async function guardar() {
     setGuardando(true)
     try {
-      await api.post(docente ? '/horarios/justificaciones/' : '/horarios/mio/justificaciones/', {
+      await api.post(docente ? '/docentes/justificaciones/' : '/docentes/mio/justificaciones/', {
         desde,
         hasta,
         motivo,

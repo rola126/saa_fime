@@ -25,7 +25,7 @@ from .serializers import (
     PublicarSerializer,
     TurnoSerializer,
 )
-from .views import ArmaHorarios, _SeQuitaSiNoSeUsa
+from .views import ArmaHorarios, CoordinaDocentes, _SeQuitaSiNoSeUsa
 
 
 def _tramos() -> list[str]:
@@ -218,7 +218,7 @@ def _docencia(empleado: Empleado) -> dict:
 class DocenciaView(APIView):
     """Qué materias da un docente, cuántas horas y cuándo puede."""
 
-    permission_classes = [ArmaHorarios]
+    permission_classes = [CoordinaDocentes]
 
     def get(self, request, pk):
         """Con las materias que se le pueden poner."""

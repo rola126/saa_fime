@@ -11,7 +11,11 @@ import MiHorario from '../pages/MiHorario'
 let perfil: Partial<Perfil>
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ perfil }) }))
 const permisos = (arma_horarios: boolean) =>
-  ({ es_admin: false, permisos: { ve_horarios: true, arma_horarios } }) as Partial<Perfil>
+  ({
+    es_admin: false,
+    modulos: ['horarios', 'docentes'],
+    permisos: { arma_horarios, coordina_docentes: arma_horarios },
+  }) as Partial<Perfil>
 
 const TRAMOS = ['7:00 a 7:50', '7:50 a 8:40', '8:40 a 9:30']
 const GRUPO = { id: 5, texto: 'IMTC 1.º A', alumnos: 30, turno: null, horas: 8, puestas: 0 }
@@ -103,6 +107,15 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+})
+
+it('no enlaza a un módulo donde la persona no entra', async () => {
+  perfil = { ...permisos(true), modulos: ['horarios'] }
+  const revisar = { que: 'horas', texto: 'No han dicho sus horas', quienes: ['ANA'] }
+  armado = { ...armado, por_revisar: [revisar] }
+  abrir('/armar')
+  expect(await screen.findByText('Ir a Docentes')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Ir a Docentes' })).toBeNull()
 })
 
 it('dice qué revisar, lo manda armar y al terminar dice cómo quedó', async () => {
@@ -201,7 +214,7 @@ it('se anota qué da un docente, cómo lo quiere y a qué horas puede', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
   expect(await screen.findByText('Se guardó lo de ANA PRUEBA.')).toBeInTheDocument()
   expect(enviado()).toMatchObject({
-    ruta: '/api/horarios/docentes/1/',
+    ruta: '/api/docentes/1/',
     metodo: 'PATCH',
     cuerpo: {
       horas_maximas: 20,
@@ -237,7 +250,7 @@ it('el docente dice sus horas, pero no qué materias da', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
   await waitFor(() =>
     expect(enviado()).toMatchObject({
-      ruta: '/api/horarios/mio/',
+      ruta: '/api/docentes/mio/',
       cuerpo: { no_puede: [101], materias: [{ materia: 3, de_a: 2 }] },
     }),
   )
@@ -265,12 +278,12 @@ it('una cuenta que no es de un docente lo dice', async () => {
 })
 
 it('a un docente solo le sale lo suyo en el menú', () => {
-  const docente = { es_admin: false, modulos: ['horarios'], permisos: {} } as unknown as Perfil
-  const suyas = areasDe(docente).find((a) => a.clave === 'horarios')
+  const docente = { es_admin: false, modulos: ['docentes'], permisos: {} } as unknown as Perfil
+  const suyas = areasDe(docente).find((a) => a.clave === 'docentes')
   expect(suyas?.enlaces.map((e) => e.a)).toEqual([
-    '/academias',
     '/mi-horario',
     '/mi-asistencia',
     '/mis-planeaciones',
+    '/academias',
   ])
 })

@@ -37,8 +37,8 @@ export const autorizaContabilidad = (p: Perfil) =>
   p.es_admin || Boolean(p.permisos?.autoriza_contabilidad)
 export const manejaBadges = (p: Perfil) => p.es_admin || Boolean(p.permisos?.maneja_badges)
 export const manejaCursos = (p: Perfil) => p.es_admin || Boolean(p.permisos?.maneja_cursos)
-/** Ve los horarios de todos; un docente, solo el suyo. */
-const veHorarios = (p: Perfil) => p.es_admin || p.permisos?.ve_horarios
+/** Ve lo de todos los docentes; cada docente, solo lo suyo. */
+const veDocentes = (p: Perfil) => p.es_admin || p.permisos?.ve_docentes
 const llevaAsistencia = (p: Perfil) => p.es_admin || p.permisos?.lleva_asistencia
 const llevaAlumnos = (p: Perfil) => p.es_admin || p.permisos?.lleva_alumnos
 const configura = (p: Perfil) => p.es_admin || p.permisos?.configura
@@ -113,21 +113,27 @@ const AREAS: Area[] = [
     clave: 'horarios',
     nombre: 'Materias',
     enlaces: [
-      { a: '/grupos', texto: 'Grupos', ve: veHorarios },
-      { a: '/horario', texto: 'Horario', ve: veHorarios },
-      { a: '/armar', texto: 'Armar el horario', ve: veHorarios },
-      { a: '/docentes', texto: 'Docentes', ve: veHorarios },
-      { a: '/salones', texto: 'Salones', ve: veHorarios },
-      { a: '/materias', texto: 'Materias', ve: veHorarios },
-      { a: '/equivalentes', texto: 'Equivalentes', ve: veHorarios },
-      { a: '/encuesta-de-materias', texto: 'Intra e intersemestrales', ve: veHorarios },
-      { a: '/planeaciones', texto: 'Planeaciones', ve: veHorarios },
+      { a: '/grupos', texto: 'Grupos' },
+      { a: '/horario', texto: 'Horario' },
+      { a: '/armar', texto: 'Armar el horario' },
+      { a: '/salones', texto: 'Salones' },
+      { a: '/materias', texto: 'Materias' },
+      { a: '/equivalentes', texto: 'Equivalentes' },
+      { a: '/encuesta-de-materias', texto: 'Intra e intersemestrales' },
+    ],
+  },
+  {
+    clave: 'docentes',
+    nombre: 'Docentes',
+    enlaces: [
+      { a: '/docentes', texto: 'Qué da cada uno', ve: veDocentes },
+      { a: '/planeaciones', texto: 'Planeaciones', ve: veDocentes },
       { a: '/asistencia', texto: 'Asistencia', ve: llevaAsistencia },
       { a: '/checadores', texto: 'Checadores', ve: llevaAsistencia },
-      { a: '/academias', texto: 'Academias' },
       { a: '/mi-horario', texto: 'Mi horario' },
       { a: '/mi-asistencia', texto: 'Mi asistencia' },
       { a: '/mis-planeaciones', texto: 'Mis planeaciones' },
+      { a: '/academias', texto: 'Academias' },
     ],
   },
   {
@@ -273,6 +279,7 @@ export const NINGUNO: Permisos = {
   usa_solicitudes: false,
   usa_compras: false,
   usa_horarios: false,
+  usa_docentes: false,
   usa_privacidad: false,
   usa_laboratorios: false,
   usa_comunicacion: false,
@@ -303,8 +310,9 @@ export const NINGUNO: Permisos = {
   ve_cuentas: false,
   maneja_compras: false,
   autoriza_compras: false,
-  ve_horarios: false,
   arma_horarios: false,
+  ve_docentes: false,
+  coordina_docentes: false,
   lleva_asistencia: false,
   maneja_laboratorios: false,
   publica_comunicacion: false,

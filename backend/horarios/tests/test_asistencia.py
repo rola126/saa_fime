@@ -27,7 +27,7 @@ from horarios.models import (
     Salon,
 )
 
-from .test_horarios import PERIODO, RUTA, _Base
+from .test_horarios import DOCENTES, PERIODO, _Base
 
 LUNES, MARTES = date(2027, 2, 8), date(2027, 2, 9)
 AHORA = "django.utils.timezone.now"
@@ -41,7 +41,7 @@ class _ConClases(_Base):
     """Ana da Cálculo lunes y martes de 7:00 a 8:40, y Física el lunes a las 17:00."""
 
     def setUp(self):
-        for clave in ("horarios", "comunicacion"):
+        for clave in ("docentes", "comunicacion"):
             EstadoModulo.objects.update_or_create(
                 clave=clave, defaults={"activo": True}
             )
@@ -65,10 +65,10 @@ class _ConClases(_Base):
         )
         self.lleva = User.objects.create_user("lleva", password="x")
         Permisos.objects.create(
-            usuario=self.lleva, usa_horarios=True, lleva_asistencia=True
+            usuario=self.lleva, usa_docentes=True, lleva_asistencia=True
         )
         self.cuenta = User.objects.create_user("1", password="x")
-        Permisos.objects.create(usuario=self.cuenta, usa_horarios=True)
+        Permisos.objects.create(usuario=self.cuenta, usa_docentes=True)
 
     def a(self, fecha, hora=22, minuto=0):
         return patch(AHORA, return_value=a_las(fecha, hora, minuto))
@@ -82,7 +82,7 @@ class _ConClases(_Base):
 
     def dia(self, fecha, usuario=None):
         r = self.cliente(usuario or self.lleva).get(
-            f"{RUTA}asistencia/", {"fecha": str(fecha)}
+            f"{DOCENTES}asistencia/", {"fecha": str(fecha)}
         )
         self.assertEqual(r.status_code, 200, r.data)
         return r.data
@@ -92,7 +92,7 @@ class _ConClases(_Base):
 
     def pedir(self, metodo, ruta, usuario=None, **datos):
         cliente = self.cliente(usuario or self.lleva)
-        return getattr(cliente, metodo)(RUTA + ruta, datos, format="json")
+        return getattr(cliente, metodo)(DOCENTES + ruta, datos, format="json")
 
 
 class ReglasTest(_ConClases):
@@ -242,7 +242,7 @@ class ChecadorTest(_ConClases):
             side_effect=lambda texto: dibujado.append(texto) or [],
         ):
             r = APIClient().post(
-                f"{RUTA}checar/codigo/",
+                f"{DOCENTES}checar/codigo/",
                 {"clave": clave or self.pantalla["enlace"]},
                 format="json",
                 headers={"origin": "https://fime.example"},
@@ -255,7 +255,7 @@ class ChecadorTest(_ConClases):
     def checar(self, codigo, celular=None):
         cliente = APIClient()
         cliente.cookies["fime_celular"] = celular or self.celular
-        return cliente.post(f"{RUTA}checar/", {"codigo": codigo}, format="json")
+        return cliente.post(f"{DOCENTES}checar/", {"codigo": codigo}, format="json")
 
     def test_escanea_y_queda_registrado(self):
         with self.a(LUNES, 6, 58):
@@ -312,13 +312,13 @@ class ChecadorTest(_ConClases):
     def test_con_el_modulo_apagado_no_existe(self):
         codigo = self.codigo()
         EstadoModulo.objects.update_or_create(
-            clave="horarios", defaults={"activo": False}
+            clave="docentes", defaults={"activo": False}
         )
         self.assertEqual(self.checar(codigo).status_code, 404)
         self.assertEqual(self.codigo().status_code, 404)
 
     def test_la_pantalla_sigue_sin_repetir_su_enlace(self):
-        cliente, ruta = APIClient(), f"{RUTA}checar/codigo/"
+        cliente, ruta = APIClient(), f"{DOCENTES}checar/codigo/"
         self.assertEqual(cliente.post(ruta, {}, format="json").status_code, 404)
         r = cliente.post(ruta, {"clave": self.pantalla["enlace"]}, format="json")
         galleta = r.cookies["fime_checador"]
@@ -328,15 +328,15 @@ class ChecadorTest(_ConClases):
 
     def test_sabe_si_este_es_el_celular_enlazado(self):
         cliente = self.cliente(self.cuenta)
-        r = cliente.get(f"{RUTA}mio/asistencia/")
+        r = cliente.get(f"{DOCENTES}mio/asistencia/")
         self.assertEqual((r.data["celular"], r.data["es_este"]), (True, False))
         cliente.cookies["fime_celular"] = self.celular
-        self.assertTrue(cliente.get(f"{RUTA}mio/asistencia/").data["es_este"])
+        self.assertTrue(cliente.get(f"{DOCENTES}mio/asistencia/").data["es_este"])
 
     def test_el_celular_no_da_entrada_a_nada_mas(self):
         cliente = APIClient()
         cliente.cookies["fime_celular"] = self.celular
-        self.assertEqual(cliente.get(f"{RUTA}mio/asistencia/").status_code, 401)
+        self.assertEqual(cliente.get(f"{DOCENTES}mio/asistencia/").status_code, 401)
 
 
 class LoSuyoTest(_ConClases):
@@ -478,15 +478,15 @@ class LlevarlaTest(_ConClases):
         with self.a(MARTES):
             rango = {"desde": str(LUNES), "hasta": str(MARTES)}
             cliente = self.cliente(self.lleva)
-            [fila] = cliente.get(f"{RUTA}asistencia/docentes/", rango).data
+            [fila] = cliente.get(f"{DOCENTES}asistencia/docentes/", rango).data
             self.assertEqual(
                 [fila[k] for k in ("nombre", "clases", "tarde", "sin_registro")],
                 ["ANA PRUEBA", 3, 1, 2],
             )
-            r = cliente.get(f"{RUTA}asistencia/docentes/", {**rango, "excel": 1})
+            r = cliente.get(f"{DOCENTES}asistencia/docentes/", {**rango, "excel": 1})
             largo = {"desde": str(LUNES), "hasta": "2027-05-30", "excel": 1}
             self.assertEqual(
-                cliente.get(f"{RUTA}asistencia/docentes/", largo).status_code, 400
+                cliente.get(f"{DOCENTES}asistencia/docentes/", largo).status_code, 400
             )
         hoja = openpyxl.load_workbook(io.BytesIO(r.content)).active
         filas = list(hoja.iter_rows(values_only=True))
@@ -521,7 +521,7 @@ class RelojTest(_ConClases):
         if isinstance(contenido, str):
             contenido = contenido.encode()
         return self.cliente(usuario or self.lleva).post(
-            f"{RUTA}asistencia/reloj/",
+            f"{DOCENTES}asistencia/reloj/",
             {"archivo": SimpleUploadedFile(nombre, contenido)},
         )
 
@@ -673,7 +673,7 @@ class ChecadorDeRedTest(_ConClases):
             r = self.aparato(cuerpo=renglon, serie=serie, table="ATTLOG")
             self.assertEqual(r.status_code, 404)
         self.assertEqual(self.aparato("registry").status_code, 404)
-        EstadoModulo.objects.filter(clave="horarios").update(activo=False)
+        EstadoModulo.objects.filter(clave="docentes").update(activo=False)
         r = self.aparato(cuerpo=renglon, table="ATTLOG")
         self.assertEqual(r.status_code, 404)
         self.assertFalse(Registro.objects.exists())

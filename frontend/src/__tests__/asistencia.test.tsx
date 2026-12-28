@@ -65,7 +65,7 @@ let publico: ReturnType<typeof vi.spyOn>
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2027-02-08T12:00') })
   respuestas = {
-    '/horarios/asistencia/?fecha=2027-02-08': {
+    '/docentes/asistencia/?fecha=2027-02-08': {
       fecha: '2027-02-08',
       hay_curso: true,
       inhabil: false,
@@ -73,8 +73,8 @@ beforeEach(() => {
       clases: [CLASE, TARDE],
       por_revisar: [PEDIDA],
     },
-    '/horarios/mio/asistencia/': MIA,
-    '/horarios/checadores/': [],
+    '/docentes/mio/asistencia/': MIA,
+    '/docentes/checadores/': [],
   }
   vi.spyOn(api, 'get').mockImplementation((ruta) => Promise.resolve(respuestas[ruta] as never))
   mandar = vi.spyOn(api, 'post').mockResolvedValue(undefined as never)
@@ -119,7 +119,7 @@ it('dice qué clases no tienen registro y cuánto tarde, y se filtran', async ()
 it('se anota que sí dio la clase', async () => {
   await abrir(<Asistencia />)
   await pulsar('ANA PRUEBA sí dio la de las 07:00')
-  expect(mandar).toHaveBeenCalledWith('/horarios/asistencia/', {
+  expect(mandar).toHaveBeenCalledWith('/docentes/asistencia/', {
     docente: 7,
     fecha: '2027-02-08',
     inicio: '07:00',
@@ -131,7 +131,7 @@ it('para no aceptar una justificación se dice por qué', async () => {
   await pulsar('No aceptar la de ANA PRUEBA')
   escribir('Por qué no', 'No hubo visita.')
   await pulsar('No aceptar')
-  expect(mandar).toHaveBeenCalledWith('/horarios/justificaciones/5/resolver/', {
+  expect(mandar).toHaveBeenCalledWith('/docentes/justificaciones/5/resolver/', {
     acepta: false,
     respuesta: 'No hubo visita.',
   })
@@ -145,7 +145,7 @@ it('quien la lleva justifica a un docente', async () => {
   await act(async () => {
     fireEvent.click(panel.getByRole('button', { name: 'Justificar' }))
   })
-  expect(mandar).toHaveBeenCalledWith('/horarios/justificaciones/', {
+  expect(mandar).toHaveBeenCalledWith('/docentes/justificaciones/', {
     docente: 7,
     desde: '2027-02-08',
     hasta: '2027-02-08',
@@ -155,7 +155,7 @@ it('quien la lleva justifica a un docente', async () => {
 })
 
 it('sin días de clase dice qué falta', async () => {
-  respuestas['/horarios/asistencia/?fecha=2027-02-08'] = {
+  respuestas['/docentes/asistencia/?fecha=2027-02-08'] = {
     fecha: '2027-02-08',
     hay_curso: false,
     inhabil: false,
@@ -171,11 +171,11 @@ it('el docente enlaza su celular y justifica una clase', async () => {
   await abrir(<MiAsistencia />)
   expect(screen.getByText(/^De 4 clases: 2 a tiempo, 1 tarde/)).toBeInTheDocument()
   await pulsar('Usar este celular')
-  expect(mandar).toHaveBeenCalledWith('/horarios/mio/celular/', {})
+  expect(mandar).toHaveBeenCalledWith('/docentes/mio/celular/', {})
   await pulsar(/^Justificar Cálculo del 8 feb/)
   escribir('Motivo', 'olvido')
   await pulsar('Mandar a revisión')
-  expect(mandar).toHaveBeenLastCalledWith('/horarios/mio/justificaciones/', {
+  expect(mandar).toHaveBeenLastCalledWith('/docentes/mio/justificaciones/', {
     desde: '2027-02-08',
     hasta: '2027-02-08',
     motivo: 'olvido',
@@ -184,7 +184,7 @@ it('el docente enlaza su celular y justifica una clase', async () => {
 })
 
 it('si ya tenía otro celular, avisa que deja de servir', async () => {
-  respuestas['/horarios/mio/asistencia/'] = { ...MIA, celular: true }
+  respuestas['/docentes/mio/asistencia/'] = { ...MIA, celular: true }
   const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false)
   await abrir(<MiAsistencia />)
   await pulsar('Usar este celular')
@@ -199,7 +199,7 @@ it('al escanear queda registrado, y el código se quita de la dirección', async
     clases: [{ ...CLASE, estado: 'a_tiempo' }],
   })
   await abrir(<Checar />, '/checar#7:abc')
-  expect(publico).toHaveBeenCalledExactlyOnceWith('/horarios/checar/', { codigo: '7:abc' })
+  expect(publico).toHaveBeenCalledExactlyOnceWith('/docentes/checar/', { codigo: '7:abc' })
   expect(screen.getByRole('heading', { name: 'Llegaste a las 06:58' })).toBeInTheDocument()
   expect(screen.getByText('A tiempo')).toBeInTheDocument()
   expect(screen.getByText('/checar')).toBeInTheDocument()
@@ -223,11 +223,11 @@ it('la pantalla cambia de código, y sin conexión no deja uno viejo', async () 
   publico.mockResolvedValueOnce(p).mockResolvedValueOnce({ ...p, hora: '06:51' })
   publico.mockRejectedValueOnce(new TypeError('sin red'))
   await abrir(<Checador />)
-  expect(publico).toHaveBeenLastCalledWith('/horarios/checar/codigo/', { clave: 'llave' })
+  expect(publico).toHaveBeenLastCalledWith('/docentes/checar/codigo/', { clave: 'llave' })
   expect(window.location.hash).toBe('')
   expect(screen.getByRole('img', { name: /registrar tu llegada/ })).toBeInTheDocument()
   await act(() => vi.advanceTimersByTimeAsync(15_000))
-  expect(publico).toHaveBeenLastCalledWith('/horarios/checar/codigo/', {})
+  expect(publico).toHaveBeenLastCalledWith('/docentes/checar/codigo/', {})
   expect(screen.getByRole('heading', { name: '06:51' })).toBeInTheDocument()
   await act(() => vi.advanceTimersByTimeAsync(15_000))
   expect(screen.queryByRole('img', { name: /registrar tu llegada/ })).not.toBeInTheDocument()
@@ -235,15 +235,15 @@ it('la pantalla cambia de código, y sin conexión no deja uno viejo', async () 
 })
 
 it('sin tabletas no se le pide enlazar su celular', async () => {
-  respuestas['/horarios/mio/asistencia/'] = { ...MIA, con_celular: false }
+  respuestas['/docentes/mio/asistencia/'] = { ...MIA, con_celular: false }
   await abrir(<MiAsistencia />)
   expect(screen.getByText(/^Regístrate en el checador al llegar/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Usar este celular' })).not.toBeInTheDocument()
 })
 
 it('avisa si un checador dejó de responder', async () => {
-  respuestas['/horarios/asistencia/?fecha=2027-02-08'] = {
-    ...(respuestas['/horarios/asistencia/?fecha=2027-02-08'] as object),
+  respuestas['/docentes/asistencia/?fecha=2027-02-08'] = {
+    ...(respuestas['/docentes/asistencia/?fecha=2027-02-08'] as object),
     callados: [{ nombre: 'Entrada', visto: '2027-02-08T08:10:00' }],
   }
   await abrir(<Asistencia />)
@@ -252,7 +252,7 @@ it('avisa si un checador dejó de responder', async () => {
 
 it('el checador físico se agrega con su serie, y dice qué hay que corregir', async () => {
   const c = { id: 1, nombre: 'Entrada', serie: 'CKJF201260001', visto: null, enlace: '' }
-  respuestas['/horarios/checadores/'] = [
+  respuestas['/docentes/checadores/'] = [
     { ...c, conectado: false, desconocidos: [], adelantado: false },
     {
       ...{ ...c, id: 2, nombre: 'Taller', serie: 'CKJF201260002' },
@@ -265,7 +265,7 @@ it('el checador físico se agrega con su serie, y dice qué hay que corregir', a
   escribir('Dónde va a estar', 'Entrada')
   escribir(/^Número de serie/, ' CKJF201260001 ')
   await pulsar('Agregar checador')
-  expect(mandar).toHaveBeenCalledWith('/horarios/checadores/', {
+  expect(mandar).toHaveBeenCalledWith('/docentes/checadores/', {
     nombre: 'Entrada',
     serie: 'CKJF201260001',
   })
@@ -283,7 +283,7 @@ it('el enlace de una tableta se da al agregarla', async () => {
   await abrir(<Checadores />)
   escribir('Dónde va a estar', 'Entrada')
   await pulsar('Agregar checador')
-  expect(mandar).toHaveBeenCalledWith('/horarios/checadores/', { nombre: 'Entrada', serie: '' })
+  expect(mandar).toHaveBeenCalledWith('/docentes/checadores/', { nombre: 'Entrada', serie: '' })
   expect(screen.getByRole('link', { name: 'Abrirlo aquí' })).toHaveAttribute(
     'href',
     `${window.location.origin}/checador#llave`,

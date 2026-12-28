@@ -14,6 +14,7 @@ const MODULOS = [
   'solicitudes',
   'compras',
   'horarios',
+  'docentes',
   'privacidad',
   'laboratorios',
   'comunicacion',

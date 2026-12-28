@@ -161,8 +161,9 @@ export interface Perfil {
     ve_cuentas?: boolean
     maneja_compras?: boolean
     autoriza_compras?: boolean
-    ve_horarios?: boolean
     arma_horarios?: boolean
+    ve_docentes?: boolean
+    coordina_docentes?: boolean
     lleva_asistencia?: boolean
     maneja_laboratorios?: boolean
     publica_comunicacion?: boolean
@@ -189,6 +190,7 @@ export interface Permisos {
   usa_solicitudes: boolean
   usa_compras: boolean
   usa_horarios: boolean
+  usa_docentes: boolean
   usa_privacidad: boolean
   usa_laboratorios: boolean
   usa_comunicacion: boolean
@@ -234,10 +236,11 @@ export interface Permisos {
   maneja_compras: boolean
   /** Autorizar órdenes de compra, y cancelar las ya autorizadas. */
   autoriza_compras: boolean
-  /** Materias, grupos y quién da cada una; verlo va con entrar. */
-  /** Ver las materias, los grupos y los horarios de todos. */
-  ve_horarios: boolean
+  /** Materias, grupos, salones y horarios; verlos va con entrar. */
   arma_horarios: boolean
+  /** Lo de todos los docentes: verlo y coordinarlo; lo suyo va con entrar. */
+  ve_docentes: boolean
+  coordina_docentes: boolean
   /** Ver la asistencia de todos los docentes, anotarla y justificarla. */
   lleva_asistencia: boolean
   /** Administrar catálogo de material y resolver adeudos de laboratorio. */

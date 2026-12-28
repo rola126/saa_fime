@@ -24,7 +24,7 @@ from .serializers import (
     ReunionSerializer,
     TraerAcademiasSerializer,
 )
-from .views import ArmaHorarios, _SeQuitaSiNoSeUsa
+from .views import CoordinaDocentes, _SeQuitaSiNoSeUsa
 
 HECHO = status.HTTP_204_NO_CONTENT
 
@@ -41,7 +41,7 @@ class AcademiaViewSet(
     mixins.UpdateModelMixin,
     viewsets.GenericViewSet,
 ):
-    """Las academias: cada quien ve las suyas; las arma quien arma los horarios."""
+    """Las academias: cada quien ve las suyas; las arma quien los coordina."""
 
     serializer_class = AcademiaSerializer
     lookup_value_regex = r"\d+"
@@ -51,7 +51,7 @@ class AcademiaViewSet(
     def get_permissions(self):
         """Ver y convocar lo decide cada academia."""
         libre = self.action in ("list", "reuniones")
-        return [IsAuthenticated() if libre else ArmaHorarios()]
+        return [IsAuthenticated() if libre else CoordinaDocentes()]
 
     def get_queryset(self):
         """Lo que no le toca, para esa persona no existe."""
@@ -61,7 +61,7 @@ class AcademiaViewSet(
         """Las de un semestre, con su gente y sus reuniones."""
         yo = horario.docente_de(request.user)
         hoy = timezone.localdate()
-        arma = permisos_de(request.user).arma_horarios
+        arma = permisos_de(request.user).coordina_docentes
         suyas = self.get_queryset()
         periodos, periodo = academias.periodos(suyas, arma=arma)
         if request.query_params.get("periodo") in periodos:

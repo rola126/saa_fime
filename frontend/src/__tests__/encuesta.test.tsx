@@ -226,7 +226,7 @@ it('quita a quienes no pagaron, y pregunta antes de decir que ya no se abre', as
 })
 
 it('quien solo ve los horarios no la cambia', async () => {
-  perfil = { es_admin: false, permisos: { ve_horarios: true } } as Partial<Perfil>
+  perfil = { es_admin: false, permisos: { arma_horarios: false } } as Partial<Perfil>
   servidor(ABIERTA)
   abrir()
   expect(await screen.findByText('Física')).toBeVisible()

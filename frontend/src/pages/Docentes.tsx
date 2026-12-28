@@ -2,16 +2,17 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Docente } from '../api/types'
 import { useDatos } from '../api/useDatos'
+import EnlaceSiEntra from '../components/EnlaceSiEntra'
 import { useSemestre } from '../api/useSemestre'
 import ElegirSemestre from '../components/ElegirSemestre'
 import { contiene } from '../utils/texto'
 
 /** Qué da cada quien en el semestre y cuántas horas suma. */
 export default function Docentes() {
-  const semestre = useSemestre()
+  const semestre = useSemestre(false, 'docentes')
   const [busqueda, setBusqueda] = useState('')
   const { datos, error } = useDatos<Docente[]>(
-    semestre.periodo && `/horarios/docentes/?periodo=${semestre.periodo}`,
+    semestre.periodo && `/docentes/?periodo=${semestre.periodo}`,
     'No se pudieron cargar los docentes.',
   )
   // Al buscar salen todos, para poder anotar a quien todavía no da nada.
@@ -24,7 +25,10 @@ export default function Docentes() {
       <h1>Docentes</h1>
       <p className="ayuda">
         Qué da cada docente y cuántas horas suma a la semana. Toca su nombre para anotar qué
-        materias da y a qué horas puede; con eso el sistema <Link to="/armar">arma el horario</Link>
+        materias da y a qué horas puede; con eso el sistema{' '}
+        <EnlaceSiEntra modulo="horarios" to="/armar">
+          arma el horario
+        </EnlaceSiEntra>
         . Busca por su nombre a quien no salga aquí.
       </p>
       <div className="herramientas">
@@ -44,7 +48,12 @@ export default function Docentes() {
             <Link to={`/docentes/${d.id}`}>{d.nombre}</Link>
             <span>
               {d.clases.length > 0 && (
-                <Link to={`/horario?periodo=${semestre.periodo}&docente=${d.id}`}>Su horario</Link>
+                <EnlaceSiEntra
+                  modulo="horarios"
+                  to={`/horario?periodo=${semestre.periodo}&docente=${d.id}`}
+                >
+                  Su horario
+                </EnlaceSiEntra>
               )}{' '}
               {d.horas} h
             </span>
@@ -53,7 +62,11 @@ export default function Docentes() {
             )}
             {d.clases.map((c) => (
               <span key={`${c.grupo} ${c.materia}`} className="entero">
-                {c.materia}, <Link to={`/grupos/${c.grupo}`}>{c.grupo_texto}</Link> ({c.horas} h)
+                {c.materia},{' '}
+                <EnlaceSiEntra modulo="horarios" to={`/grupos/${c.grupo}`}>
+                  {c.grupo_texto}
+                </EnlaceSiEntra>{' '}
+                ({c.horas} h)
               </span>
             ))}
           </li>

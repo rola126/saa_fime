@@ -12,7 +12,11 @@ let perfil: Partial<Perfil>
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ perfil }) }))
 
 const permisos = (arma_horarios: boolean) =>
-  ({ es_admin: false, permisos: { arma_horarios } }) as Partial<Perfil>
+  ({
+    es_admin: false,
+    modulos: ['horarios', 'docentes'],
+    permisos: { arma_horarios },
+  }) as Partial<Perfil>
 const CARRERAS: Carrera[] = [
   {
     id: 1,

@@ -54,9 +54,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-03-01T12:00') })
   perfil = { es_admin: false }
   respuestas = {
-    '/horarios/academias/': DATOS,
-    '/horarios/mio/reuniones/': [REUNION],
-    '/horarios/docentes/': [...ACADEMIA.miembros, { id: 3, nombre: 'CARO PRUEBA' }],
+    '/docentes/academias/': DATOS,
+    '/docentes/mio/reuniones/': [REUNION],
+    '/docentes/': [...ACADEMIA.miembros, { id: 3, nombre: 'CARO PRUEBA' }],
   }
   vi.spyOn(api, 'get').mockImplementation((ruta) => Promise.resolve(respuestas[ruta] as never))
   mandar = vi.spyOn(api, 'post').mockResolvedValue({} as never)
@@ -83,15 +83,15 @@ const pulsar = (nombre: string | RegExp) =>
 const con = (cambio: Partial<ReunionDeAcademia>, de: Partial<Academia> = {}) => {
   const reunion = { ...REUNION, ...cambio }
   const academias = [{ ...ACADEMIA, ...de, reuniones: [reunion] }]
-  respuestas['/horarios/academias/'] = { ...DATOS, academias }
-  respuestas['/horarios/mio/reuniones/'] = [reunion]
+  respuestas['/docentes/academias/'] = { ...DATOS, academias }
+  respuestas['/docentes/mio/reuniones/'] = [reunion]
 }
 
 it('cada docente dice si va, y sin coordinarla no convoca ni pasa lista', async () => {
   con({ avisos: [] }, { convoca: false })
   await abrir()
   await pulsar('No puedo')
-  expect(mandar).toHaveBeenCalledWith('/horarios/reuniones/9/contestar/', { va: false })
+  expect(mandar).toHaveBeenCalledWith('/docentes/reuniones/9/contestar/', { va: false })
   expect(
     screen.queryByRole('button', { name: /Convocar|Cambiar|Pasar lista|Cancelar|Agregar/ }),
   ).toBeNull()
@@ -123,7 +123,7 @@ it('quien coordina ve quién va y quién da clase, y convoca', async () => {
   await act(async () => {
     fireEvent.submit(screen.getByRole('form'))
   })
-  expect(mandar).toHaveBeenCalledWith('/horarios/academias/4/reuniones/', {
+  expect(mandar).toHaveBeenCalledWith('/docentes/academias/4/reuniones/', {
     fecha: '2027-03-09',
     desde: '10:00',
     hasta: '11:00',
@@ -145,7 +145,7 @@ it('la lista empieza con los que dijeron que iban', async () => {
   await act(async () => {
     fireEvent.submit(screen.getByRole('form'))
   })
-  expect(mandar).toHaveBeenCalledWith('/horarios/reuniones/9/lista/', {
+  expect(mandar).toHaveBeenCalledWith('/docentes/reuniones/9/lista/', {
     fueron: [1, 2],
     acuerdos: 'Mismo formato',
   })
@@ -176,7 +176,7 @@ it('quien arma los horarios agrega una academia con su gente', async () => {
   await act(async () => {
     fireEvent.submit(screen.getByRole('form'))
   })
-  expect(mandar).toHaveBeenCalledWith('/horarios/academias/', {
+  expect(mandar).toHaveBeenCalledWith('/docentes/academias/', {
     nombre: 'Control',
     coordina: 3,
     miembros: [2],
@@ -186,7 +186,7 @@ it('quien arma los horarios agrega una academia con su gente', async () => {
 
 it('en el semestre nuevo se traen las del anterior con su gente', async () => {
   perfil = { es_admin: true }
-  respuestas['/horarios/academias/?periodo=2027-2'] = {
+  respuestas['/docentes/academias/?periodo=2027-2'] = {
     ...DATOS,
     periodo: '2027-2',
     por_traer: { de: 'Enero – junio 2027', nombres: ['Ciencias Básicas'] },
@@ -198,11 +198,11 @@ it('en el semestre nuevo se traen las del anterior con su gente', async () => {
     fireEvent.change(screen.getByLabelText('Semestre'), { target: { value: '2027-2' } })
   })
   await pulsar('Traer las del semestre anterior')
-  expect(mandar).toHaveBeenCalledWith('/horarios/academias/traer/', { periodo: '2027-2' })
+  expect(mandar).toHaveBeenCalledWith('/docentes/academias/traer/', { periodo: '2027-2' })
 })
 
 it('en un semestre que ya terminó no se convoca', async () => {
-  respuestas['/horarios/academias/'] = { ...DATOS, termino: true }
+  respuestas['/docentes/academias/'] = { ...DATOS, termino: true }
   await abrir()
   expect(screen.queryByRole('button', { name: /Convocar/ })).toBeNull()
 })

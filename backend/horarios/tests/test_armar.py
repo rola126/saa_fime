@@ -27,7 +27,7 @@ from horarios.models import (
     Turno,
 )
 
-from .test_horarios import PERIODO, RUTA, _Base
+from .test_horarios import DOCENTES, PERIODO, RUTA, _Base
 
 M6 = import_module("horarios.migrations.0006_horas_ideales_de_los_turnos")
 TODAS = [d * 100 + n for d in range(1, 7) for n in range(1, 18)]
@@ -622,7 +622,7 @@ class ArmadoTest(_Armar):
         grupo = self.abierto("A", periodo=periodo)
         asignar = {"materia": self.calculo.pk, "docente": self.ana.pk}
         self.poner(f"grupos/{grupo}/asignar/", **asignar)
-        ruta = f"{RUTA}docentes/{self.ana.pk}/"
+        ruta = f"{DOCENTES}{self.ana.pk}/"
         [suya] = self.cliente().get(ruta).data["materias"]
         self.assertEqual(
             (suya["nombre"], suya["de_a"], suya["grupos"]),
@@ -668,10 +668,10 @@ class DocentesTest(_Armar):
     def setUp(self):
         super().setUp()
         self.cuenta = User.objects.create_user("1", password="x")  # la de Ana
-        Permisos.objects.create(usuario=self.cuenta, usa_horarios=True)
+        Permisos.objects.create(usuario=self.cuenta, usa_docentes=True)
 
     def mio(self, **datos):
-        return self.cliente(self.cuenta).get(f"{RUTA}mio/", datos)
+        return self.cliente(self.cuenta).get(f"{DOCENTES}mio/", datos)
 
     def test_ve_el_suyo_cuando_se_publica_y_nada_de_los_demas(self):
         self.abierto("A")
@@ -681,7 +681,7 @@ class DocentesTest(_Armar):
         self.assertEqual(
             (self.mio().data["periodos"], self.mio().data["horas"]), ([], [])
         )
-        hoja = f"{RUTA}mio/hoja/"
+        hoja = f"{DOCENTES}mio/hoja/"
         cliente = self.cliente(self.cuenta)
         self.assertEqual(cliente.get(hoja, {"periodo": PERIODO}).status_code, 404)
         self.poner("armado/publicar/", periodo=PERIODO, publicado=True)
@@ -691,17 +691,18 @@ class DocentesTest(_Armar):
         r = cliente.get(hoja, {"periodo": PERIODO})
         self.assertEqual((r.status_code, r.content[:5]), (200, b"%PDF-"))
         for ruta in (
-            "grupos/", "docentes/", f"docentes/{self.beto.pk}/", "materias/",
-            "salones/",
+            "grupos/", "docentes/", "materias/", "salones/",
             f"horario/?periodo={PERIODO}&docente={self.beto.pk}", "armado/", "turnos/",
             f"hojas/?periodo={PERIODO}&de=docente", "proyeccion/", "equivalentes/",
         ):  # fmt: skip
             self.assertEqual(cliente.get(RUTA + ruta).status_code, 403, ruta)
+        for ruta in ("", "periodos/", f"{self.beto.pk}/", "planeaciones/"):
+            self.assertEqual(cliente.get(DOCENTES + ruta).status_code, 403, ruta)
 
     def test_dice_a_que_horas_puede_pero_no_que_materias_da(self):
         self.da(self.ana, self.calculo, horas_maximas=10)
         r = self.cliente(self.cuenta).patch(
-            f"{RUTA}mio/",
+            f"{DOCENTES}mio/",
             {
                 "no_puede": [102, 101, 101],
                 "prefiere": [201],
@@ -719,17 +720,19 @@ class DocentesTest(_Armar):
         [suya] = r.data["materias"]
         self.assertEqual((suya["materia"], suya["de_a"]), (self.calculo.pk, 2))
         r = self.cliente(self.cuenta).patch(
-            f"{RUTA}mio/", {"no_puede": [799]}, format="json"
+            f"{DOCENTES}mio/", {"no_puede": [799]}, format="json"
         )
         self.assertEqual(r.status_code, 400)
 
     def test_una_cuenta_que_no_es_de_un_empleado(self):
-        self.assertEqual(self.cliente(self.mira).get(f"{RUTA}mio/").data, {"id": None})
-        r = self.cliente(self.mira).patch(f"{RUTA}mio/", {}, format="json")
+        self.assertEqual(
+            self.cliente(self.mira).get(f"{DOCENTES}mio/").data, {"id": None}
+        )
+        r = self.cliente(self.mira).patch(f"{DOCENTES}mio/", {}, format="json")
         self.assertEqual(r.status_code, 404)
 
     def test_quien_arma_anota_lo_de_cada_docente(self):
-        ruta = f"{RUTA}docentes/{self.ana.pk}/"
+        ruta = f"{DOCENTES}{self.ana.pk}/"
         self.assertEqual(self.cliente().get(ruta).data["no_puede"], [])
         materias = [{"materia": self.calculo.pk, "de_a": 3}]
         r = self.cliente().patch(
@@ -756,9 +759,11 @@ class DocentesTest(_Armar):
 
     def test_queda_en_la_bitacora(self):
         EstadoModulo.objects.update_or_create(
-            clave="horarios", defaults={"activo": True}
+            clave="docentes", defaults={"activo": True}
         )
-        self.cliente(self.cuenta).patch(f"{RUTA}mio/", {"no_puede": []}, format="json")
+        self.cliente(self.cuenta).patch(
+            f"{DOCENTES}mio/", {"no_puede": []}, format="json"
+        )
         self.assertEqual(
             Evento.objects.latest("pk").accion, "Dijo a qué horas puede dar clases"
         )

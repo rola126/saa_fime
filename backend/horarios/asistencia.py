@@ -371,7 +371,7 @@ def de_quien(clave: str) -> Celular | None:
         .objects.filter(username__iexact=celular.empleado.expediente, is_active=True)
         .first()
     )
-    return celular if cuenta and permisos_de(cuenta).usa_horarios else None
+    return celular if cuenta and permisos_de(cuenta).usa_docentes else None
 
 
 @transaction.atomic

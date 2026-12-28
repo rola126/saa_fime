@@ -15,7 +15,7 @@ export default function MisReuniones({ reuniones, onCambio }: Props) {
 
   async function contestar(r: ReunionDeAcademia, va: boolean) {
     try {
-      await api.post(`/horarios/reuniones/${r.id}/contestar/`, { va })
+      await api.post(`/docentes/reuniones/${r.id}/contestar/`, { va })
       onCambio()
     } catch (e) {
       avisar(primerMensaje(e), 'error')

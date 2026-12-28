@@ -54,6 +54,27 @@ class ModulosTest(TestCase):
         for m in MODULOS:
             self.assertEqual(m.permisos[0][0], f"usa_{m.clave}")
 
+    def test_materias_y_docentes_se_encienden_por_separado(self):
+        Permisos.objects.filter(usuario=self.sec).update(
+            usa_horarios=True, usa_docentes=True, coordina_docentes=True
+        )
+        Permisos.objects.filter(usuario=self.tec).update(usa_docentes=True)
+        materias, suyo, todos = (
+            "/api/horarios/grupos/", "/api/docentes/mio/", "/api/docentes/",
+        )  # fmt: skip
+        self.apagar("horarios", activo=True)
+        self.assertEqual(self.estado(self.sec, materias), 200)
+        self.assertEqual(self.estado(self.sec, suyo), 403)
+        self.apagar("docentes", activo=True)
+        self.assertEqual(self.estado(self.sec, todos), 200)
+        # Un docente ve lo suyo, y ni lo de los demás ni las materias.
+        self.assertEqual(self.estado(self.tec, suyo), 200)
+        self.assertEqual(self.estado(self.tec, todos), 403)
+        self.assertEqual(self.estado(self.tec, materias), 403)
+        self.apagar("horarios")
+        self.assertEqual(self.estado(self.sec, materias), 403)
+        self.assertEqual(self.estado(self.sec, "/api/docentes/periodos/"), 200)
+
     def test_ninguna_ruta_queda_sin_modulo(self):
         """Una pantalla nueva es de un módulo, o se anota aquí a propósito."""
         base = (

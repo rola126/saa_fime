@@ -45,10 +45,7 @@ from .serializers import (
 
 
 class ArmaHorarios(IsAuthenticated):
-    """Lo de todos: lo ve quien tiene permiso y lo cambia quien arma los horarios.
-
-    Con solo entrar al módulo, un docente ve lo suyo (``MiHorarioView``).
-    """
+    """Lo ve quien entra al módulo y lo cambia quien arma los horarios."""
 
     message = "No tienes permiso para esto en Materias y horarios."
 
@@ -56,7 +53,23 @@ class ArmaHorarios(IsAuthenticated):
         """Lo deciden los permisos del usuario."""
         return super().has_permission(request, view) and (
             (permisos := permisos_de(request.user)).arma_horarios
-            or (request.method in SAFE_METHODS and permisos.ve_horarios)
+            or (request.method in SAFE_METHODS and permisos.usa_horarios)
+        )
+
+
+class CoordinaDocentes(IsAuthenticated):
+    """Lo de todos los docentes: lo ve quien tiene permiso y lo cambia quien coordina.
+
+    Con solo entrar al módulo, cada docente ve lo suyo (``MiHorarioView``).
+    """
+
+    message = "No tienes permiso para esto en Docentes."
+
+    def has_permission(self, request, view) -> bool:
+        """Lo deciden los permisos del usuario."""
+        return super().has_permission(request, view) and (
+            (permisos := permisos_de(request.user)).coordina_docentes
+            or (request.method in SAFE_METHODS and permisos.ve_docentes)
         )
 
 

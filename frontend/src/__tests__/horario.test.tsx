@@ -9,7 +9,11 @@ import Salones from '../pages/Salones'
 let perfil: Partial<Perfil>
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ perfil }) }))
 const permisos = (arma_horarios: boolean) =>
-  ({ es_admin: false, permisos: { arma_horarios } }) as Partial<Perfil>
+  ({
+    es_admin: false,
+    modulos: ['horarios', 'docentes'],
+    permisos: { arma_horarios },
+  }) as Partial<Perfil>
 
 const TRAMOS = Array.from({ length: 17 }, (_, i) => {
   const hora = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
