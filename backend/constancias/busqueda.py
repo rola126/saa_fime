@@ -231,8 +231,9 @@ def _buscar_extracurriculares(q: str) -> list[dict]:
     ]
 
 
-def _buscar_oficios(q: str) -> list[dict]:
-    from oficios.models import Minuta, Oficio
+def _buscar_oficios(q: str, usuario) -> list[dict]:
+    from oficios.models import Oficio
+    from oficios.services import minutas_de
 
     oficios = (
         Oficio.objects.sin_acuse()
@@ -253,9 +254,11 @@ def _buscar_oficios(q: str) -> list[dict]:
         }
         for o in oficios
     ]
-    minutas = Minuta.objects.filter(
-        Q(folio__icontains=q) | busca_nombre("titulo", q)
-    ).order_by("-fecha", "-id")[:3]
+    minutas = (
+        minutas_de(usuario)
+        .filter(Q(folio__icontains=q) | busca_nombre("titulo", q))
+        .order_by("-fecha", "-id")[:3]
+    )
     resultados.extend(
         {
             "grupo": "Minutas",
@@ -433,7 +436,7 @@ class BuscarView(APIView):
         if "extracurriculares" in activos:
             resultados.extend(_buscar_extracurriculares(q))
         if "oficios" in activos:
-            resultados.extend(_buscar_oficios(q))
+            resultados.extend(_buscar_oficios(q, request.user))
         if "reservas" in activos:
             resultados.extend(_buscar_reservas(q))
         if "contabilidad" in activos:

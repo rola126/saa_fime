@@ -19,7 +19,7 @@ from constancias.models import Empleado, permisos_de
 from constancias.pdf import AZUL, escape, fecha_larga, texto_de
 from constancias.periodos import es_inhabil, semestre_de, siguiente
 from oficios.models import Minuta
-from oficios.services import crear_minuta
+from oficios.services import cambiar_minuta, crear_minuta
 from pagos.ficha import (
     DATO,
     ETIQUETA,
@@ -231,15 +231,14 @@ def pasar_lista(reunion: Reunion, fueron: list[int], acuerdos: str, usuario) -> 
         "hora_fin": reunion.hasta,
         "lugar": reunion.lugar,
         "convoco": academia.coordina.nombre if academia.coordina else "",
-        "asistentes": "\n".join(p.nombre for p in presentes),
-        "orden_del_dia": reunion.asunto,
+        "asistentes": [{"empleado": p, "fue": p in presentes} for p in personas],
         "resumen": acuerdos,
     }
     if acta:
-        for campo, valor in datos.items():
-            setattr(acta, campo, valor)
-        acta.save()
+        cambiar_minuta(acta, datos)
     else:
+        temas = [t.strip() for t in reunion.asunto.splitlines() if t.strip()]
+        datos["puntos"] = [{"titulo": t} for t in temas]
         reunion.minuta = crear_minuta(datos, usuario)
         reunion.save(update_fields=["minuta"])
 

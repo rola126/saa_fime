@@ -10,6 +10,7 @@ import type {
   Insumo,
   MiAsistencia,
   MisPlaneaciones,
+  JuntaPorVenir,
   ReunionDeAcademia,
   OrdenDeCompra,
   Pagina,
@@ -35,7 +36,7 @@ import { useAuth } from '../auth/AuthContext'
 import { Tendencia } from '../components/administracion/Graficas'
 import { Interruptor } from '../components/Circuito'
 import { atiendeMantenimiento, coordinaAE, manejaCompras, manejaReservas, usa } from '../modulos'
-import { diasDesde, haceCuanto, hoyEnTexto, soloDia } from '../utils/fecha'
+import { cuandoEs, diasDesde, haceCuanto, hoyEnTexto, soloDia } from '../utils/fecha'
 
 const CADA_MINUTO = 60_000
 const ERROR = 'No se pudo cargar todo el resumen. Revisa la conexión.'
@@ -232,6 +233,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const juntas = useDatos<JuntaPorVenir[]>(
+    usa(perfil, 'oficios') ? '/oficios/minutas/proximas/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const asistencia = useDatos<{ sin_registro: number; por_revisar: number }>(
     usa(perfil, 'docentes') && (perfil?.es_admin || perfil?.permisos?.lleva_asistencia)
       ? '/docentes/asistencia/pendientes/'
@@ -283,6 +289,7 @@ export default function Inicio() {
     reservas,
     planeaciones,
     reuniones,
+    juntas,
     asistencia,
     miAsistencia,
     contabilidad,
@@ -291,6 +298,7 @@ export default function Inicio() {
   ].find((d) => d.error)?.error
   const porIr = (reuniones.datos ?? []).filter((r) => !r.cancelada && r.voy !== false)
   const proxima = porIr.at(0)
+  const juntasPorIr = (juntas.datos ?? []).filter((r) => !r.cancelada && r.voy !== false)
   const sinJustificar = miAsistencia.datos?.periodo
     ? miAsistencia.datos.por_justificar.filter((c) => c.estado === 'sin_registro' && !c.por_revisar)
         .length
@@ -609,6 +617,17 @@ export default function Inicio() {
                 : `${ae.datos.inscripciones_activas} inscripción(es) activa(s)`
             }
             atencion={Boolean(perfil && coordinaAE(perfil) && ae.datos.actividades_pendientes > 0)}
+          />
+        )}
+        {juntasPorIr[0] && (
+          <Ramal
+            a="/minutas"
+            valor={juntasPorIr.length}
+            texto={juntasPorIr.length === 1 ? 'Junta' : 'Juntas'}
+            nota={`${cuandoEs(juntasPorIr[0])}${
+              juntasPorIr.some((r) => r.voy === null) ? '. Falta decir si vas' : ''
+            }`}
+            atencion={juntasPorIr.some((r) => r.voy === null)}
           />
         )}
         {oficios.datos && (

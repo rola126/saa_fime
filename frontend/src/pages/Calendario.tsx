@@ -8,7 +8,7 @@ import type {
   EventoCalendario,
   Pagina,
   PublicoComunicacion,
-  ReunionDeAcademia,
+  JuntaPorVenir,
 } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
@@ -40,9 +40,14 @@ export default function Calendario() {
     `/comunicacion/eventos/?${filtros}`,
     'No se pudo cargar el calendario.',
   )
-  const mias = useDatos<ReunionDeAcademia[]>(
+  const mias = useDatos<JuntaPorVenir[]>(
     usa(perfil, 'docentes') ? '/docentes/mio/reuniones/' : null,
     'No se pudieron cargar tus reuniones de academia.',
+  )
+
+  const juntas = useDatos<JuntaPorVenir[]>(
+    usa(perfil, 'oficios') ? '/oficios/minutas/proximas/' : null,
+    'No se pudieron cargar tus juntas.',
   )
 
   async function borrar(ev: EventoCalendario) {
@@ -72,6 +77,13 @@ export default function Calendario() {
       </p>
       {mias.error && <p className="error">{mias.error}</p>}
       <MisReuniones reuniones={mias.datos ?? []} onCambio={mias.recargar} />
+      {juntas.error && <p className="error">{juntas.error}</p>}
+      <MisReuniones
+        titulo="Tus próximas juntas"
+        ruta="/oficios/minutas/"
+        reuniones={juntas.datos ?? []}
+        onCambio={juntas.recargar}
+      />
       <div className="herramientas">
         <input
           type="search"

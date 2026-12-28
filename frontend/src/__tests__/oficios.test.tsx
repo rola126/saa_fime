@@ -59,6 +59,10 @@ const PLANTILLAS: PlantillaOficio[] = [
 const OPCIONES: OpcionesOficios = {
   series: SERIES,
   puestos: [{ id: 1, cargo: 'Director', nombre: 'Dr. Uno', con_firma: true }],
+  empleados: [
+    { id: 1, nombre: 'Ana López' },
+    { id: 2, nombre: 'Beto Núñez' },
+  ],
   personas: [{ id: 5, username: 'resp', nombre: 'Ana López' }],
   destinatarios_recientes: [
     {
@@ -147,6 +151,7 @@ const BORRADOR: Oficio = {
 const ACUERDO: Acuerdo = {
   id: 3,
   minuta: 2,
+  punto: 7,
   minuta_folio: 'MIN-0001/2026',
   minuta_titulo: 'Junta semanal',
   descripcion: 'Revisar calendario de exámenes',
@@ -173,9 +178,6 @@ const MINUTA: Minuta = {
   hora_fin: null,
   lugar: 'Sala A',
   convoco: 'Dirección',
-  asistentes: 'Ana López',
-  orden_del_dia: '1. Inicio',
-  resumen: 'Sin novedades',
   estado: 'borrador',
   acuerdos_total: 1,
   acuerdos_pendientes: 1,
@@ -185,7 +187,21 @@ const MINUTA: Minuta = {
   creada: '2026-12-27T10:00:00Z',
   actualizada: '2026-12-27T10:00:00Z',
 }
-const MINUTA_DETALLE: MinutaDetalle = { ...MINUTA, acuerdos: [ACUERDO] }
+const MINUTA_DETALLE: MinutaDetalle = {
+  ...MINUTA,
+  resumen: 'Sin novedades',
+  asistentes: [
+    { empleado: 1, nombre: 'Ana López', va: true, fue: true },
+    { empleado: null, nombre: 'Invitado de fuera', va: null, fue: false },
+  ],
+  puntos: [
+    { id: 7, titulo: 'Exámenes', desarrollo: 'Se revisó el calendario' },
+    { id: 8, titulo: 'Avisos', desarrollo: '' },
+  ],
+  acuerdos: [ACUERDO],
+  pendientes: [{ ...ACUERDO, id: 4, descripcion: 'De la junta pasada', punto: null }],
+  de_academia: false,
+}
 
 let perfil: Perfil = {
   username: 'gestor',
@@ -329,26 +345,65 @@ describe('Oficios, Minutas y Acuerdos', () => {
     expect(Array.isArray(enviados[0].firmantes) && enviados[0].firmantes.length).toBe(2)
   })
 
-  it('abre minuta y muestra sus acuerdos', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+  function ponerMinutas(detalle: MinutaDetalle) {
+    const enviados: { metodo: string; url: string; cuerpo: Record<string, unknown> }[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input)
-      if (url.includes('/opciones/')) {
-        return Promise.resolve(new Response(JSON.stringify(OPCIONES)))
+      const responder = (x: unknown) => Promise.resolve(new Response(JSON.stringify(x)))
+      if (init?.method && init.method !== 'GET') {
+        enviados.push({ metodo: init.method, url, cuerpo: JSON.parse(String(init.body)) })
+        return responder(detalle)
       }
-      if (/\/minutas\/2\/$/.test(url)) {
-        return Promise.resolve(new Response(JSON.stringify(MINUTA_DETALLE)))
-      }
-      return Promise.resolve(
-        new Response(JSON.stringify({ count: 1, next: null, previous: null, results: [MINUTA] })),
-      )
+      if (url.includes('/opciones/')) return responder(OPCIONES)
+      if (url.includes('/proximas/')) return responder([])
+      if (/\/minutas\/2\/$/.test(url)) return responder(detalle)
+      return responder({ count: 1, next: null, previous: null, results: [detalle] })
     })
     render(
       <MemoryRouter>
         <Minutas />
       </MemoryRouter>,
     )
+    return enviados
+  }
+  const abrirMinuta = async () =>
     fireEvent.click(await screen.findByRole('button', { name: 'MIN-0001/2026' }))
+
+  it('la minuta trae sus puntos, sus acuerdos y lo pendiente, y se corrige', async () => {
+    const enviados = ponerMinutas(MINUTA_DETALLE)
+    await abrirMinuta()
     expect(await screen.findByText('Revisar calendario de exámenes')).toBeInTheDocument()
+    expect(screen.getByText('Se revisó el calendario')).toBeInTheDocument()
+    expect(screen.getByText('No asistieron: Invitado de fuera.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Ya se cumplió: De la junta pasada' }))
+    await waitFor(() => expect(enviados[0].url).toContain('/acuerdos/4/'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Escribir o corregir' }))
+    const buscar = screen.getByLabelText('Agregar a una persona')
+    fireEvent.change(buscar, { target: { value: 'nunez' } })
+    fireEvent.keyDown(buscar, { key: 'Enter' })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ana López' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Subir el punto 2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(enviados).toHaveLength(2))
+    expect(enviados[1].metodo).toBe('PATCH')
+    expect(enviados[1].cuerpo).toMatchObject({
+      asistentes: [
+        { empleado: 1, fue: false },
+        { empleado: null, fue: false },
+        { empleado: 2, nombre: 'Beto Núñez', fue: true },
+      ],
+      puntos: [{ id: 8 }, { id: 7 }],
+    })
+  })
+
+  it('ya aprobada no se corrige ni se le agregan acuerdos', async () => {
+    ponerMinutas({ ...MINUTA_DETALLE, estado: 'aprobada', pendientes: [] })
+    await abrirMinuta()
+    expect(await screen.findByText(/solo se mueve el avance/)).toBeInTheDocument()
+    for (const nombre of [/corregir/, /Agregar acuerdo/, /Quitar/, 'Aprobar']) {
+      expect(screen.queryByRole('button', { name: nombre })).not.toBeInTheDocument()
+    }
   })
 
   it('el responsable actualiza el avance de su acuerdo', async () => {

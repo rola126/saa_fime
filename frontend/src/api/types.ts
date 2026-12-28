@@ -1756,9 +1756,10 @@ export interface Planeacion {
   completa: boolean
 }
 
-/** Una reunión de academia, como la ve quien pregunta. */
-export interface ReunionDeAcademia {
+/** Una reunión de academia o una junta que viene, para decir si va. */
+export interface JuntaPorVenir {
   id: number
+  /** El nombre de la academia o el título de la junta. */
   academia: string
   fecha: string
   desde: string
@@ -1768,9 +1769,13 @@ export interface ReunionDeAcademia {
   cancelada: boolean
   /** El de su minuta; vacío, todavía no se pasa lista. */
   folio: string
-  acuerdos: string
   /** Nulo: no ha contestado. */
   voy: boolean | null
+}
+
+/** Una reunión de academia, como la ve quien pregunta. */
+export interface ReunionDeAcademia extends JuntaPorVenir {
+  acuerdos: string
   personas: { id: number; nombre: string; va: boolean | null; fue: boolean }[]
   /** Quién da clase a esa hora o si es inhábil; solo para quien convoca. */
   avisos: string[]
@@ -2661,7 +2666,7 @@ export interface PortalExtracurriculares {
 export type TipoOficio = 'emitido' | 'recibido'
 export type EstadoOficio = 'borrador' | 'emitido' | 'enviado' | 'respondido' | 'cancelado'
 export type TipoMinuta = 'direccion' | 'academia' | 'consejo' | 'administrativa' | 'otra'
-export type EstadoMinuta = 'borrador' | 'aprobada' | 'cancelada'
+export type EstadoMinuta = 'convocada' | 'borrador' | 'aprobada' | 'cancelada'
 export type EstadoAcuerdo = 'pendiente' | 'en_proceso' | 'cumplido' | 'cancelado'
 
 export interface SerieOficio {
@@ -2763,6 +2768,7 @@ export interface Oficio {
 export interface Acuerdo {
   id: number
   minuta: number
+  punto: number | null
   minuta_folio: string
   minuta_titulo: string
   descripcion: string
@@ -2790,9 +2796,6 @@ export interface Minuta {
   hora_fin: string | null
   lugar: string
   convoco: string
-  asistentes: string
-  orden_del_dia: string
-  resumen: string
   estado: EstadoMinuta
   acuerdos_total: number
   acuerdos_pendientes: number
@@ -2803,7 +2806,28 @@ export interface Minuta {
   actualizada: string
 }
 
+export interface AsistenteMinuta {
+  /** Nulo: es un invitado. */
+  empleado: number | null
+  nombre: string
+  va: boolean | null
+  fue: boolean
+}
+
+export interface PuntoMinuta {
+  id: number
+  titulo: string
+  desarrollo: string
+}
+
 export interface MinutaDetalle extends Minuta {
+  resumen: string
+  asistentes: AsistenteMinuta[]
+  puntos: PuntoMinuta[]
+  /** Lo abierto de juntas anteriores, mientras no se aprueba. */
+  pendientes: Acuerdo[]
+  /** Su lista y su hora se cambian en Academias. */
+  de_academia: boolean
   acuerdos: Acuerdo[]
 }
 
@@ -2823,6 +2847,8 @@ export interface OpcionesOficios {
   series: SerieOficio[]
   puestos: { id: number; cargo: string; nombre: string; con_firma: boolean }[]
   personas: { id: number; username: string; nombre: string }[]
+  /** Para la lista de asistentes; vacío a quien no gestiona. */
+  empleados: { id: number; nombre: string }[]
   destinatarios_recientes: DestinatarioSugerido[]
   config_hoja: ConfigHojaOficio
 }

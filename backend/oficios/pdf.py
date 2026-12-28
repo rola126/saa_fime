@@ -50,7 +50,7 @@ from pagos.ficha import (
 )
 
 from . import formato
-from .models import FirmaPuesto, Minuta, Oficio
+from .models import Acuerdo, FirmaPuesto, Minuta, Oficio
 
 FONDO_ENCABEZADO = HexColor("#F0F4FA")
 ROJO_MARCA = HexColor("#8B1E24")
@@ -701,8 +701,36 @@ def oficio_en_pdf(
     return buf.getvalue()
 
 
+def _tabla_de_acuerdos(acuerdos: list[Acuerdo]) -> list:
+    """Sin su avance: la hoja firmada dice siempre lo mismo."""
+    if not acuerdos:
+        return []
+    filas = [
+        [Paragraph(x, ETIQUETA) for x in ("Acuerdo", "Responsable", "Límite")],
+        *(
+            [
+                Paragraph(escape(ac.descripcion), TEXTO),
+                Paragraph(escape(_responsable(ac)), TEXTO),
+                Paragraph(
+                    f"{ac.fecha_limite:%d/%m/%Y}" if ac.fecha_limite else "-", TEXTO
+                ),
+            ]
+            for ac in acuerdos
+        ),
+    ]
+    return [tabla_de_renglones(filas, [None, 4.5 * cm, 2.5 * cm]), Spacer(1, 6)]
+
+
+def _responsable(ac: Acuerdo) -> str:
+    if ac.responsable_nombre or not ac.responsable:
+        return ac.responsable_nombre or "-"
+    return ac.responsable.get_full_name() or ac.responsable.username
+
+
 def minuta_en_pdf(minuta: Minuta) -> bytes:
-    """Construye el PDF oficial membretado de una minuta con sus acuerdos."""
+    """Construye el PDF oficial de una minuta o, antes de la junta, su convocatoria."""
+    convocada = minuta.estado == Minuta.Estado.CONVOCADA
+    nombre = "Convocatoria" if convocada else "Minuta"
     horario = ""
     if minuta.hora_inicio:
         horario = minuta.hora_inicio.strftime("%H:%M")
@@ -710,7 +738,7 @@ def minuta_en_pdf(minuta: Minuta) -> bytes:
             horario += f" a {minuta.hora_fin.strftime('%H:%M')}"
 
     contenido = [
-        Paragraph(f"Minuta {escape(minuta.folio)}", TITULO),
+        Paragraph(f"{nombre} {escape(minuta.folio)}", TITULO),
         Paragraph(escape(minuta.titulo), SUBTITULO),
         Spacer(1, 8),
         tabla_de_renglones(
@@ -750,66 +778,40 @@ def minuta_en_pdf(minuta: Minuta) -> bytes:
         Spacer(1, 10),
     ]
 
-    if minuta.asistentes:
-        contenido.append(Paragraph("Asistentes", SUBTITULO))
-        contenido += _parrafos(minuta.asistentes)
+    gente = list(minuta.asistentes.all())
+    presentes = [a.nombre for a in gente if convocada or a.fue]
+    faltaron = [a.nombre for a in gente if not (convocada or a.fue)]
+    for titulo, nombres in (
+        ("Convocados" if convocada else "Asistentes", presentes),
+        ("No asistieron", faltaron),
+    ):
+        if nombres:
+            contenido.append(Paragraph(titulo, SUBTITULO))
+            contenido += _parrafos("\n".join(nombres))
 
-    if minuta.orden_del_dia:
+    acuerdos = list(minuta.acuerdos.select_related("responsable").order_by("id"))
+    puntos = list(minuta.puntos.all())
+    if puntos:
         contenido.append(Paragraph("Orden del día", SUBTITULO))
-        contenido += _parrafos(minuta.orden_del_dia)
+    for numero, punto in enumerate(puntos, start=1):
+        contenido += _parrafos(f"{numero}. {punto.titulo}")
+        contenido += _parrafos(punto.desarrollo)
+        contenido += _tabla_de_acuerdos([a for a in acuerdos if a.punto_id == punto.pk])
 
     if minuta.resumen:
-        contenido.append(Paragraph("Desarrollo y puntos tratados", SUBTITULO))
+        contenido.append(Paragraph("Notas de la junta", SUBTITULO))
         contenido += _parrafos(minuta.resumen)
 
-    acuerdos = list(minuta.acuerdos.all().order_by("fecha_limite", "id"))
-    if acuerdos:
+    if sueltos := [a for a in acuerdos if a.punto_id is None]:
         contenido.append(Paragraph("Acuerdos", SUBTITULO))
-        filas = [
-            [
-                Paragraph("Acuerdo", ETIQUETA),
-                Paragraph("Responsable", ETIQUETA),
-                Paragraph("Límite", ETIQUETA),
-                Paragraph("Estado", ETIQUETA),
-            ]
-        ]
-        for ac in acuerdos:
-            limite = ac.fecha_limite.strftime("%d/%m/%Y") if ac.fecha_limite else "-"
-            resp = ac.responsable_nombre or (
-                ac.responsable.get_full_name() or ac.responsable.username
-                if ac.responsable
-                else "-"
-            )
-            filas.append(
-                [
-                    Paragraph(escape(ac.descripcion), TEXTO),
-                    Paragraph(escape(resp), TEXTO),
-                    Paragraph(limite, TEXTO),
-                    Paragraph(escape(ac.get_estado_display()), TEXTO),
-                ]
-            )
-        contenido.append(
-            tabla_de_renglones(filas, [None, 3.8 * cm, 2.5 * cm, 2.6 * cm])
-        )
+        contenido += _tabla_de_acuerdos(sueltos)
 
-    contenido += [
-        Spacer(1, 22),
-        Paragraph("Firmas de conformidad", SUBTITULO),
-    ]
-    asistentes_lineas = [
-        ln.strip() for ln in (minuta.asistentes or "").splitlines() if ln.strip()
-    ]
-    if asistentes_lineas:
-        for nombre in asistentes_lineas:
+    if not convocada:
+        contenido += [Spacer(1, 22), Paragraph("Firmas de conformidad", SUBTITULO)]
+        for quien in presentes or [""]:
             contenido.append(Spacer(1, 14))
             contenido.append(
-                Paragraph(
-                    f"______________________________  {escape(nombre)}",
-                    TEXTO,
-                )
+                Paragraph(f"______________________________  {escape(quien)}", TEXTO)
             )
-    else:
-        contenido.append(Spacer(1, 18))
-        contenido.append(Paragraph("______________________________", TEXTO))
 
-    return hoja_membretada(f"Minuta {minuta.folio}", contenido)
+    return hoja_membretada(f"{nombre} {minuta.folio}", contenido)

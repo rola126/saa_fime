@@ -8,18 +8,22 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import connection, transaction
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 
-from constancias.models import Documento, nuevo_codigo
+from constancias.models import Documento, nuevo_codigo, permisos_de
 
 from . import pdf
 from .models import (
     Acuerdo,
     ArchivoPdfOficio,
+    AsistenteMinuta,
     FirmaPuesto,
     Minuta,
     Oficio,
     OficioFirmante,
+    PuntoMinuta,
     SerieOficio,
 )
 
@@ -410,6 +414,78 @@ def destinatarios_recientes(limite: int = 40) -> list[dict[str, str]]:
     return resultado
 
 
+def minutas_de(usuario) -> QuerySet[Minuta]:
+    """Las que puede ver: las que levantó, donde estuvo o le tocó algo; o todas."""
+    if permisos_de(usuario).maneja_oficios:
+        return Minuta.objects.all()
+    suya = OuterRef("pk")
+    return Minuta.objects.filter(
+        Q(creada_por=usuario)
+        | Exists(
+            AsistenteMinuta.objects.filter(
+                minuta=suya, empleado__expediente__iexact=usuario.get_username()
+            )
+        )
+        | Exists(Acuerdo.objects.filter(minuta=suya, responsable=usuario))
+    )
+
+
+def acuerdos_de(usuario) -> QuerySet[Acuerdo]:
+    """Los de las minutas que puede ver."""
+    if permisos_de(usuario).maneja_oficios:
+        return Acuerdo.objects.all()
+    return Acuerdo.objects.filter(minuta__in=minutas_de(usuario))
+
+
+def minuta_en(pk: int, *estados: str) -> Minuta:
+    """La misma, sin que nadie más la cambie mientras, si está en esos estados."""
+    minuta = Minuta.objects.select_for_update().get(pk=pk)
+    if minuta.estado not in estados:
+        msg = f"La minuta {minuta.folio} está {minuta.get_estado_display().lower()}: "
+        raise ValidationError({"detail": f"{msg}ya no se puede hacer eso."})
+    return minuta
+
+
+def _poner_asistentes(minuta: Minuta, asistentes: list[dict]) -> None:
+    dijeron = dict(minuta.asistentes.values_list("empleado", "va"))
+    minuta.asistentes.all().delete()
+    AsistenteMinuta.objects.bulk_create(
+        AsistenteMinuta(
+            minuta=minuta,
+            empleado=(e := a.get("empleado")),
+            nombre=e.nombre if e else a["nombre"],
+            va=dijeron.get(e.pk) if e else None,
+            fue=a.get("fue", False),
+        )
+        for a in asistentes
+    )
+
+
+def _poner_puntos(minuta: Minuta, puntos: list[dict]) -> None:
+    """Los que ya estaban conservan sus acuerdos."""
+    habia = {p.pk: p for p in minuta.puntos.all()}
+    for orden, datos in enumerate(puntos, start=1):
+        punto = habia.pop(datos.get("id"), None) or PuntoMinuta(minuta=minuta)
+        punto.orden = orden
+        punto.titulo = datos["titulo"]
+        punto.desarrollo = datos.get("desarrollo", "")
+        punto.save()
+    minuta.puntos.filter(pk__in=habia).delete()
+
+
+def _escribir(minuta: Minuta, datos: dict) -> Minuta:
+    datos = dict(datos)
+    asistentes, puntos = datos.pop("asistentes", None), datos.pop("puntos", None)
+    for campo, valor in datos.items():
+        setattr(minuta, campo, valor)
+    minuta.save()
+    if asistentes is not None:
+        _poner_asistentes(minuta, asistentes)
+    if puntos is not None:
+        _poner_puntos(minuta, puntos)
+    return minuta
+
+
 @transaction.atomic
 def crear_minuta(datos: dict, usuario) -> Minuta:
     """Asigna el siguiente folio anual ``MIN-XXXX/YYYY``."""
@@ -420,24 +496,116 @@ def crear_minuta(datos: dict, usuario) -> Minuta:
         cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"MIN-{anio}"])
     ultimo = Minuta.objects.filter(anio=anio).order_by("-consecutivo").first()
     consecutivo = (ultimo.consecutivo if ultimo else 0) + 1
-    folio = f"MIN-{consecutivo:04d}/{anio}"
-    return Minuta.objects.create(
-        **{
-            **datos,
-            "anio": anio,
-            "consecutivo": consecutivo,
-            "folio": folio,
-            "fecha": fecha,
-            "creada_por": usuario,
-        }
+    minuta = Minuta(
+        anio=anio,
+        consecutivo=consecutivo,
+        folio=f"MIN-{consecutivo:04d}/{anio}",
+        creada_por=usuario,
     )
+    return _escribir(minuta, {**datos, "fecha": fecha})
+
+
+@transaction.atomic
+def cambiar_minuta(minuta: Minuta, datos: dict) -> Minuta:
+    """Solo antes de aprobarla. Si cambia el día o la hora, se vuelve a preguntar."""
+    minuta = minuta_en(minuta.pk, Minuta.Estado.CONVOCADA, Minuta.Estado.BORRADOR)
+    antes = minuta.fecha, minuta.hora_inicio, minuta.hora_fin
+    _escribir(minuta, datos)
+    if antes != (minuta.fecha, minuta.hora_inicio, minuta.hora_fin):
+        minuta.asistentes.update(va=None)
+    return minuta
+
+
+@transaction.atomic
+def contestar_minuta(minuta: Minuta, usuario, va: bool) -> None:  # noqa: FBT001
+    """Dice si va; puede cambiar de opinión hasta ese día."""
+    minuta = minuta_en(minuta.pk, Minuta.Estado.CONVOCADA)
+    if minuta.fecha < timezone.localdate():
+        raise ValidationError({"detail": "Esa junta ya pasó."})
+    suyo = {"empleado__expediente__iexact": usuario.get_username()}
+    if not minuta.asistentes.filter(**suyo).update(va=va):
+        raise ValidationError({"detail": "No estás en la lista de esa junta."})
+
+
+@transaction.atomic
+def levantar_minuta(minuta: Minuta) -> None:
+    """Empieza la minuta de una junta convocada; llegan marcados los que iban a ir."""
+    minuta = minuta_en(minuta.pk, Minuta.Estado.CONVOCADA)
+    if minuta.fecha > timezone.localdate():
+        msg = "La minuta se empieza el día de la junta o después."
+        raise ValidationError({"detail": msg})
+    minuta.estado = Minuta.Estado.BORRADOR
+    minuta.save(update_fields=["estado", "actualizada"])
+    minuta.asistentes.filter(va=True).update(fue=True)
+
+
+@transaction.atomic
+def aprobar_minuta(minuta: Minuta, usuario) -> None:
+    """La cierra: después solo se mueve el avance de sus acuerdos."""
+    minuta = minuta_en(minuta.pk, Minuta.Estado.BORRADOR)
+    minuta.estado = Minuta.Estado.APROBADA
+    minuta.aprobada_por = usuario
+    minuta.aprobada_en = timezone.now()
+    minuta.save()
+
+
+@transaction.atomic
+def cancelar_minuta(minuta: Minuta, usuario) -> None:
+    """Queda guardada con su número; lo que dejó pendiente ya no se pide."""
+    minuta = Minuta.objects.select_for_update().get(pk=minuta.pk)
+    minuta.estado = Minuta.Estado.CANCELADA
+    minuta.save(update_fields=["estado", "actualizada"])
+    minuta.acuerdos.filter(estado__in=Acuerdo.ABIERTOS).update(
+        estado=Acuerdo.Estado.CANCELADO, actualizado_por=usuario
+    )
+
+
+def pendientes_de_antes(minuta: Minuta) -> QuerySet[Acuerdo]:
+    """Lo abierto de juntas anteriores del mismo tipo; de una academia, las suyas."""
+    antes = Q(minuta__fecha__lt=minuta.fecha) | Q(
+        minuta__fecha=minuta.fecha, minuta__lt=minuta.pk
+    )
+    suyos = Acuerdo.objects.filter(
+        antes, estado__in=Acuerdo.ABIERTOS, minuta__tipo=minuta.tipo
+    )
+    if minuta.tipo == Minuta.Tipo.ACADEMIA:
+        suyos = suyos.filter(minuta__titulo=minuta.titulo)
+    return suyos.select_related("minuta", "responsable")
+
+
+def proximas_juntas(usuario) -> list[dict]:
+    """Las que le tocan de hoy en adelante, como las reuniones de academia."""
+    suyas = AsistenteMinuta.objects.filter(
+        empleado__expediente__iexact=usuario.get_username(),
+        minuta__fecha__gte=timezone.localdate(),
+        minuta__estado__in=(Minuta.Estado.CONVOCADA, Minuta.Estado.CANCELADA),
+        minuta__hora_inicio__isnull=False,
+        minuta__hora_fin__isnull=False,
+    ).select_related("minuta")
+    return [
+        {
+            "id": a.minuta_id,
+            "academia": a.minuta.titulo,
+            "fecha": a.minuta.fecha,
+            "desde": f"{a.minuta.hora_inicio:%H:%M}",
+            "hasta": f"{a.minuta.hora_fin:%H:%M}",
+            "lugar": a.minuta.lugar,
+            "asunto": "\n".join(p.titulo for p in a.minuta.puntos.all()),
+            "cancelada": a.minuta.estado == Minuta.Estado.CANCELADA,
+            "folio": "",
+            "voy": a.va,
+        }
+        for a in suyas.prefetch_related("minuta__puntos").order_by(
+            "minuta__fecha", "minuta__hora_inicio"
+        )
+    ]
 
 
 def resumen_modulo(usuario) -> dict:
     """Indicadores rápidos para pantallas del módulo e Inicio."""
     hoy = timezone.localdate()
     anio = hoy.year
-    abiertos = Acuerdo.objects.filter(estado__in=Acuerdo.ABIERTOS)
+    abiertos = acuerdos_de(usuario).filter(estado__in=Acuerdo.ABIERTOS)
     mios = abiertos.filter(responsable=usuario)
     return {
         "anio": anio,
@@ -449,8 +617,8 @@ def resumen_modulo(usuario) -> dict:
             estado__in=(Oficio.Estado.EMITIDO, Oficio.Estado.ENVIADO),
             fecha_limite__isnull=False,
         ).count(),
-        "minutas_anio": Minuta.objects.filter(anio=anio)
-        .exclude(estado=Minuta.Estado.CANCELADA)
+        "minutas_anio": minutas_de(usuario)
+        .filter(anio=anio, estado__in=(Minuta.Estado.BORRADOR, Minuta.Estado.APROBADA))
         .count(),
         "acuerdos_pendientes": abiertos.count(),
         "acuerdos_vencidos": abiertos.filter(fecha_limite__lt=hoy).count(),

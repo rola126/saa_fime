@@ -19,7 +19,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Atención**: dudas, quejas y sugerencias con folio `AT-XXXX` y seguimiento (acoso y violencia se canalizan a la UAdeC).
 - **Tablero**: indicadores ejecutivos consolidados con comparativo vs. periodo previo e informe en PDF.
 - **Extracurriculares**: actividades en las 6 áreas oficiales (tope 40 h c/u), acumulación combinada AE1–AE6 (aviso sin bloqueo al cubrir área), hasta 2 liberaciones por semestre, constancias PDF, avance/rezago en Excel y portal del alumno.
-- **Oficios y minutas**: redactor tipo Word con hoja membretada oficial, borradores sin folio, machotes reutilizables, múltiples firmantes / Vo. Bo. / comisiones, firma digital PNG opcional, código QR verificable, PDF oficial, Word (`.docx`), acuses PDF, minutas con firmas y seguimiento de acuerdos.
+- **Oficios y minutas**: redactor tipo Word con hoja membretada oficial, borradores sin folio, machotes reutilizables, múltiples firmantes / Vo. Bo. / comisiones, firma digital PNG opcional, código QR verificable, PDF oficial, Word (`.docx`), acuses PDF, juntas que se convocan y se contestan, minutas por punto y seguimiento de acuerdos.
 - **Reservas de espacios y recursos**: apartado de salones/auditorio y préstamo de equipo evitando empalmes con clases del horario, con entrega, devolución, comprobante PDF y Excel.
 - **Evidencias de PTC**: lo que cada profesor de tiempo completo junta para Perfil Deseable (PRODEP), SNII y estímulo docente, qué le falta y su carpeta en ZIP.
 - **Contabilidad de la FIME**: rubros y centros de costo, clasificación de ingresos/compras, gastos directos y comisiones bancarias (sin efectivo, con conciliación de salidas), cierres mensuales, PDF y Excel.
@@ -1090,6 +1090,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `/api/tablero/`: `resumen/`, `informe.pdf` | Resumen para la dirección |
 | `/api/extracurriculares/`: `areas/`, `actividades/`, `liberar/`, `liberaciones/`, `avance/`, `rezago/`, `portal/` | Extracurriculares; `portal/`, con la sesión del alumno |
 | `/api/oficios/`: `series/`, `oficios/`, `minutas/`, `acuerdos/` | Oficios, minutas y acuerdos, con sus PDF |
+| `/api/oficios/minutas/`: `proximas/`, `{id}/contestar/`, `{id}/levantar/`, `{id}/aprobar/`, `{id}/cancelar/` | Mis juntas, decir si `va`, empezar la minuta de una convocada, cerrarla o cancelarla |
 | `/api/reservas/`: `recursos/`, `reservas/`, `disponibilidad/` | Espacios y recursos que se apartan |
 | `/api/evidencias/`: `mio/`, `todos/`, `ptc/`, `carpeta/{convocatoria}/` | Evidencias de PTC: lo propio, cómo van todos y la carpeta en ZIP |
 | `/api/contabilidad/`: `rubros/`, `centros/`, `clasificacion/`, `gastos/`, `cierres/`, `estado/` | Contabilidad, con su estado en PDF y Excel |

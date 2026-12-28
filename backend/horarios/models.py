@@ -402,7 +402,10 @@ class Reunion(models.Model):
     asunto = models.TextField(max_length=2000)
     cancelada = models.BooleanField(default=False)
     minuta = models.OneToOneField(
-        "oficios.Minuta", on_delete=models.SET_NULL, null=True, related_name="+"
+        "oficios.Minuta",
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="reunion",
     )
 
     class Meta:

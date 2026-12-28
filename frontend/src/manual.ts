@@ -740,11 +740,20 @@ export const GUIAS: Record<string, Guia> = {
     ],
   },
   '/minutas': {
-    para: 'Qué se trató y qué se acordó en cada junta (Dirección, Academia, Consejo o Administrativa), con su hoja para firmar.',
+    para: 'Convocar a una junta y dejar escrito qué se trató y qué se acordó, con su hoja para firmar.',
     pasos: [
-      '«Nueva minuta» registra fecha, lugar, asistentes, orden del día y resumen de puntos tratados.',
-      'Dentro de la minuta agrega los acuerdos con responsable y fecha límite, apruébala cuando esté lista y descarga su PDF.',
-      'Si la junta no se hizo o la minuta está mal, usa «Cancelar minuta»: queda guardada con su número.',
+      '«Convocar junta» pone día, hora, lugar, orden del día y a quién se convoca. Cada quien contesta aquí, en Inicio o en Calendario si va, y «Avisar por WhatsApp» lleva el mensaje ya escrito.',
+      'El día de la junta toca «Empezar la minuta»: llegan marcados los que dijeron que sí. Si no se convocó, usa «Nueva minuta».',
+      'En «Escribir o corregir» marca quién fue y anota qué se dijo de cada punto. Después agrega los acuerdos en su punto, con responsable y fecha límite.',
+      'Arriba salen los pendientes de juntas anteriores del mismo tipo: ahí mismo se marca «Ya se cumplió».',
+      '«Aprobar» la cierra y se descarga su PDF para firmar. Ya aprobada solo se mueve el avance de sus acuerdos.',
+      'Si la junta no se hizo o la minuta está mal, cancélala: queda guardada con su número y sus acuerdos abiertos ya no se piden.',
+    ],
+    saber: [
+      'Cada quien ve solo las juntas a las que lo convocaron, donde estuvo o donde tiene un acuerdo. Quien gestiona Oficios y minutas las ve todas.',
+      'Para verlas y contestar aquí, la persona necesita su cuenta, con su número de expediente como usuario, y permiso de entrar a Oficios y minutas. A los invitados de fuera se les agrega solo con su nombre.',
+      'Si cambias el día o la hora de una junta convocada, todos vuelven a contestar.',
+      'La minuta de una academia nace al pasar lista en Academias: su gente, su día y su lugar se cambian allá.',
     ],
   },
   '/acuerdos': {
@@ -1148,7 +1157,7 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
   },
   {
     quien: 'Secretaría de Dirección (Oficios y minutas)',
-    hace: 'Redacta oficios libres tipo Word (borradores sin folio, machotes, múltiples firmantes/Vo. Bo./comisiones, firma digital PNG opcional, código QR verificable, PDF oficial y Word .docx), archiva acuses, levanta minutas y da seguimiento a los acuerdos.',
+    hace: 'Redacta oficios libres tipo Word (borradores sin folio, machotes, múltiples firmantes/Vo. Bo./comisiones, firma digital PNG opcional, código QR verificable, PDF oficial y Word .docx), archiva acuses, convoca juntas, levanta sus minutas y da seguimiento a los acuerdos.',
     permisos:
       'Oficios y minutas: entrar (consultar y avanzar acuerdos propios) y gestionar (emitir y administrar).',
   },

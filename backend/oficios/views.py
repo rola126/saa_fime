@@ -2,6 +2,7 @@
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -15,16 +16,18 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from constancias.gestion import busca_nombre
-from constancias.models import Puesto, permisos_de
+from constancias.models import Empleado, Puesto, permisos_de
 
 from . import docx_export, excel, pdf, services
 from .models import (
     Acuerdo,
+    AsistenteMinuta,
     FirmaPuesto,
     Minuta,
     Oficio,
     OficioFirmante,
     PlantillaOficio,
+    PuntoMinuta,
     SerieOficio,
 )
 from .serializers import (
@@ -32,6 +35,7 @@ from .serializers import (
     AcusePdfSerializer,
     AvanceAcuerdoSerializer,
     CancelarOficioSerializer,
+    ContestarMinutaSerializer,
     FirmaPuestoArchivoSerializer,
     MinutaDetalleSerializer,
     MinutaSerializer,
@@ -455,21 +459,25 @@ class MinutaViewSet(
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_permissions(self):
-        """Lectura y PDF van con entrar; gestionar requiere ``maneja_oficios``."""
-        if self.action in ("list", "retrieve", "pdf"):
+        """Leer y contestar va con entrar; gestionar requiere ``maneja_oficios``."""
+        if self.action in ("list", "retrieve", "pdf", "contestar", "proximas"):
             return [IsAuthenticated()]
         return [ManejaOficios()]
 
     def get_serializer_class(self):
-        """Detalle incluye lista de acuerdos."""
-        if self.action == "retrieve":
-            return MinutaDetalleSerializer
-        return MinutaSerializer
+        """En la lista no va lo que se escribió, para que cargue rápido."""
+        return MinutaSerializer if self.action == "list" else MinutaDetalleSerializer
+
+    def get_serializer_context(self):
+        """Lo pendiente de otras juntas solo sale a quien las ve todas."""
+        gestiona = permisos_de(self.request.user).maneja_oficios
+        return {**super().get_serializer_context(), "gestiona": gestiona}
 
     def get_queryset(self):
-        """Anota conteo de acuerdos y aplica filtros."""
+        """Las que puede ver, con conteo de acuerdos y filtros."""
         qs = (
-            Minuta.objects.select_related("creada_por", "aprobada_por")
+            services.minutas_de(self.request.user)
+            .select_related("creada_por", "aprobada_por")
             .annotate(
                 acuerdos_total=Count("acuerdos"),
                 acuerdos_pendientes=Count(
@@ -478,10 +486,10 @@ class MinutaViewSet(
             )
             .order_by("-fecha", "-anio", "-consecutivo", "-id")
         )
-        if self.action == "retrieve":
-            qs = qs.prefetch_related("acuerdos__responsable", "acuerdos__minuta")
         if self.action != "list":
-            return qs
+            return qs.select_related("reunion").prefetch_related(
+                "asistentes", "puntos", "acuerdos__responsable", "acuerdos__minuta"
+            )
         params = self.request.query_params
         if tipo := params.get("tipo", "").strip():
             qs = qs.filter(tipo=tipo)
@@ -490,20 +498,45 @@ class MinutaViewSet(
         if (anio := params.get("anio", "").strip()) and anio.isdigit():
             qs = qs.filter(anio=anio)
         if q := params.get("q", "").strip()[:80]:
+            suya = OuterRef("pk")
             qs = qs.filter(
                 Q(folio__icontains=q)
                 | busca_nombre("titulo", q)
                 | busca_nombre("lugar", q)
+                | Exists(
+                    AsistenteMinuta.objects.filter(
+                        busca_nombre("nombre", q), minuta=suya
+                    )
+                )
+                | Exists(
+                    PuntoMinuta.objects.filter(busca_nombre("titulo", q), minuta=suya)
+                )
             )
         return qs
 
+    def _completa(self, pk, estado=status.HTTP_200_OK) -> Response:
+        minuta = self.get_queryset().get(pk=pk)
+        return Response(self.get_serializer(minuta).data, status=estado)
+
     def create(self, request, *args, **kwargs):
-        """Crea la minuta con folio anual automático ``MIN-XXXX/YYYY``."""
-        entrada = MinutaSerializer(data=request.data)
+        """Crea la minuta con folio anual, o convoca la junta (``convocar``)."""
+        entrada = self.get_serializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         minuta = services.crear_minuta(entrada.validated_data, request.user)
-        cargada = self.get_queryset().get(pk=minuta.pk)
-        return Response(MinutaSerializer(cargada).data, status=status.HTTP_201_CREATED)
+        return self._completa(minuta.pk, status.HTTP_201_CREATED)
+
+    def partial_update(self, request, *args, **kwargs):
+        """La corrige mientras no esté aprobada."""
+        minuta = self.get_object()
+        entrada = self.get_serializer(minuta, data=request.data, partial=True)
+        entrada.is_valid(raise_exception=True)
+        services.cambiar_minuta(minuta, entrada.validated_data)
+        return self._completa(minuta.pk)
+
+    @action(detail=False, methods=["get"])
+    def proximas(self, request):
+        """Las juntas a las que está convocado quien pregunta."""
+        return Response(services.proximas_juntas(request.user))
 
     @action(detail=True, methods=["get"])
     def pdf(self, request, pk=None):
@@ -516,31 +549,31 @@ class MinutaViewSet(
         return resp
 
     @action(detail=True, methods=["post"])
+    def contestar(self, request, pk=None):
+        """Dice si va a la junta."""
+        entrada = ContestarMinutaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        va = entrada.validated_data["va"]
+        services.contestar_minuta(self.get_object(), request.user, va)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post"])
+    def levantar(self, request, pk=None):
+        """Empieza la minuta de una junta que se convocó."""
+        services.levantar_minuta(self.get_object())
+        return self._completa(pk)
+
+    @action(detail=True, methods=["post"])
     def aprobar(self, request, pk=None):
         """Marca la minuta como aprobada."""
-        minuta = self.get_object()
-        if minuta.estado == Minuta.Estado.CANCELADA:
-            return Response(
-                {"detail": "No se puede aprobar una minuta cancelada."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        minuta.estado = Minuta.Estado.APROBADA
-        minuta.aprobada_por = request.user
-        minuta.aprobada_en = timezone.now()
-        minuta.save(update_fields=["estado", "aprobada_por", "aprobada_en"])
-        return Response(
-            MinutaDetalleSerializer(self.get_queryset().get(pk=minuta.pk)).data
-        )
+        services.aprobar_minuta(self.get_object(), request.user)
+        return self._completa(pk)
 
     @action(detail=True, methods=["post"])
     def cancelar(self, request, pk=None):
         """Cancela una minuta."""
-        minuta = self.get_object()
-        minuta.estado = Minuta.Estado.CANCELADA
-        minuta.save(update_fields=["estado"])
-        return Response(
-            MinutaDetalleSerializer(self.get_queryset().get(pk=minuta.pk)).data
-        )
+        services.cancelar_minuta(self.get_object(), request.user)
+        return self._completa(pk)
 
 
 class AcuerdoViewSet(viewsets.ModelViewSet):
@@ -557,7 +590,9 @@ class AcuerdoViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         """Filtra por estado, minuta, propios o búsqueda."""
-        qs = Acuerdo.objects.select_related("minuta", "responsable").all()
+        qs = services.acuerdos_de(self.request.user).select_related(
+            "minuta", "responsable"
+        )
         if self.action not in ("list", "excel"):
             return qs
         params = self.request.query_params
@@ -582,13 +617,31 @@ class AcuerdoViewSet(viewsets.ModelViewSet):
             )
         return qs
 
+    @transaction.atomic
+    def perform_create(self, serializer):
+        """Solo mientras se escribe la minuta."""
+        minuta = serializer.validated_data["minuta"]
+        services.minuta_en(minuta.pk, Minuta.Estado.BORRADOR)
+        serializer.save()
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        """Aprobada la minuta, ya no se quita."""
+        services.minuta_en(instance.minuta_id, Minuta.Estado.BORRADOR)
+        instance.delete()
+
+    @transaction.atomic
     def partial_update(self, request, *args, **kwargs):
-        """Gestores editan todo; el responsable asignado solo cambia estado y avance."""
+        """Gestión edita todo hasta aprobarla; después, y el responsable, el avance."""
         acuerdo = self.get_object()
+        minuta = services.minuta_en(
+            acuerdo.minuta_id, Minuta.Estado.BORRADOR, Minuta.Estado.APROBADA
+        )
         maneja = permisos_de(request.user).maneja_oficios
         if not maneja and acuerdo.responsable_id != request.user.id:
             raise PermissionDenied("Solo el responsable o gestión actualiza esto.")
-        cls = AcuerdoSerializer if maneja else AvanceAcuerdoSerializer
+        todo = maneja and minuta.estado == Minuta.Estado.BORRADOR
+        cls = AcuerdoSerializer if todo else AvanceAcuerdoSerializer
         entrada = cls(acuerdo, data=request.data, partial=True)
         entrada.is_valid(raise_exception=True)
         estado_nuevo = entrada.validated_data.get("estado", acuerdo.estado)
@@ -642,6 +695,9 @@ class OpcionesOficiosView(APIView):
                     ),
                     many=True,
                 ).data,
+                "empleados": list(Empleado.objects.values("id", "nombre"))
+                if permisos_de(request.user).maneja_oficios
+                else [],
                 "destinatarios_recientes": services.destinatarios_recientes(),
                 "config_hoja": {
                     "institucion": settings.INSTITUCION,

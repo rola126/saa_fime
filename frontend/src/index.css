@@ -3545,3 +3545,43 @@ label.casilla-linea {
   border: 2px solid var(--borde);
   border-radius: var(--radio);
 }
+
+/* Una junta: su gente y sus puntos */
+.persona-de-junta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--borde);
+  padding: 0.3rem 0;
+}
+
+.persona-de-junta > :first-child {
+  flex: 1;
+}
+
+.gente-de-junta {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.punto-de-junta {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  border-left: 2px solid var(--oro);
+  padding: 0.2rem 0 0.4rem 0.8rem;
+  margin-bottom: 1rem;
+}
+
+.punto-de-junta > * {
+  max-width: 100%;
+  margin: 0;
+}
+
+.punto-de-junta > .campo,
+.punto-de-junta > form,
+.punto-de-junta > ul {
+  width: 100%;
+}

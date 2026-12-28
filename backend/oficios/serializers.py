@@ -3,17 +3,20 @@
 import re
 
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework import serializers
 
 from constancias.models import Puesto
 
-from . import firmas
+from . import firmas, services
 from .models import (
     Acuerdo,
+    AsistenteMinuta,
     Minuta,
     Oficio,
     OficioFirmante,
     PlantillaOficio,
+    PuntoMinuta,
     SerieOficio,
 )
 
@@ -423,6 +426,7 @@ class AcuerdoSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "minuta",
+            "punto",
             "minuta_folio",
             "minuta_titulo",
             "descripcion",
@@ -448,7 +452,12 @@ class AcuerdoSerializer(serializers.ModelSerializer):
         return ""
 
     def validate(self, attrs):
-        """Rellena ``responsable_nombre`` cuando se asigna un usuario."""
+        """Rellena ``responsable_nombre``; no se cambia de minuta y el punto es suyo."""
+        minuta = self.instance.minuta if self.instance else attrs["minuta"]
+        if attrs.get("minuta", minuta) != minuta:
+            raise serializers.ValidationError({"minuta": "No se cambia de minuta."})
+        if (punto := attrs.get("punto")) and punto.minuta_id != minuta.pk:
+            raise serializers.ValidationError({"punto": "Ese punto es de otra junta."})
         resp = attrs.get("responsable", getattr(self.instance, "responsable", None))
         nombre = attrs.get(
             "responsable_nombre",
@@ -468,7 +477,7 @@ class AvanceAcuerdoSerializer(serializers.ModelSerializer):
 
 
 class MinutaSerializer(serializers.ModelSerializer):
-    """Listado y creación/edición de minutas."""
+    """Una minuta en la lista, sin lo que se escribió."""
 
     acuerdos_total = serializers.IntegerField(read_only=True, default=0)
     acuerdos_pendientes = serializers.IntegerField(read_only=True, default=0)
@@ -489,9 +498,6 @@ class MinutaSerializer(serializers.ModelSerializer):
             "hora_fin",
             "lugar",
             "convoco",
-            "asistentes",
-            "orden_del_dia",
-            "resumen",
             "estado",
             "acuerdos_total",
             "acuerdos_pendientes",
@@ -530,13 +536,114 @@ class MinutaSerializer(serializers.ModelSerializer):
         return attrs
 
 
-class MinutaDetalleSerializer(MinutaSerializer):
-    """Minuta completa con sus acuerdos."""
+class AsistenteMinutaSerializer(serializers.ModelSerializer):
+    """Uno de la lista de empleados, o un invitado con su nombre."""
 
+    nombre = serializers.CharField(max_length=200, required=False)
+
+    class Meta:
+        model = AsistenteMinuta
+        fields = ["empleado", "nombre", "va", "fue"]
+        read_only_fields = ["va"]
+
+    def validate(self, attrs):
+        """Sin empleado hace falta el nombre."""
+        if not (attrs.get("empleado") or attrs.get("nombre")):
+            msg = "Elige a la persona o escribe su nombre."
+            raise serializers.ValidationError(msg)
+        return attrs
+
+
+class PuntoMinutaSerializer(serializers.ModelSerializer):
+    """Un punto; con ``id``, el que ya estaba."""
+
+    id = serializers.IntegerField(required=False)
+    titulo = serializers.CharField(max_length=2000)
+
+    class Meta:
+        model = PuntoMinuta
+        fields = ["id", "titulo", "desarrollo"]
+
+
+class ContestarMinutaSerializer(serializers.Serializer):
+    """Si va a la junta."""
+
+    va = serializers.BooleanField()
+
+
+class MinutaDetalleSerializer(MinutaSerializer):
+    """Minuta completa: su gente, sus puntos, sus acuerdos y lo que venía de antes."""
+
+    # De una academia, la lista y la hora se cambian en Academias, de donde salen.
+    DE_ACADEMIA = {"puntos", "resumen"}
+
+    asistentes = AsistenteMinutaSerializer(many=True, required=False)
+    puntos = PuntoMinutaSerializer(many=True, required=False)
     acuerdos = AcuerdoSerializer(many=True, read_only=True)
+    pendientes = serializers.SerializerMethodField()
+    de_academia = serializers.SerializerMethodField()
+    convocar = serializers.BooleanField(write_only=True, default=False)
 
     class Meta(MinutaSerializer.Meta):
-        fields = [*MinutaSerializer.Meta.fields, "acuerdos"]
+        fields = [
+            *MinutaSerializer.Meta.fields,
+            "resumen",
+            "asistentes",
+            "puntos",
+            "acuerdos",
+            "pendientes",
+            "de_academia",
+            "convocar",
+        ]
+
+    def get_pendientes(self, obj) -> list:
+        """Mientras se prepara o se escribe; solo a quien gestiona."""
+        abierta = obj.estado in (Minuta.Estado.CONVOCADA, Minuta.Estado.BORRADOR)
+        if not (abierta and self.context.get("gestiona")):
+            return []
+        return AcuerdoSerializer(services.pendientes_de_antes(obj), many=True).data
+
+    def get_de_academia(self, obj) -> bool:
+        """Nació al pasar lista en una academia."""
+        return hasattr(obj, "reunion")
+
+    def validate_asistentes(self, asistentes):
+        """Nadie sale dos veces."""
+        suyos = [a["empleado"] for a in asistentes if a.get("empleado")]
+        if len(suyos) != len(set(suyos)):
+            raise serializers.ValidationError("Alguien está dos veces en la lista.")
+        return asistentes
+
+    def validate(self, attrs):
+        """Para convocar hace falta saber cuándo, dónde y a quién."""
+        attrs = super().validate(attrs)
+        convocar = attrs.pop("convocar", False)
+        m = self.instance
+        if m and hasattr(m, "reunion") and set(attrs) - self.DE_ACADEMIA:
+            msg = "Es de una academia: la lista, el día y la hora se cambian ahí."
+            raise serializers.ValidationError(msg)
+        fecha = attrs.get("fecha")
+        if m and fecha and fecha.year != m.anio:
+            msg = f"Su folio es de {m.anio}: cancélala y haz otra."
+            raise serializers.ValidationError({"fecha": msg})
+        if m:
+            convocar = m.estado == Minuta.Estado.CONVOCADA
+        if not convocar:
+            return attrs
+        for campo in ("hora_inicio", "hora_fin", "lugar"):
+            if not attrs.get(campo, getattr(m, campo, None)):
+                msg = "Hace falta para convocar."
+                raise serializers.ValidationError({campo: msg})
+        if not attrs.get("asistentes", m and m.asistentes.exists()):
+            msg = "Elige a quién se convoca."
+            raise serializers.ValidationError({"asistentes": msg})
+        cambia = fecha and fecha != (m and m.fecha)
+        if (not m or cambia) and (fecha or timezone.localdate()) < timezone.localdate():
+            msg = "Ese día ya pasó."
+            raise serializers.ValidationError({"fecha": msg})
+        if not m:
+            attrs["estado"] = Minuta.Estado.CONVOCADA
+        return attrs
 
 
 class PuestoOpcionSerializer(serializers.ModelSerializer):

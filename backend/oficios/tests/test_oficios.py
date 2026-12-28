@@ -612,8 +612,8 @@ class OficiosTest(TestCase):
                 "tipo": "direccion",
                 "fecha": str(hoy),
                 "lugar": "Sala de juntas",
-                "asistentes": "Director\nSecretario Académico",
-                "orden_del_dia": "1. Avances\n2. Pendientes",
+                "asistentes": [{"nombre": "Director", "fue": True}],
+                "puntos": [{"titulo": "Avances"}, {"titulo": "Pendientes"}],
                 "resumen": "Se acordó actualizar los talleres.",
             },
             format="json",
@@ -644,7 +644,7 @@ class OficiosTest(TestCase):
                 format="json",
             )
             .status_code,
-            403,
+            404,
         )
 
         upd = self._cli(self.lector).patch(

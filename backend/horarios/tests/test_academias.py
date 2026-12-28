@@ -14,6 +14,7 @@ from evidencias.convocatorias import de_cada_quien
 from horarios import academias
 from horarios.models import Academia, Asistente, Clase, Hora, Reunion
 from oficios.models import Minuta
+from oficios.serializers import MinutaDetalleSerializer
 
 from .test_horarios import DOCENTES, PERIODO, _Base
 
@@ -209,13 +210,22 @@ class AcademiasTest(_Base):
         self.hacer("contestar", self.beto, va=True)
         self.assertEqual(self.lista(self.ana).status_code, 204)
         minuta = Minuta.objects.get()
+
+        def fueron():
+            return [a.nombre for a in minuta.asistentes.filter(fue=True)]
+
         self.assertEqual(
-            (minuta.folio, minuta.tipo, minuta.asistentes, minuta.convoco),
-            ("MIN-0001/2027", "academia", "ANA PRUEBA", "ANA PRUEBA"),
+            (minuta.folio, minuta.tipo, fueron(), minuta.convoco),
+            ("MIN-0001/2027", "academia", ["ANA PRUEBA"], "ANA PRUEBA"),
         )
         self.assertEqual(self.lista(self.beto, self.ana).status_code, 204)
-        minuta.refresh_from_db()
-        self.assertEqual(minuta.asistentes, "ANA PRUEBA\nBETO PRUEBA")
+        self.assertEqual(fueron(), ["ANA PRUEBA", "BETO PRUEBA"])
+        self.assertTrue(minuta.puntos.exists())
+        # En Oficios se le escribe, pero su lista y su hora son de la academia.
+        en_oficios = MinutaDetalleSerializer(minuta, {"asistentes": []}, partial=True)
+        self.assertFalse(en_oficios.is_valid())
+        en_oficios = MinutaDetalleSerializer(minuta, {"resumen": "X"}, partial=True)
+        self.assertTrue(en_oficios.is_valid(), en_oficios.errors)
         # Quien entra después no aparece en la que ya pasó.
         self.academia.miembros.add(self.caro)
         vista = self.ver()

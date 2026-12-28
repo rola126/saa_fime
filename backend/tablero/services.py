@@ -245,7 +245,7 @@ def _oficios(desde: date, hasta: date):
         .exclude(estado__in=(Oficio.Estado.BORRADOR, Oficio.Estado.CANCELADO))
         .count(),
         "minutas_periodo": Minuta.objects.filter(fecha__range=(desde, hasta))
-        .exclude(estado=Minuta.Estado.CANCELADA)
+        .exclude(estado__in=(Minuta.Estado.CANCELADA, Minuta.Estado.CONVOCADA))
         .count(),
         "acuerdos_abiertos": abiertos.count(),
         "acuerdos_vencidos": abiertos.filter(fecha_limite__lt=hoy).count(),

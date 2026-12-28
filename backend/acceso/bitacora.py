@@ -255,6 +255,8 @@ ACCIONES = {
     ("oficio-firma", "DELETE"): "Quitó la firma digital de un puesto",
     ("minuta-list", "POST"): "Creó una minuta de junta",
     ("minuta-detail", "PATCH"): "Cambió una minuta de junta",
+    ("minuta-contestar", "POST"): "Contestó si va a una junta",
+    ("minuta-levantar", "POST"): "Empezó la minuta de una junta",
     ("minuta-aprobar", "POST"): "Aprobó una minuta de junta",
     ("minuta-cancelar", "POST"): "Canceló una minuta de junta",
     ("minuta-pdf", "GET"): "Descargó el PDF de una minuta",

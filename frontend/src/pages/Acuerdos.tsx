@@ -1,29 +1,19 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { primerMensaje } from '../api/errores'
 import { guardarArchivo } from '../api/reportes'
 import type { Acuerdo, EstadoAcuerdo, Pagina } from '../api/types'
+import { useDatos } from '../api/useDatos'
+import { useEspera } from '../api/useEspera'
 import { useAuth } from '../auth/AuthContext'
 import { Campo } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
 import Paginacion from '../components/Paginacion'
+import { comoVa } from '../components/oficios/minutas'
 import { manejaOficios } from '../modulos'
 import { soloDia } from '../utils/fecha'
-
-const ETIQUETA_ESTADO: Record<EstadoAcuerdo, string> = {
-  pendiente: 'Pendiente',
-  en_proceso: 'En proceso',
-  cumplido: 'Cumplido',
-  cancelado: 'Cancelado',
-}
-
-const CLASE_ESTADO: Record<EstadoAcuerdo, string> = {
-  pendiente: 'etiqueta pendiente',
-  en_proceso: 'etiqueta pendiente',
-  cumplido: 'etiqueta pagado',
-  cancelado: 'etiqueta cancelado',
-}
 
 const FILTROS: [string, string][] = [
   ['abiertos', 'Abiertos'],
@@ -39,32 +29,24 @@ export default function Acuerdos() {
   const [filtro, setFiltro] = useState('abiertos')
   const [q, setQ] = useState('')
   const [pagina, setPagina] = useState(1)
-  const [lista, setLista] = useState<Pagina<Acuerdo> | null>(null)
   const [actual, setActual] = useState<Acuerdo | null>(null)
   const [estadoEdit, setEstadoEdit] = useState<EstadoAcuerdo>('pendiente')
   const [notaEdit, setNotaEdit] = useState('')
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
 
-  const cargar = useCallback(async () => {
-    const qs = new URLSearchParams({ page: String(pagina) })
-    if (filtro === 'mios') {
-      qs.set('estado', 'abiertos')
-      qs.set('mios', '1')
-    } else {
-      qs.set('estado', filtro)
-    }
-    if (q.trim()) qs.set('q', q.trim())
-    try {
-      setLista(await api.get<Pagina<Acuerdo>>(`/oficios/acuerdos/?${qs}`))
-    } catch (e) {
-      setError(primerMensaje(e))
-    }
-  }, [filtro, q, pagina])
-
-  useEffect(() => {
-    void cargar()
-  }, [cargar])
+  const buscado = useEspera(q.trim())
+  const qs = new URLSearchParams({ estado: filtro === 'mios' ? 'abiertos' : filtro })
+  if (filtro === 'mios') qs.set('mios', '1')
+  if (buscado) qs.set('q', buscado)
+  const {
+    datos: lista,
+    error: errorDeLista,
+    recargar,
+  } = useDatos<Pagina<Acuerdo>>(
+    `/oficios/acuerdos/?${qs}&page=${pagina}`,
+    'No se pudieron cargar los acuerdos.',
+  )
 
   function abrir(ac: Acuerdo) {
     setActual(ac)
@@ -85,18 +67,13 @@ export default function Acuerdos() {
       })
       setAviso('Acuerdo actualizado.')
       setActual(null)
-      await cargar()
+      recargar()
     } catch (err) {
       setError(primerMensaje(err))
     }
   }
 
   async function descargarExcel() {
-    const qs = new URLSearchParams({
-      estado: filtro === 'mios' ? 'abiertos' : filtro,
-    })
-    if (filtro === 'mios') qs.set('mios', '1')
-    if (q.trim()) qs.set('q', q.trim())
     try {
       guardarArchivo(await api.blob(`/oficios/acuerdos/excel/?${qs}`), 'acuerdos.xlsx')
     } catch (err) {
@@ -120,9 +97,9 @@ export default function Acuerdos() {
         de sus acuerdos.
       </p>
 
-      {error && (
+      {(error || errorDeLista) && (
         <p className="error" role="alert">
-          {error}
+          {error || errorDeLista}
         </p>
       )}
       {aviso && (
@@ -184,13 +161,13 @@ export default function Acuerdos() {
                       {ac.descripcion}
                     </button>
                   </td>
-                  <td data-label="Minuta">{ac.minuta_folio}</td>
+                  <td data-label="Minuta">
+                    <Link to={`/minutas?minuta=${ac.minuta}`}>{ac.minuta_folio}</Link>
+                  </td>
                   <td data-label="Responsable">{ac.responsable_etiqueta || '—'}</td>
                   <td data-label="Límite">{ac.fecha_limite ? soloDia(ac.fecha_limite) : '—'}</td>
                   <td data-label="Estado">
-                    <span className={ac.vencido ? 'etiqueta cancelado' : CLASE_ESTADO[ac.estado]}>
-                      {ac.vencido ? 'Vencido' : ETIQUETA_ESTADO[ac.estado]}
-                    </span>
+                    <span className={comoVa(ac).clase}>{comoVa(ac).texto}</span>
                   </td>
                 </tr>
               ))}

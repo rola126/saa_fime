@@ -266,8 +266,9 @@ class Minuta(models.Model):
         OTRA = "otra", "Otra"
 
     class Estado(models.TextChoices):
-        """Estado de la minuta."""
+        """Estado de la minuta: antes de la junta, convocada; después, en borrador."""
 
+        CONVOCADA = "convocada", "Convocada"
         BORRADOR = "borrador", "Borrador"
         APROBADA = "aprobada", "Aprobada"
         CANCELADA = "cancelada", "Cancelada"
@@ -282,8 +283,6 @@ class Minuta(models.Model):
     hora_fin = models.TimeField(null=True, blank=True)
     lugar = models.CharField(max_length=200, blank=True)
     convoco = models.CharField(max_length=180, blank=True)
-    asistentes = models.TextField(blank=True)
-    orden_del_dia = models.TextField(blank=True)
     resumen = models.TextField(blank=True)
     estado = models.CharField(
         max_length=12, choices=Estado.choices, default=Estado.BORRADOR, db_index=True
@@ -320,6 +319,50 @@ class Minuta(models.Model):
         return f"{self.folio} - {self.titulo}"
 
 
+class AsistenteMinuta(models.Model):
+    """A quién se convocó, si dijo que va y si fue; de la lista o un invitado."""
+
+    minuta = models.ForeignKey(
+        Minuta, on_delete=models.CASCADE, related_name="asistentes"
+    )
+    empleado = models.ForeignKey(
+        "constancias.Empleado",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    nombre = models.CharField(max_length=200)
+    va = models.BooleanField(null=True)  # vacío: no ha contestado
+    fue = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["pk"]  # como los escribieron: suele ir primero quien preside
+        constraints = [
+            models.UniqueConstraint(
+                fields=["minuta", "empleado"], name="una_vez_por_minuta"
+            )
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
+class PuntoMinuta(models.Model):
+    """Un punto del orden del día y lo que se dijo de él."""
+
+    minuta = models.ForeignKey(Minuta, on_delete=models.CASCADE, related_name="puntos")
+    orden = models.PositiveSmallIntegerField()
+    titulo = models.TextField()
+    desarrollo = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["orden", "pk"]
+
+    def __str__(self):
+        return self.titulo
+
+
 class Acuerdo(models.Model):
     """Acuerdo o compromiso derivado de una minuta de junta."""
 
@@ -335,6 +378,13 @@ class Acuerdo(models.Model):
 
     minuta = models.ForeignKey(
         Minuta, on_delete=models.CASCADE, related_name="acuerdos"
+    )
+    punto = models.ForeignKey(
+        PuntoMinuta,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="acuerdos",
     )
     descripcion = models.TextField()
     responsable = models.ForeignKey(
