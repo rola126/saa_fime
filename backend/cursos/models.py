@@ -13,6 +13,8 @@ from django.utils import timezone
 from constancias.models import formatear_codigo, nuevo_codigo
 
 MAX_PDF = 5 * 1024 * 1024  # 5 MB (debajo del límite de 8 MB de Caddy)
+MAX_MATERIAL = 5 * 1024 * 1024  # 5 MB por archivo de apoyo
+MAX_MATERIALES_POR_LECCION = 15
 
 
 def _nuevo_sello() -> str:
@@ -277,6 +279,50 @@ class Leccion(models.Model):
     def con_pdf(self) -> bool:
         """Indica si la lección tiene un archivo PDF adjunto."""
         return bool(self.archivo_nombre)
+
+
+class MaterialLeccionQuerySet(models.QuerySet):
+    """Consultas de materiales evitando cargar bytes binarios en listados."""
+
+    def sin_contenido(self):
+        """Omite el contenido binario del archivo."""
+        return self.defer("contenido")
+
+
+class MaterialLeccion(models.Model):
+    """Archivo de apoyo (PDF, imagen, PPTX, DOCX, XLSX, ZIP, TXT/CSV) de una lección."""
+
+    class TipoMaterial(models.TextChoices):
+        """Categoría visual del archivo para el aula."""
+
+        PDF = "pdf", "PDF"
+        IMAGEN = "imagen", "Imagen"
+        PRESENTACION = "presentacion", "Presentación"
+        DOCUMENTO = "documento", "Documento"
+        HOJA = "hoja", "Hoja de cálculo"
+        ARCHIVO = "archivo", "Archivo"
+
+    leccion = models.ForeignKey(
+        Leccion, on_delete=models.CASCADE, related_name="materiales"
+    )
+    titulo = models.CharField(max_length=180, blank=True)
+    nombre_archivo = models.CharField(max_length=180)
+    tipo = models.CharField(max_length=20, choices=TipoMaterial.choices)
+    mime = models.CharField(max_length=120)
+    tamano = models.PositiveIntegerField(default=0)
+    contenido = models.BinaryField(editable=False)
+    orden = models.PositiveSmallIntegerField(default=1)
+    subido_en = models.DateTimeField(auto_now_add=True)
+
+    objects = MaterialLeccionQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["orden", "id"]
+        verbose_name = "material de lección"
+        verbose_name_plural = "materiales de lección"
+
+    def __str__(self):
+        return f"{self.titulo or self.nombre_archivo} ({self.get_tipo_display()})"
 
 
 class Evaluacion(models.Model):

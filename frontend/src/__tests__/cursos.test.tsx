@@ -962,4 +962,417 @@ describe('Cursos y diplomados (LMS ligero)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Revisar proyecto' }))
     expect(screen.getByText('Adjunto enlace al repositorio final.')).toBeTruthy()
   })
+
+  it('muestra guía de 3 pasos, encola archivos al crear lección y abre Ver como alumno', async () => {
+    const cursoVacio: CursoAdmin = {
+      id: 30,
+      clave: 'circuitos-1',
+      titulo: 'Circuitos I',
+      tipo: 'curso',
+      tipo_texto: 'Curso',
+      modalidad: 'en_linea',
+      modalidad_texto: 'En línea',
+      descripcion: '',
+      objetivos: '',
+      instructor_nombre: 'Ing. Ruiz',
+      instructor_usuario: null,
+      duracion_horas: 10,
+      fecha_inicio: null,
+      fecha_fin: null,
+      cupo: null,
+      inscritos: 0,
+      concepto: null,
+      concepto_nombre: '',
+      concepto_externo: null,
+      concepto_externo_nombre: '',
+      es_gratuito: true,
+      precio: null,
+      precio_alumno: null,
+      precio_externo: null,
+      insignia: null,
+      insignia_nombre: '',
+      requiere_proyecto: false,
+      instrucciones_proyecto: '',
+      requiere_asistencia: false,
+      asistencia_minima_pct: 80,
+      publicado: false,
+      activo: true,
+      modulos_total: 0,
+      evaluaciones_total: 0,
+      creado: '2026-12-28T10:00:00Z',
+      actualizado: '2026-12-28T10:00:00Z',
+      modulos: [],
+      evaluaciones: [],
+    }
+
+    const cursoConModulo: CursoAdmin = {
+      ...cursoVacio,
+      modulos_total: 1,
+      modulos: [
+        {
+          id: 40,
+          curso: 30,
+          titulo: 'Unidad 1',
+          descripcion: '',
+          orden: 1,
+          lecciones: [
+            {
+              id: 50,
+              modulo: 40,
+              titulo: 'Ley de Ohm',
+              contenido: 'Texto **base** de la lección.',
+              video_url: '',
+              enlace_url: '',
+              archivo_nombre: '',
+              con_pdf: false,
+              materiales: [],
+              duracion_min: 15,
+              orden: 1,
+              obligatoria: true,
+            },
+          ],
+        },
+      ],
+    }
+
+    let fase: 'vacio' | 'con_modulo' = 'vacio'
+    vi.spyOn(api, 'get').mockImplementation(async (ruta) => {
+      if (ruta === '/cursos/catalogo/') return [fase === 'vacio' ? cursoVacio : cursoConModulo]
+      if (ruta === '/cursos/opciones/') return OPCIONES
+      if (ruta === '/cursos/catalogo/30/') return fase === 'vacio' ? cursoVacio : cursoConModulo
+      if (ruta === '/cursos/catalogo/30/estadisticas/') {
+        return {
+          total_inscritos: 0,
+          activas: 0,
+          pendientes_pago: 0,
+          fichas_vencidas: 0,
+          completadas: 0,
+          canceladas: 0,
+          tasa_completado_pct: 0,
+          promedio_calificacion: null,
+          avance_promedio_pct: 0,
+          entregas_por_revisar: 0,
+          badges_emitidas: 0,
+        }
+      }
+      if (ruta === '/cursos/catalogo/30/avisos/') return []
+      if (ruta === '/cursos/catalogo/30/mensajes/') return []
+      if (ruta === '/cursos/catalogo/30/sesiones/') return []
+      return null
+    })
+
+    const postSpy = vi.spyOn(api, 'post').mockResolvedValue({
+      id: 51,
+      modulo: 40,
+      titulo: 'Nueva con archivo',
+      contenido: 'Guía',
+      video_url: '',
+      enlace_url: '',
+      archivo_nombre: '',
+      con_pdf: false,
+      materiales: [],
+      duracion_min: 15,
+      orden: 1,
+      obligatoria: true,
+    })
+
+    const postFormSpy = vi.spyOn(api, 'postForm').mockResolvedValue({
+      id: 99,
+      leccion: 51,
+      titulo: 'apuntes',
+      nombre_archivo: 'apuntes.pdf',
+      tipo: 'pdf',
+      tipo_texto: 'PDF',
+      mime: 'application/pdf',
+      tamano: 100,
+      orden: 1,
+      subido_en: '2026-12-28T10:00:00Z',
+    })
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/gestion-cursos']}>
+        <GestionCursos />
+      </MemoryRouter>,
+    )
+
+    const botonContenido = await screen.findByRole('button', { name: 'Contenido y lecciones' })
+    fireEvent.click(botonContenido)
+
+    expect(await screen.findByText('Cómo cargar contenido en este curso')).toBeTruthy()
+    unmount()
+
+    fase = 'con_modulo'
+    render(
+      <MemoryRouter initialEntries={['/gestion-cursos?curso=30']}>
+        <GestionCursos />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole('button', { name: 'Agregar lección' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar lección' }))
+    fireEvent.change(screen.getByLabelText('Título de la lección'), {
+      target: { value: 'Nueva con archivo' },
+    })
+
+    const inputArchivo = screen.getByLabelText(/Seleccionar archivos/i)
+    const archivoPdf = new File(['%PDF-1.4'], 'apuntes.pdf', { type: 'application/pdf' })
+    fireEvent.change(inputArchivo, { target: { files: [archivoPdf] } })
+    expect(screen.getByText(/se subirá al guardar/i)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar lección' }))
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        '/cursos/modulos/40/lecciones/',
+        expect.objectContaining({ titulo: 'Nueva con archivo' }),
+      )
+      expect(postFormSpy).toHaveBeenCalledWith(
+        '/cursos/lecciones/51/materiales/',
+        expect.any(FormData),
+      )
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver como alumno' }))
+    expect(
+      await screen.findByText(/Vista previa como alumno — así verán los participantes/i),
+    ).toBeTruthy()
+    expect(screen.getByText('base').tagName).toBe('STRONG')
+  })
+
+  it('muestra galería de imágenes, visor PDF alternable y descarga de PPTX en el aula', async () => {
+    const createObjOrig = URL.createObjectURL
+    const revokeObjOrig = URL.revokeObjectURL
+    let contador = 0
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => `blob:mock-${++contador}`),
+      revokeObjectURL: vi.fn(),
+    })
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url.includes('/cursos/aula/materiales/101/')) {
+        return {
+          ok: true,
+          status: 200,
+          blob: async () => new Blob(['img'], { type: 'image/png' }),
+          json: async () => ({}),
+        } as Response
+      }
+      if (url.includes('/cursos/aula/materiales/102/')) {
+        return {
+          ok: true,
+          status: 200,
+          blob: async () => new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+          json: async () => ({}),
+        } as Response
+      }
+      throw new Error(`fetch inesperado: ${url}`)
+    })
+
+    try {
+      const yo: AulaYo = {
+        perfil: {
+          tipo: 'alumno',
+          nombre: 'ANA LÓPEZ',
+          correo: 'ana@uadec.edu.mx',
+          matricula: '25001122',
+        },
+        inscripciones: [
+          {
+            id: 9,
+            folio: 'CUR-0009',
+            curso_clave: 'redes-1',
+            curso_titulo: 'Redes I',
+            curso_tipo: 'Curso',
+            modalidad: 'En línea',
+            estado: 'activa',
+            pago_cubierto: true,
+            ficha_codigo: null,
+            porcentaje: 0,
+            codigo_constancia: null,
+            badge_codigo: null,
+          },
+        ],
+      }
+
+      const pub: CursoPublico = {
+        id: 5,
+        clave: 'redes-1',
+        titulo: 'Redes I',
+        tipo: 'curso',
+        tipo_texto: 'Curso',
+        modalidad: 'en_linea',
+        modalidad_texto: 'En línea',
+        descripcion: '',
+        objetivos: '',
+        instructor_nombre: 'Ing. Díaz',
+        duracion_horas: 10,
+        fecha_inicio: null,
+        fecha_fin: null,
+        cupo: null,
+        inscritos: 1,
+        cupo_disponible: null,
+        es_gratuito: true,
+        precio: null,
+        requiere_proyecto: false,
+        requiere_asistencia: false,
+        asistencia_minima_pct: 80,
+        insignia_nombre: '',
+        temario: [],
+      }
+
+      const detalle: AulaCursoDetalle = {
+        inscripcion: {
+          id: 9,
+          folio: 'CUR-0009',
+          estado: 'activa',
+          pago_cubierto: true,
+          ficha_referencia: null,
+          ficha_codigo: null,
+          ficha_monto: null,
+          asistencia_pct: 100,
+          calificacion_final: null,
+          codigo_constancia: null,
+          badge_codigo: null,
+          completada_en: null,
+        },
+        curso: {
+          id: 5,
+          clave: 'redes-1',
+          titulo: 'Redes I',
+          tipo_texto: 'Curso',
+          modalidad_texto: 'En línea',
+          descripcion: '',
+          objetivos: '',
+          instructor_nombre: 'Ing. Díaz',
+          duracion_horas: 10,
+          requiere_proyecto: false,
+          instrucciones_proyecto: '',
+          requiere_asistencia: false,
+          asistencia_minima_pct: 80,
+          insignia_nombre: '',
+        },
+        progreso: {
+          pago_cubierto: true,
+          lecciones_completadas: 0,
+          lecciones_totales: 1,
+          porcentaje_lecciones: 0,
+          evaluaciones_aprobadas: 0,
+          evaluaciones_totales: 0,
+          calificacion_promedio: null,
+          proyecto_requerido: false,
+          proyecto_estado: null,
+          proyecto_ok: true,
+          asistencia_requerida: false,
+          asistencia_minima_pct: 80,
+          asistencia_pct: 100,
+          asistencia_ok: true,
+          requisitos_cumplidos: false,
+          lecciones_completadas_ids: [],
+        },
+        modulos: [
+          {
+            id: 1,
+            titulo: 'Fundamentos',
+            descripcion: '',
+            orden: 1,
+            lecciones: [
+              {
+                id: 77,
+                titulo: 'Topologías',
+                contenido: 'Revisa los materiales adjuntos.',
+                video_url: '',
+                enlace_url: '',
+                con_pdf: false,
+                archivo_nombre: '',
+                duracion_min: 20,
+                obligatoria: true,
+                completada: false,
+                materiales: [
+                  {
+                    id: 101,
+                    leccion: 77,
+                    titulo: 'Diagrama de red',
+                    nombre_archivo: 'red.png',
+                    tipo: 'imagen',
+                    tipo_texto: 'Imagen',
+                    mime: 'image/png',
+                    tamano: 2048,
+                    orden: 1,
+                    subido_en: '2026-12-28T10:00:00Z',
+                  },
+                  {
+                    id: 102,
+                    leccion: 77,
+                    titulo: 'Manual rápido',
+                    nombre_archivo: 'manual.pdf',
+                    tipo: 'pdf',
+                    tipo_texto: 'PDF',
+                    mime: 'application/pdf',
+                    tamano: 4096,
+                    orden: 2,
+                    subido_en: '2026-12-28T10:00:00Z',
+                  },
+                  {
+                    id: 103,
+                    leccion: 77,
+                    titulo: 'Diapositivas clase',
+                    nombre_archivo: 'clase.pptx',
+                    tipo: 'presentacion',
+                    tipo_texto: 'Presentación',
+                    mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                    tamano: 8192,
+                    orden: 3,
+                    subido_en: '2026-12-28T10:00:00Z',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        evaluaciones: [],
+        avisos: [],
+        mensajes: [],
+        sesiones: [],
+        entrega: null,
+      }
+
+      vi.spyOn(api, 'publico').mockImplementation(async (ruta) => {
+        if (ruta === '/cursos/aula/yo/') return yo
+        if (ruta.startsWith('/cursos/publico/catalogo/redes-1/')) return pub
+        if (ruta.startsWith('/cursos/publico/catalogo/')) return [pub]
+        if (ruta.startsWith('/cursos/aula/cursos/redes-1/')) return detalle
+        throw new Error(`ruta inesperada: ${ruta}`)
+      })
+
+      render(
+        <MemoryRouter initialEntries={['/cursos/redes-1']}>
+          <Routes>
+            <Route path="/cursos/:clave" element={<CursosPublico />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+
+      const img = await screen.findByAltText('Diagrama de red')
+      await waitFor(() => {
+        expect(img.getAttribute('src')).toMatch(/^blob:mock-/)
+      })
+
+      expect(screen.getByText('Presentación')).toBeTruthy()
+      expect(screen.getByText('Diapositivas clase')).toBeTruthy()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Ver PDF aquí' }))
+      const iframe = await screen.findByTitle('Manual rápido')
+      expect(iframe.className).toContain('visor-pdf-leccion')
+      expect(iframe.getAttribute('src')).toMatch(/^blob:mock-/)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Ocultar PDF' }))
+      expect(screen.queryByTitle('Manual rápido')).toBeNull()
+    } finally {
+      Object.assign(URL, {
+        createObjectURL: createObjOrig,
+        revokeObjectURL: revokeObjOrig,
+      })
+      fetchMock.mockRestore()
+    }
+  })
 })

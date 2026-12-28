@@ -27,6 +27,7 @@ from pagos.models import Concepto
 from . import acceso, services
 from .excel import exportar_inscripciones_excel
 from .models import (
+    MAX_MATERIALES_POR_LECCION,
     AsistenciaSesion,
     AvanceLeccion,
     AvisoCurso,
@@ -36,6 +37,7 @@ from .models import (
     InscripcionCurso,
     IntentoEvaluacion,
     Leccion,
+    MaterialLeccion,
     MensajeCurso,
     ModuloCurso,
     Pregunta,
@@ -61,6 +63,7 @@ from .serializers import (
     InscripcionAdminSerializer,
     IntentarEvaluacionSerializer,
     LeccionAdminSerializer,
+    MaterialLeccionSerializer,
     MensajeCursoSerializer,
     ModuloAdminSerializer,
     PasarListaSesionSerializer,
@@ -91,13 +94,34 @@ def _respuesta_pdf(datos: bytes, nombre: str, *, inline: bool = False) -> HttpRe
     return resp
 
 
+def _respuesta_material(
+    material: MaterialLeccion, *, inline: bool = False
+) -> HttpResponse:
+    """Respuesta HTTP segura para materiales de lección (inline solo PDF/imagen)."""
+    permite_inline = material.tipo in (
+        MaterialLeccion.TipoMaterial.PDF,
+        MaterialLeccion.TipoMaterial.IMAGEN,
+    )
+    disposicion = "inline" if (inline and permite_inline) else "attachment"
+    resp = HttpResponse(bytes(material.contenido), content_type=material.mime)
+    resp["Content-Disposition"] = f'{disposicion}; filename="{material.nombre_archivo}"'
+    resp["Cache-Control"] = "private, no-store"
+    resp["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
 def _exigir_cursos_encendido() -> None:
     if "cursos" not in encendidos():
         raise NotFound("El módulo Cursos y diplomados está apagado.")
 
 
 def _qs_cursos_detalle():
-    lecciones_qs = Leccion.objects.sin_pdf().order_by("orden", "id")
+    materiales_qs = MaterialLeccion.objects.sin_contenido().order_by("orden", "id")
+    lecciones_qs = (
+        Leccion.objects.sin_pdf()
+        .prefetch_related(Prefetch("materiales", queryset=materiales_qs))
+        .order_by("orden", "id")
+    )
     modulos_qs = ModuloCurso.objects.prefetch_related(
         Prefetch("lecciones", queryset=lecciones_qs)
     ).order_by("orden", "id")
@@ -376,8 +400,13 @@ class ModuloCursoViewSet(
     permission_classes = [PuedeUsarCursos]
 
     def get_queryset(self):
-        """Módulos con lecciones sin PDF."""
-        lecciones = Leccion.objects.sin_pdf().order_by("orden", "id")
+        """Módulos con lecciones y materiales sin bytes binarios."""
+        materiales = MaterialLeccion.objects.sin_contenido().order_by("orden", "id")
+        lecciones = (
+            Leccion.objects.sin_pdf()
+            .prefetch_related(Prefetch("materiales", queryset=materiales))
+            .order_by("orden", "id")
+        )
         return ModuloCurso.objects.select_related("curso").prefetch_related(
             Prefetch("lecciones", queryset=lecciones)
         )
@@ -414,14 +443,19 @@ class LeccionViewSet(
     mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
 ):
-    """Edición, borrado y gestión de PDF de una lección."""
+    """Edición, borrado y gestión de PDF/materiales de una lección."""
 
     serializer_class = LeccionAdminSerializer
     permission_classes = [PuedeUsarCursos]
 
     def get_queryset(self):
-        """Omite PDF binario en operaciones de metadatos."""
-        return Leccion.objects.sin_pdf().select_related("modulo", "modulo__curso")
+        """Omite binarios en operaciones de metadatos."""
+        materiales = MaterialLeccion.objects.sin_contenido().order_by("orden", "id")
+        return (
+            Leccion.objects.sin_pdf()
+            .select_related("modulo", "modulo__curso")
+            .prefetch_related(Prefetch("materiales", queryset=materiales))
+        )
 
     def perform_update(self, serializer):
         """Valida permiso por curso antes de actualizar."""
@@ -442,7 +476,7 @@ class LeccionViewSet(
         parser_classes=[MultiPartParser, ObjetoJSONParser],
     )
     def pdf(self, request, pk=None):
-        """Descarga, sube o elimina el PDF de apoyo de la lección."""
+        """Descarga, visualiza (``?ver=1``), sube o elimina el PDF legacy."""
         leccion = get_object_or_404(
             Leccion.objects.select_related("modulo", "modulo__curso"), pk=pk
         )
@@ -450,7 +484,9 @@ class LeccionViewSet(
             if not leccion.archivo_pdf:
                 raise NotFound("Esta lección no tiene PDF adjunto.")
             return _respuesta_pdf(
-                bytes(leccion.archivo_pdf), leccion.archivo_nombre or "leccion.pdf"
+                bytes(leccion.archivo_pdf),
+                leccion.archivo_nombre or "leccion.pdf",
+                inline=(request.query_params.get("ver") == "1"),
             )
         if not puede_editar_curso(request.user, leccion.modulo.curso):
             raise PermissionDenied("No puedes editar esta lección.")
@@ -464,6 +500,81 @@ class LeccionViewSet(
         leccion.archivo_nombre = nombre
         leccion.save(update_fields=["archivo_pdf", "archivo_nombre"])
         return Response(LeccionAdminSerializer(leccion).data)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="materiales",
+        parser_classes=[MultiPartParser],
+    )
+    def materiales(self, request, pk=None):
+        """Sube un nuevo material de apoyo (PDF, imagen, Office, ZIP, texto)."""
+        leccion = get_object_or_404(
+            Leccion.objects.sin_pdf().select_related("modulo", "modulo__curso"), pk=pk
+        )
+        if not puede_editar_curso(request.user, leccion.modulo.curso):
+            raise PermissionDenied("No puedes editar esta lección.")
+        cantidad = leccion.materiales.count()
+        if cantidad >= MAX_MATERIALES_POR_LECCION:
+            raise ValidationError(
+                {
+                    "archivo": (
+                        f"Máximo {MAX_MATERIALES_POR_LECCION} archivos por lección."
+                    )
+                }
+            )
+        info = services.validar_material_subido(request.FILES.get("archivo"))
+        titulo = str(request.data.get("titulo", "")).strip()[:180]
+        if not titulo:
+            titulo = info["nombre_archivo"].rsplit(".", 1)[0].replace("_", " ")[:180]
+        orden_raw = str(request.data.get("orden", "")).strip()
+        orden = int(orden_raw) if orden_raw.isdigit() else cantidad + 1
+        mat = MaterialLeccion.objects.create(
+            leccion=leccion,
+            titulo=titulo,
+            orden=max(1, orden),
+            **info,
+        )
+        return Response(
+            MaterialLeccionSerializer(mat).data, status=status.HTTP_201_CREATED
+        )
+
+
+class MaterialLeccionViewSet(
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Descarga, edición de título/orden y borrado de un material de lección."""
+
+    serializer_class = MaterialLeccionSerializer
+    permission_classes = [PuedeUsarCursos]
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+
+    def get_queryset(self):
+        """Incluye jerarquía de curso para comprobar permisos."""
+        return MaterialLeccion.objects.select_related(
+            "leccion", "leccion__modulo", "leccion__modulo__curso"
+        )
+
+    def retrieve(self, request, *args, **kwargs):
+        """Entrega el archivo (inline solo para PDF/imagen con ``?ver=1``)."""
+        mat = self.get_object()
+        return _respuesta_material(mat, inline=(request.query_params.get("ver") == "1"))
+
+    def perform_update(self, serializer):
+        """Valida permiso por curso antes de renombrar o reordenar."""
+        curso = serializer.instance.leccion.modulo.curso
+        if not puede_editar_curso(self.request.user, curso):
+            raise PermissionDenied("No puedes editar este material.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        """Valida permiso por curso antes de borrar."""
+        if not puede_editar_curso(self.request.user, instance.leccion.modulo.curso):
+            raise PermissionDenied("No puedes eliminar este material.")
+        instance.delete()
 
 
 class EvaluacionViewSet(
@@ -1373,14 +1484,15 @@ class AulaCursoDetalleView(_AulaBaseView):
             return Response(respuesta)
 
         hechas = set(progreso["lecciones_completadas_ids"])
+        materiales_qs = MaterialLeccion.objects.sin_contenido().order_by("orden", "id")
+        lecciones_qs = (
+            Leccion.objects.sin_pdf()
+            .prefetch_related(Prefetch("materiales", queryset=materiales_qs))
+            .order_by("orden", "id")
+        )
         modulos = (
             ModuloCurso.objects.filter(curso=curso)
-            .prefetch_related(
-                Prefetch(
-                    "lecciones",
-                    queryset=Leccion.objects.sin_pdf().order_by("orden", "id"),
-                )
-            )
+            .prefetch_related(Prefetch("lecciones", queryset=lecciones_qs))
             .order_by("orden", "id")
         )
         respuesta["modulos"] = [
@@ -1398,6 +1510,9 @@ class AulaCursoDetalleView(_AulaBaseView):
                         "enlace_url": lec.enlace_url,
                         "con_pdf": lec.con_pdf,
                         "archivo_nombre": lec.archivo_nombre,
+                        "materiales": MaterialLeccionSerializer(
+                            lec.materiales.all(), many=True
+                        ).data,
                         "duracion_min": lec.duracion_min,
                         "obligatoria": lec.obligatoria,
                         "completada": lec.id in hechas,
@@ -1504,7 +1619,7 @@ class AulaCursoDetalleView(_AulaBaseView):
 
 
 class AulaLeccionPdfView(_AulaBaseView):
-    """Descarga del PDF de una lección para un inscrito con acceso."""
+    """Descarga o vista en línea (``?ver=1``) del PDF legacy de una lección."""
 
     def get(self, request, pk: int):
         """Comprueba inscripción y pago antes de entregar el PDF."""
@@ -1512,14 +1627,38 @@ class AulaLeccionPdfView(_AulaBaseView):
             Leccion.objects.select_related("modulo", "modulo__curso"), pk=pk
         )
         ins = self._inscripcion_de(request, curso=leccion.modulo.curso)
+        if ins.estado == InscripcionCurso.EstadoInscripcion.CANCELADA:
+            raise NotFound("Tu inscripción en este curso está cancelada.")
         services.sincronizar_pago(ins)
         if not ins.pago_cubierto:
             raise PermissionDenied("Cubre primero el pago del curso.")
         if not leccion.archivo_pdf:
             raise NotFound("Esta lección no tiene archivo PDF.")
         return _respuesta_pdf(
-            bytes(leccion.archivo_pdf), leccion.archivo_nombre or "leccion.pdf"
+            bytes(leccion.archivo_pdf),
+            leccion.archivo_nombre or "leccion.pdf",
+            inline=(request.query_params.get("ver") == "1"),
         )
+
+
+class AulaMaterialLeccionView(_AulaBaseView):
+    """Entrega segura de un material adjunto de lección al estudiante inscrito."""
+
+    def get(self, request, pk: int):
+        """Comprueba inscripción y pago antes de entregar el archivo."""
+        mat = get_object_or_404(
+            MaterialLeccion.objects.select_related(
+                "leccion", "leccion__modulo", "leccion__modulo__curso"
+            ),
+            pk=pk,
+        )
+        ins = self._inscripcion_de(request, curso=mat.leccion.modulo.curso)
+        if ins.estado == InscripcionCurso.EstadoInscripcion.CANCELADA:
+            raise NotFound("Tu inscripción en este curso está cancelada.")
+        services.sincronizar_pago(ins)
+        if not ins.pago_cubierto:
+            raise PermissionDenied("Cubre primero el pago del curso.")
+        return _respuesta_material(mat, inline=(request.query_params.get("ver") == "1"))
 
 
 class AulaCompletarLeccionView(_AulaBaseView):

@@ -3412,3 +3412,136 @@ label.casilla-linea {
 .hoja-oficio-pie > div:not([class]) {
   margin-top: 0.2rem;
 }
+
+/* --- Materiales y vista previa del aula LMS --- */
+.guia-contenido-curso {
+  padding: 1rem;
+  margin-bottom: 1rem;
+  background: var(--fondo);
+  border: 2px dashed var(--azul);
+  border-radius: var(--radio);
+}
+
+.guia-contenido-curso h4 {
+  margin: 0 0 0.4rem;
+  color: var(--azul);
+}
+
+.guia-contenido-curso ol {
+  margin: 0.4rem 0 0;
+  padding-left: 1.35rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.vista-previa-aula-banner {
+  margin-bottom: 0.9rem;
+  padding: 0.65rem 0.85rem;
+  background: var(--oro);
+  color: var(--azul-oscuro);
+  border: 2px solid var(--azul);
+  border-radius: var(--radio);
+  font-weight: 650;
+}
+
+.materiales-leccion {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.15rem;
+}
+
+.materiales-leccion h3 {
+  margin: 0;
+}
+
+.galeria-leccion {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem;
+}
+
+.material-tarjeta {
+  margin: 0;
+  padding: 0.75rem;
+  background: #fff;
+  border: 2px solid var(--borde);
+  border-radius: var(--radio);
+  display: grid;
+  gap: 0.6rem;
+}
+
+.material-imagen img {
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  background: var(--fondo);
+  border: 1px solid var(--borde);
+}
+
+.material-cargando {
+  padding: 1.5rem 0.75rem;
+  text-align: center;
+  color: var(--suave);
+  background: var(--fondo);
+  border: 1px solid var(--borde);
+}
+
+.material-cabecera,
+.material-pie {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.material-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.visor-pdf-leccion {
+  width: 100%;
+  height: min(65vh, 620px);
+  border: 2px solid var(--azul);
+  border-radius: var(--radio);
+  background: var(--fondo);
+}
+
+.lista-materiales-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.cola-archivos {
+  margin: 0.6rem 0;
+  padding: 0.75rem;
+  background: var(--fondo);
+  border: 2px solid var(--borde);
+  border-radius: var(--radio);
+  display: grid;
+  gap: 0.5rem;
+}
+
+.cola-archivos-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.cola-archivos-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  background: #fff;
+  border: 2px solid var(--borde);
+  border-radius: var(--radio);
+}

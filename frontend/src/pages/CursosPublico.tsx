@@ -12,6 +12,7 @@ import type {
 import { Campo } from '../components/administracion/Formulario'
 import Encabezado from '../components/Encabezado'
 import MarkdownSeguro from '../components/MarkdownSeguro'
+import MaterialesLeccion from '../components/cursos/MaterialesLeccion'
 
 const esUrlSegura = (url: string) => {
   try {
@@ -1310,45 +1311,39 @@ export default function CursosPublico() {
                         <MarkdownSeguro texto={leccionActiva.contenido} />
                       )}
 
-                      <div
-                        style={{
-                          display: 'flex',
-                          gap: '0.5rem',
-                          flexWrap: 'wrap',
-                          marginTop: '1rem',
-                        }}
-                      >
-                        {leccionActiva.video_url && esUrlSegura(leccionActiva.video_url) && (
-                          <a
-                            className="btn secundario"
-                            href={leccionActiva.video_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            {etiquetaPlataforma(leccionActiva.video_url)}
-                          </a>
-                        )}
-                        {leccionActiva.enlace_url && esUrlSegura(leccionActiva.enlace_url) && (
-                          <a
-                            className="btn secundario"
-                            href={leccionActiva.enlace_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            Recurso externo
-                          </a>
-                        )}
-                        {leccionActiva.con_pdf && (
-                          <a
-                            className="btn secundario"
-                            href={urlApi(`/cursos/aula/lecciones/${leccionActiva.id}/pdf/`)}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Descargar PDF ({leccionActiva.archivo_nombre})
-                          </a>
-                        )}
-                      </div>
+                      {(leccionActiva.video_url || leccionActiva.enlace_url) && (
+                        <div className="material-acciones" style={{ marginTop: '1rem' }}>
+                          {leccionActiva.video_url && esUrlSegura(leccionActiva.video_url) && (
+                            <a
+                              className="btn secundario"
+                              href={leccionActiva.video_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              {etiquetaPlataforma(leccionActiva.video_url)}
+                            </a>
+                          )}
+                          {leccionActiva.enlace_url && esUrlSegura(leccionActiva.enlace_url) && (
+                            <a
+                              className="btn secundario"
+                              href={leccionActiva.enlace_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Recurso externo
+                            </a>
+                          )}
+                        </div>
+                      )}
+
+                      <MaterialesLeccion
+                        key={leccionActiva.id}
+                        leccionId={leccionActiva.id}
+                        materiales={leccionActiva.materiales}
+                        conPdfLegacy={leccionActiva.con_pdf}
+                        nombrePdfLegacy={leccionActiva.archivo_nombre}
+                        modo="aula"
+                      />
 
                       <div
                         className="encabezado-seccion"
