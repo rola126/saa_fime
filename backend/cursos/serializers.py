@@ -7,13 +7,16 @@ from badges.models import Insignia
 from pagos.models import Concepto
 
 from .models import (
+    AvisoCurso,
     Curso,
     EntregaCurso,
     Evaluacion,
     InscripcionCurso,
     Leccion,
+    MensajeCurso,
     ModuloCurso,
     Pregunta,
+    SesionCurso,
     validar_url_segura,
 )
 from .services import calcular_progreso, cupo_ocupado
@@ -33,7 +36,15 @@ class PreguntaAdminSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Pregunta
-        fields = ["id", "evaluacion", "enunciado", "opciones", "correcta", "orden"]
+        fields = [
+            "id",
+            "evaluacion",
+            "enunciado",
+            "opciones",
+            "correcta",
+            "explicacion",
+            "orden",
+        ]
         read_only_fields = ["evaluacion"]
 
     def validate_opciones(self, valor):
@@ -559,3 +570,170 @@ class IntentarEvaluacionSerializer(serializers.Serializer):
     """Respuestas enviadas por el participante."""
 
     respuestas = serializers.DictField(child=serializers.IntegerField(min_value=0))
+
+
+class AvisoCursoSerializer(serializers.ModelSerializer):
+    """Aviso o comunicado publicado en un curso."""
+
+    creado_por_nombre = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AvisoCurso
+        fields = [
+            "id",
+            "curso",
+            "titulo",
+            "mensaje",
+            "fijado",
+            "creado_por_nombre",
+            "creado",
+        ]
+        read_only_fields = ["curso", "creado_por_nombre", "creado"]
+
+    def get_creado_por_nombre(self, obj) -> str:
+        """Nombre visible del autor del aviso."""
+        if not obj.creado_por_id:
+            return ""
+        completo = f"{obj.creado_por.first_name} {obj.creado_por.last_name}".strip()
+        return completo or obj.creado_por.username
+
+
+class MensajeCursoSerializer(serializers.ModelSerializer):
+    """Mensaje del foro general o de una lección."""
+
+    autor_nombre = serializers.CharField(read_only=True)
+    es_instructor = serializers.BooleanField(read_only=True)
+    leccion_titulo = serializers.CharField(
+        source="leccion.titulo", read_only=True, default=""
+    )
+    es_mio = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MensajeCurso
+        fields = [
+            "id",
+            "curso",
+            "leccion",
+            "leccion_titulo",
+            "autor_nombre",
+            "es_instructor",
+            "es_mio",
+            "texto",
+            "creado",
+        ]
+        read_only_fields = [
+            "curso",
+            "leccion_titulo",
+            "autor_nombre",
+            "es_instructor",
+            "es_mio",
+            "creado",
+        ]
+
+    def get_es_mio(self, obj) -> bool:
+        """Indica si el mensaje pertenece al usuario o participante actual."""
+        alumno = self.context.get("alumno")
+        externa = self.context.get("externa")
+        if alumno is not None:
+            return obj.autor_alumno_id == alumno.id
+        if externa is not None:
+            return obj.autor_externo_id == externa.id
+        req = self.context.get("request")
+        if req and getattr(req.user, "is_authenticated", False):
+            return obj.autor_usuario_id == req.user.id
+        return False
+
+    def validate_texto(self, valor: str) -> str:
+        """Exige texto no vacío y máximo 1500 caracteres."""
+        limpio = (valor or "").strip()
+        if not limpio:
+            raise serializers.ValidationError("Escribe tu duda o comentario.")
+        if len(limpio) > 1500:  # noqa: PLR2004
+            raise serializers.ValidationError(
+                "El mensaje no debe rebasar 1500 caracteres."
+            )
+        return limpio
+
+
+class CrearMensajeAulaSerializer(serializers.Serializer):
+    """Datos enviados por alumno o externo al publicar una duda."""
+
+    leccion = serializers.IntegerField(required=False, allow_null=True)
+    texto = serializers.CharField(max_length=1500)
+
+    def validate_texto(self, valor: str) -> str:
+        """Elimina espacios innecesarios y rechaza mensajes vacíos."""
+        limpio = (valor or "").strip()
+        if not limpio:
+            raise serializers.ValidationError("Escribe tu duda o comentario.")
+        return limpio
+
+
+class SesionCursoSerializer(serializers.ModelSerializer):
+    """Sesión programada del curso con resumen de asistencia."""
+
+    presentes_ids = serializers.SerializerMethodField()
+    total_presentes = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SesionCurso
+        fields = [
+            "id",
+            "curso",
+            "titulo",
+            "fecha",
+            "hora_inicio",
+            "hora_fin",
+            "lugar_o_enlace",
+            "orden",
+            "presentes_ids",
+            "total_presentes",
+        ]
+        read_only_fields = ["curso", "presentes_ids", "total_presentes"]
+
+    def get_presentes_ids(self, obj) -> list[int]:
+        """IDs de inscripciones marcadas como presentes en la sesión."""
+        return [a.inscripcion_id for a in obj.asistencias.all() if a.presente]
+
+    def get_total_presentes(self, obj) -> int:
+        """Total de participantes presentes."""
+        return sum(1 for a in obj.asistencias.all() if a.presente)
+
+    def validate_lugar_o_enlace(self, valor: str) -> str:
+        """Permite salón en texto plano o URL http(s), bloqueando esquemas inseguros."""
+        limpio = (valor or "").strip()
+        if not limpio:
+            return ""
+        bajo = limpio.lower()
+        if bajo.startswith(("javascript:", "data:", "vbscript:")):
+            raise serializers.ValidationError("El enlace proporcionado no es seguro.")
+        if "://" in limpio:
+            _validar_url_drf(limpio)
+        return limpio
+
+    def validate(self, attrs):
+        """Comprueba que hora_fin no sea anterior a hora_inicio."""
+        inicio = attrs.get(
+            "hora_inicio", self.instance.hora_inicio if self.instance else None
+        )
+        fin = attrs.get("hora_fin", self.instance.hora_fin if self.instance else None)
+        if inicio and fin and fin < inicio:
+            raise serializers.ValidationError(
+                {"hora_fin": "La hora de término no puede ser anterior al inicio."}
+            )
+        return attrs
+
+
+class PasarListaSesionSerializer(serializers.Serializer):
+    """Lista de IDs de inscripciones presentes en una sesión."""
+
+    presentes = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), allow_empty=True
+    )
+
+
+class InscribirMasivoSerializer(serializers.Serializer):
+    """Alta en lote de alumnos por lista de matrículas."""
+
+    curso = serializers.PrimaryKeyRelatedField(queryset=Curso.objects.all())
+    matriculas = serializers.CharField(max_length=10000)

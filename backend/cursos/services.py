@@ -17,6 +17,7 @@ from pagos.services import crear_ficha
 
 from .models import (
     MAX_PDF,
+    AsistenciaSesion,
     AvanceLeccion,
     CuentaExterna,
     Curso,
@@ -27,6 +28,7 @@ from .models import (
     Leccion,
     ModuloCurso,
     Pregunta,
+    SesionCurso,
     validar_url_segura,
 )
 
@@ -295,6 +297,7 @@ def duplicar_curso(
                     enunciado=preg.enunciado,
                     opciones=list(preg.opciones),
                     correcta=preg.correcta,
+                    explicacion=preg.explicacion,
                     orden=preg.orden,
                 )
         return nuevo
@@ -542,7 +545,7 @@ def calificar_intento(
 
     aciertos = 0
     normalizadas: dict[str, int | None] = {}
-    detalles: list[dict] = []
+    detalles_base: list[tuple[Pregunta, bool]] = []
     for p in preguntas:
         raw = respuestas.get(str(p.id), respuestas.get(p.id))
         elegida = None
@@ -554,13 +557,23 @@ def calificar_intento(
         if ok:
             aciertos += 1
         normalizadas[str(p.id)] = elegida
-        detalles.append({"pregunta": p.id, "correcta": ok})
+        detalles_base.append((p, ok))
 
     total = len(preguntas)
     calificacion = (Decimal(aciertos) * Decimal(100) / Decimal(total)).quantize(
         Decimal("0.01")
     )
     aprobado = calificacion >= Decimal(evaluacion.calificacion_minima)
+    restantes = max(0, evaluacion.intentos_maximos - (realizados + 1))
+    revelar = aprobado or restantes == 0
+    detalles = [
+        {
+            "pregunta": p.id,
+            "correcta": ok,
+            "explicacion": p.explicacion if revelar else "",
+        }
+        for p, ok in detalles_base
+    ]
 
     intento = IntentoEvaluacion.objects.create(
         inscripcion=inscripcion,
@@ -582,10 +595,33 @@ def calificar_intento(
             "enviado_en": intento.enviado_en,
             "detalles": detalles,
         },
-        "intentos_restantes": max(0, evaluacion.intentos_maximos - (realizados + 1)),
+        "intentos_restantes": restantes,
         "estado_inscripcion": inscripcion.estado,
         "progreso": progreso,
     }
+
+
+def detalle_ultimo_intento(
+    evaluacion: Evaluacion,
+    intento: IntentoEvaluacion,
+    *,
+    revelar_explicacion: bool,
+) -> list[dict]:
+    """Reconstruye el resultado por pregunta del último intento guardado."""
+    respuestas = intento.respuestas or {}
+    detalles = []
+    for p in evaluacion.preguntas.all():
+        raw = respuestas.get(str(p.id), respuestas.get(p.id))
+        elegida = raw if isinstance(raw, int) and not isinstance(raw, bool) else None
+        ok = elegida is not None and elegida == p.correcta
+        detalles.append(
+            {
+                "pregunta": p.id,
+                "correcta": ok,
+                "explicacion": p.explicacion if revelar_explicacion else "",
+            }
+        )
+    return detalles
 
 
 def guardar_entrega(
@@ -772,4 +808,186 @@ def para_portal(alumno: Alumno) -> dict:
             }
             for c in disponibles
         ],
+    }
+
+
+def recalcular_asistencia_curso(
+    curso: Curso, *, usuario=None, base_url: str = ""
+) -> int:
+    """Recalcula el % de asistencia según las sesiones registradas del curso."""
+    total = curso.sesiones.count()
+    if total == 0:
+        return 0
+    inscripciones = list(
+        InscripcionCurso.objects.filter(
+            curso=curso,
+            estado__in=(
+                InscripcionCurso.EstadoInscripcion.ACTIVA,
+                InscripcionCurso.EstadoInscripcion.COMPLETADA,
+            ),
+        )
+    )
+    actualizadas = 0
+    for ins in inscripciones:
+        presentes = AsistenciaSesion.objects.filter(
+            sesion__curso=curso, inscripcion=ins, presente=True
+        ).count()
+        pct = round((presentes / total) * 100)
+        if ins.asistencia_pct != pct:
+            ins.asistencia_pct = pct
+            ins.save(update_fields=["asistencia_pct"])
+            actualizadas += 1
+        if ins.estado == InscripcionCurso.EstadoInscripcion.ACTIVA:
+            evaluar_cierre(ins, usuario_emisor=usuario, base_url=base_url)
+    return actualizadas
+
+
+def registrar_asistencia_sesion(
+    sesion: SesionCurso, *, presentes_ids: list[int], usuario, base_url: str = ""
+) -> dict:
+    """Guarda el pase de lista de una sesión ignorando IDs ajenos al curso."""
+    elegidos = set(presentes_ids)
+    with transaction.atomic():
+        inscripciones = list(
+            InscripcionCurso.objects.filter(
+                curso=sesion.curso,
+                estado__in=(
+                    InscripcionCurso.EstadoInscripcion.ACTIVA,
+                    InscripcionCurso.EstadoInscripcion.COMPLETADA,
+                ),
+            )
+        )
+        presentes_count = 0
+        for ins in inscripciones:
+            presente = ins.id in elegidos
+            if presente:
+                presentes_count += 1
+            AsistenciaSesion.objects.update_or_create(
+                sesion=sesion,
+                inscripcion=ins,
+                defaults={"presente": presente, "registrada_por": usuario},
+            )
+        recalcular_asistencia_curso(sesion.curso, usuario=usuario, base_url=base_url)
+    return {"total_inscritos": len(inscripciones), "presentes": presentes_count}
+
+
+def inscribir_masivo(*, curso: Curso, matriculas: list[str], usuario) -> dict:
+    """Inscribe en lote a múltiples alumnos por matrícula sin abortar todo el lote."""
+    limpias: list[str] = []
+    vistas: set[str] = set()
+    for raw in matriculas:
+        m = raw.strip()
+        if m and m not in vistas:
+            vistas.add(m)
+            limpias.append(m)
+
+    alumnos_por_mat = {
+        a.matricula: a for a in Alumno.objects.filter(matricula__in=limpias)
+    }
+    ya_ids = set(
+        InscripcionCurso.objects.filter(curso=curso, alumno__matricula__in=limpias)
+        .exclude(estado=InscripcionCurso.EstadoInscripcion.CANCELADA)
+        .values_list("alumno__matricula", flat=True)
+    )
+    inscritos = 0
+    ya_inscritos = 0
+    errores: list[dict[str, str]] = []
+    for m in limpias:
+        alumno = alumnos_por_mat.get(m)
+        if alumno is None:
+            errores.append({"matricula": m, "motivo": "Matrícula no encontrada."})
+            continue
+        if m in ya_ids:
+            ya_inscritos += 1
+            continue
+        try:
+            inscribir(
+                curso=curso,
+                alumno=alumno,
+                usuario=usuario,
+                permitir_no_publicado=True,
+            )
+            inscritos += 1
+            ya_ids.add(m)
+        except ValidationError as err:
+            detalle = (
+                next(iter(err.detail.values()))
+                if isinstance(err.detail, dict)
+                else err.detail
+            )
+            msg = str(detalle[0] if isinstance(detalle, list) else detalle)
+            errores.append({"matricula": m, "motivo": msg})
+    return {
+        "inscritos": inscritos,
+        "ya_inscritos": ya_inscritos,
+        "errores": errores,
+    }
+
+
+def estadisticas_curso(curso: Curso) -> dict:
+    """Indicadores consolidados de desempeño e inscripciones de un curso."""
+    inscripciones = list(
+        InscripcionCurso.objects.filter(curso=curso)
+        .select_related("curso", "curso__concepto", "curso__concepto_externo", "ficha")
+        .prefetch_related("ficha__pagos")
+    )
+    for ins in inscripciones:
+        sincronizar_pago(ins)
+
+    activas = 0
+    pendientes_pago = 0
+    fichas_vencidas = 0
+    completadas = 0
+    canceladas = 0
+    badges_emitidas = 0
+    calificaciones: list[Decimal] = []
+    avances: list[int] = []
+
+    for ins in inscripciones:
+        if ins.estado == InscripcionCurso.EstadoInscripcion.CANCELADA:
+            canceladas += 1
+            continue
+        if ins.estado == InscripcionCurso.EstadoInscripcion.PENDIENTE_PAGO:
+            pendientes_pago += 1
+            if ins.ficha_vencida:
+                fichas_vencidas += 1
+        elif ins.estado == InscripcionCurso.EstadoInscripcion.ACTIVA:
+            activas += 1
+            avances.append(calcular_progreso(ins)["porcentaje_lecciones"])
+        elif ins.estado == InscripcionCurso.EstadoInscripcion.COMPLETADA:
+            completadas += 1
+            avances.append(calcular_progreso(ins)["porcentaje_lecciones"])
+        if ins.calificacion_final is not None:
+            calificaciones.append(ins.calificacion_final)
+        if ins.credencial_badge_id:
+            badges_emitidas += 1
+
+    total_inscritos = activas + pendientes_pago + completadas
+    tasa = round((completadas * 100) / total_inscritos) if total_inscritos > 0 else 0
+    promedio_cal = (
+        float(
+            (sum(calificaciones) / Decimal(len(calificaciones))).quantize(
+                Decimal("0.01")
+            )
+        )
+        if calificaciones
+        else None
+    )
+    avance_prom = round(sum(avances) / len(avances)) if avances else 0
+    entregas_pend = EntregaCurso.objects.filter(
+        inscripcion__curso=curso, estado=EntregaCurso.EstadoEntrega.ENVIADA
+    ).count()
+
+    return {
+        "total_inscritos": total_inscritos,
+        "activas": activas,
+        "pendientes_pago": pendientes_pago,
+        "fichas_vencidas": fichas_vencidas,
+        "completadas": completadas,
+        "canceladas": canceladas,
+        "tasa_completado_pct": tasa,
+        "promedio_calificacion": promedio_cal,
+        "avance_promedio_pct": avance_prom,
+        "entregas_por_revisar": entregas_pend,
+        "badges_emitidas": badges_emitidas,
     }

@@ -3256,6 +3256,7 @@ export interface PreguntaAdmin {
   enunciado: string
   opciones: string[]
   correcta: number
+  explicacion?: string
   orden: number
 }
 
@@ -3532,6 +3533,7 @@ export interface AulaCursoDetalle {
   }[]
   evaluaciones: {
     id: number
+    modulo?: number | null
     titulo: string
     instrucciones: string
     calificacion_minima: number
@@ -3540,9 +3542,89 @@ export interface AulaCursoDetalle {
     intentos_restantes: number
     mejor_calificacion: number | null
     aprobada: boolean
+    intentos?: IntentoEvaluacionAula[]
+    ultimo_detalle?: DetallePreguntaIntento[]
     preguntas: { id: number; enunciado: string; opciones: string[]; orden: number }[]
   }[]
+  avisos?: AvisoCursoItem[]
+  mensajes?: MensajeCursoItem[]
+  sesiones?: SesionCursoAula[]
   entrega: EntregaCursoItem | null
+}
+
+export interface AvisoCursoItem {
+  id: number
+  curso: number
+  titulo: string
+  mensaje: string
+  fijado: boolean
+  creado_por_nombre: string
+  creado: string
+}
+
+export interface MensajeCursoItem {
+  id: number
+  curso: number
+  leccion: number | null
+  leccion_titulo: string
+  autor_nombre: string
+  es_instructor: boolean
+  es_mio: boolean
+  texto: string
+  creado: string
+}
+
+export interface SesionCursoAdmin {
+  id: number
+  curso: number
+  titulo: string
+  fecha: string
+  hora_inicio: string | null
+  hora_fin: string | null
+  lugar_o_enlace: string
+  orden: number
+  presentes_ids: number[]
+  total_presentes: number
+}
+
+export interface SesionCursoAula {
+  id: number
+  titulo: string
+  fecha: string
+  hora_inicio: string | null
+  hora_fin: string | null
+  lugar_o_enlace: string
+  orden: number
+  presente: boolean | null
+}
+
+export interface EstadisticasCurso {
+  total_inscritos: number
+  activas: number
+  pendientes_pago: number
+  fichas_vencidas: number
+  completadas: number
+  canceladas: number
+  tasa_completado_pct: number
+  promedio_calificacion: number | null
+  avance_promedio_pct: number
+  entregas_por_revisar: number
+  badges_emitidas: number
+}
+
+export interface IntentoEvaluacionAula {
+  id: number
+  aciertos: number
+  total: number
+  calificacion: number
+  aprobado: boolean
+  enviado_en: string
+}
+
+export interface DetallePreguntaIntento {
+  pregunta: number
+  correcta: boolean
+  explicacion: string
 }
 
 export interface VerificacionCursoPublica {

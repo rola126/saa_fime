@@ -2919,3 +2919,61 @@ label.casilla-linea {
   padding: 0;
   color: inherit;
 }
+
+.estante-mis-cursos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem;
+}
+
+.tarjeta-progreso {
+  padding: 0.75rem;
+  background: #fff;
+  border: 2px solid var(--azul);
+  border-radius: var(--radio);
+  display: grid;
+  gap: 0.45rem;
+}
+
+.aviso-curso {
+  padding: 0.75rem;
+  background: #fff;
+  border: 2px solid var(--oro);
+  border-left: 6px solid var(--oro);
+  border-radius: var(--radio);
+}
+
+.foro-lista {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.foro-item {
+  padding: 0.65rem 0.75rem;
+  background: #fff;
+  border: 2px solid var(--borde);
+  border-radius: var(--radio);
+}
+
+.foro-item.instructor {
+  border-color: var(--azul);
+  border-left: 6px solid var(--azul);
+}
+
+.pregunta-ok {
+  font-weight: 650;
+  color: #165b33;
+}
+
+.pregunta-mal {
+  font-weight: 650;
+  color: var(--error);
+}
+
+.explicacion-box {
+  margin-top: 0.35rem;
+  padding: 0.45rem 0.6rem;
+  background: #eef2f5;
+  border-left: 4px solid var(--azul);
+  font-size: 0.92rem;
+}

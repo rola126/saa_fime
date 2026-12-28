@@ -2,7 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, urlApi } from '../api/client'
-import type { AulaCursoDetalle, AulaYo, CursoPublico } from '../api/types'
+import type {
+  AulaCursoDetalle,
+  AulaYo,
+  CursoPublico,
+  DetallePreguntaIntento,
+  MensajeCursoItem,
+} from '../api/types'
 import { Campo } from '../components/administracion/Formulario'
 import Encabezado from '../components/Encabezado'
 import MarkdownSeguro from '../components/MarkdownSeguro'
@@ -15,6 +21,29 @@ const esUrlSegura = (url: string) => {
     return false
   }
 }
+
+function etiquetaPlataforma(url: string): string {
+  try {
+    const host = new URL(url).hostname.toLowerCase()
+    if (host.includes('youtube.com') || host.includes('youtu.be')) return 'Video en YouTube'
+    if (host.includes('vimeo.com')) return 'Video en Vimeo'
+    if (host.includes('zoom.us')) return 'Sesión en Zoom'
+    if (host.includes('meet.google.com')) return 'Reunión en Google Meet'
+    if (host.includes('teams.microsoft.com') || host.includes('teams.live.com')) {
+      return 'Reunión en Microsoft Teams'
+    }
+  } catch {
+    // URL no válida
+  }
+  return 'Ver video / clase'
+}
+
+const fechaCorta = (iso: string) =>
+  new Date(iso).toLocaleDateString('es-MX', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
 
 const ETIQUETA_ESTADO: Record<string, string> = {
   pendiente_pago: 'Pendiente de pago',
@@ -48,10 +77,84 @@ interface ResultadoIntento {
   total: number
   calificacion: number
   aprobado: boolean
+  detalles?: DetallePreguntaIntento[]
 }
 
 type VistaAula =
-  { tipo: 'leccion'; id: number } | { tipo: 'evaluacion'; id: number } | { tipo: 'proyecto' }
+  | { tipo: 'leccion'; id: number }
+  | { tipo: 'evaluacion'; id: number }
+  | { tipo: 'proyecto' }
+  | { tipo: 'sesiones' }
+  | { tipo: 'dudas' }
+
+interface BloqueForoProps {
+  titulo: string
+  mensajes: MensajeCursoItem[]
+  texto: string
+  onTexto: (val: string) => void
+  onEnviar: (e: FormEvent) => void
+  onBorrar: (id: number) => void
+  enviando: boolean
+  placeholder: string
+}
+
+function BloqueForo({
+  titulo,
+  mensajes,
+  texto,
+  onTexto,
+  onEnviar,
+  onBorrar,
+  enviando,
+  placeholder,
+}: BloqueForoProps) {
+  return (
+    <div style={{ marginTop: '1.25rem' }}>
+      <h3>{titulo}</h3>
+      {mensajes.length === 0 ? (
+        <p className="vacio">Aún no hay mensajes aquí.</p>
+      ) : (
+        <div className="foro-lista" style={{ marginBottom: '0.75rem' }}>
+          {mensajes.map((m) => (
+            <article key={m.id} className={m.es_instructor ? 'foro-item instructor' : 'foro-item'}>
+              <div className="encabezado-seccion">
+                <div>
+                  <strong>{m.autor_nombre}</strong>{' '}
+                  {m.es_instructor && <span className="etiqueta pagado">Instructor</span>}{' '}
+                  {m.leccion_titulo && (
+                    <span className="etiqueta">Lección: {m.leccion_titulo}</span>
+                  )}
+                  <div className="ayuda">{fechaCorta(m.creado)}</div>
+                </div>
+                {m.es_mio && (
+                  <button className="btn secundario" type="button" onClick={() => onBorrar(m.id)}>
+                    Borrar
+                  </button>
+                )}
+              </div>
+              <p style={{ margin: '0.35rem 0 0' }}>{m.texto}</p>
+            </article>
+          ))}
+        </div>
+      )}
+      <form onSubmit={onEnviar}>
+        <Campo etiqueta="Publicar duda o comentario">
+          <textarea
+            rows={2}
+            value={texto}
+            onChange={(e) => onTexto(e.target.value)}
+            maxLength={1500}
+            placeholder={placeholder}
+            required
+          />
+        </Campo>
+        <button className="btn secundario" type="submit" disabled={enviando}>
+          {enviando ? 'Enviando…' : 'Enviar pregunta'}
+        </button>
+      </form>
+    </div>
+  )
+}
 
 /** Catálogo público, acceso externo y aula LMS ligera enfocada lección por lección. */
 export default function CursosPublico() {
@@ -93,6 +196,9 @@ export default function CursosPublico() {
   const [notaEntrega, setNotaEntrega] = useState('')
   const [archivoEntrega, setArchivoEntrega] = useState<File | null>(null)
   const [enviandoEntrega, setEnviandoEntrega] = useState(false)
+
+  const [textoDuda, setTextoDuda] = useState('')
+  const [enviandoDuda, setEnviandoDuda] = useState(false)
 
   const cargarYo = useCallback(async () => {
     try {
@@ -172,6 +278,22 @@ export default function CursosPublico() {
     )
   }, [detalleAula])
 
+  const pasosLineales = useMemo<VistaAula[]>(() => {
+    if (!detalleAula) return []
+    const pasos: VistaAula[] = listaLecciones.map((l) => ({ tipo: 'leccion', id: l.id }))
+    for (const ev of detalleAula.evaluaciones) {
+      pasos.push({ tipo: 'evaluacion', id: ev.id })
+    }
+    if (detalleAula.curso.requiere_proyecto) {
+      pasos.push({ tipo: 'proyecto' })
+    }
+    return pasos
+  }, [detalleAula, listaLecciones])
+
+  const sesionesAula = detalleAula?.sesiones ?? []
+  const avisosAula = detalleAula?.avisos ?? []
+  const mensajesAula = detalleAula?.mensajes ?? []
+
   const vistaEfectiva: VistaAula | null = useMemo(() => {
     if (!detalleAula || !detalleAula.inscripcion.pago_cubierto) return null
     if (vistaActiva) {
@@ -187,6 +309,12 @@ export default function CursosPublico() {
       if (vistaActiva.tipo === 'proyecto' && detalleAula.curso.requiere_proyecto) {
         return vistaActiva
       }
+      if (vistaActiva.tipo === 'sesiones' && sesionesAula.length > 0) {
+        return vistaActiva
+      }
+      if (vistaActiva.tipo === 'dudas') {
+        return vistaActiva
+      }
     }
     const primeraPendiente = listaLecciones.find((l) => !l.completada) ?? listaLecciones[0]
     if (primeraPendiente) return { tipo: 'leccion', id: primeraPendiente.id }
@@ -194,8 +322,27 @@ export default function CursosPublico() {
       return { tipo: 'evaluacion', id: detalleAula.evaluaciones[0].id }
     }
     if (detalleAula.curso.requiere_proyecto) return { tipo: 'proyecto' }
-    return null
-  }, [detalleAula, vistaActiva, listaLecciones])
+    if (sesionesAula.length > 0) return { tipo: 'sesiones' }
+    return { tipo: 'dudas' }
+  }, [detalleAula, vistaActiva, listaLecciones, sesionesAula.length])
+
+  const indicePaso = useMemo(() => {
+    if (!vistaEfectiva) return -1
+    if (vistaEfectiva.tipo === 'leccion') {
+      return pasosLineales.findIndex((p) => p.tipo === 'leccion' && p.id === vistaEfectiva.id)
+    }
+    if (vistaEfectiva.tipo === 'evaluacion') {
+      return pasosLineales.findIndex((p) => p.tipo === 'evaluacion' && p.id === vistaEfectiva.id)
+    }
+    if (vistaEfectiva.tipo === 'proyecto') {
+      return pasosLineales.findIndex((p) => p.tipo === 'proyecto')
+    }
+    return -1
+  }, [vistaEfectiva, pasosLineales])
+
+  const pasoAnterior = indicePaso > 0 ? pasosLineales[indicePaso - 1] : null
+  const pasoSiguiente =
+    indicePaso >= 0 && indicePaso < pasosLineales.length - 1 ? pasosLineales[indicePaso + 1] : null
 
   const enviarAcceso = async (e: FormEvent) => {
     e.preventDefault()
@@ -343,7 +490,7 @@ export default function CursosPublico() {
     }
   }
 
-  const toggleLeccion = async (leccionId: number, completada: boolean) => {
+  const toggleLeccion = async (leccionId: number, completada: boolean, avanzar?: VistaAula) => {
     setErrorAccion('')
     setAviso('')
     try {
@@ -353,6 +500,7 @@ export default function CursosPublico() {
       if (res.estado_inscripcion === 'completada') {
         setAviso('¡Felicidades! Completaste todos los requisitos y tu constancia ya está lista.')
       }
+      if (avanzar) setVistaActiva(avanzar)
       await cargarCurso()
       await cargarYo()
     } catch (err) {
@@ -407,14 +555,50 @@ export default function CursosPublico() {
     }
   }
 
+  const publicarDuda = async (e: FormEvent, leccionId: number | null) => {
+    e.preventDefault()
+    if (!detalleAula || !textoDuda.trim()) return
+    setErrorAccion('')
+    setEnviandoDuda(true)
+    try {
+      await api.publico(
+        `/cursos/aula/cursos/${encodeURIComponent(detalleAula.curso.clave)}/mensajes/`,
+        {
+          leccion: leccionId,
+          texto: textoDuda.trim(),
+        },
+      )
+      setTextoDuda('')
+      setAviso('Tu duda fue publicada.')
+      await cargarCurso()
+    } catch (err) {
+      setErrorAccion(
+        err instanceof ApiError
+          ? (Object.values(err.campos())[0] ?? err.message)
+          : 'No se pudo publicar tu mensaje.',
+      )
+    } finally {
+      setEnviandoDuda(false)
+    }
+  }
+
+  const borrarDuda = async (mensajeId: number) => {
+    setErrorAccion('')
+    try {
+      await api.publicoDelete(`/cursos/aula/mensajes/${mensajeId}/`)
+      await cargarCurso()
+    } catch (err) {
+      setErrorAccion(err instanceof ApiError ? err.message : 'No se pudo borrar tu mensaje.')
+    }
+  }
+
   const inscripcionDe = (cClave: string) =>
     aula?.inscripciones.find((i) => i.curso_clave === cClave)
 
-  const indiceLeccionActiva =
+  const leccionActiva =
     vistaEfectiva?.tipo === 'leccion'
-      ? listaLecciones.findIndex((l) => l.id === vistaEfectiva.id)
-      : -1
-  const leccionActiva = indiceLeccionActiva >= 0 ? listaLecciones[indiceLeccionActiva] : null
+      ? (listaLecciones.find((l) => l.id === vistaEfectiva.id) ?? null)
+      : null
   const evalActiva =
     vistaEfectiva?.tipo === 'evaluacion'
       ? (detalleAula?.evaluaciones.find((ev) => ev.id === vistaEfectiva.id) ?? null)
@@ -663,6 +847,57 @@ export default function CursosPublico() {
           )}
         </section>
 
+        {!clave && aula && aula.inscripciones.length > 0 && (
+          <section className="bloque" style={{ marginBottom: '1rem' }}>
+            <h2>Mis cursos</h2>
+            <div className="estante-mis-cursos">
+              {aula.inscripciones.map((ins) => (
+                <article key={ins.id} className="tarjeta-progreso">
+                  <div className="encabezado-seccion">
+                    <strong>{ins.curso_titulo}</strong>
+                    <span className={CLASE_ESTADO[ins.estado] ?? 'etiqueta'}>
+                      {ETIQUETA_ESTADO[ins.estado] ?? ins.estado}
+                    </span>
+                  </div>
+                  <div
+                    className="barra-progreso"
+                    role="progressbar"
+                    aria-label={`Avance de ${ins.curso_titulo}`}
+                    aria-valuenow={ins.porcentaje}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div className="barra-progreso-lleno" style={{ width: `${ins.porcentaje}%` }} />
+                  </div>
+                  <span className="ayuda">
+                    {ins.porcentaje}% completado · Folio {ins.folio}
+                  </span>
+                  {ins.ficha_vencida && <span className="etiqueta cancelado">Ficha vencida</span>}
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                    <Link className="btn" to={`/cursos/${ins.curso_clave}`}>
+                      {ins.estado === 'completada'
+                        ? 'Ver aula'
+                        : ins.ficha_vencida
+                          ? 'Regenerar ficha'
+                          : 'Continuar'}
+                    </Link>
+                    {ins.estado === 'completada' && (
+                      <a
+                        className="btn secundario"
+                        href={urlApi(`/cursos/aula/inscripciones/${ins.id}/constancia.pdf`)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Constancia PDF
+                      </a>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
         {!clave && (
           <>
             <div className="bloque" style={{ marginBottom: '1rem' }}>
@@ -705,6 +940,9 @@ export default function CursosPublico() {
                         <p className="ayuda">
                           {curso.tipo_texto} · {curso.modalidad_texto} · {curso.duracion_horas} h
                           {curso.instructor_nombre ? ` · ${curso.instructor_nombre}` : ''}
+                          {curso.fecha_inicio
+                            ? ` · Inicia ${curso.fecha_inicio}${curso.fecha_fin ? ` al ${curso.fecha_fin}` : ''}`
+                            : ''}
                         </p>
                       </div>
                       <span className={curso.es_gratuito ? 'etiqueta pagado' : 'etiqueta'}>
@@ -753,6 +991,9 @@ export default function CursosPublico() {
               <div>
                 <p className="ayuda">
                   {cursoPub.tipo_texto} · {cursoPub.modalidad_texto} · {cursoPub.duracion_horas} h
+                  {cursoPub.fecha_inicio
+                    ? ` · Del ${cursoPub.fecha_inicio}${cursoPub.fecha_fin ? ` al ${cursoPub.fecha_fin}` : ''}`
+                    : ''}
                 </p>
                 {cursoPub.instructor_nombre && <p>Instructor: {cursoPub.instructor_nombre}</p>}
               </div>
@@ -931,6 +1172,27 @@ export default function CursosPublico() {
               )}
             </section>
 
+            {detalleAula.inscripcion.pago_cubierto && avisosAula.length > 0 && (
+              <section
+                aria-label="Avisos del curso"
+                className="foro-lista"
+                style={{ marginBottom: '1rem' }}
+              >
+                {avisosAula.map((av) => (
+                  <article key={av.id} className="aviso-curso">
+                    <div className="encabezado-seccion">
+                      <strong>{av.titulo}</strong>
+                      <span className="ayuda">
+                        {av.fijado ? 'Fijado · ' : ''}
+                        {fechaCorta(av.creado)}
+                      </span>
+                    </div>
+                    <MarkdownSeguro texto={av.mensaje} />
+                  </article>
+                ))}
+              </section>
+            )}
+
             {detalleAula.inscripcion.pago_cubierto && (
               <div className="aula-grid">
                 <aside className="bloque" aria-label="Índice del curso">
@@ -994,6 +1256,36 @@ export default function CursosPublico() {
                         </button>
                       </div>
                     )}
+                    {sesionesAula.length > 0 && (
+                      <div>
+                        <div className="aula-nav-grupo">Sesiones</div>
+                        <button
+                          type="button"
+                          className={
+                            vistaEfectiva?.tipo === 'sesiones'
+                              ? 'aula-nav-item activo'
+                              : 'aula-nav-item'
+                          }
+                          onClick={() => setVistaActiva({ tipo: 'sesiones' })}
+                        >
+                          <span>Sesiones y asistencia</span>
+                          <span>{sesionesAula.length}</span>
+                        </button>
+                      </div>
+                    )}
+                    <div>
+                      <div className="aula-nav-grupo">Comunicación</div>
+                      <button
+                        type="button"
+                        className={
+                          vistaEfectiva?.tipo === 'dudas' ? 'aula-nav-item activo' : 'aula-nav-item'
+                        }
+                        onClick={() => setVistaActiva({ tipo: 'dudas' })}
+                      >
+                        <span>Dudas del curso</span>
+                        <span>{mensajesAula.length}</span>
+                      </button>
+                    </div>
                   </div>
                 </aside>
 
@@ -1033,7 +1325,7 @@ export default function CursosPublico() {
                             target="_blank"
                             rel="noopener noreferrer"
                           >
-                            Ver video / clase
+                            {etiquetaPlataforma(leccionActiva.video_url)}
                           </a>
                         )}
                         {leccionActiva.enlace_url && esUrlSegura(leccionActiva.enlace_url) && (
@@ -1069,52 +1361,54 @@ export default function CursosPublico() {
                         <button
                           className="btn secundario"
                           type="button"
-                          disabled={indiceLeccionActiva <= 0}
-                          onClick={() =>
-                            setVistaActiva({
-                              tipo: 'leccion',
-                              id: listaLecciones[indiceLeccionActiva - 1].id,
-                            })
-                          }
+                          disabled={!pasoAnterior}
+                          onClick={() => pasoAnterior && setVistaActiva(pasoAnterior)}
                         >
                           ← Anterior
                         </button>
-                        <button
-                          className={leccionActiva.completada ? 'btn secundario' : 'btn'}
-                          type="button"
-                          onClick={() =>
-                            void toggleLeccion(leccionActiva.id, !leccionActiva.completada)
-                          }
-                        >
-                          {leccionActiva.completada ? 'Desmarcar' : 'Marcar completada'}
-                        </button>
+                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          {!leccionActiva.completada && pasoSiguiente ? (
+                            <button
+                              className="btn"
+                              type="button"
+                              onClick={() =>
+                                void toggleLeccion(leccionActiva.id, true, pasoSiguiente)
+                              }
+                            >
+                              Completar y siguiente →
+                            </button>
+                          ) : (
+                            <button
+                              className={leccionActiva.completada ? 'btn secundario' : 'btn'}
+                              type="button"
+                              onClick={() =>
+                                void toggleLeccion(leccionActiva.id, !leccionActiva.completada)
+                              }
+                            >
+                              {leccionActiva.completada ? 'Desmarcar' : 'Marcar completada'}
+                            </button>
+                          )}
+                        </div>
                         <button
                           className="btn secundario"
                           type="button"
-                          disabled={
-                            indiceLeccionActiva >= listaLecciones.length - 1 &&
-                            detalleAula.evaluaciones.length === 0 &&
-                            !detalleAula.curso.requiere_proyecto
-                          }
-                          onClick={() => {
-                            if (indiceLeccionActiva < listaLecciones.length - 1) {
-                              setVistaActiva({
-                                tipo: 'leccion',
-                                id: listaLecciones[indiceLeccionActiva + 1].id,
-                              })
-                            } else if (detalleAula.evaluaciones[0]) {
-                              setVistaActiva({
-                                tipo: 'evaluacion',
-                                id: detalleAula.evaluaciones[0].id,
-                              })
-                            } else if (detalleAula.curso.requiere_proyecto) {
-                              setVistaActiva({ tipo: 'proyecto' })
-                            }
-                          }}
+                          disabled={!pasoSiguiente}
+                          onClick={() => pasoSiguiente && setVistaActiva(pasoSiguiente)}
                         >
                           Siguiente →
                         </button>
                       </div>
+
+                      <BloqueForo
+                        titulo="Dudas de esta lección"
+                        mensajes={mensajesAula.filter((m) => m.leccion === leccionActiva.id)}
+                        texto={textoDuda}
+                        onTexto={setTextoDuda}
+                        onEnviar={(e) => void publicarDuda(e, leccionActiva.id)}
+                        onBorrar={(id) => void borrarDuda(id)}
+                        enviando={enviandoDuda}
+                        placeholder="Escribe una pregunta sobre esta lección..."
+                      />
                     </>
                   )}
 
@@ -1122,6 +1416,11 @@ export default function CursosPublico() {
                     (() => {
                       const sel = respuestas[evalActiva.id] ?? {}
                       const res = ultimoResultado[evalActiva.id]
+                      const detalles = res?.detalles ?? evalActiva.ultimo_detalle ?? []
+                      const mapaDetalle = new Map<number, DetallePreguntaIntento>(
+                        detalles.map((d) => [d.pregunta, d]),
+                      )
+                      const historial = evalActiva.intentos ?? []
                       return (
                         <>
                           <div className="encabezado-seccion">
@@ -1145,39 +1444,51 @@ export default function CursosPublico() {
                           {res && (
                             <p className={res.aprobado ? 'aviso' : 'error'} role="status">
                               Último intento: {res.aciertos}/{res.total} aciertos (
-                              {res.calificacion}
-                              %).
+                              {res.calificacion}%).
                             </p>
                           )}
-                          {evalActiva.preguntas.map((p, idx) => (
-                            <fieldset key={p.id} style={{ marginBottom: '0.75rem' }}>
-                              <legend>
-                                {idx + 1}. {p.enunciado}
-                              </legend>
-                              {p.opciones.map((opc, oIdx) => (
-                                <label
-                                  key={`${p.id}-${oIdx}`}
-                                  style={{ display: 'block', marginBottom: '0.25rem' }}
-                                >
-                                  <input
-                                    type="radio"
-                                    name={`preg-${evalActiva.id}-${p.id}`}
-                                    checked={sel[p.id] === oIdx}
-                                    onChange={() =>
-                                      setRespuestas((prev) => ({
-                                        ...prev,
-                                        [evalActiva.id]: {
-                                          ...(prev[evalActiva.id] ?? {}),
-                                          [p.id]: oIdx,
-                                        },
-                                      }))
-                                    }
-                                  />{' '}
-                                  {opc}
-                                </label>
-                              ))}
-                            </fieldset>
-                          ))}
+                          {evalActiva.preguntas.map((p, idx) => {
+                            const det = mapaDetalle.get(p.id)
+                            return (
+                              <fieldset key={p.id} style={{ marginBottom: '0.75rem' }}>
+                                <legend>
+                                  {idx + 1}. {p.enunciado}{' '}
+                                  {det && (
+                                    <span className={det.correcta ? 'pregunta-ok' : 'pregunta-mal'}>
+                                      {det.correcta ? '✓ Correcta' : '✗ Incorrecta'}
+                                    </span>
+                                  )}
+                                </legend>
+                                {p.opciones.map((opc, oIdx) => (
+                                  <label
+                                    key={`${p.id}-${oIdx}`}
+                                    style={{ display: 'block', marginBottom: '0.25rem' }}
+                                  >
+                                    <input
+                                      type="radio"
+                                      name={`preg-${evalActiva.id}-${p.id}`}
+                                      checked={sel[p.id] === oIdx}
+                                      onChange={() =>
+                                        setRespuestas((prev) => ({
+                                          ...prev,
+                                          [evalActiva.id]: {
+                                            ...(prev[evalActiva.id] ?? {}),
+                                            [p.id]: oIdx,
+                                          },
+                                        }))
+                                      }
+                                    />{' '}
+                                    {opc}
+                                  </label>
+                                ))}
+                                {det?.explicacion && (
+                                  <div className="explicacion-box">
+                                    <strong>Explicación:</strong> {det.explicacion}
+                                  </div>
+                                )}
+                              </fieldset>
+                            )
+                          })}
                           {evalActiva.intentos_restantes > 0 && evalActiva.preguntas.length > 0 && (
                             <button
                               className="btn"
@@ -1187,6 +1498,70 @@ export default function CursosPublico() {
                               Enviar evaluación
                             </button>
                           )}
+
+                          {historial.length > 0 && (
+                            <div style={{ marginTop: '1.25rem' }}>
+                              <h3>Historial de intentos</h3>
+                              <table className="tabla-responsiva">
+                                <thead>
+                                  <tr>
+                                    <th>Intento</th>
+                                    <th>Fecha</th>
+                                    <th>Aciertos</th>
+                                    <th>Calificación</th>
+                                    <th>Estado</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {historial.map((it, i) => (
+                                    <tr key={it.id}>
+                                      <td data-label="Intento">#{historial.length - i}</td>
+                                      <td data-label="Fecha">{fechaCorta(it.enviado_en)}</td>
+                                      <td data-label="Aciertos">
+                                        {it.aciertos}/{it.total}
+                                      </td>
+                                      <td data-label="Calificación">{it.calificacion}%</td>
+                                      <td data-label="Estado">
+                                        <span
+                                          className={
+                                            it.aprobado ? 'etiqueta pagado' : 'etiqueta cancelado'
+                                          }
+                                        >
+                                          {it.aprobado ? 'Aprobado' : 'No aprobado'}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+
+                          <div
+                            className="encabezado-seccion"
+                            style={{
+                              marginTop: '1.25rem',
+                              paddingTop: '0.75rem',
+                              borderTop: '1px solid var(--borde)',
+                            }}
+                          >
+                            <button
+                              className="btn secundario"
+                              type="button"
+                              disabled={!pasoAnterior}
+                              onClick={() => pasoAnterior && setVistaActiva(pasoAnterior)}
+                            >
+                              ← Anterior
+                            </button>
+                            <button
+                              className="btn secundario"
+                              type="button"
+                              disabled={!pasoSiguiente}
+                              onClick={() => pasoSiguiente && setVistaActiva(pasoSiguiente)}
+                            >
+                              Siguiente →
+                            </button>
+                          </div>
                         </>
                       )
                     })()}
@@ -1231,7 +1606,108 @@ export default function CursosPublico() {
                           {enviandoEntrega ? 'Enviando…' : 'Enviar entrega'}
                         </button>
                       </form>
+                      <div
+                        className="encabezado-seccion"
+                        style={{
+                          marginTop: '1.25rem',
+                          paddingTop: '0.75rem',
+                          borderTop: '1px solid var(--borde)',
+                        }}
+                      >
+                        <button
+                          className="btn secundario"
+                          type="button"
+                          disabled={!pasoAnterior}
+                          onClick={() => pasoAnterior && setVistaActiva(pasoAnterior)}
+                        >
+                          ← Anterior
+                        </button>
+                        <button
+                          className="btn secundario"
+                          type="button"
+                          disabled={!pasoSiguiente}
+                          onClick={() => pasoSiguiente && setVistaActiva(pasoSiguiente)}
+                        >
+                          Siguiente →
+                        </button>
+                      </div>
                     </>
+                  )}
+
+                  {vistaEfectiva?.tipo === 'sesiones' && (
+                    <>
+                      <h2>Sesiones y asistencia</h2>
+                      <p className="ayuda">
+                        Tu asistencia registrada es del{' '}
+                        <strong>{detalleAula.inscripcion.asistencia_pct}%</strong>
+                        {detalleAula.curso.requiere_asistencia
+                          ? ` (mínimo requerido: ${detalleAula.curso.asistencia_minima_pct}%).`
+                          : '.'}
+                      </p>
+                      <table className="tabla-responsiva">
+                        <thead>
+                          <tr>
+                            <th>Sesión</th>
+                            <th>Fecha y horario</th>
+                            <th>Lugar o enlace</th>
+                            <th>Asistencia</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sesionesAula.map((s) => (
+                            <tr key={s.id}>
+                              <td data-label="Sesión">
+                                {s.orden}. {s.titulo}
+                              </td>
+                              <td data-label="Fecha y horario">
+                                {s.fecha}
+                                {s.hora_inicio ? ` · ${s.hora_inicio.slice(0, 5)}` : ''}
+                                {s.hora_fin ? `–${s.hora_fin.slice(0, 5)}` : ''}
+                              </td>
+                              <td data-label="Lugar o enlace">
+                                {s.lugar_o_enlace ? (
+                                  esUrlSegura(s.lugar_o_enlace) ? (
+                                    <a
+                                      href={s.lugar_o_enlace}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                    >
+                                      {etiquetaPlataforma(s.lugar_o_enlace)}
+                                    </a>
+                                  ) : (
+                                    s.lugar_o_enlace
+                                  )
+                                ) : (
+                                  '—'
+                                )}
+                              </td>
+                              <td data-label="Asistencia">
+                                {s.presente === true ? (
+                                  <span className="etiqueta pagado">✓ Asistió</span>
+                                ) : s.presente === false ? (
+                                  <span className="etiqueta cancelado">Ausente</span>
+                                ) : (
+                                  <span className="etiqueta pendiente">Pendiente</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </>
+                  )}
+
+                  {vistaEfectiva?.tipo === 'dudas' && (
+                    <BloqueForo
+                      titulo="Dudas del curso"
+                      mensajes={mensajesAula}
+                      texto={textoDuda}
+                      onTexto={setTextoDuda}
+                      onEnviar={(e) => void publicarDuda(e, null)}
+                      onBorrar={(id) => void borrarDuda(id)}
+                      enviando={enviandoDuda}
+                      placeholder="Escribe una duda general sobre el curso..."
+                    />
                   )}
                 </section>
               </div>

@@ -28,12 +28,16 @@ from constancias.models import (
 )
 from contabilidad.models import CierreMensual, ClasificacionOrden, GastoDirecto
 from cursos.models import (
+    AsistenciaSesion,
     AvanceLeccion,
+    AvisoCurso,
     CodigoRecuperacionCurso,
     CuentaExterna,
     EntregaCurso,
     InscripcionCurso,
     IntentoEvaluacion,
+    MensajeCurso,
+    SesionCurso,
 )
 from evidencias.models import Evidencia
 from extracurriculares.models import (
@@ -78,6 +82,10 @@ from solicitudes.models import Cuenta, Solicitud
 
 # De los que dependen a los que protegen: así ningún borrado choca con PROTECT.
 BORRAR = (
+    (AsistenciaSesion, "asistencias por sesión de cursos"),
+    (SesionCurso, "sesiones de cursos"),
+    (MensajeCurso, "mensajes y dudas de cursos"),
+    (AvisoCurso, "avisos de cursos"),
     (AvanceLeccion, "avances de lecciones de cursos"),
     (IntentoEvaluacion, "intentos de evaluación de cursos"),
     (EntregaCurso, "entregas de proyectos de cursos"),

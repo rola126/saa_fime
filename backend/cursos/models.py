@@ -321,6 +321,7 @@ class Pregunta(models.Model):
     enunciado = models.TextField()
     opciones = models.JSONField(default=list)
     correcta = models.PositiveSmallIntegerField(default=0)
+    explicacion = models.TextField(blank=True)
     orden = models.PositiveSmallIntegerField(default=1)
 
     class Meta:
@@ -593,3 +594,164 @@ class EntregaCurso(models.Model):
     def con_pdf(self) -> bool:
         """Indica si la entrega incluye un archivo PDF adjunto."""
         return bool(self.archivo_nombre)
+
+
+class AvisoCurso(models.Model):
+    """Aviso o comunicado publicado por el instructor dentro de un curso."""
+
+    curso = models.ForeignKey(Curso, on_delete=models.CASCADE, related_name="avisos")
+    titulo = models.CharField(max_length=180)
+    mensaje = models.TextField()
+    fijado = models.BooleanField(default=False)
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="avisos_curso_creados",
+    )
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-fijado", "-creado", "-id"]
+        verbose_name = "aviso de curso"
+        verbose_name_plural = "avisos de curso"
+
+    def __str__(self):
+        return f"{self.curso.clave}: {self.titulo}"
+
+
+class MensajeCurso(models.Model):
+    """Duda o respuesta publicada en el foro general o de una lección."""
+
+    curso = models.ForeignKey(Curso, on_delete=models.CASCADE, related_name="mensajes")
+    leccion = models.ForeignKey(
+        Leccion,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="mensajes",
+    )
+    autor_usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="mensajes_curso",
+    )
+    autor_alumno = models.ForeignKey(
+        "constancias.Alumno",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="mensajes_curso",
+    )
+    autor_externo = models.ForeignKey(
+        CuentaExterna,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="mensajes_curso",
+    )
+    texto = models.TextField()
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["creado", "id"]
+        verbose_name = "mensaje de curso"
+        verbose_name_plural = "mensajes de curso"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    (
+                        Q(autor_usuario__isnull=False)
+                        & Q(autor_alumno__isnull=True)
+                        & Q(autor_externo__isnull=True)
+                    )
+                    | (
+                        Q(autor_usuario__isnull=True)
+                        & Q(autor_alumno__isnull=False)
+                        & Q(autor_externo__isnull=True)
+                    )
+                    | (
+                        Q(autor_usuario__isnull=True)
+                        & Q(autor_alumno__isnull=True)
+                        & Q(autor_externo__isnull=False)
+                    )
+                ),
+                name="mensaje_curso_un_solo_autor",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.curso.clave} · {self.autor_nombre}: {self.texto[:40]}"
+
+    @property
+    def autor_nombre(self) -> str:
+        """Nombre visible de quien publicó el mensaje."""
+        if self.autor_usuario_id:
+            completo = (
+                f"{self.autor_usuario.first_name} {self.autor_usuario.last_name}"
+            ).strip()
+            return completo or self.autor_usuario.username
+        if self.autor_alumno_id:
+            return self.autor_alumno.nombre
+        if self.autor_externo_id:
+            return self.autor_externo.nombre
+        return "Participante"
+
+    @property
+    def es_instructor(self) -> bool:
+        """True si el mensaje fue escrito por personal o instructor."""
+        return bool(self.autor_usuario_id)
+
+
+class SesionCurso(models.Model):
+    """Sesión programada (presencial o en vivo) para pase de lista."""
+
+    curso = models.ForeignKey(Curso, on_delete=models.CASCADE, related_name="sesiones")
+    titulo = models.CharField(max_length=180)
+    fecha = models.DateField()
+    hora_inicio = models.TimeField(null=True, blank=True)
+    hora_fin = models.TimeField(null=True, blank=True)
+    lugar_o_enlace = models.CharField(max_length=300, blank=True)
+    orden = models.PositiveSmallIntegerField(default=1)
+
+    class Meta:
+        ordering = ["fecha", "orden", "id"]
+        verbose_name = "sesión de curso"
+        verbose_name_plural = "sesiones de curso"
+
+    def __str__(self):
+        return f"{self.curso.clave} · {self.fecha} — {self.titulo}"
+
+
+class AsistenciaSesion(models.Model):
+    """Registro individual de asistencia por sesión."""
+
+    sesion = models.ForeignKey(
+        SesionCurso, on_delete=models.CASCADE, related_name="asistencias"
+    )
+    inscripcion = models.ForeignKey(
+        InscripcionCurso, on_delete=models.CASCADE, related_name="asistencias_sesion"
+    )
+    presente = models.BooleanField(default=True)
+    registrada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="asistencias_curso_registradas",
+    )
+    registrada_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "asistencia de sesión"
+        verbose_name_plural = "asistencias de sesiones"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["sesion", "inscripcion"], name="asistencia_sesion_unica"
+            )
+        ]
+
+    def __str__(self):
+        marca = "Presente" if self.presente else "Ausente"
+        return f"{self.sesion_id} · {self.inscripcion_id} ({marca})"

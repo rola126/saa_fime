@@ -159,4 +159,15 @@ export const api = {
       }),
     )
   },
+  /** Elimina un recurso propio en el aula pública/alumnos enviando token CSRF. */
+  async publicoDelete(ruta: string): Promise<void> {
+    const csrf = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1] ?? ''
+    const r = await fetch(`${BASE}${ruta}`, {
+      method: 'DELETE',
+      headers: csrf ? { 'X-CSRFToken': csrf } : undefined,
+    })
+    if (!r.ok) {
+      throw new ApiError(r.status, (await r.json().catch(() => ({}))) as Record<string, unknown>)
+    }
+  },
 }

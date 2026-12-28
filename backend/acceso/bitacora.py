@@ -314,6 +314,15 @@ ACCIONES = {
     ): "Liberó fichas vencidas de un curso",
     ("curso-catalogo-modulos", "POST"): "Agregó un módulo a un curso",
     ("curso-catalogo-evaluaciones", "POST"): "Agregó una evaluación a un curso",
+    ("curso-catalogo-avisos", "POST"): "Publicó un aviso en un curso",
+    ("curso-catalogo-mensajes", "POST"): "Respondió en el foro de un curso",
+    ("curso-catalogo-sesiones", "POST"): "Programó una sesión en un curso",
+    ("curso-aviso-detail", "PATCH"): "Editó un aviso de curso",
+    ("curso-aviso-detail", "DELETE"): "Eliminó un aviso de curso",
+    ("curso-mensaje-detail", "DELETE"): "Eliminó un mensaje del foro de un curso",
+    ("curso-sesion-detail", "PATCH"): "Editó una sesión de curso",
+    ("curso-sesion-detail", "DELETE"): "Eliminó una sesión de curso",
+    ("curso-sesion-lista", "POST"): "Pasó lista en una sesión de curso",
     ("curso-modulo-detail", "PATCH"): "Editó un módulo de curso",
     ("curso-modulo-detail", "DELETE"): "Eliminó un módulo de curso",
     ("curso-modulo-lecciones", "POST"): "Agregó una lección a un curso",
@@ -327,6 +336,10 @@ ACCIONES = {
     ("curso-pregunta-detail", "PATCH"): "Editó una pregunta de evaluación",
     ("curso-pregunta-detail", "DELETE"): "Eliminó una pregunta de evaluación",
     ("curso-inscripcion-list", "POST"): "Inscribió manualmente a un alumno en un curso",
+    (
+        "curso-inscripcion-inscribir-masivo",
+        "POST",
+    ): "Inscribió por lote a alumnos en un curso",
     (
         "curso-inscripcion-liberar-vencidas",
         "POST",
@@ -381,6 +394,8 @@ SIN_ANOTAR = {
     "curso-aula-entrega",
     "curso-aula-cambiar-contrasena",
     "curso-aula-regenerar-ficha",
+    "curso-aula-mensajes",
+    "curso-aula-mensaje-borrar",
 }
 # Sacan muchos datos de una vez.
 LECTURAS = {

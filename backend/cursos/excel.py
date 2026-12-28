@@ -9,6 +9,9 @@ from openpyxl.utils import get_column_letter
 
 from constancias.reportes import _agregar, _encabezado
 
+from .models import EntregaCurso
+from .services import calcular_progreso
+
 
 def exportar_inscripciones_excel(inscripciones) -> HttpResponse:
     """Genera un archivo ``.xlsx`` con las inscripciones filtradas."""
@@ -28,6 +31,8 @@ def exportar_inscripciones_excel(inscripciones) -> HttpResponse:
         "Correo",
         "Estado",
         "Referencia ficha",
+        "Avance %",
+        "Proyecto",
         "Asistencia %",
         "Calificación final",
         "Inscrita",
@@ -36,7 +41,15 @@ def exportar_inscripciones_excel(inscripciones) -> HttpResponse:
     )
     _encabezado(hoja, 1, columnas)
 
+    etiquetas_proyecto = dict(EntregaCurso.EstadoEntrega.choices)
     for ins in inscripciones:
+        prog = calcular_progreso(ins)
+        estado_proy = prog["proyecto_estado"]
+        proyecto_txt = (
+            etiquetas_proyecto.get(estado_proy, estado_proy)
+            if estado_proy
+            else ("Sin entregar" if ins.curso.requiere_proyecto else "No aplica")
+        )
         _agregar(
             hoja,
             (
@@ -51,6 +64,8 @@ def exportar_inscripciones_excel(inscripciones) -> HttpResponse:
                 ins.participante_correo,
                 ins.get_estado_display(),
                 ins.ficha.referencia if ins.ficha_id else "",
+                prog["porcentaje_lecciones"],
+                proyecto_txt,
                 ins.asistencia_pct,
                 float(ins.calificacion_final)
                 if ins.calificacion_final is not None

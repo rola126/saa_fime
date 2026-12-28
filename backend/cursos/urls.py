@@ -11,6 +11,9 @@ router.register("modulos", views.ModuloCursoViewSet, basename="curso-modulo")
 router.register("lecciones", views.LeccionViewSet, basename="curso-leccion")
 router.register("evaluaciones", views.EvaluacionViewSet, basename="curso-evaluacion")
 router.register("preguntas", views.PreguntaViewSet, basename="curso-pregunta")
+router.register("avisos", views.AvisoCursoViewSet, basename="curso-aviso")
+router.register("mensajes", views.MensajeCursoViewSet, basename="curso-mensaje")
+router.register("sesiones", views.SesionCursoViewSet, basename="curso-sesion")
 router.register(
     "inscripciones", views.InscripcionCursoViewSet, basename="curso-inscripcion"
 )
@@ -86,6 +89,16 @@ urlpatterns = [
         "aula/cursos/<slug:clave>/",
         views.AulaCursoDetalleView.as_view(),
         name="curso-aula-curso",
+    ),
+    path(
+        "aula/cursos/<slug:clave>/mensajes/",
+        views.AulaMensajesCursoView.as_view(),
+        name="curso-aula-mensajes",
+    ),
+    path(
+        "aula/mensajes/<int:pk>/",
+        views.AulaMensajeBorrarView.as_view(),
+        name="curso-aula-mensaje-borrar",
     ),
     path(
         "aula/cursos/<int:pk>/entrega/",

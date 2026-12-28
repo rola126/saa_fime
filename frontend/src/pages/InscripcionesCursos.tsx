@@ -32,7 +32,13 @@ function descargarBlob(blob: Blob, nombre: string) {
   URL.revokeObjectURL(url)
 }
 
-/** Seguimiento de inscripciones, asistencia, revisión de proyectos, constancias y Excel. */
+interface ResultadoMasivo {
+  inscritos: number
+  ya_inscritos: number
+  errores: { matricula: string; motivo: string }[]
+}
+
+/** Seguimiento de inscripciones, asistencia exacta, revisión de proyectos, lote, constancias y Excel. */
 export default function InscripcionesCursos() {
   const { perfil } = useAuth()
   const puedeManejar = perfil ? manejaCursos(perfil) : false
@@ -42,15 +48,30 @@ export default function InscripcionesCursos() {
   const [items, setItems] = useState<InscripcionCursoAdmin[]>([])
   const [filtroCurso, setFiltroCurso] = useState('')
   const [filtroEstado, setFiltroEstado] = useState('')
+  const [filtroTipo, setFiltroTipo] = useState('')
   const [filtroEntrega, setFiltroEntrega] = useState('')
   const [busqueda, setBusqueda] = useState('')
 
+  const [pagina, setPagina] = useState(1)
+  const [total, setTotal] = useState(0)
+  const [haySiguiente, setHaySiguiente] = useState(false)
+  const [hayAnterior, setHayAnterior] = useState(false)
+
+  const [modoAlta, setModoAlta] = useState<'individual' | 'masivo'>('individual')
   const [cursoAlta, setCursoAlta] = useState('')
   const [matriculaAlta, setMatriculaAlta] = useState('')
+  const [matriculasLote, setMatriculasLote] = useState('')
+  const [resultadoLote, setResultadoLote] = useState<ResultadoMasivo | null>(null)
+
+  const [asistenciasEdit, setAsistenciasEdit] = useState<Record<number, string>>({})
   const [revision, setRevision] = useState<{
     ins: InscripcionCursoAdmin
     estado: 'aprobada' | 'observaciones'
     retroalimentacion: string
+  } | null>(null)
+  const [cancelacion, setCancelacion] = useState<{
+    ins: InscripcionCursoAdmin
+    motivo: string
   } | null>(null)
   const [codigoGenerado, setCodigoGenerado] = useState<{
     correo: string
@@ -62,35 +83,52 @@ export default function InscripcionesCursos() {
   const [aviso, setAviso] = useState('')
   const [error, setError] = useState('')
 
+  const construirFiltros = useCallback(
+    (incluirPagina: boolean) => {
+      const qs = new URLSearchParams()
+      if (filtroCurso) qs.set('curso', filtroCurso)
+      if (filtroEstado) qs.set('estado', filtroEstado)
+      if (filtroTipo) qs.set('tipo', filtroTipo)
+      if (filtroEntrega) qs.set('entrega', filtroEntrega)
+      if (busqueda.trim()) qs.set('q', busqueda.trim())
+      if (incluirPagina && pagina > 1) qs.set('page', String(pagina))
+      return qs.toString()
+    },
+    [filtroCurso, filtroEstado, filtroTipo, filtroEntrega, busqueda, pagina],
+  )
+
   const cargar = useCallback(async () => {
     setCargando(true)
     setError('')
     try {
-      const qs = new URLSearchParams()
-      if (filtroCurso) qs.set('curso', filtroCurso)
-      if (filtroEstado) qs.set('estado', filtroEstado)
-      if (filtroEntrega) qs.set('entrega', filtroEntrega)
-      if (busqueda.trim()) qs.set('q', busqueda.trim())
+      const qStr = construirFiltros(true)
       const [res, listaCursos, pag] = await Promise.all([
         api.get<ResumenCursos>('/cursos/resumen/'),
         api.get<CursoAdmin[]>('/cursos/catalogo/'),
-        api.get<Pagina<InscripcionCursoAdmin>>(
-          `/cursos/inscripciones/${qs.toString() ? `?${qs.toString()}` : ''}`,
-        ),
+        api.get<Pagina<InscripcionCursoAdmin>>(`/cursos/inscripciones/${qStr ? `?${qStr}` : ''}`),
       ])
       setResumen(res)
       setCursos(listaCursos)
       setItems(pag.results)
+      setTotal(pag.count)
+      setHaySiguiente(Boolean(pag.next))
+      setHayAnterior(Boolean(pag.previous))
+      setAsistenciasEdit({})
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'No se pudieron cargar las inscripciones.')
     } finally {
       setCargando(false)
     }
-  }, [filtroCurso, filtroEstado, filtroEntrega, busqueda])
+  }, [construirFiltros])
 
   useEffect(() => {
     void cargar()
   }, [cargar])
+
+  const cambiarFiltro = (setter: (v: string) => void, valor: string) => {
+    setter(valor)
+    setPagina(1)
+  }
 
   const inscribirManual = async (e: FormEvent) => {
     e.preventDefault()
@@ -109,6 +147,29 @@ export default function InscripcionesCursos() {
         err instanceof ApiError
           ? (Object.values(err.campos())[0] ?? err.message)
           : 'No se pudo inscribir al alumno.',
+      )
+    }
+  }
+
+  const inscribirLote = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setAviso('')
+    setResultadoLote(null)
+    try {
+      const res = await api.post<ResultadoMasivo>('/cursos/inscripciones/inscribir-masivo/', {
+        curso: Number(cursoAlta),
+        matriculas: matriculasLote,
+      })
+      setResultadoLote(res)
+      setMatriculasLote('')
+      setAviso(`Lote procesado: ${res.inscritos} inscritos, ${res.ya_inscritos} ya estaban.`)
+      await cargar()
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? (Object.values(err.campos())[0] ?? err.message)
+          : 'No se pudo procesar la inscripción masiva.',
       )
     }
   }
@@ -147,11 +208,17 @@ export default function InscripcionesCursos() {
     }
   }
 
-  const guardarAsistencia = async (ins: InscripcionCursoAdmin, valor: string) => {
+  const guardarAsistencia = async (ins: InscripcionCursoAdmin) => {
+    const raw = asistenciasEdit[ins.id] ?? String(ins.asistencia_pct)
+    const num = Math.max(0, Math.min(100, Number(raw)))
+    if (Number.isNaN(num)) {
+      setError('Escribe un porcentaje válido entre 0 y 100.')
+      return
+    }
     setError('')
     try {
       await api.post(`/cursos/inscripciones/${ins.id}/asistencia/`, {
-        asistencia_pct: Number(valor),
+        asistencia_pct: Math.round(num),
       })
       setAviso(`Asistencia actualizada para ${ins.folio}.`)
       await cargar()
@@ -199,13 +266,16 @@ export default function InscripcionesCursos() {
     }
   }
 
-  const cancelar = async (ins: InscripcionCursoAdmin) => {
+  const confirmarCancelar = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!cancelacion) return
     setError('')
     try {
-      await api.post(`/cursos/inscripciones/${ins.id}/cancelar/`, {
-        motivo: 'Cancelada por coordinación.',
+      await api.post(`/cursos/inscripciones/${cancelacion.ins.id}/cancelar/`, {
+        motivo: cancelacion.motivo.trim() || 'Cancelada por coordinación.',
       })
-      setAviso(`Inscripción ${ins.folio} cancelada.`)
+      setAviso(`Inscripción ${cancelacion.ins.folio} cancelada.`)
+      setCancelacion(null)
       await cargar()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo cancelar.')
@@ -236,11 +306,9 @@ export default function InscripcionesCursos() {
 
   const bajarExcel = async () => {
     try {
-      const qs = new URLSearchParams()
-      if (filtroCurso) qs.set('curso', filtroCurso)
-      if (filtroEstado) qs.set('estado', filtroEstado)
+      const qStr = construirFiltros(false)
       descargarBlob(
-        await api.blob(`/cursos/inscripciones/excel/${qs.toString() ? `?${qs.toString()}` : ''}`),
+        await api.blob(`/cursos/inscripciones/excel/${qStr ? `?${qStr}` : ''}`),
         'inscripciones-cursos.xlsx',
       )
     } catch (err) {
@@ -332,31 +400,103 @@ export default function InscripcionesCursos() {
       )}
 
       {puedeManejar && cursos.length > 0 && (
-        <form onSubmit={inscribirManual} className="bloque" style={{ marginBottom: '1rem' }}>
-          <h2>Inscripción manual de alumno</h2>
-          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'end' }}>
-            <Campo etiqueta="Curso">
-              <select value={cursoAlta} onChange={(e) => setCursoAlta(e.target.value)} required>
-                <option value="">Selecciona curso</option>
-                {cursos.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.titulo}
-                  </option>
-                ))}
-              </select>
-            </Campo>
-            <Campo etiqueta="Matrícula">
-              <input
-                value={matriculaAlta}
-                onChange={(e) => setMatriculaAlta(e.target.value)}
-                required
-              />
-            </Campo>
-            <button className="btn" type="submit">
-              Inscribir
-            </button>
+        <section className="bloque" style={{ marginBottom: '1rem' }}>
+          <div className="encabezado-seccion">
+            <h2>
+              {modoAlta === 'individual' ? 'Inscripción manual de alumno' : 'Inscripción masiva'}
+            </h2>
+            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+              <button
+                className={modoAlta === 'individual' ? 'btn' : 'btn secundario'}
+                type="button"
+                onClick={() => {
+                  setModoAlta('individual')
+                  setResultadoLote(null)
+                }}
+              >
+                Individual
+              </button>
+              <button
+                className={modoAlta === 'masivo' ? 'btn' : 'btn secundario'}
+                type="button"
+                onClick={() => setModoAlta('masivo')}
+              >
+                Inscripción masiva
+              </button>
+            </div>
           </div>
-        </form>
+
+          {modoAlta === 'individual' ? (
+            <form onSubmit={inscribirManual}>
+              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'end' }}>
+                <Campo etiqueta="Curso">
+                  <select value={cursoAlta} onChange={(e) => setCursoAlta(e.target.value)} required>
+                    <option value="">Selecciona curso</option>
+                    {cursos.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.titulo}
+                      </option>
+                    ))}
+                  </select>
+                </Campo>
+                <Campo etiqueta="Matrícula">
+                  <input
+                    value={matriculaAlta}
+                    onChange={(e) => setMatriculaAlta(e.target.value)}
+                    required
+                  />
+                </Campo>
+                <button className="btn" type="submit">
+                  Inscribir
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={inscribirLote}>
+              <Campo etiqueta="Curso">
+                <select value={cursoAlta} onChange={(e) => setCursoAlta(e.target.value)} required>
+                  <option value="">Selecciona curso</option>
+                  {cursos.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.titulo}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+              <Campo
+                etiqueta="Matrículas (una por línea o separadas por coma)"
+                ayuda="Si alguna matrícula ya está inscrita o no existe, el resto continúa."
+              >
+                <textarea
+                  rows={3}
+                  value={matriculasLote}
+                  onChange={(e) => setMatriculasLote(e.target.value)}
+                  required
+                />
+              </Campo>
+              <button className="btn" type="submit">
+                Inscribir lote
+              </button>
+              {resultadoLote && (
+                <div className="aviso" style={{ marginTop: '0.75rem' }}>
+                  <strong>
+                    Inscritos: {resultadoLote.inscritos} · Ya inscritos:{' '}
+                    {resultadoLote.ya_inscritos}
+                  </strong>
+                  {resultadoLote.errores.length > 0 && (
+                    <ul style={{ margin: '0.4rem 0 0', paddingLeft: '1.2rem' }}>
+                      {resultadoLote.errores.map((er) => (
+                        <li key={`${er.matricula}-${er.motivo}`}>
+                          {er.matricula}: {er.motivo}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </form>
+          )}
+        </section>
       )}
 
       <div className="bloque" style={{ marginBottom: '1rem' }}>
@@ -364,12 +504,15 @@ export default function InscripcionesCursos() {
           <Campo etiqueta="Buscar">
             <input
               value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
+              onChange={(e) => cambiarFiltro(setBusqueda, e.target.value)}
               placeholder="Nombre, matrícula o código"
             />
           </Campo>
           <Campo etiqueta="Curso">
-            <select value={filtroCurso} onChange={(e) => setFiltroCurso(e.target.value)}>
+            <select
+              value={filtroCurso}
+              onChange={(e) => cambiarFiltro(setFiltroCurso, e.target.value)}
+            >
               <option value="">Todos</option>
               {cursos.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -378,8 +521,21 @@ export default function InscripcionesCursos() {
               ))}
             </select>
           </Campo>
+          <Campo etiqueta="Origen">
+            <select
+              value={filtroTipo}
+              onChange={(e) => cambiarFiltro(setFiltroTipo, e.target.value)}
+            >
+              <option value="">Todos</option>
+              <option value="alumno">Alumnos</option>
+              <option value="externo">Externos</option>
+            </select>
+          </Campo>
           <Campo etiqueta="Estado">
-            <select value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)}>
+            <select
+              value={filtroEstado}
+              onChange={(e) => cambiarFiltro(setFiltroEstado, e.target.value)}
+            >
               <option value="">Todos</option>
               <option value="pendiente_pago">Pendiente de pago</option>
               <option value="activa">Activa</option>
@@ -388,7 +544,10 @@ export default function InscripcionesCursos() {
             </select>
           </Campo>
           <Campo etiqueta="Entregas">
-            <select value={filtroEntrega} onChange={(e) => setFiltroEntrega(e.target.value)}>
+            <select
+              value={filtroEntrega}
+              onChange={(e) => cambiarFiltro(setFiltroEntrega, e.target.value)}
+            >
               <option value="">Todas</option>
               <option value="por_revisar">Por revisar</option>
               <option value="con_entrega">Con entrega</option>
@@ -397,12 +556,42 @@ export default function InscripcionesCursos() {
         </div>
       </div>
 
+      {cancelacion && (
+        <form onSubmit={confirmarCancelar} className="bloque" style={{ marginBottom: '1rem' }}>
+          <h2>Cancelar inscripción: {cancelacion.ins.folio}</h2>
+          <p className="ayuda">
+            {cancelacion.ins.participante_nombre} · {cancelacion.ins.curso_titulo}
+          </p>
+          <Campo etiqueta="Motivo de cancelación">
+            <input
+              value={cancelacion.motivo}
+              onChange={(e) => setCancelacion({ ...cancelacion, motivo: e.target.value })}
+              maxLength={300}
+              required
+            />
+          </Campo>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button className="btn" type="submit">
+              Confirmar cancelación
+            </button>
+            <button className="btn secundario" type="button" onClick={() => setCancelacion(null)}>
+              Volver
+            </button>
+          </div>
+        </form>
+      )}
+
       {revision && (
         <form onSubmit={guardarRevision} className="bloque" style={{ marginBottom: '1rem' }}>
           <h2>Revisar entrega: {revision.ins.folio}</h2>
           <p className="ayuda">
             {revision.ins.participante_nombre} · {revision.ins.curso_titulo}
           </p>
+          {revision.ins.entrega?.nota && (
+            <div className="aviso" style={{ marginBottom: '0.75rem' }}>
+              <strong>Nota del participante:</strong> {revision.ins.entrega.nota}
+            </div>
+          )}
           {revision.ins.entrega?.url_entrega && esUrlSegura(revision.ins.entrega.url_entrega) && (
             <p>
               <a href={revision.ins.entrega.url_entrega} target="_blank" rel="noopener noreferrer">
@@ -458,139 +647,187 @@ export default function InscripcionesCursos() {
           <p className="vacio">No hay inscripciones registradas con esos filtros.</p>
         </div>
       ) : (
-        <table className="tabla-responsiva">
-          <thead>
-            <tr>
-              <th>Folio / Participante</th>
-              <th>Curso</th>
-              <th>Avance</th>
-              <th>Estado</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((ins) => {
-              const puedeEditarIns = Boolean(puedeManejar || ins.puede_editar)
-              return (
-                <tr key={ins.id}>
-                  <td data-label="Folio / Participante">
-                    <strong>{ins.folio}</strong> · {ins.participante_nombre}
-                    <div className="ayuda">
-                      {ins.tipo_participante === 'alumno'
-                        ? `Alumno (${ins.matricula})`
-                        : `Externo (${ins.participante_correo})`}
-                    </div>
-                  </td>
-                  <td data-label="Curso">{ins.curso_titulo}</td>
-                  <td data-label="Avance">
-                    {ins.progreso.porcentaje_lecciones}% lecciones
-                    {ins.progreso.evaluaciones_totales > 0
-                      ? ` · ${ins.progreso.evaluaciones_aprobadas}/${ins.progreso.evaluaciones_totales} exámenes`
-                      : ''}
-                    {ins.entrega ? ` · Proyecto: ${ins.entrega.estado_texto}` : ''}
-                  </td>
-                  <td data-label="Estado">
-                    <span className={CLASE_ESTADO[ins.estado] ?? 'etiqueta'}>
-                      {ins.estado_texto}
-                    </span>{' '}
-                    {ins.ficha_vencida && <span className="etiqueta cancelado">Ficha vencida</span>}
-                    {ins.ficha_referencia && ins.estado === 'pendiente_pago' && (
-                      <div className="ayuda">Ficha {ins.ficha_referencia}</div>
-                    )}
-                  </td>
-                  <td data-label="Acciones">
-                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                      {puedeEditarIns && ins.entrega && (
-                        <button
-                          className="btn secundario"
-                          type="button"
-                          onClick={() =>
-                            setRevision({
-                              ins,
-                              estado: 'aprobada',
-                              retroalimentacion: ins.entrega?.retroalimentacion ?? '',
-                            })
-                          }
-                        >
-                          Revisar proyecto
-                        </button>
+        <>
+          <table className="tabla-responsiva">
+            <thead>
+              <tr>
+                <th>Folio / Participante</th>
+                <th>Curso</th>
+                <th>Avance</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((ins) => {
+                const puedeEditarIns = Boolean(puedeManejar || ins.puede_editar)
+                const asistValor = asistenciasEdit[ins.id] ?? String(ins.asistencia_pct)
+                return (
+                  <tr key={ins.id}>
+                    <td data-label="Folio / Participante">
+                      <strong>{ins.folio}</strong> · {ins.participante_nombre}
+                      <div className="ayuda">
+                        {ins.tipo_participante === 'alumno'
+                          ? `Alumno (${ins.matricula})`
+                          : `Externo (${ins.participante_correo})`}
+                      </div>
+                    </td>
+                    <td data-label="Curso">{ins.curso_titulo}</td>
+                    <td data-label="Avance">
+                      {ins.progreso.porcentaje_lecciones}% lecciones
+                      {ins.progreso.evaluaciones_totales > 0
+                        ? ` · ${ins.progreso.evaluaciones_aprobadas}/${ins.progreso.evaluaciones_totales} exámenes`
+                        : ''}
+                      {ins.entrega ? ` · Proyecto: ${ins.entrega.estado_texto}` : ''}
+                    </td>
+                    <td data-label="Estado">
+                      <span className={CLASE_ESTADO[ins.estado] ?? 'etiqueta'}>
+                        {ins.estado_texto}
+                      </span>{' '}
+                      {ins.ficha_vencida && (
+                        <span className="etiqueta cancelado">Ficha vencida</span>
                       )}
-                      {puedeEditarIns && ins.estado === 'activa' && (
-                        <>
-                          <select
-                            aria-label={`Asistencia de ${ins.folio}`}
-                            value={String(ins.asistencia_pct)}
-                            onChange={(e) => void guardarAsistencia(ins, e.target.value)}
-                          >
-                            {[0, 25, 50, 75, 80, 90, 100].map((v) => (
-                              <option key={v} value={v}>
-                                Asist. {v}%
-                              </option>
-                            ))}
-                          </select>
-                          <button className="btn" type="button" onClick={() => void concluir(ins)}>
-                            Concluir
-                          </button>
-                        </>
+                      {ins.ficha_referencia && ins.estado === 'pendiente_pago' && (
+                        <div className="ayuda">Ficha {ins.ficha_referencia}</div>
                       )}
-                      {puedeManejar && ins.tipo_participante === 'externo' && (
-                        <button
-                          className="btn secundario"
-                          type="button"
-                          onClick={() => void generarCodigoExterno(ins)}
-                        >
-                          Código de acceso
-                        </button>
-                      )}
-                      {ins.estado === 'completada' && (
-                        <>
+                    </td>
+                    <td data-label="Acciones">
+                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        {puedeEditarIns && ins.entrega && (
                           <button
                             className="btn secundario"
                             type="button"
-                            onClick={() => void bajarConstancia(ins)}
+                            onClick={() =>
+                              setRevision({
+                                ins,
+                                estado: 'aprobada',
+                                retroalimentacion: ins.entrega?.retroalimentacion ?? '',
+                              })
+                            }
                           >
-                            Constancia PDF
+                            Revisar proyecto
                           </button>
-                          <Link className="btn secundario" to={`/constancia-curso/${ins.codigo}`}>
-                            QR
+                        )}
+                        {puedeEditarIns && ins.estado === 'activa' && (
+                          <>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              aria-label={`Asistencia de ${ins.folio}`}
+                              value={asistValor}
+                              onChange={(e) =>
+                                setAsistenciasEdit((prev) => ({
+                                  ...prev,
+                                  [ins.id]: e.target.value,
+                                }))
+                              }
+                              style={{ width: '4.5rem' }}
+                            />
+                            <button
+                              className="btn secundario"
+                              type="button"
+                              onClick={() => void guardarAsistencia(ins)}
+                            >
+                              Guardar %
+                            </button>
+                            <button
+                              className="btn"
+                              type="button"
+                              onClick={() => void concluir(ins)}
+                            >
+                              Concluir
+                            </button>
+                          </>
+                        )}
+                        {puedeManejar && ins.tipo_participante === 'externo' && (
+                          <button
+                            className="btn secundario"
+                            type="button"
+                            onClick={() => void generarCodigoExterno(ins)}
+                          >
+                            Código de acceso
+                          </button>
+                        )}
+                        {ins.estado === 'completada' && (
+                          <>
+                            <button
+                              className="btn secundario"
+                              type="button"
+                              onClick={() => void bajarConstancia(ins)}
+                            >
+                              Constancia PDF
+                            </button>
+                            <Link className="btn secundario" to={`/constancia-curso/${ins.codigo}`}>
+                              QR
+                            </Link>
+                          </>
+                        )}
+                        {puedeManejar &&
+                          ins.estado === 'completada' &&
+                          ins.curso_tiene_insignia &&
+                          !ins.badge_codigo && (
+                            <button
+                              className="btn"
+                              type="button"
+                              onClick={() => void emitirBadge(ins)}
+                            >
+                              Emitir insignia
+                            </button>
+                          )}
+                        {ins.badge_codigo && (
+                          <Link className="btn secundario" to={`/insignia/${ins.badge_codigo}`}>
+                            Insignia
                           </Link>
-                        </>
-                      )}
-                      {puedeManejar &&
-                        ins.estado === 'completada' &&
-                        ins.curso_tiene_insignia &&
-                        !ins.badge_codigo && (
-                          <button
-                            className="btn"
-                            type="button"
-                            onClick={() => void emitirBadge(ins)}
-                          >
-                            Emitir insignia
-                          </button>
                         )}
-                      {ins.badge_codigo && (
-                        <Link className="btn secundario" to={`/insignia/${ins.badge_codigo}`}>
-                          Insignia
-                        </Link>
-                      )}
-                      {puedeManejar &&
-                        ins.estado !== 'cancelada' &&
-                        ins.estado !== 'completada' && (
-                          <button
-                            className="btn secundario"
-                            type="button"
-                            onClick={() => void cancelar(ins)}
-                          >
-                            Cancelar
-                          </button>
-                        )}
-                    </div>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+                        {puedeManejar &&
+                          ins.estado !== 'cancelada' &&
+                          ins.estado !== 'completada' && (
+                            <button
+                              className="btn secundario"
+                              type="button"
+                              onClick={() =>
+                                setCancelacion({ ins, motivo: 'Cancelada por coordinación.' })
+                              }
+                            >
+                              Cancelar
+                            </button>
+                          )}
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+
+          <div
+            className="encabezado-seccion"
+            style={{ marginTop: '0.75rem', alignItems: 'center' }}
+          >
+            <span className="ayuda">
+              Página {pagina} · {total} registro(s) en total
+            </span>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button
+                className="btn secundario"
+                type="button"
+                disabled={!hayAnterior}
+                onClick={() => setPagina((p) => Math.max(1, p - 1))}
+              >
+                ← Anterior
+              </button>
+              <button
+                className="btn secundario"
+                type="button"
+                disabled={!haySiguiente}
+                onClick={() => setPagina((p) => p + 1)}
+              >
+                Siguiente →
+              </button>
+            </div>
+          </div>
+        </>
       )}
     </>
   )
