@@ -1,8 +1,10 @@
 absl-py==2.5.1
 asgiref==3.13.0
 certifi==2026.11.20
+cffi==2.1.1
 charset-normalizer==3.5.3
 colorama==0.4.6
+cryptography==50.0.2
 defusedxml==0.7.1
 Django==6.1.4
 django-cors-headers==4.9.0
@@ -20,6 +22,7 @@ pillow==13.0.0
 protobuf==6.33.6
 psycopg==3.3.10
 psycopg-binary==3.3.10
+pycparser==3.12
 PyJWT==2.15.1
 python-dateutil==4.0.0
 qrcode==8.2

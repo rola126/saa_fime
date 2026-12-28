@@ -2775,3 +2775,35 @@ label.casilla-linea {
     display: none !important;
   }
 }
+
+/* --- Badges (Open Badges 3.0) --- */
+.badge-publico-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-block: 0.75rem;
+}
+
+.badge-emblema {
+  width: 120px;
+  height: 120px;
+  border: 2px solid var(--oro);
+  background: var(--azul);
+  object-fit: contain;
+}
+
+.badge-emblema-mini {
+  width: 64px;
+  height: 64px;
+  border: 2px solid var(--oro);
+  background: var(--azul);
+  object-fit: contain;
+}
+
+.badge-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}

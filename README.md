@@ -22,6 +22,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Reservas de espacios y recursos**: apartado de salones/auditorio y préstamo de equipo evitando empalmes con clases del horario, con entrega, devolución, comprobante PDF y Excel.
 - **Evidencias de PTC**: lo que cada profesor de tiempo completo junta para Perfil Deseable (PRODEP), SNII y estímulo docente, qué le falta y su carpeta en ZIP.
 - **Contabilidad de la FIME**: rubros y centros de costo, clasificación de ingresos/compras, gastos directos y comisiones bancarias (sin efectivo, con conciliación de salidas), cierres mensuales, PDF y Excel.
+- **Badges (Open Badges 3.0)**: insignias digitales verificables con catálogo inicial limpio, firma Ed25519 (`did:web` en `/.well-known/did.json`), JSON-LD + VC-JWT, PNG horneado, verificación pública (`/insignia/:codigo`), botón «Agregar a LinkedIn», PDF con QR y lista de revocaciones. Para producción genera la llave con `python manage.py generar_llave_badges` y guárdala en `BADGES_LLAVE_PRIVADA`.
 
 **Personas** (padrón de estudiantes y empleados) y **Configuración** (módulos, usuarios, grupos de permisos y bitácora) son
 la base y no se apagan.
@@ -56,6 +57,7 @@ backend/    API REST (Django + Django REST Framework + JWT)
   reservas/        Apartado de espacios y recursos sin empalmes con clases (PDF y Excel)
   evidencias/      Evidencias de los PTC y qué les falta en cada convocatoria (convocatorias.py)
   contabilidad/    Rubros, centros de costo, gastos directos, comisiones y cierres mensuales
+  badges/          Insignias Open Badges 3.0 (did:web, Ed25519, PNG horneado y verificación pública)
   acceso/          Entrada en dos pasos, bitácora y módulos
 frontend/   SPA responsiva (React + TypeScript + Vite)
 Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker

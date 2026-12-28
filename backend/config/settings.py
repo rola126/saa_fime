@@ -123,6 +123,7 @@ INSTALLED_APPS = [
     "reservas",
     "evidencias",
     "contabilidad",
+    "badges",
     "acceso",
 ]
 
@@ -336,6 +337,17 @@ FIME_SYNC_SECRET = os.environ.get("FIME_SYNC_SECRET", "")
 
 # Clave secreta opcional para sellar los documentos emitidos con HMAC-SHA256.
 SELLO_CLAVE = os.environ.get("SELLO_CLAVE", "")
+
+# Insignias digitales (Open Badges 3.0). La llave privada Ed25519 va en .env (PEM o
+# base64 de 32 bytes). En desarrollo, si falta, se deriva de SECRET_KEY.
+BADGES_LLAVE_PRIVADA = os.environ.get("BADGES_LLAVE_PRIVADA", "")
+BADGES_EMISOR_NOMBRE = os.environ.get(
+    "BADGES_EMISOR_NOMBRE", f"{DEPENDENCIA} — {INSTITUCION}"
+)
+BADGES_EMISOR_CORREO = os.environ.get("BADGES_EMISOR_CORREO", "")
+BADGES_BASE_URL = os.environ.get("BADGES_BASE_URL") or (
+    f"https://{DOMINIOS_PUBLICOS[0]}" if DOMINIOS_PUBLICOS else "http://localhost:5173"
+)
 
 # Envío del documento por correo (opcional). Sin EMAIL_HOST el envío queda apagado y
 # la pantalla no lo ofrece. Los datos del servidor de correo van en .env, no en el

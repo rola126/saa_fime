@@ -167,6 +167,7 @@ class PortalView(APIView):
                 "atencion": PortalView._atencion(alumno),
                 "encuestas": encuestas.para(alumno),
                 "extracurriculares": PortalView._extracurriculares(alumno),
+                "badges": PortalView._badges(alumno),
             }
         )
 
@@ -201,6 +202,15 @@ class PortalView(APIView):
         from extracurriculares.services import para_portal
 
         return para_portal(alumno)
+
+    @staticmethod
+    def _badges(alumno) -> list[dict] | None:
+        if "badges" not in encendidos():
+            return None
+        from badges.crypto import base_url_publica
+        from badges.services import para_portal
+
+        return para_portal(alumno, base_url_publica())
 
     @staticmethod
     def _comunicacion(alumno) -> dict:

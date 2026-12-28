@@ -376,6 +376,23 @@ MODULOS = (
             ),
         ),
     ),
+    Modulo(
+        clave="badges",
+        nombre="Badges",
+        descripcion=(
+            "Insignias digitales verificables (Open Badges 3.0) con firma "
+            "criptográfica, PNG horneado y verificación pública."
+        ),
+        rutas=("/api/badges",),
+        permisos=(
+            ("usa_badges", "Entrar: ver el catálogo de insignias y las emitidas"),
+            (
+                "maneja_badges",
+                "Administrar: crear insignias, emitir individual o masivamente y "
+                "revocar",
+            ),
+        ),
+    ),
 )
 
 

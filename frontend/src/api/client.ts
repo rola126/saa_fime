@@ -148,4 +148,15 @@ export const api = {
           }
     return leer<T>(await fetch(`${BASE}${ruta}`, init))
   },
+  /** Envía un FormData (archivo) sin la sesión del personal. */
+  async publicoForm<T>(ruta: string, formulario: FormData): Promise<T> {
+    const csrf = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1] ?? ''
+    return leer<T>(
+      await fetch(`${BASE}${ruta}`, {
+        method: 'POST',
+        headers: csrf ? { 'X-CSRFToken': csrf } : undefined,
+        body: formulario,
+      }),
+    )
+  },
 }

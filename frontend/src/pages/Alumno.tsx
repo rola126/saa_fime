@@ -16,6 +16,7 @@ import type {
   AvisoDePago,
   AvisoDePrivacidad,
   CategoriaAtencion,
+  CredencialPortal,
   EncuestaDeAlumno,
   EstadoAlumno,
   MiCasoAtencion,
@@ -310,7 +311,14 @@ const YA_NO: Partial<Record<EstadoAlumno, string>> = {
 }
 
 type PestanaAlumno =
-  'pagar' | 'tramites' | 'materias' | 'extracurriculares' | 'avisos' | 'atencion' | 'datos'
+  | 'pagar'
+  | 'tramites'
+  | 'materias'
+  | 'extracurriculares'
+  | 'badges'
+  | 'avisos'
+  | 'atencion'
+  | 'datos'
 
 const ESTADO_PRESTAMO_ALUMNO: Record<string, string> = {
   prestado: 'En préstamo',
@@ -341,6 +349,8 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
   const casos = datos.atencion?.casos ?? []
   const encuestas = datos.encuestas ?? []
   const conAE = Boolean(datos.extracurriculares)
+  const conBadges = datos.badges !== null && datos.badges !== undefined
+  const badges = datos.badges ?? []
   const eligio = (e: EncuestaDeAlumno) => e.materias.some((m) => m.marcada)
   const seAbre = (e: EncuestaDeAlumno) =>
     e.materias.filter((m) => m.se_abre && m.marcada && !m.situacion).map((m) => m.nombre)
@@ -355,6 +365,14 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
     },
     ...(encuestas.length ? [{ id: 'materias' as const, etiqueta: 'Materias' }] : []),
     ...(conAE ? [{ id: 'extracurriculares' as const, etiqueta: 'Extracurriculares' }] : []),
+    ...(conBadges
+      ? [
+          {
+            id: 'badges' as const,
+            etiqueta: badges.length ? `Insignias (${badges.length})` : 'Insignias',
+          },
+        ]
+      : []),
     ...(conExtra ? [{ id: 'avisos' as const, etiqueta: 'Avisos y talleres' }] : []),
     ...(conAtencion
       ? [
@@ -571,6 +589,7 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
           onSalir={onSalir}
         />
       )}
+      {actual === 'badges' && conBadges && <InsigniasAlumno badges={badges} />}
       {actual === 'atencion' && conAtencion && (
         <div role="tabpanel" aria-label="Atención">
           <AtencionAlumno casos={casos} onCambio={onCambio} onSalir={onSalir} />
@@ -582,6 +601,98 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
         </div>
       )}
     </main>
+  )
+}
+
+function InsigniasAlumno({ badges }: { badges: CredencialPortal[] }) {
+  const etiqueta: Record<CredencialPortal['estado'], string> = {
+    vigente: 'Vigente',
+    vencida: 'Vencida',
+    revocada: 'Revocada',
+  }
+  const clase: Record<CredencialPortal['estado'], string> = {
+    vigente: 'etiqueta pagado',
+    vencida: 'etiqueta pendiente',
+    revocada: 'etiqueta cancelado',
+  }
+
+  return (
+    <div role="tabpanel" aria-label="Insignias">
+      {badges.length === 0 ? (
+        <p className="vacio">Todavía no tienes insignias digitales registradas.</p>
+      ) : (
+        badges.map((b) => {
+          const rutaBase = `/badges/publico/credenciales/${encodeURIComponent(b.codigo)}`
+          const liOk = b.estado === 'vigente' && /^https?:\/\//i.test(b.url_linkedin.trim())
+          return (
+            <article key={b.id} className="bloque">
+              <div className="badge-publico-cabecera">
+                <img
+                  className="badge-emblema-mini"
+                  src={urlApi(`${rutaBase}/imagen.png`)}
+                  alt={b.insignia_nombre}
+                />
+                <div>
+                  <h3>
+                    {b.insignia_nombre}{' '}
+                    <span className={clase[b.estado]}>{etiqueta[b.estado]}</span>
+                  </h3>
+                  <p className="ayuda">
+                    {b.folio} · {b.insignia_tipo_texto} · Emitida el {soloDia(b.emitida_en)}
+                  </p>
+                </div>
+              </div>
+              <p>{b.descripcion}</p>
+              <p className="ayuda">
+                <strong>Criterios:</strong> {b.criterios}
+              </p>
+              {b.etiquetas.length > 0 && (
+                <div className="badge-etiquetas">
+                  {b.etiquetas.map((t) => (
+                    <span key={t} className="etiqueta beca">
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {b.estado === 'revocada' && b.motivo_revocacion && (
+                <p className="error">Motivo de revocación: {b.motivo_revocacion}</p>
+              )}
+              <div className="acciones">
+                <Link className="btn" to={`/insignia/${b.codigo}`}>
+                  Verificar
+                </Link>
+                {liOk && (
+                  <a
+                    className="btn secundario"
+                    href={b.url_linkedin}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Agregar a LinkedIn
+                  </a>
+                )}
+                <a
+                  className="btn secundario"
+                  href={urlApi(`${rutaBase}/imagen.png?descargar=1`)}
+                  download={`${b.folio}-ob3.png`}
+                >
+                  PNG (OB 3.0)
+                </a>
+                <a
+                  className="btn secundario"
+                  href={urlApi(`${rutaBase}/pdf/`)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  PDF
+                </a>
+              </div>
+            </article>
+          )
+        })
+      )}
+    </div>
   )
 }
 

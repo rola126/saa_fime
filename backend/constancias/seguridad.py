@@ -142,10 +142,11 @@ class DominioAlumnosMiddleware:
 
     SUYAS = re.compile(r"/(alumnos|servicios|avisar|privacidad)(/|$)")
     TAMBIEN = re.compile(
-        r"/verificar(/|$)"
+        r"/(verificar|insignia)(/|$)"
+        r"|/\.well-known/did\.json$"
         r"|/api/(portal|pagos/avisos|verificar"
         r"|privacidad/(aviso|mis-datos)|atencion/mis-casos"
-        r"|extracurriculares/portal)/"
+        r"|extracurriculares/portal|badges/publico)/"
         r"|/assets/"
         r"|/(favicon\.png|icons\.svg|manifest\.webmanifest)$"
     )

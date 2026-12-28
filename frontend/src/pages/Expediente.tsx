@@ -103,6 +103,17 @@ export interface ExpedienteDatos {
       horas_acreditadas: number
     }[]
   }
+  badges?: {
+    id: number
+    folio: string
+    codigo: string
+    codigo_formateado: string
+    insignia_nombre: string
+    insignia_tipo_texto: string
+    estado: string
+    emitida_en: string
+    vence_en: string | null
+  }[]
 }
 
 const SITUACION_SOL: Record<string, string> = {
@@ -135,6 +146,7 @@ type Pestana =
   | 'laboratorios'
   | 'atencion'
   | 'extracurriculares'
+  | 'badges'
 
 /** Vista 360° de un alumno: reúne solo la información de los módulos permitidos. */
 export default function Expediente() {
@@ -172,6 +184,9 @@ export default function Expediente() {
             etiqueta: `Extracurriculares (${datos.extracurriculares.progreso.niveles_liberados}/6)`,
           },
         ]
+      : []),
+    ...(datos.badges
+      ? [{ id: 'badges' as const, etiqueta: `Insignias (${datos.badges.length})` }]
       : []),
   ]
   const emite = usa(perfil, 'tramites') && perfil?.permisos?.emite !== false
@@ -304,6 +319,12 @@ export default function Expediente() {
                 <span>
                   AE liberadas ({datos.extracurriculares.progreso.horas_validas_totales} h válidas)
                 </span>
+              </div>
+            )}
+            {datos.badges && (
+              <div className="cifra">
+                <strong>{datos.badges.filter((b) => b.estado === 'vigente').length}</strong>
+                <span>insignias vigentes</span>
               </div>
             )}
           </div>
@@ -533,6 +554,30 @@ export default function Expediente() {
                   </Link>
                   <span>
                     {i.area_nombre} · {i.periodo} · {i.horas_acreditadas} h
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {pestana === 'badges' && datos.badges && (
+        <div role="tabpanel" aria-label="Insignias">
+          {datos.badges.length === 0 ? (
+            <p className="vacio">Sin insignias digitales emitidas.</p>
+          ) : (
+            <ul className="derivaciones">
+              {datos.badges.map((b) => (
+                <li key={b.id}>
+                  <Link to={`/badges?credencial=${b.id}`}>
+                    {b.folio} · {b.insignia_nombre}
+                  </Link>
+                  <span>
+                    {b.insignia_tipo_texto} · {soloDia(b.emitida_en)} · {b.estado}
+                  </span>
+                  <span className="entero">
+                    <Link to={`/insignia/${b.codigo}`}>Verificar</Link>
                   </span>
                 </li>
               ))}

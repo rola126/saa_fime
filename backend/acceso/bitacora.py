@@ -294,6 +294,15 @@ ACCIONES = {
     ("contabilidad-cierre-reabrir", "POST"): "Reabrió un mes contable",
     ("contabilidad-pdf", "GET"): "Descargó el estado financiero en PDF",
     ("contabilidad-excel", "GET"): "Descargó el Excel de contabilidad",
+    ("badge-insignia-list", "POST"): "Creó una insignia en el catálogo",
+    ("badge-insignia-detail", "PATCH"): "Editó una insignia del catálogo",
+    ("badge-insignia-imagen", "POST"): "Subió la imagen PNG de una insignia",
+    ("badge-insignia-imagen", "DELETE"): "Quitó la imagen PNG de una insignia",
+    ("badge-credencial-list", "POST"): "Emitió una insignia digital",
+    ("badge-credencial-masivo", "POST"): "Emitió insignias digitales en lote",
+    ("badge-credencial-revocar", "POST"): "Revocó una insignia digital",
+    ("badge-credencial-pdf", "GET"): "Descargó el certificado PDF de una insignia",
+    ("badge-credencial-excel", "GET"): "Descargó el Excel de insignias emitidas",
     ("admin:login", "POST"): "Entró al panel avanzado",
 }
 # No cambian nada, o ya se anotan aparte (la entrada, varios pagos, las hojas).
@@ -321,6 +330,7 @@ SIN_ANOTAR = {
     "ae-portal-cancelar",
     "ae-portal-constancia",
     "ae-portal-programa",
+    "badge-publico-verificar-archivo",
 }
 # Sacan muchos datos de una vez.
 LECTURAS = {
@@ -342,6 +352,8 @@ LECTURAS = {
     "reserva-excel",
     "contabilidad-pdf",
     "contabilidad-excel",
+    "badge-credencial-pdf",
+    "badge-credencial-excel",
 }
 # Abren los datos de una persona: queda quién los vio.
 # shortcut: las listas y las búsquedas también traen nombres y no se anotan; hacerlo si

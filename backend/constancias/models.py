@@ -536,6 +536,9 @@ class PermisosBase(models.Model):
     usa_contabilidad = models.BooleanField(default=False)
     maneja_contabilidad = models.BooleanField(default=False)
     autoriza_contabilidad = models.BooleanField(default=False)
+    # Badges (Open Badges 3.0): consultar; crear insignias, emitir y revocar.
+    usa_badges = models.BooleanField(default=False)
+    maneja_badges = models.BooleanField(default=False)
 
     class Meta:
         abstract = True

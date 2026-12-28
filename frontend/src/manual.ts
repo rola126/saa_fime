@@ -817,6 +817,26 @@ export const GUIAS: Record<string, Guia> = {
       'En «Rubros contables» y «Centros de costo» administra las claves que alimentan los reportes.',
     ],
   },
+  '/badges': {
+    para: 'Controlar y revocar insignias digitales verificables (Open Badges 3.0) firmadas criptográficamente con Ed25519.',
+    pasos: [
+      'Consulta las cifras de vigentes, emitidas este mes, activas en catálogo y revocadas.',
+      'Pulsa «Emitir insignia» para otorgar una a un alumno (por matrícula), empleado (por expediente) o persona externa, con evidencia opcional.',
+      'Usa «Emisión masiva» para emitir un lote pegando una matrícula, expediente o «Nombre, correo» por línea; omite duplicados vigentes y reporta errores.',
+      'Abre el detalle de cualquier folio BG-XXXX para ver su página pública (/insignia/<código>), descargar PNG horneado (OB 3.0), certificado PDF con QR o compartir en LinkedIn.',
+      'Para invalidar una insignia usa «Revocar credencial» con motivo obligatorio: nunca se borra y aparece en la lista pública 1EdTechRevocationList.',
+    ],
+  },
+  '/catalogo-badges': {
+    para: 'Definir los logros (Achievement) que se podrán otorgar como Open Badges 3.0.',
+    pasos: [
+      'El catálogo arranca limpio hasta que definas tu estrategia (por ejemplo, «Programador Jr. en Python»).',
+      'Crea una insignia indicando nombre, tipo OB 3.0, descripción, criterios, habilidades/etiquetas, vigencia opcional y color de acento.',
+      'Si no subes una imagen PNG, el sistema genera un emblema FIME automático; también puedes subir un PNG/JPG/WebP (máx. 2 MB) que se limpia y ajusta a 512×512.',
+      'En «Identidad Open Badges 3.0» revisa el emisor did:web, /.well-known/did.json, el perfil del emisor y la lista de revocaciones.',
+      'En producción ejecuta «python manage.py generar_llave_badges» y guarda el valor en BADGES_LLAVE_PRIVADA antes de emitir insignias públicas.',
+    ],
+  },
   '/administracion/alumnos': {
     para: 'El padrón: quién es alumno, quién egresó y quién causó baja.',
     pasos: [
@@ -954,6 +974,15 @@ export const AFUERA: (Guia & { a: string; titulo: string })[] = [
       'Si dice que está cancelado o que tiene inconsistencias, no lo aceptes y avisa a la Facultad.',
     ],
   },
+  {
+    a: '/insignia',
+    titulo: 'Verificar una insignia (Open Badges 3.0)',
+    para: 'Cualquiera comprueba la firma Ed25519 de una insignia emitida por la Facultad.',
+    pasos: [
+      'Escribe el código de verificación, comprueba un archivo PNG horneado o pega un token VC-JWT.',
+      'Si está vigente, ofrece el botón «Agregar a LinkedIn», descarga en PNG OB 3.0, certificado PDF con QR, JSON-LD y VC-JWT.',
+    ],
+  },
 ]
 
 /** Para la dirección: quién hace qué y con qué permisos. */
@@ -1057,6 +1086,12 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
     quien: 'Contabilidad y Secretaría Administrativa (Contabilidad)',
     hace: 'Contabilidad clasifica ingresos/compras en rubros y centros de costo, registra comisiones y gastos directos, concilia salidas y cierra el mes; otra persona con permiso de autorizar aprueba gastos y reabre meses cerrados.',
     permisos: 'Contabilidad: entrar, operar y/o autorizar.',
+  },
+  {
+    quien: 'Coordinación de insignias (Badges)',
+    hace: 'Define el catálogo Open Badges 3.0 (por ejemplo, «Programador Jr. en Python»), emite insignias individuales o en lote y revoca las que proceda con motivo.',
+    permisos:
+      'Badges: entrar (consultar y descargar) y administrar (catálogo, emitir, revocar y Excel).',
   },
   {
     quien: 'Dirección',

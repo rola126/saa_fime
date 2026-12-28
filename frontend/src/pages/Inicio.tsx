@@ -19,6 +19,7 @@ import type {
   ResumenAlumnos,
   ResumenAE,
   ResumenAtencion,
+  ResumenBadges,
   ResumenCapacitacion,
   ResumenContabilidad,
   ResumenLaboratorios,
@@ -246,6 +247,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const badges = useDatos<ResumenBadges>(
+    usa(perfil, 'badges') ? '/badges/resumen/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const respaldo = respaldos.datos?.results[0]?.fecha
   const sinRespaldo = respaldo ? diasDesde(respaldo) : 0
   const error = [
@@ -274,6 +280,7 @@ export default function Inicio() {
     asistencia,
     miAsistencia,
     contabilidad,
+    badges,
   ].find((d) => d.error)?.error
   const porIr = (reuniones.datos ?? []).filter((r) => !r.cancelada && r.voy !== false)
   const proxima = porIr.at(0)
@@ -648,6 +655,18 @@ export default function Inicio() {
             }
             atencion={
               contabilidad.datos.gastos_por_autorizar > 0 || contabilidad.datos.sin_clasificar > 0
+            }
+          />
+        )}
+        {badges.datos && (
+          <Ramal
+            a="/badges"
+            valor={badges.datos.emitidas_vigentes}
+            texto="Insignias vigentes"
+            nota={
+              badges.datos.insignias_activas > 0
+                ? `${badges.datos.insignias_activas} en catálogo · ${badges.datos.emitidas_mes} este mes`
+                : 'Catálogo vacío'
             }
           />
         )}

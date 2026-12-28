@@ -35,6 +35,7 @@ export const manejaContabilidad = (p: Perfil) =>
   p.es_admin || Boolean(p.permisos?.maneja_contabilidad)
 export const autorizaContabilidad = (p: Perfil) =>
   p.es_admin || Boolean(p.permisos?.autoriza_contabilidad)
+export const manejaBadges = (p: Perfil) => p.es_admin || Boolean(p.permisos?.maneja_badges)
 /** Ve los horarios de todos; un docente, solo el suyo. */
 const veHorarios = (p: Perfil) => p.es_admin || p.permisos?.ve_horarios
 const llevaAsistencia = (p: Perfil) => p.es_admin || p.permisos?.lleva_asistencia
@@ -206,6 +207,14 @@ const AREAS: Area[] = [
     ],
   },
   {
+    clave: 'badges',
+    nombre: 'Badges',
+    enlaces: [
+      { a: '/badges', texto: 'Insignias emitidas' },
+      { a: '/catalogo-badges', texto: 'Catálogo de insignias' },
+    ],
+  },
+  {
     clave: 'personas',
     nombre: 'Personas',
     base: true,
@@ -263,6 +272,7 @@ export const NINGUNO: Permisos = {
   usa_oficios: false,
   usa_reservas: false,
   usa_contabilidad: false,
+  usa_badges: false,
   todos_los_documentos: false,
   documentos: [],
   puede_cancelar: false,
@@ -295,6 +305,7 @@ export const NINGUNO: Permisos = {
   ve_evidencias: false,
   maneja_contabilidad: false,
   autoriza_contabilidad: false,
+  maneja_badges: false,
   quitados: [],
   documentos_quitados: [],
 }

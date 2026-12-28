@@ -38,6 +38,17 @@ def _estado_inscripcion_ae(insc: InscripcionAE) -> str:
     return f"{insc.get_estado_display()} ({horas:.2f} h)"
 
 
+def _credenciales_alumno(alumno: Alumno):
+    from badges.models import Credencial
+
+    return (
+        Credencial.objects.filter(alumno=alumno)
+        .select_related("insignia")
+        .defer("insignia__imagen_png", "credencial_json", "jwt_firmado")
+        .order_by("emitida_en", "id")
+    )
+
+
 def _hojas(alumno: Alumno) -> dict:
     """Título de cada hoja → sus columnas y sus renglones."""
     suyo = {"alumno": alumno}
@@ -227,6 +238,33 @@ def _hojas(alumno: Alumno) -> dict:
                     )
                     for lib in LiberacionAE.objects.filter(**suyo).order_by("nivel")
                 ),
+            ],
+        ),
+        "Insignias": (
+            (
+                "Folio",
+                "Código",
+                "Insignia",
+                "Tipo",
+                "Estado",
+                "Emitida",
+                "Vigencia",
+                "Revocada",
+                "Motivo",
+            ),
+            [
+                (
+                    c.folio,
+                    c.codigo_formateado,
+                    c.insignia.nombre,
+                    c.insignia.get_tipo_display(),
+                    c.estado.capitalize(),
+                    _dia(c.emitida_en),
+                    _dia(c.vence_en) if c.vence_en else "Permanente",
+                    _dia(c.revocada_en) if c.revocada_en else "",
+                    c.motivo_revocacion,
+                )
+                for c in _credenciales_alumno(alumno)
             ],
         ),
         "Privacidad": (

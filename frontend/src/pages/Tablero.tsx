@@ -434,6 +434,33 @@ export default function Tablero() {
           </div>
         </section>
       )}
+      {sec?.badges && (
+        <section>
+          <h2>Badges (Open Badges 3.0)</h2>
+          <div className="cifras">
+            <div className="cifra">
+              <strong>{sec.badges.emitidas_periodo}</strong>
+              <span>emitidas en el periodo</span>
+              <Comparativo
+                actual={sec.badges.emitidas_periodo}
+                previo={sec.badges.emitidas_anterior}
+              />
+            </div>
+            <div className="cifra">
+              <strong>{sec.badges.vigentes_total}</strong>
+              <span>vigentes totales</span>
+            </div>
+            <div className="cifra">
+              <strong>{sec.badges.insignias_activas}</strong>
+              <span>insignias activas</span>
+            </div>
+            <div className={sec.badges.revocadas_periodo > 0 ? 'cifra alerta' : 'cifra'}>
+              <strong>{sec.badges.revocadas_periodo}</strong>
+              <span>revocadas en el periodo</span>
+            </div>
+          </div>
+        </section>
+      )}
     </>
   )
 }

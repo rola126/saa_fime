@@ -96,6 +96,7 @@ class PerfilView(APIView):
                     "ve_evidencias": perfil.ve_evidencias,
                     "maneja_contabilidad": perfil.maneja_contabilidad,
                     "autoriza_contabilidad": perfil.autoriza_contabilidad,
+                    "maneja_badges": perfil.maneja_badges,
                 },
                 "correo_configurado": settings.CORREO_ACTIVO,
                 "correo_dominio": settings.CORREO_DOMINIO,

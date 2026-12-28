@@ -279,6 +279,29 @@ def _contabilidad(desde: date, hasta: date):
     }
 
 
+def _badges(desde: date, hasta: date, ant_desde: date, ant_hasta: date):
+    from django.db.models import Q
+
+    from badges.models import Credencial, Insignia
+
+    ahora = timezone.now()
+    return {
+        "insignias_activas": Insignia.objects.filter(activa=True).count(),
+        "emitidas_periodo": Credencial.objects.filter(
+            emitida_en__date__range=(desde, hasta)
+        ).count(),
+        "emitidas_anterior": Credencial.objects.filter(
+            emitida_en__date__range=(ant_desde, ant_hasta)
+        ).count(),
+        "vigentes_total": Credencial.objects.filter(revocada_en__isnull=True)
+        .filter(Q(vence_en__isnull=True) | Q(vence_en__gte=ahora))
+        .count(),
+        "revocadas_periodo": Credencial.objects.filter(
+            revocada_en__date__range=(desde, hasta)
+        ).count(),
+    }
+
+
 def resumen_ejecutivo(desde: date, hasta: date) -> dict:
     """Reúne indicadores de módulos encendidos y los compara con el periodo previo."""
     dias = (hasta - desde).days + 1
@@ -310,6 +333,8 @@ def resumen_ejecutivo(desde: date, hasta: date) -> dict:
         secciones["reservas"] = _reservas(desde, hasta)
     if "contabilidad" in activos:
         secciones["contabilidad"] = _contabilidad(desde, hasta)
+    if "badges" in activos:
+        secciones["badges"] = _badges(desde, hasta, ant_desde, ant_hasta)
     return {
         "desde": str(desde),
         "hasta": str(hasta),

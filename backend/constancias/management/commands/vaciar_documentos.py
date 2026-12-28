@@ -15,6 +15,7 @@ from django.core.management.color import no_style
 from django.db import connection, transaction
 
 from atencion.models import Caso, RespuestaCaso
+from badges.models import Credencial
 from compras.models import Complemento, Egreso, Factura, Orden, Requisicion, Salida
 from constancias.models import (
     Alumno,
@@ -111,6 +112,7 @@ BORRAR = (
     (Minuta, "minutas de juntas"),
     (Oficio, "oficios"),
     (Reserva, "reservas de espacios y recursos"),
+    (Credencial, "insignias digitales emitidas"),
     (Alumno, "alumnos"),
     (Evidencia, "evidencias de PTC"),
     (HoraPlaneada, "horas de clase planeadas"),

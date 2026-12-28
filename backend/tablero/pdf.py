@@ -246,6 +246,20 @@ def generar_informe(datos: dict) -> bytes:
                 ),
             ]
         )
+    if bg := sec.get("badges"):
+        contenido.append(Paragraph("Badges (Open Badges 3.0)", SUBTITULO))
+        contenido += _tabla(
+            [
+                ("Insignias activas en catálogo", str(bg["insignias_activas"]), "—"),
+                (
+                    "Emitidas en el periodo",
+                    str(bg["emitidas_periodo"]),
+                    str(bg["emitidas_anterior"]),
+                ),
+                ("Vigentes totales (hoy)", str(bg["vigentes_total"]), "—"),
+                ("Revocadas en el periodo", str(bg["revocadas_periodo"]), "—"),
+            ]
+        )
     if not sec:
         contenido.append(
             Paragraph("No hay módulos operativos encendidos en este momento.", TEXTO)

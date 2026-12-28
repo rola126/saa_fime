@@ -18,7 +18,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 | **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5): los cuatro pasos ya están; falta comprar el checador de red, conectarlo y probarlo unas semanas junto con la lista de siempre. **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
 | **Ya** | Enero – mayo de 2027 | **Evidencias de PTC** (sección 19): **hecho**, llega apagado; falta visto bueno | El estímulo de la UAdeC suele abrir en enero, Perfil Deseable en marzo y SNII en abril |
 | **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E). **Contabilidad** (sección 9): **hecho**, llega apagado; falta visto bueno | Traen ingresos y dicen en qué se gastan |
-| **8** | Después | **Acreditación** (propuesta F) y **Badges** (sección 8). **Oficios y minutas** (propuesta H, sección 17) y **Reservas** (propuesta G, sección 18): **hechos**, llegan apagados; falta visto bueno | Aprovechan todo lo anterior |
+| **8** | Después | **Acreditación** (propuesta F). **Badges** (sección 8), **Oficios y minutas** (propuesta H, sección 17) y **Reservas** (propuesta G, sección 18): **hechos**, llegan apagados; falta visto bueno | Aprovechan todo lo anterior |
 
 Las fechas de la 2 y la 4 salen de lo que dijo la persona; las demás son propuesta. Ella decide en cada paso con cuál se sigue.
 
@@ -47,6 +47,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Reservas** (sección 18) | Apartado de espacios y préstamo de recursos (4 iniciales), validación contra clases de Horarios y días inhábiles, autorización/entrega/devolución, comprobante PDF y Excel | Pruebas en uso real (llega apagado) |
 | **Contabilidad** (sección 9) | 9 rubros y 6 centros de costo, clasificación de ingresos y compras, gastos directos y comisiones bancarias sin efectivo, conciliación de salidas, cierres mensuales, PDF y Excel | Pruebas en uso real (llega apagado) |
 | **Evidencias de PTC** (sección 19) | Cada profesor de tiempo completo guarda lo suyo para Perfil Deseable, SNII y estímulo docente, ve qué le falta y baja su carpeta; Vinculación ve a quiénes les falta cada cosa | El instrumento completo del estímulo de la UAdeC; pruebas en uso real (llega apagado) |
+| **Badges** (sección 8) | Open Badges 3.0 con firma Ed25519 (`did:web`, `/.well-known/did.json`), JSON-LD + VC-JWT, PNG horneado, emblema FIME automático, verificación pública `/insignia/:codigo`, botón de LinkedIn, lista de revocaciones y PDF con QR | Definir estrategia y primeras insignias en el catálogo limpio (llega apagado) |
 
 ## Lo que falta y ya se acordó
 
@@ -56,7 +57,6 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 |---|---|---|---|
 | Probar el checador de red con el aparato de verdad (sección 5) | Ya está hecho del lado del sistema; falta conectarlo | Chico | El aparato, y el sistema en una dirección de internet con HTTPS |
 | Cursos y diplomados (sección 7) | Inscribirse, pagar, estudiar y terminar con constancia | Grande | Un primer curso de verdad para probarlo |
-| Badges (sección 8) | Insignias que cualquiera comprueba | Chico | Qué insignias y con qué criterio |
 
 ## Lo que se propone
 
@@ -535,10 +535,18 @@ También se venden a personas de fuera: la ficha de pago ya les sirve.
 
 ## 8. Badges
 
-**Primera versión:** el administrador crea la insignia, se da al terminar un curso o una actividad, y tiene una página pública
-para comprobarla, como los documentos con QR.
+**Hecho (28 de diciembre de 2026), falta su visto bueno** (módulo «Badges», apagado; `backend/badges/`, `/badges`, `/catalogo-badges`, página pública `/insignia/:codigo` y pestaña «Insignias» en `/alumnos`).
 
-**Por confirmar:** qué insignias habrá y con qué criterio se da cada una.
+- **Catálogo inicial limpio**: no se siembran insignias precargadas en migraciones. La primera estrategia puede crearse directo en `/catalogo-badges` (por ejemplo, «Programador Jr. en Python» como referencia de uso).
+- **Open Badges 3.0 completo**: `did:web` publicado en `/.well-known/did.json` (`JsonWebKey2020`, Ed25519), perfil del emisor (`/api/badges/publico/emisor/`), objeto `Achievement` por insignia, credenciales `OpenBadgeCredential` firmadas en JSON-LD (`DataIntegrityProof` `eddsa-jcs-2022`) y **VC-JWT (`EdDSA`)**, correo con hash `sha256$<hash>` y sal aleatoria.
+- **PNG horneado y emblema FIME automático**: si una insignia no tiene PNG propio, el sistema genera uno 512×512 con estética FIME; si se sube uno (máx. 2 MB), se limpia y ajusta a 512×512. Al descargar el PNG de una credencial se incrusta el JSON-LD en el chunk `iTXt` (`openbadgecredential`).
+- **Emisión individual y masiva**: hacia alumnos (por matrícula), empleados (por expediente) o personas externas, omitiendo duplicados vigentes y reportando errores por referencia. Evidencia opcional (`http://` / `https://` y nota).
+- **Verificación pública y LinkedIn**: `/insignia/:codigo` valida firmas en vivo (sin exponer el correo), muestra estado (`vigente`, `vencida`, `revocada` o `alterada`), ofrece **«Agregar a LinkedIn»**, descargas (PNG OB 3.0, certificado PDF con QR, JSON-LD y VC-JWT) y comprobador de archivos PNG horneados o tokens VC-JWT.
+- **Revocación trazable**: nunca se borra una credencial; revocar exige motivo y la publica en `1EdTechRevocationList` (`/api/badges/publico/revocaciones/`).
+- **Llave criptográfica**: genera una llave Ed25519 con `python manage.py generar_llave_badges` y guárdala en `BADGES_LLAVE_PRIVADA` antes de emitir en producción (si falta, deriva de `SECRET_KEY` y la pantalla lo advierte).
+- **Permisos e integraciones**: `usa_badges` (ver catálogo/emitidas y descargar) y `maneja_badges` (catálogo, subir imagen, emitir individual/masivo, revocar y Excel). Integrado en buscador universal (`BG-`), Expediente 360°, portal `/alumnos`, hoja `"Insignias"` en ARCO, Inicio, Tablero (y PDF), `DominioAlumnosMiddleware` y `vaciar_documentos` (borra `Credencial`, conserva `Insignia`).
+
+**Por confirmar:** estrategia de insignias, criterios y vigencias (por ejemplo, «Programador Jr. en Python»), y responsable de custodiar `BADGES_LLAVE_PRIVADA` en producción.
 
 ## 9. Contabilidad de la FIME
 

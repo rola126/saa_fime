@@ -126,6 +126,8 @@ class PermisosTest(TestCase):
                 "usa_contabilidad": False,
                 "maneja_contabilidad": False,
                 "autoriza_contabilidad": False,
+                "usa_badges": False,
+                "maneja_badges": False,
                 "quitados": [],
                 "documentos_quitados": [],
             },

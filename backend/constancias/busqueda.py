@@ -32,6 +32,7 @@ _MODULOS_ALUMNO = (
     "laboratorios",
     "atencion",
     "extracurriculares",
+    "badges",
 )
 _MAX_GRUPO = 5
 
@@ -324,6 +325,36 @@ def _buscar_contabilidad(q: str) -> list[dict]:
     ]
 
 
+def _buscar_badges(q: str) -> list[dict]:
+    from badges.models import Credencial
+
+    limpio = normalizar_codigo(q)
+    filtro = (
+        busca_nombre("receptor_nombre", q)
+        | busca_nombre("insignia__nombre", q)
+        | Q(alumno__matricula__icontains=q)
+        | Q(empleado__expediente__icontains=q)
+        | Q(codigo__icontains=limpio if limpio else q)
+    )
+    if (num := _numero_de_folio(q, "BG")) is not None:
+        filtro |= Q(pk=num)
+    creds = (
+        Credencial.objects.select_related("insignia")
+        .defer("insignia__imagen_png", "credencial_json", "jwt_firmado")
+        .filter(filtro)
+        .order_by("-emitida_en", "-id")[:_MAX_GRUPO]
+    )
+    return [
+        {
+            "grupo": "Badges",
+            "titulo": f"{c.folio} · {c.insignia.nombre}",
+            "detalle": f"{c.receptor_nombre} · {c.estado.capitalize()}",
+            "ruta": f"/badges?credencial={c.id}",
+        }
+        for c in creds
+    ]
+
+
 class BuscarView(APIView):
     """Buscador universal: solo consulta módulos encendidos y permitidos."""
 
@@ -364,6 +395,8 @@ class BuscarView(APIView):
             resultados.extend(_buscar_reservas(q))
         if "contabilidad" in activos:
             resultados.extend(_buscar_contabilidad(q))
+        if "badges" in activos:
+            resultados.extend(_buscar_badges(q))
         return Response({"resultados": resultados})
 
 
@@ -405,6 +438,8 @@ class ExpedienteAlumnoView(APIView):
             respuesta["atencion"] = self._atencion(alumno)
         if "extracurriculares" in activos:
             respuesta["extracurriculares"] = self._extracurriculares(alumno)
+        if "badges" in activos:
+            respuesta["badges"] = self._badges(alumno)
         return Response(respuesta)
 
     @staticmethod
@@ -594,6 +629,31 @@ class ExpedienteAlumnoView(APIView):
                 for i in inscripciones
             ],
         }
+
+    @staticmethod
+    def _badges(alumno: Alumno) -> list[dict]:
+        from badges.models import Credencial
+
+        qs = (
+            Credencial.objects.filter(alumno=alumno)
+            .select_related("insignia")
+            .defer("insignia__imagen_png", "credencial_json", "jwt_firmado")
+            .order_by("-emitida_en", "-id")[:20]
+        )
+        return [
+            {
+                "id": c.id,
+                "folio": c.folio,
+                "codigo": c.codigo,
+                "codigo_formateado": c.codigo_formateado,
+                "insignia_nombre": c.insignia.nombre,
+                "insignia_tipo_texto": c.insignia.get_tipo_display(),
+                "estado": c.estado,
+                "emitida_en": c.emitida_en,
+                "vence_en": c.vence_en,
+            }
+            for c in qs
+        ]
 
 
 class ArranqueView(APIView):

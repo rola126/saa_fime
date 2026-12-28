@@ -174,6 +174,7 @@ export interface Perfil {
     ve_evidencias?: boolean
     maneja_contabilidad?: boolean
     autoriza_contabilidad?: boolean
+    maneja_badges?: boolean
   }
 }
 
@@ -195,6 +196,7 @@ export interface Permisos {
   usa_oficios: boolean
   usa_reservas: boolean
   usa_contabilidad: boolean
+  usa_badges: boolean
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -254,6 +256,8 @@ export interface Permisos {
   maneja_contabilidad: boolean
   /** Autorizar gastos directos, anular autorizados y reabrir meses cerrados. */
   autoriza_contabilidad: boolean
+  /** Crear insignias, emitir individual o masivamente, revocar y exportar Excel. */
+  maneja_badges: boolean
   /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
   quitados?: Interruptor[]
   documentos_quitados?: number[]
@@ -1560,6 +1564,8 @@ export interface PaginaDeAlumno {
   encuestas?: EncuestaDeAlumno[]
   /** Actividades extracurriculares y progreso AE1-AE6 cuando el módulo está encendido. */
   extracurriculares?: PortalExtracurriculares | null
+  /** Insignias digitales Open Badges 3.0 cuando el módulo está encendido. */
+  badges?: CredencialPortal[] | null
   /** Aviso devuelto al inscribirse en un área ya cubierta o por cubrirse. */
   aviso_ae?: string
 }
@@ -2324,6 +2330,13 @@ export interface TableroResumen {
       gastos_por_autorizar: number
       sin_clasificar: number
     }
+    badges?: {
+      insignias_activas: number
+      emitidas_periodo: number
+      emitidas_anterior: number
+      vigentes_total: number
+      revocadas_periodo: number
+    }
   }
 }
 
@@ -3040,4 +3053,164 @@ export interface MiAsistencia {
   hoy: ClaseConAsistencia[]
   por_justificar: ClaseConAsistencia[]
   justificaciones: Justificacion[]
+}
+
+export type TipoInsignia = 'Badge' | 'MicroCredential' | 'Certificate' | 'Competency' | 'License'
+export type EstadoCredencial = 'vigente' | 'vencida' | 'revocada'
+
+export interface Insignia {
+  id: number
+  clave: string
+  nombre: string
+  tipo: TipoInsignia
+  tipo_texto: string
+  descripcion: string
+  criterios: string
+  etiquetas: string
+  lista_etiquetas: string[]
+  vigencia_dias: number | null
+  color_acento: string
+  con_imagen: boolean
+  imagen_nombre: string
+  actividad_ae: number | null
+  actividad_ae_nombre: string | null
+  activa: boolean
+  total_emitidas: number
+  vigentes: number
+  creada: string
+  actualizada: string
+}
+
+export interface Credencial {
+  id: number
+  folio: string
+  codigo: string
+  codigo_formateado: string
+  insignia: number
+  insignia_nombre: string
+  insignia_clave: string
+  insignia_tipo: TipoInsignia
+  insignia_tipo_texto: string
+  insignia_descripcion: string
+  insignia_criterios: string
+  etiquetas: string[]
+  estado: EstadoCredencial
+  tipo_receptor: 'alumno' | 'empleado' | 'externo'
+  alumno: number | null
+  alumno_matricula: string | null
+  empleado: number | null
+  empleado_expediente: string | null
+  receptor_nombre: string
+  receptor_correo: string
+  evidencia_url: string
+  evidencia_nota: string
+  emitida_en: string
+  vence_en: string | null
+  revocada_en: string | null
+  motivo_revocacion: string
+  emitida_por_nombre: string
+  revocada_por_nombre: string
+  url_verificacion: string
+  url_linkedin: string
+  credencial_json?: Record<string, unknown>
+  jwt_firmado?: string
+}
+
+export interface CredencialPortal {
+  id: number
+  folio: string
+  codigo: string
+  codigo_formateado: string
+  insignia_nombre: string
+  insignia_clave: string
+  insignia_tipo: TipoInsignia
+  insignia_tipo_texto: string
+  descripcion: string
+  criterios: string
+  etiquetas: string[]
+  estado: EstadoCredencial
+  emitida_en: string
+  vence_en: string | null
+  revocada_en: string | null
+  motivo_revocacion: string
+  evidencia_url: string
+  evidencia_nota: string
+  url_linkedin: string
+}
+
+export interface ResumenBadges {
+  insignias_activas: number
+  insignias_totales: number
+  emitidas_vigentes: number
+  emitidas_mes: number
+  vencidas: number
+  revocadas: number
+  did: string
+  url_did: string
+  url_emisor: string
+  url_revocaciones: string
+  llave_propia: boolean
+  public_key_jwk: { kty: string; crv: string; x: string }
+}
+
+export interface OpcionesBadges {
+  tipos: { valor: TipoInsignia; etiqueta: string }[]
+  actividades_ae: { id: number; nombre: string; periodo: string }[]
+}
+
+export interface ResultadoEmisionMasiva {
+  emitidas_count: number
+  emitidas: Credencial[]
+  omitidas: { referencia: string; nombre: string; motivo: string }[]
+  errores: { referencia: string; motivo: string }[]
+}
+
+export interface VerificacionInsignia {
+  valido: boolean
+  estado: 'vigente' | 'vencida' | 'revocada' | 'alterada' | 'no_encontrado'
+  verificacion_criptografica: {
+    json_ld_valida: boolean
+    vc_jwt_valida: boolean
+    algoritmo: string
+    did: string
+  } | null
+  credencial: {
+    folio: string
+    codigo: string
+    codigo_formateado: string
+    insignia_nombre: string
+    insignia_clave: string
+    insignia_tipo: TipoInsignia
+    insignia_tipo_texto: string
+    descripcion: string
+    criterios: string
+    etiquetas: string[]
+    receptor_nombre: string
+    emitida_en: string
+    vence_en: string | null
+    revocada_en: string | null
+    motivo_revocacion: string
+    evidencia_url: string
+    evidencia_nota: string
+    emisor: string
+    url_verificacion: string
+    url_linkedin: string
+    url_imagen: string
+    url_pdf: string
+    url_json: string
+    url_jwt: string
+  } | null
+}
+
+export interface VerificacionArchivoInsignia {
+  valido: boolean
+  estado: 'vigente' | 'vencida' | 'revocada' | 'alterada' | 'sin_credencial'
+  origen: 'png' | 'jwt' | 'json'
+  detalle: string
+  motivo_revocacion?: string
+  codigo?: string
+  insignia_nombre?: string
+  receptor_nombre?: string
+  emitida_en?: string
+  vence_en?: string | null
 }
