@@ -1,5 +1,6 @@
 """Pruebas integrales del módulo Cursos y diplomados (LMS ligero)."""
 
+import zipfile
 from datetime import timedelta
 from decimal import Decimal
 from io import BytesIO
@@ -9,6 +10,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from PIL import Image
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -16,6 +18,8 @@ from acceso.models import EstadoModulo
 from badges.models import Credencial, Insignia
 from constancias.models import Alumno, Permisos
 from cursos.models import (
+    MAX_MATERIAL,
+    MAX_MATERIALES_POR_LECCION,
     AsistenciaSesion,
     AvanceLeccion,
     AvisoCurso,
@@ -27,6 +31,7 @@ from cursos.models import (
     InscripcionCurso,
     IntentoEvaluacion,
     Leccion,
+    MaterialLeccion,
     MensajeCurso,
     ModuloCurso,
     SesionCurso,
@@ -35,6 +40,21 @@ from pagos.models import Concepto, Ficha, Pago, Tercero
 from solicitudes.acceso import guardar_contrasena
 
 PDF_VALIDO = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+
+
+def _png_valido() -> bytes:
+    buf = BytesIO()
+    img = Image.new("RGB", (2, 2), (29, 58, 95))
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _zip_con(archivos: dict[str, bytes]) -> bytes:
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for nombre, contenido in archivos.items():
+            zf.writestr(nombre, contenido)
+    return buf.getvalue()
 
 
 def _encender(*claves: str) -> None:
@@ -1545,6 +1565,231 @@ class CursosTest(TestCase):
         self.assertIn("Proyecto", encabezados)
         self.assertEqual(hoja.max_row, 2)
 
+    def test_materiales_leccion_validaciones_permisos_aula_y_duplicado(self):
+        _encender("cursos", "pagos", "solicitudes")
+        instructor = User.objects.create_user("inst_mat", password="x")
+        Permisos.objects.create(usuario=instructor, usa_cursos=True)
+        otro_inst = User.objects.create_user("otro_inst_mat", password="x")
+        Permisos.objects.create(usuario=otro_inst, usa_cursos=True)
+
+        curso_id, _, lec_id, _, _ = self._crear_curso_completo(
+            con_costo=False, con_badge=False
+        )
+        staff = _jwt(self.gestor)
+        staff.patch(
+            f"/api/cursos/catalogo/{curso_id}/",
+            {"instructor_usuario": instructor.id},
+            format="json",
+        )
+        inst_cli = _jwt(instructor)
+        otro_cli = _jwt(otro_inst)
+
+        # No asignado con solo usa_cursos -> 403 al subir
+        r_deneg = otro_cli.post(
+            f"/api/cursos/lecciones/{lec_id}/materiales/",
+            {
+                "archivo": SimpleUploadedFile(
+                    "a.txt", b"hola", content_type="text/plain"
+                )
+            },
+            format="multipart",
+        )
+        self.assertEqual(r_deneg.status_code, 403)
+
+        # Subidas válidas por el instructor asignado
+        pptx_bytes = _zip_con({"ppt/presentation.xml": b"<p:presentation/>"})
+        docx_bytes = _zip_con({"word/document.xml": b"<w:document/>"})
+        xlsx_bytes = _zip_con({"xl/workbook.xml": b"<workbook/>"})
+        zip_bytes = _zip_con({"leeme.txt": b"archivo interno"})
+        png_bytes = _png_valido()
+
+        casos_ok = [
+            ("guia.pdf", PDF_VALIDO, "pdf", "application/pdf"),
+            ("diagrama.png", png_bytes, "imagen", "image/png"),
+            (
+                "clase.pptx",
+                pptx_bytes,
+                "presentacion",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ),
+            (
+                "tarea.docx",
+                docx_bytes,
+                "documento",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ),
+            (
+                "datos.xlsx",
+                xlsx_bytes,
+                "hoja",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+            ("codigo.zip", zip_bytes, "archivo", "application/zip"),
+            ("notas.txt", b"hola mundo", "archivo", "text/plain; charset=utf-8"),
+        ]
+        creados = {}
+        for nombre, datos, tipo_esp, mime_esp in casos_ok:
+            res = inst_cli.post(
+                f"/api/cursos/lecciones/{lec_id}/materiales/",
+                {"archivo": SimpleUploadedFile(nombre, datos)},
+                format="multipart",
+            )
+            self.assertEqual(res.status_code, 201, f"{nombre}: {res.data}")
+            self.assertEqual(res.data["tipo"], tipo_esp)
+            self.assertEqual(res.data["mime"], mime_esp)
+            self.assertGreater(res.data["tamano"], 0)
+            creados[nombre] = res.data["id"]
+
+        # Instructor no asignado tampoco puede renombrar ni borrar
+        pdf_id = creados["guia.pdf"]
+        img_id = creados["diagrama.png"]
+        pptx_id = creados["clase.pptx"]
+        self.assertEqual(
+            otro_cli.patch(
+                f"/api/cursos/materiales/{pdf_id}/",
+                {"titulo": "Intruso"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            otro_cli.delete(f"/api/cursos/materiales/{pdf_id}/").status_code, 403
+        )
+
+        # Instructor asignado puede renombrar y reordenar
+        patch_ok = inst_cli.patch(
+            f"/api/cursos/materiales/{pdf_id}/",
+            {"titulo": "Guía principal", "orden": 2},
+            format="json",
+        )
+        self.assertEqual(patch_ok.status_code, 200)
+        self.assertEqual(patch_ok.data["titulo"], "Guía principal")
+        self.assertEqual(patch_ok.data["orden"], 2)
+
+        # Rechazos por formato/firma/tamaño
+        rechazos = [
+            ("malo.html", b"<script>alert(1)</script>"),
+            ("icono.svg", b"<svg xmlns='http://www.w3.org/2000/svg'></svg>"),
+            ("falso.pptx", _zip_con({"otro.xml": b"<x/>"})),
+            ("falso.pdf", b"no soy pdf"),
+            ("grande.txt", b"a" * (MAX_MATERIAL + 1)),
+        ]
+        for nombre, datos in rechazos:
+            bad = inst_cli.post(
+                f"/api/cursos/lecciones/{lec_id}/materiales/",
+                {"archivo": SimpleUploadedFile(nombre, datos)},
+                format="multipart",
+            )
+            self.assertEqual(bad.status_code, 400, f"{nombre}: {bad.status_code}")
+
+        # Alumno no inscrito -> 404 en aula/materiales
+        alumno_cli = APIClient()
+        self.assertEqual(
+            alumno_cli.post(
+                "/api/portal/entrar/",
+                {"matricula": "25001122", "contrasena": "ClaveAlumno123"},
+                format="json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            alumno_cli.get(f"/api/cursos/aula/materiales/{pdf_id}/").status_code, 404
+        )
+
+        # Alumno inscrito (curso gratuito) -> ve materiales en detalle y descarga seguro
+        ins_res = alumno_cli.post(
+            "/api/cursos/aula/inscribirse/",
+            {"curso_clave": "python-jr-2027"},
+            format="json",
+        )
+        self.assertEqual(ins_res.status_code, 201)
+        ins_id = ins_res.data["id"]
+
+        aula = alumno_cli.get("/api/cursos/aula/cursos/python-jr-2027/")
+        self.assertEqual(aula.status_code, 200)
+        mats_aula = aula.data["modulos"][0]["lecciones"][0]["materiales"]
+        self.assertEqual(len(mats_aula), len(casos_ok))
+
+        # inline solo para PDF e imagen con ?ver=1; PPTX siempre attachment
+        r_pdf = alumno_cli.get(f"/api/cursos/aula/materiales/{pdf_id}/?ver=1")
+        self.assertEqual(r_pdf.status_code, 200)
+        self.assertEqual(r_pdf["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(r_pdf["Cache-Control"], "private, no-store")
+        self.assertTrue(r_pdf["Content-Disposition"].startswith("inline;"))
+        self.assertEqual(r_pdf.content, PDF_VALIDO)
+
+        r_img = alumno_cli.get(f"/api/cursos/aula/materiales/{img_id}/?ver=1")
+        self.assertEqual(r_img.status_code, 200)
+        self.assertTrue(r_img["Content-Disposition"].startswith("inline;"))
+
+        r_pptx = alumno_cli.get(f"/api/cursos/aula/materiales/{pptx_id}/?ver=1")
+        self.assertEqual(r_pptx.status_code, 200)
+        self.assertEqual(r_pptx["X-Content-Type-Options"], "nosniff")
+        self.assertTrue(r_pptx["Content-Disposition"].startswith("attachment;"))
+
+        # Inscripción pendiente de pago -> 403; cancelada -> 404
+        ins_obj = InscripcionCurso.objects.get(pk=ins_id)
+        ficha_tmp = Ficha.objects.create(
+            alumno=self.alumno,
+            tipo="alumno",
+            referencia="CUR-PEND-MAT",
+            monto=self.concepto.precio,
+            vence=timezone.now() + timedelta(days=3),
+        )
+        ins_obj.estado = InscripcionCurso.EstadoInscripcion.PENDIENTE_PAGO
+        ins_obj.ficha = ficha_tmp
+        ins_obj.save(update_fields=["estado", "ficha"])
+        self.assertEqual(
+            alumno_cli.get(f"/api/cursos/aula/materiales/{pdf_id}/").status_code, 403
+        )
+
+        ins_obj.estado = InscripcionCurso.EstadoInscripcion.CANCELADA
+        ins_obj.save(update_fields=["estado"])
+        self.assertEqual(
+            alumno_cli.get(f"/api/cursos/aula/materiales/{pdf_id}/").status_code, 404
+        )
+        self.assertEqual(
+            alumno_cli.get(f"/api/cursos/aula/lecciones/{lec_id}/pdf/").status_code, 404
+        )
+
+        # Duplicar curso clona MaterialLeccion con bytes intactos
+        dup = staff.post(
+            f"/api/cursos/catalogo/{curso_id}/duplicar/",
+            {"clave": "python-jr-copia-mat", "titulo": "Python Jr Copia"},
+            format="json",
+        )
+        self.assertEqual(dup.status_code, 201, dup.data)
+        mats_dup = dup.data["modulos"][0]["lecciones"][0]["materiales"]
+        self.assertEqual(len(mats_dup), len(casos_ok))
+        pdf_dup = next(m for m in mats_dup if m["nombre_archivo"] == "guia.pdf")
+        desc_dup = staff.get(f"/api/cursos/materiales/{pdf_dup['id']}/")
+        self.assertEqual(desc_dup.status_code, 200)
+        self.assertEqual(desc_dup.content, PDF_VALIDO)
+
+        # Límite máximo de archivos por lección (15)
+        actuales = MaterialLeccion.objects.filter(leccion_id=lec_id).count()
+        for i in range(actuales, MAX_MATERIALES_POR_LECCION):
+            extra = inst_cli.post(
+                f"/api/cursos/lecciones/{lec_id}/materiales/",
+                {"archivo": SimpleUploadedFile(f"extra_{i}.txt", b"ok")},
+                format="multipart",
+            )
+            self.assertEqual(extra.status_code, 201, extra.data)
+        sobrante = inst_cli.post(
+            f"/api/cursos/lecciones/{lec_id}/materiales/",
+            {"archivo": SimpleUploadedFile("extra_16.txt", b"no")},
+            format="multipart",
+        )
+        self.assertEqual(sobrante.status_code, 400)
+
+        # Borrado por instructor asignado
+        self.assertEqual(
+            inst_cli.delete(
+                f"/api/cursos/materiales/{creados['notas.txt']}/"
+            ).status_code,
+            204,
+        )
+
 
 class VaciarCursosTest(TestCase):
     """Verifica ``vaciar_documentos`` en un caso aislado del ``setUpTestData``."""
@@ -1566,6 +1811,16 @@ class VaciarCursosTest(TestCase):
         )
         modulo = ModuloCurso.objects.create(curso=curso, titulo="M1", orden=1)
         leccion = Leccion.objects.create(modulo=modulo, titulo="L1", orden=1)
+        MaterialLeccion.objects.create(
+            leccion=leccion,
+            titulo="Guía PDF",
+            nombre_archivo="guia.pdf",
+            tipo=MaterialLeccion.TipoMaterial.PDF,
+            mime="application/pdf",
+            tamano=len(PDF_VALIDO),
+            contenido=PDF_VALIDO,
+            orden=1,
+        )
         ev = Evaluacion.objects.create(curso=curso, titulo="E1")
         ins = InscripcionCurso.objects.create(curso=curso, cuenta_externa=cuenta)
         AvanceLeccion.objects.create(inscripcion=ins, leccion=leccion)
@@ -1597,3 +1852,4 @@ class VaciarCursosTest(TestCase):
         self.assertEqual(Curso.objects.count(), 1)
         self.assertEqual(ModuloCurso.objects.count(), 1)
         self.assertEqual(Leccion.objects.count(), 1)
+        self.assertEqual(MaterialLeccion.objects.count(), 1)

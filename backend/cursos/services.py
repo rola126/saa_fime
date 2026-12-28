@@ -1,13 +1,16 @@
 """Lógica de negocio del módulo Cursos y diplomados."""
 
+import io
 import os
 import re
+import zipfile
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from PIL import Image, ImageOps, UnidentifiedImageError
 from rest_framework.exceptions import ValidationError
 
 from acceso.modulos import encendidos
@@ -16,6 +19,7 @@ from pagos.models import Pago, TipoPersona, perfil_de
 from pagos.services import crear_ficha
 
 from .models import (
+    MAX_MATERIAL,
     MAX_PDF,
     AsistenciaSesion,
     AvanceLeccion,
@@ -26,6 +30,7 @@ from .models import (
     InscripcionCurso,
     IntentoEvaluacion,
     Leccion,
+    MaterialLeccion,
     ModuloCurso,
     Pregunta,
     SesionCurso,
@@ -33,6 +38,38 @@ from .models import (
 )
 
 NOMBRE_SEGURO = re.compile(r"[^A-Za-z0-9._-]+")
+MAX_IMAGEN_PIXELES = 15_000_000
+MAX_ZIP_DESCOMPRIMIDO = 50 * 1024 * 1024
+MIME_OOXML = {
+    ".pptx": (
+        "ppt/presentation.xml",
+        MaterialLeccion.TipoMaterial.PRESENTACION,
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ),
+    ".docx": (
+        "word/document.xml",
+        MaterialLeccion.TipoMaterial.DOCUMENTO,
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ),
+    ".xlsx": (
+        "xl/workbook.xml",
+        MaterialLeccion.TipoMaterial.HOJA,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ),
+}
+EXTENSIONES_PERMITIDAS = (
+    ".pdf",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".pptx",
+    ".docx",
+    ".xlsx",
+    ".zip",
+    ".txt",
+    ".csv",
+)
 
 
 def _limpiar_nombre_pdf(nombre: str) -> str:
@@ -41,6 +78,69 @@ def _limpiar_nombre_pdf(nombre: str) -> str:
     if not limpio.lower().endswith(".pdf"):
         limpio = f"{limpio}.pdf"
     return limpio[:180]
+
+
+def _limpiar_nombre_archivo(nombre: str, ext: str) -> str:
+    base = os.path.basename(nombre or f"material{ext}")
+    raiz, _ = os.path.splitext(base)
+    limpio = NOMBRE_SEGURO.sub("_", raiz).strip("._") or "material"
+    largo_max = 180 - len(ext)
+    return f"{limpio[:largo_max]}{ext}"
+
+
+def _validar_imagen(datos: bytes, fmt: str, mime: str) -> tuple[bytes, str]:
+    try:
+        with Image.open(io.BytesIO(datos), formats=(fmt,)) as original:
+            ancho, alto = original.size
+            if ancho * alto > MAX_IMAGEN_PIXELES:
+                raise ValidationError(
+                    {"archivo": "La imagen es demasiado grande; redúcela primero."}
+                )
+            transpuesta = ImageOps.exif_transpose(original)
+            salida = io.BytesIO()
+            if fmt == "JPEG":
+                limpia = transpuesta.convert("RGB")
+                limpia.save(salida, "JPEG", quality=88, optimize=True)
+            else:
+                limpia = transpuesta.convert("RGBA")
+                limpia.save(salida, fmt, optimize=True)
+            return salida.getvalue(), mime
+    except ValidationError:
+        raise
+    except (
+        UnidentifiedImageError,
+        OSError,
+        SyntaxError,
+        ValueError,
+        Image.DecompressionBombError,
+    ) as error:
+        raise ValidationError(
+            {"archivo": f"La imagen no es un archivo {fmt} válido."}
+        ) from error
+
+
+def _validar_zip(datos: bytes, *, requerido: str | None = None) -> None:
+    try:
+        with zipfile.ZipFile(io.BytesIO(datos), "r") as zf:
+            infos = zf.infolist()
+            total_descomprimido = sum(info.file_size for info in infos)
+            if total_descomprimido > MAX_ZIP_DESCOMPRIMIDO:
+                raise ValidationError(
+                    {"archivo": "El archivo comprimido excede el tamaño permitido."}
+                )
+            nombres = set(zf.namelist())
+            if requerido is not None and requerido not in nombres:
+                raise ValidationError(
+                    {"archivo": "El archivo no corresponde al formato indicado."}
+                )
+            if zf.testzip() is not None:
+                raise ValidationError({"archivo": "El archivo comprimido está dañado."})
+    except ValidationError:
+        raise
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, ValueError) as error:
+        raise ValidationError(
+            {"archivo": "El archivo comprimido o de Office no es válido."}
+        ) from error
 
 
 def validar_pdf_subido(archivo) -> tuple[bytes, str]:
@@ -57,6 +157,72 @@ def validar_pdf_subido(archivo) -> tuple[bytes, str]:
     if not datos.startswith(b"%PDF-"):
         raise ValidationError({"archivo": "El archivo debe ser un PDF válido."})
     return datos, _limpiar_nombre_pdf(getattr(archivo, "name", "archivo.pdf"))
+
+
+def validar_material_subido(archivo) -> dict:
+    """Valida extensión y firma real de un material de apoyo para lección."""
+    if archivo is None:
+        raise ValidationError({"archivo": "Selecciona un archivo para subir."})
+    mb = MAX_MATERIAL // (1024 * 1024)
+    if getattr(archivo, "size", 0) > MAX_MATERIAL:
+        raise ValidationError(
+            {"archivo": f"Cada archivo no debe pesar más de {mb} MB."}
+        )
+    nombre_crudo = getattr(archivo, "name", "") or "material"
+    _, ext = os.path.splitext(nombre_crudo)
+    ext = ext.lower()
+    if ext not in EXTENSIONES_PERMITIDAS:
+        permitidos = ", ".join(EXTENSIONES_PERMITIDAS)
+        raise ValidationError({"archivo": f"Formato no permitido. Usa: {permitidos}."})
+    datos = archivo.read()
+    if not datos:
+        raise ValidationError({"archivo": "El archivo está vacío."})
+    if len(datos) > MAX_MATERIAL:
+        raise ValidationError(
+            {"archivo": f"Cada archivo no debe pesar más de {mb} MB."}
+        )
+
+    nombre = _limpiar_nombre_archivo(nombre_crudo, ext)
+    if ext == ".pdf":
+        if not datos.startswith(b"%PDF-"):
+            raise ValidationError({"archivo": "El archivo no es un PDF válido."})
+        tipo, mime = MaterialLeccion.TipoMaterial.PDF, "application/pdf"
+    elif ext == ".png":
+        datos, mime = _validar_imagen(datos, "PNG", "image/png")
+        tipo = MaterialLeccion.TipoMaterial.IMAGEN
+    elif ext in (".jpg", ".jpeg"):
+        datos, mime = _validar_imagen(datos, "JPEG", "image/jpeg")
+        tipo = MaterialLeccion.TipoMaterial.IMAGEN
+    elif ext == ".webp":
+        datos, mime = _validar_imagen(datos, "WEBP", "image/webp")
+        tipo = MaterialLeccion.TipoMaterial.IMAGEN
+    elif ext in MIME_OOXML:
+        requerido, tipo, mime = MIME_OOXML[ext]
+        _validar_zip(datos, requerido=requerido)
+    elif ext == ".zip":
+        _validar_zip(datos)
+        tipo, mime = MaterialLeccion.TipoMaterial.ARCHIVO, "application/zip"
+    else:
+        if b"\x00" in datos:
+            raise ValidationError(
+                {"archivo": "El archivo de texto contiene datos no válidos."}
+            )
+        try:
+            datos.decode("utf-8")
+        except UnicodeDecodeError:
+            datos.decode("latin-1")
+        tipo = MaterialLeccion.TipoMaterial.ARCHIVO
+        mime = (
+            "text/csv; charset=utf-8" if ext == ".csv" else "text/plain; charset=utf-8"
+        )
+
+    return {
+        "contenido": datos,
+        "nombre_archivo": nombre,
+        "tipo": tipo,
+        "mime": mime,
+        "tamano": len(datos),
+    }
 
 
 def sincronizar_pago(inscripcion: InscripcionCurso) -> InscripcionCurso:
@@ -268,7 +434,7 @@ def duplicar_curso(
             )
             mapa_modulos[mod.id] = nuevo_mod
             for lec in mod.lecciones.all().order_by("orden", "id"):
-                Leccion.objects.create(
+                nueva_lec = Leccion.objects.create(
                     modulo=nuevo_mod,
                     titulo=lec.titulo,
                     contenido=lec.contenido,
@@ -280,6 +446,17 @@ def duplicar_curso(
                     orden=lec.orden,
                     obligatoria=lec.obligatoria,
                 )
+                for mat in lec.materiales.all().order_by("orden", "id"):
+                    MaterialLeccion.objects.create(
+                        leccion=nueva_lec,
+                        titulo=mat.titulo,
+                        nombre_archivo=mat.nombre_archivo,
+                        tipo=mat.tipo,
+                        mime=mat.mime,
+                        tamano=mat.tamano,
+                        contenido=mat.contenido,
+                        orden=mat.orden,
+                    )
         for ev in curso.evaluaciones.all().order_by("orden", "id"):
             nueva_ev = Evaluacion.objects.create(
                 curso=nuevo,

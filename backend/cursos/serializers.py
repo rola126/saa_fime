@@ -13,6 +13,7 @@ from .models import (
     Evaluacion,
     InscripcionCurso,
     Leccion,
+    MaterialLeccion,
     MensajeCurso,
     ModuloCurso,
     Pregunta,
@@ -77,10 +78,41 @@ class PreguntaAlumnoSerializer(serializers.ModelSerializer):
         fields = ["id", "enunciado", "opciones", "orden"]
 
 
+class MaterialLeccionSerializer(serializers.ModelSerializer):
+    """Metadatos de un archivo adjunto de lección (sin bytes binarios)."""
+
+    tipo_texto = serializers.CharField(source="get_tipo_display", read_only=True)
+
+    class Meta:
+        model = MaterialLeccion
+        fields = [
+            "id",
+            "leccion",
+            "titulo",
+            "nombre_archivo",
+            "tipo",
+            "tipo_texto",
+            "mime",
+            "tamano",
+            "orden",
+            "subido_en",
+        ]
+        read_only_fields = [
+            "leccion",
+            "nombre_archivo",
+            "tipo",
+            "tipo_texto",
+            "mime",
+            "tamano",
+            "subido_en",
+        ]
+
+
 class LeccionAdminSerializer(serializers.ModelSerializer):
     """Lección para gestión interna."""
 
     con_pdf = serializers.BooleanField(read_only=True)
+    materiales = MaterialLeccionSerializer(many=True, read_only=True)
 
     class Meta:
         model = Leccion
@@ -93,11 +125,12 @@ class LeccionAdminSerializer(serializers.ModelSerializer):
             "enlace_url",
             "archivo_nombre",
             "con_pdf",
+            "materiales",
             "duracion_min",
             "orden",
             "obligatoria",
         ]
-        read_only_fields = ["modulo", "archivo_nombre", "con_pdf"]
+        read_only_fields = ["modulo", "archivo_nombre", "con_pdf", "materiales"]
 
     def validate_video_url(self, valor):
         """Acepta solo http:// o https://."""

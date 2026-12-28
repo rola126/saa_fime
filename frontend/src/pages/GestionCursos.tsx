@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
@@ -6,6 +6,7 @@ import type {
   CursoAdmin,
   EvaluacionAdmin,
   LeccionAdmin,
+  MaterialLeccion,
   ModalidadCurso,
   ModuloCursoAdmin,
   OpcionesCursos,
@@ -14,9 +15,13 @@ import type {
 } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Campo } from '../components/administracion/Formulario'
+import { formatearTamano } from '../components/cursos/MaterialesLeccion'
 import PanelCursoGestion from '../components/cursos/PanelCursoGestion'
+import VistaPreviaAulaCurso from '../components/cursos/VistaPreviaAulaCurso'
 import MarkdownSeguro from '../components/MarkdownSeguro'
 import { manejaCursos } from '../modulos'
+
+const FORMATOS_MATERIAL = '.pdf,.pptx,.docx,.xlsx,.png,.jpg,.jpeg,.webp,.zip,.txt,.csv'
 
 const CURSO_VACIO = {
   clave: '',
@@ -116,6 +121,11 @@ export default function GestionCursos() {
   const [editandoLeccionId, setEditandoLeccionId] = useState<number | null>(null)
   const [formLeccion, setFormLeccion] = useState(LECCION_VACIA)
   const [vistaPreviaMd, setVistaPreviaMd] = useState(false)
+  const [colaArchivos, setColaArchivos] = useState<File[]>([])
+  const [subiendoArchivos, setSubiendoArchivos] = useState(false)
+  const [mostrarVistaPreviaAula, setMostrarVistaPreviaAula] = useState(false)
+  const [scrollPendienteId, setScrollPendienteId] = useState<number | null>(null)
+  const detalleRef = useRef<HTMLElement | null>(null)
 
   const [formEval, setFormEval] = useState(EVAL_VACIA)
   const [editandoEvalId, setEditandoEvalId] = useState<number | null>(null)
@@ -163,6 +173,27 @@ export default function GestionCursos() {
   useEffect(() => {
     void cargarDetalle(seleccionId)
   }, [seleccionId, cargarDetalle])
+
+  useEffect(() => {
+    if (scrollPendienteId && detalle?.id === scrollPendienteId) {
+      if (typeof detalleRef.current?.scrollIntoView === 'function') {
+        detalleRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+      setScrollPendienteId(null)
+    }
+  }, [scrollPendienteId, detalle])
+
+  const abrirContenido = (id: number) => {
+    setSeleccionId(id)
+    setMostrarVistaPreviaAula(false)
+    if (detalle?.id === id) {
+      if (typeof detalleRef.current?.scrollIntoView === 'function') {
+        detalleRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    } else {
+      setScrollPendienteId(id)
+    }
+  }
 
   const abrirNuevo = () => {
     setEditandoId(null)
@@ -341,6 +372,59 @@ export default function GestionCursos() {
     }
   }
 
+  const subirMaterialesLeccion = async (leccionId: number, archivos: File[]) => {
+    if (!detalle || archivos.length === 0) return
+    setSubiendoArchivos(true)
+    setError('')
+    let subidos = 0
+    const errores: string[] = []
+    for (const archivo of archivos) {
+      try {
+        const fd = new FormData()
+        fd.append('archivo', archivo)
+        await api.postForm<MaterialLeccion>(`/cursos/lecciones/${leccionId}/materiales/`, fd)
+        subidos += 1
+      } catch (err) {
+        const msg =
+          err instanceof ApiError
+            ? (Object.values(err.campos())[0] ?? err.message)
+            : 'Error al subir archivo.'
+        errores.push(`${archivo.name}: ${msg}`)
+      }
+    }
+    setSubiendoArchivos(false)
+    if (subidos > 0) {
+      setAviso(
+        subidos === 1
+          ? '1 archivo subido a la lección.'
+          : `${subidos} archivos subidos a la lección.`,
+      )
+    }
+    if (errores.length > 0) setError(errores.join(' · '))
+    await cargarDetalle(detalle.id)
+  }
+
+  const bajarMaterialLeccion = async (mat: MaterialLeccion) => {
+    setError('')
+    try {
+      descargarBlob(await api.blob(`/cursos/materiales/${mat.id}/`), mat.nombre_archivo)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo descargar el archivo.')
+    }
+  }
+
+  const quitarMaterialLeccion = async (matId: number) => {
+    if (!detalle) return
+    setError('')
+    try {
+      await api.delete(`/cursos/materiales/${matId}/`)
+      setAviso('Archivo eliminado.')
+      await cargarDetalle(detalle.id)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo eliminar el archivo.')
+    }
+  }
+
   const guardarLeccion = async (e: FormEvent, moduloId: number) => {
     e.preventDefault()
     if (!detalle) return
@@ -355,18 +439,29 @@ export default function GestionCursos() {
       obligatoria: formLeccion.obligatoria,
     }
     try {
+      let leccionId = editandoLeccionId
       if (editandoLeccionId) {
         await api.patch(`/cursos/lecciones/${editandoLeccionId}/`, cuerpo)
         setAviso('Lección actualizada.')
       } else {
-        await api.post(`/cursos/modulos/${moduloId}/lecciones/`, cuerpo)
+        const creada = await api.post<LeccionAdmin>(
+          `/cursos/modulos/${moduloId}/lecciones/`,
+          cuerpo,
+        )
+        leccionId = creada.id
         setAviso('Lección agregada.')
       }
+      const pendientes = [...colaArchivos]
+      setColaArchivos([])
       setFormLeccion(LECCION_VACIA)
       setModuloParaLeccion(null)
       setEditandoLeccionId(null)
       setVistaPreviaMd(false)
-      await cargarDetalle(detalle.id)
+      if (leccionId && pendientes.length > 0) {
+        await subirMaterialesLeccion(leccionId, pendientes)
+      } else {
+        await cargarDetalle(detalle.id)
+      }
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -380,6 +475,7 @@ export default function GestionCursos() {
     setModuloParaLeccion(lec.modulo)
     setEditandoLeccionId(lec.id)
     setVistaPreviaMd(false)
+    setColaArchivos([])
     setFormLeccion({
       titulo: lec.titulo,
       contenido: lec.contenido,
@@ -389,24 +485,6 @@ export default function GestionCursos() {
       orden: String(lec.orden),
       obligatoria: lec.obligatoria,
     })
-  }
-
-  const subirPdfLeccion = async (leccionId: number, archivo: File | null) => {
-    if (!archivo || !detalle) return
-    setError('')
-    try {
-      const fd = new FormData()
-      fd.append('archivo', archivo)
-      await api.postForm(`/cursos/lecciones/${leccionId}/pdf/`, fd)
-      setAviso('PDF de lección cargado.')
-      await cargarDetalle(detalle.id)
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? (Object.values(err.campos())[0] ?? err.message)
-          : 'No se pudo subir el PDF.',
-      )
-    }
   }
 
   const bajarPdfLeccion = async (leccionId: number, nombre: string) => {
@@ -435,6 +513,7 @@ export default function GestionCursos() {
         setEditandoLeccionId(null)
         setModuloParaLeccion(null)
         setFormLeccion(LECCION_VACIA)
+        setColaArchivos([])
       }
       await cargarDetalle(detalle.id)
     } catch (err) {
@@ -895,12 +974,8 @@ export default function GestionCursos() {
                 </td>
                 <td data-label="Acciones">
                   <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                    <button
-                      className="btn secundario"
-                      type="button"
-                      onClick={() => setSeleccionId(c.id)}
-                    >
-                      Temario
+                    <button className="btn" type="button" onClick={() => abrirContenido(c.id)}>
+                      Contenido y lecciones
                     </button>
                     {puedeManejar && (
                       <>
@@ -925,7 +1000,7 @@ export default function GestionCursos() {
                           Duplicar
                         </button>
                         <button
-                          className="btn"
+                          className="btn secundario"
                           type="button"
                           onClick={() => void togglePublicar(c)}
                         >
@@ -942,7 +1017,7 @@ export default function GestionCursos() {
       )}
 
       {detalle && (
-        <section className="bloque" aria-label="Editor de temario y evaluaciones">
+        <section ref={detalleRef} className="bloque" aria-label="Editor de temario y evaluaciones">
           <div className="encabezado-seccion">
             <div>
               <h2>Contenido de: {detalle.titulo}</h2>
@@ -955,14 +1030,39 @@ export default function GestionCursos() {
                   : ''}
               </p>
             </div>
-            <button className="btn secundario" type="button" onClick={() => setSeleccionId(null)}>
-              Cerrar
-            </button>
+            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+              <button className="btn" type="button" onClick={() => setMostrarVistaPreviaAula(true)}>
+                Ver como alumno
+              </button>
+              <button
+                className="btn secundario"
+                type="button"
+                onClick={() => {
+                  setMostrarVistaPreviaAula(false)
+                  setSeleccionId(null)
+                }}
+              >
+                Cerrar
+              </button>
+            </div>
           </div>
 
           <h3>Módulos y lecciones</h3>
           {(detalle.modulos ?? []).length === 0 ? (
-            <p className="vacio">Sin módulos todavía.</p>
+            <div className="guia-contenido-curso">
+              <h4>Cómo cargar contenido en este curso</h4>
+              <p className="ayuda">
+                Este curso aún no tiene módulos ni materiales. Sigue estos pasos:
+              </p>
+              <ol>
+                <li>Crea el primer módulo con el formulario «Agregar módulo» de abajo.</li>
+                <li>
+                  Agrega lecciones y adjunta archivos (PDF, PowerPoint, Word, Excel, imágenes, ZIP o
+                  texto; máx. 5 MB c/u y 15 por lección).
+                </li>
+                <li>Revisa cómo se ve con «Ver como alumno» y publica el curso.</li>
+              </ol>
+            </div>
           ) : (
             (detalle.modulos ?? []).map((mod) => (
               <div
@@ -995,6 +1095,7 @@ export default function GestionCursos() {
                         onClick={() => {
                           setEditandoLeccionId(null)
                           setFormLeccion(LECCION_VACIA)
+                          setColaArchivos([])
                           setVistaPreviaMd(false)
                           setModuloParaLeccion(mod.id)
                         }}
@@ -1011,71 +1112,92 @@ export default function GestionCursos() {
                     </div>
                   )}
                 </div>
-                {mod.lecciones.map((lec) => (
-                  <div
-                    key={lec.id}
-                    style={{
-                      borderLeft: '2px solid var(--borde)',
-                      paddingLeft: '0.75rem',
-                      margin: '0.5rem 0',
-                    }}
-                  >
-                    <div className="encabezado-seccion">
-                      <span>
-                        {lec.orden}. {lec.titulo} ({lec.duracion_min} min)
-                        {lec.obligatoria ? '' : ' · Opcional'}
-                        {lec.con_pdf ? ` · PDF: ${lec.archivo_nombre}` : ''}
-                      </span>
-                      {puedeEditarDetalle && (
-                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                          <button
-                            className="btn secundario"
-                            type="button"
-                            onClick={() => editarLeccion(lec)}
-                          >
-                            Editar lección
-                          </button>
-                          {lec.con_pdf && (
-                            <>
-                              <button
-                                className="btn secundario"
-                                type="button"
-                                onClick={() => void bajarPdfLeccion(lec.id, lec.archivo_nombre)}
-                              >
-                                Ver PDF
-                              </button>
-                              <button
-                                className="btn secundario"
-                                type="button"
-                                onClick={() => void quitarPdfLeccion(lec.id)}
-                              >
-                                Quitar PDF
-                              </button>
-                            </>
+                {mod.lecciones.map((lec) => {
+                  const materialesLec = lec.materiales ?? []
+                  return (
+                    <div
+                      key={lec.id}
+                      style={{
+                        borderLeft: '2px solid var(--borde)',
+                        paddingLeft: '0.75rem',
+                        margin: '0.5rem 0',
+                      }}
+                    >
+                      <div className="encabezado-seccion">
+                        <div>
+                          <span>
+                            {lec.orden}. {lec.titulo} ({lec.duracion_min} min)
+                            {lec.obligatoria ? '' : ' · Opcional'}
+                            {lec.con_pdf ? ` · PDF: ${lec.archivo_nombre}` : ''}
+                          </span>
+                          {materialesLec.length > 0 && (
+                            <div className="lista-materiales-resumen">
+                              {materialesLec.map((mat) => (
+                                <span key={mat.id} className="etiqueta" title={mat.nombre_archivo}>
+                                  {mat.tipo_texto}: {mat.titulo || mat.nombre_archivo} (
+                                  {formatearTamano(mat.tamano)})
+                                </span>
+                              ))}
+                            </div>
                           )}
-                          <label className="btn secundario" style={{ cursor: 'pointer' }}>
-                            Subir PDF
-                            <input
-                              type="file"
-                              accept="application/pdf,.pdf"
-                              hidden
-                              onChange={(e) =>
-                                void subirPdfLeccion(lec.id, e.target.files?.[0] ?? null)
-                              }
-                            />
-                          </label>
-                          <button
-                            className="btn secundario"
-                            type="button"
-                            onClick={() => void borrarLeccion(lec.id)}
-                          >
-                            Borrar
-                          </button>
                         </div>
-                      )}
+                        {puedeEditarDetalle && (
+                          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                            <button
+                              className="btn secundario"
+                              type="button"
+                              onClick={() => editarLeccion(lec)}
+                            >
+                              Editar lección
+                            </button>
+                            {lec.con_pdf && (
+                              <>
+                                <button
+                                  className="btn secundario"
+                                  type="button"
+                                  onClick={() => void bajarPdfLeccion(lec.id, lec.archivo_nombre)}
+                                >
+                                  Ver PDF
+                                </button>
+                                <button
+                                  className="btn secundario"
+                                  type="button"
+                                  onClick={() => void quitarPdfLeccion(lec.id)}
+                                >
+                                  Quitar PDF
+                                </button>
+                              </>
+                            )}
+                            <label className="btn secundario" style={{ cursor: 'pointer' }}>
+                              + Subir archivos
+                              <input
+                                type="file"
+                                multiple
+                                accept={FORMATOS_MATERIAL}
+                                hidden
+                                disabled={subiendoArchivos}
+                                onChange={(e) => {
+                                  const elegidos = Array.from(e.target.files ?? [])
+                                  e.target.value = ''
+                                  if (elegidos.length > 0) {
+                                    void subirMaterialesLeccion(lec.id, elegidos)
+                                  }
+                                }}
+                              />
+                            </label>
+                            <button
+                              className="btn secundario"
+                              type="button"
+                              onClick={() => void borrarLeccion(lec.id)}
+                            >
+                              Borrar
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
                 {puedeEditarDetalle && moduloParaLeccion === mod.id && (
                   <form
                     onSubmit={(e) => void guardarLeccion(e, mod.id)}
@@ -1181,6 +1303,104 @@ export default function GestionCursos() {
                         }
                       />
                     </Campo>
+
+                    <div className="cola-archivos">
+                      <div className="encabezado-seccion">
+                        <div>
+                          <strong>Archivos y materiales de la lección</strong>
+                          <div className="ayuda">
+                            PDF, PPTX, DOCX, XLSX, PNG, JPG, WEBP, ZIP, TXT o CSV (máx. 5 MB c/u,
+                            hasta 15 por lección).
+                          </div>
+                        </div>
+                        <label className="btn secundario" style={{ cursor: 'pointer' }}>
+                          {subiendoArchivos ? 'Subiendo...' : 'Seleccionar archivos'}
+                          <input
+                            type="file"
+                            multiple
+                            accept={FORMATOS_MATERIAL}
+                            hidden
+                            disabled={subiendoArchivos}
+                            onChange={(e) => {
+                              const elegidos = Array.from(e.target.files ?? [])
+                              e.target.value = ''
+                              if (elegidos.length === 0) return
+                              if (editandoLeccionId) {
+                                void subirMaterialesLeccion(editandoLeccionId, elegidos)
+                              } else {
+                                setColaArchivos((prev) => [...prev, ...elegidos])
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      {!editandoLeccionId && colaArchivos.length > 0 && (
+                        <ul className="cola-archivos-lista">
+                          {colaArchivos.map((arch, idx) => (
+                            <li key={`${arch.name}-${idx}`} className="cola-archivos-item">
+                              <span>
+                                <strong>{arch.name}</strong> ({formatearTamano(arch.size)}) · se
+                                subirá al guardar
+                              </span>
+                              <button
+                                className="btn secundario"
+                                type="button"
+                                aria-label={`Quitar ${arch.name} de la cola`}
+                                onClick={() =>
+                                  setColaArchivos((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                              >
+                                Quitar
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {editandoLeccionId &&
+                        (() => {
+                          const lecActual = mod.lecciones.find((l) => l.id === editandoLeccionId)
+                          const mats = lecActual?.materiales ?? []
+                          if (mats.length === 0) {
+                            return (
+                              <p className="ayuda" style={{ margin: 0 }}>
+                                Sin archivos adjuntos todavía.
+                              </p>
+                            )
+                          }
+                          return (
+                            <ul className="cola-archivos-lista">
+                              {mats.map((mat) => (
+                                <li key={mat.id} className="cola-archivos-item">
+                                  <span>
+                                    <span className="etiqueta">{mat.tipo_texto}</span>{' '}
+                                    <strong>{mat.titulo || mat.nombre_archivo}</strong> (
+                                    {formatearTamano(mat.tamano)})
+                                  </span>
+                                  <div style={{ display: 'flex', gap: '0.35rem' }}>
+                                    <button
+                                      className="btn secundario"
+                                      type="button"
+                                      onClick={() => void bajarMaterialLeccion(mat)}
+                                    >
+                                      Descargar
+                                    </button>
+                                    <button
+                                      className="btn secundario"
+                                      type="button"
+                                      onClick={() => void quitarMaterialLeccion(mat.id)}
+                                    >
+                                      Eliminar
+                                    </button>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )
+                        })()}
+                    </div>
+
                     <label style={{ display: 'block', marginBottom: '0.5rem' }}>
                       <input
                         type="checkbox"
@@ -1192,7 +1412,7 @@ export default function GestionCursos() {
                       Lección obligatoria para acreditar
                     </label>
                     <div style={{ display: 'flex', gap: '0.5rem' }}>
-                      <button className="btn" type="submit">
+                      <button className="btn" type="submit" disabled={subiendoArchivos}>
                         {editandoLeccionId ? 'Actualizar lección' : 'Guardar lección'}
                       </button>
                       <button
@@ -1202,6 +1422,7 @@ export default function GestionCursos() {
                           setModuloParaLeccion(null)
                           setEditandoLeccionId(null)
                           setVistaPreviaMd(false)
+                          setColaArchivos([])
                           setFormLeccion(LECCION_VACIA)
                         }}
                       >
@@ -1520,6 +1741,10 @@ export default function GestionCursos() {
             onRecargar={() => cargarDetalle(detalle.id)}
           />
         </section>
+      )}
+
+      {mostrarVistaPreviaAula && detalle && (
+        <VistaPreviaAulaCurso curso={detalle} onCerrar={() => setMostrarVistaPreviaAula(false)} />
       )}
     </>
   )

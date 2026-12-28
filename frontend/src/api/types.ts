@@ -3318,6 +3318,21 @@ export interface PreguntaAdmin {
   orden: number
 }
 
+export type TipoMaterialCurso = 'pdf' | 'imagen' | 'presentacion' | 'documento' | 'hoja' | 'archivo'
+
+export interface MaterialLeccion {
+  id: number
+  leccion: number
+  titulo: string
+  nombre_archivo: string
+  tipo: TipoMaterialCurso
+  tipo_texto: string
+  mime: string
+  tamano: number
+  orden: number
+  subido_en: string
+}
+
 export interface LeccionAdmin {
   id: number
   modulo: number
@@ -3327,6 +3342,7 @@ export interface LeccionAdmin {
   enlace_url: string
   archivo_nombre: string
   con_pdf: boolean
+  materiales?: MaterialLeccion[]
   duracion_min: number
   orden: number
   obligatoria: boolean
@@ -3584,6 +3600,7 @@ export interface AulaCursoDetalle {
       enlace_url: string
       con_pdf: boolean
       archivo_nombre: string
+      materiales?: MaterialLeccion[]
       duracion_min: number
       obligatoria: boolean
       completada: boolean

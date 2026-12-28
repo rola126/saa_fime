@@ -9,6 +9,7 @@ router = SimpleRouter()
 router.register("catalogo", views.CursoViewSet, basename="curso-catalogo")
 router.register("modulos", views.ModuloCursoViewSet, basename="curso-modulo")
 router.register("lecciones", views.LeccionViewSet, basename="curso-leccion")
+router.register("materiales", views.MaterialLeccionViewSet, basename="curso-material")
 router.register("evaluaciones", views.EvaluacionViewSet, basename="curso-evaluacion")
 router.register("preguntas", views.PreguntaViewSet, basename="curso-pregunta")
 router.register("avisos", views.AvisoCursoViewSet, basename="curso-aviso")
@@ -109,6 +110,11 @@ urlpatterns = [
         "aula/lecciones/<int:pk>/pdf/",
         views.AulaLeccionPdfView.as_view(),
         name="curso-aula-leccion-pdf",
+    ),
+    path(
+        "aula/materiales/<int:pk>/",
+        views.AulaMaterialLeccionView.as_view(),
+        name="curso-aula-material",
     ),
     path(
         "aula/lecciones/<int:pk>/completar/",
