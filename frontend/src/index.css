@@ -859,6 +859,14 @@ h3 .etiqueta {
   color: var(--suave);
 }
 
+/* Qué se evalúa, cuánto cuenta y quitarlo. */
+.criterio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem auto;
+  align-items: center;
+  gap: 0.6rem;
+}
+
 /* Con el dedo se toca el renglón completo, no solo la casilla. */
 label.materia-por-elegir {
   padding: 0.6rem 0.5rem;

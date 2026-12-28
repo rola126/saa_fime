@@ -7,6 +7,7 @@ import Conceptos from './pages/administracion/Conceptos'
 import Empleados from './pages/administracion/Empleados'
 import Grupos from './pages/administracion/Grupos'
 import Modulos from './pages/administracion/Modulos'
+import Planeaciones from './pages/Planeaciones'
 import Puestos from './pages/administracion/Puestos'
 import Reportes from './pages/administracion/Reportes'
 import TiposDocumento from './pages/administracion/TiposDocumento'
@@ -43,6 +44,8 @@ import Salones from './pages/Salones'
 import Manual from './pages/Manual'
 import Materias from './pages/Materias'
 import MiHorario from './pages/MiHorario'
+import MiPlaneacion from './pages/MiPlaneacion'
+import MisPlaneaciones from './pages/MisPlaneaciones'
 import Pagos from './pages/Pagos'
 import Privacidad from './pages/Privacidad'
 import Proveedores from './pages/Proveedores'
@@ -114,6 +117,9 @@ export default function App() {
             <Route path="armar" element={<ArmarHorario />} />
             <Route path="mi-horario" element={<MiHorario />} />
             <Route path="materias" element={<Materias />} />
+            <Route path="planeaciones" element={<Planeaciones />} />
+            <Route path="mis-planeaciones" element={<MisPlaneaciones />} />
+            <Route path="mis-planeaciones/:id" element={<MiPlaneacion />} />
             <Route path="equivalentes" element={<Equivalentes />} />
             <Route path="encuesta-de-materias" element={<EncuestaDeMaterias />} />
             <Route path="pagos/:id?" element={<Pagos />} />

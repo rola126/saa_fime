@@ -7,7 +7,7 @@ hora, en el mismo salón y con el mismo docente. Todo lo demás que coincida es 
 from collections import Counter
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 from django.utils.text import capfirst
 from rest_framework import serializers
@@ -158,14 +158,23 @@ def repetidas(periodo: str) -> Counter:
     return de_mas
 
 
+def docente_de(usuario) -> Empleado | None:
+    """El de esa cuenta: su usuario es su número de expediente."""
+    return Empleado.objects.filter(expediente__iexact=usuario.get_username()).first()
+
+
+def publicados() -> QuerySet:
+    """Los semestres cuyo horario ya se entregó."""
+    return Armado.objects.filter(publicado__isnull=False).values("periodo")
+
+
 def a_la_vista() -> Q:
     """Las horas que ya pueden ver docentes y alumnos: las publicadas.
 
     Las de una materia con costo, en cuanto una persona las pone: se abren cuando el
     horario del semestre ya se entregó, o en vacaciones.
     """
-    publicados = Armado.objects.filter(publicado__isnull=False).values("periodo")
-    return Q(clase__grupo__periodo__in=publicados) | Q(
+    return Q(clase__grupo__periodo__in=publicados()) | Q(
         clase__grupo__encuesta__isnull=False, automatica=False
     )
 

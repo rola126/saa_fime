@@ -264,8 +264,8 @@ it('una cuenta que no es de un docente lo dice', async () => {
   expect(await screen.findByText(/Tu cuenta no es de un docente/)).toBeInTheDocument()
 })
 
-it('a un docente solo le sale su horario en el menú', () => {
+it('a un docente solo le sale lo suyo en el menú', () => {
   const docente = { es_admin: false, modulos: ['horarios'], permisos: {} } as unknown as Perfil
   const suyas = areasDe(docente).find((a) => a.clave === 'horarios')
-  expect(suyas?.enlaces.map((e) => e.a)).toEqual(['/mi-horario'])
+  expect(suyas?.enlaces.map((e) => e.a)).toEqual(['/mi-horario', '/mis-planeaciones'])
 })

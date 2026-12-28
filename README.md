@@ -10,7 +10,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Pagos**: fichas de pago, validar que se pagaron, conciliarlas con el banco y carpeta de auditoría en ZIP.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos (con pestañas y manifest para celular).
 - **Productos y compras**: solicitudes de compra, órdenes, recepciones, facturas XML/PDF y pagos a proveedores.
-- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón. Se pone a mano o lo arma el sistema. Y las materias con costo, intrasemestrales e intersemestrales: la encuesta de cuáles abrir, que el alumno se apunte y pague, y su docente, salón y hora.
+- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón. Se pone a mano o lo arma el sistema. Y las materias con costo, intrasemestrales e intersemestrales: la encuesta de cuáles abrir, que el alumno se apunte y pague, y su docente, salón y hora. Y la carta descriptiva y la planeación, hora por hora, que cada docente escribe de sus materias.
 - **Protección de datos**: el aviso de privacidad, quién lo leyó y lo que cada persona pide sobre sus datos.
 - **Laboratorios**: préstamos de herramienta y equipo de talleres, con bloqueo para no adeudo.
 - **Calendario y avisos**: calendario interno (incluyendo días inhábiles y vacaciones) y avisos oficiales segmentados.
@@ -42,7 +42,7 @@ backend/    API REST (Django + Django REST Framework + JWT)
   pagos/           Fichas de pago, validarlas, conciliarlas, precios y carpeta de auditoría ZIP
   solicitudes/     La página de los alumnos y lo que piden en ella
   compras/         Órdenes de compra, proveedores y el catálogo completo
-  horarios/        Materias de cada plan, grupos del semestre, quién da cada una, salones y horario
+  horarios/        Materias de cada plan, grupos del semestre, quién da cada una, salones, horario y planeación
   privacidad/      Aviso de privacidad y peticiones sobre datos personales
   laboratorios/    Material prestable y préstamos de talleres y laboratorios
   comunicacion/    Calendario interno (días inhábiles) y avisos oficiales segmentados
@@ -226,7 +226,7 @@ base, y a la aplicación solo se entra con usuario y contraseña.
 | Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio, con sus materias |
 | Fichas de pago, sus validaciones, las fotos de los tickets, los recibos oficiales, los depósitos del banco, las órdenes de compra, los clientes sin matrícula y los proveedores | Productos y servicios, con sus precios |
 | Alumnos capturados (se crean solos al emitir), sus cuentas y lo que pidieron en línea | Tipos de documento (texto, campos, prefijo de folio) y puestos y firmas |
-| Los grupos de cada semestre, quién da cada materia, los horarios y las encuestas de materias | Empleados |
+| Los grupos de cada semestre, quién da cada materia, los horarios, las encuestas de materias y las planeaciones de los docentes | Empleados |
 | Los folios vuelven a empezar en `00001` (se cuentan con los documentos que existen) | Usuarios y contraseñas (también el administrador) |
 
 Sin `--confirmar` solo **muestra** lo que borraría; con `--confirmar` lo borra en una sola operación (todo o nada),
@@ -801,6 +801,13 @@ cambiarlo, `arma_horarios`.
    aparte (`2027-1V` es verano de 2027; `2027-2V`, invierno), donde no hay tope de horas a la semana. Ese grupo se quita solo desde la
    encuesta. Alumnos y docentes ven las horas en cuanto una persona las pone; las que puso el sistema, al publicarse
    (`horario.a_la_vista`).
+10. **Planeaciones** (`backend/horarios/planeaciones.py`): la carta descriptiva de cada materia y lo que se hará en cada hora de clase, con lo que
+   pide el syllabus de PRODEP. Es una por docente, semestre y materia (`Planeacion`), no por grupo, y las equivalentes cuentan como la misma; cada
+   hora escrita es una `HoraPlaneada`. Las horas son las de la semana por las semanas de clase, que se dicen al pedirlas (`PlazoDePlaneacion`, con
+   su último día; 16 si no se dice otra cosa). Está completa cuando la carta no tiene huecos, la evaluación suma 100 y todas las horas tienen todo.
+   Qué falta no se guarda: sale de quién da cada materia, así que si cambia de docente se le pide al nuevo y el otro conserva lo suyo. Lo que
+   asignó el sistema no se pide mientras no se publique el horario. Se llena en pantalla o en Excel, y el PDF (`syllabus.py`) lleva el membrete y
+   el renglón para su firma. No se suben archivos ni se piden exámenes: así lo decidió la persona, para que no se filtren.
 
 Cambiar el plan no cambia los grupos ya abiertos. No se puede quitar una materia que ya lleva un grupo, ni un grupo con docentes.
 ### Protección de datos
@@ -908,6 +915,9 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/horarios/armado/`, `POST …/quitar/`, `POST …/publicar/` | Cómo va y cómo quedó el horario de un `periodo`, y mandarlo armar (`sabado`); quitar lo que puso el sistema; publicarlo o dejar de hacerlo (`publicado`) |
 | `GET /api/horarios/hojas/` | El PDF de un `periodo`, `de` cada grupo, docente o salon (con `id`, solo uno) |
 | `GET/PATCH /api/horarios/mio/`, `GET …/mio/hoja/` | Lo del docente que pregunta: su horario publicado, sus horas y su PDF |
+| `GET/POST /api/horarios/mio/planeaciones/` | Las materias del docente que pregunta en un `periodo` y cómo va la planeación de cada una; y empezar la de una `materia` |
+| `GET/POST/DELETE /api/horarios/planeaciones/` | De un `periodo`, cómo va cada docente; y pedirlas o cambiar el plazo (`periodo`, `hasta`, `semanas`), o dejar de pedirlas |
+| `GET/PATCH /api/horarios/planeaciones/{id}/`, `POST …/hora/`, `GET …/pdf/`, `GET …/machote/`, `POST …/importar/` | Una planeación: su carta, cada hora (`numero` y sus textos; en blanco, se quita), el PDF y el Excel con un renglón por hora. La escribe solo su docente |
 | `GET/POST /api/horarios/salones/`, `PATCH/DELETE …/{id}/` | Los salones (`nombre`, `tipo`, `lugares`, `activo`) |
 | `GET /api/horarios/horario/` | De un `periodo`, las horas de un `grupo`, un `docente` o un `salon`, y de qué hora a qué hora es cada clase (`tramos`) |
 | `POST /api/horarios/grupos/{id}/hora/`, `GET …/ocupadas/` | Poner o quitar (`va`) una hora de una `materia` en un `salon` (`dia`, `numero`), y lo que ya hay a cada hora |

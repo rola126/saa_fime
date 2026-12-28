@@ -238,13 +238,9 @@ class MiHorarioView(APIView):
 
     permission_classes = [IsAuthenticated]
 
-    def _yo(self) -> Empleado | None:
-        usuario = self.request.user.get_username()
-        return Empleado.objects.filter(expediente__iexact=usuario).first()
-
     def get(self, request):
         """Lo que dijo y, si ya se publicó, su horario del semestre más nuevo."""
-        yo = self._yo()
+        yo = horario.docente_de(request.user)
         if not yo:
             return Response({"id": None})
         periodos = self._publicados(yo)
@@ -277,7 +273,7 @@ class MiHorarioView(APIView):
         """A qué horas puede, cuáles prefiere y de a cuántas quiere cada materia."""
         entrada = PropiaDocenciaSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
-        if not (yo := self._yo()):
+        if not (yo := horario.docente_de(request.user)):
             raise NotFound
         entrada.guardar(yo)
         return self.get(request)
@@ -290,7 +286,7 @@ class MiHojaView(MiHorarioView):
 
     def get(self, request):
         """Solo el suyo y ya publicado."""
-        yo = self._yo()
+        yo = horario.docente_de(request.user)
         periodo = request.query_params.get("periodo", "")
         if not yo or periodo not in self._publicados(yo):
             raise NotFound

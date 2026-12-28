@@ -1662,6 +1662,66 @@ export interface Equivalentes {
   juntas: Equivalente[][]
 }
 
+/** Cómo va la carta descriptiva y la planeación de una materia que da un docente. */
+export interface AvanceDePlaneacion {
+  materia: number
+  nombre: string
+  /** Vacío: ya no la da, pero ahí queda lo que planeó. */
+  grupos: string[]
+  /** Nulo si todavía no la empieza. */
+  planeacion: number | null
+  carta: boolean
+  hechas: number
+  total: number
+  completa: boolean
+}
+
+export interface PlaneacionesDeDocente {
+  id: number
+  nombre: string
+  /** Cero también si ese semestre no se piden. */
+  faltan: number
+  atrasada: boolean
+  materias: AvanceDePlaneacion[]
+}
+
+export type MisPlaneaciones =
+  | { id: null }
+  | (PlaneacionesDeDocente & {
+      periodo: string
+      periodos: { clave: string; texto: string }[]
+      hasta: string | null
+    })
+
+/** Una hora de clase del semestre, contadas desde la primera. */
+export interface HoraPlaneada {
+  numero: number
+  tema: string
+  objetivo: string
+  metodologia: string
+  evaluacion: string
+  recursos: string
+}
+
+export interface Planeacion {
+  id: number
+  nombre: string
+  docente: string
+  periodo: string
+  periodo_texto: string
+  programas: string[]
+  a_la_semana: number
+  objetivo: string
+  metodologia: string
+  evaluacion: { que: string; porciento: number }[]
+  recursos: string
+  horas: HoraPlaneada[]
+  carta: boolean
+  hechas: number
+  total: number
+  completa: boolean
+}
+
 /** Un semestre escolar: «2027-1» es «Enero – junio 2027» y «2027-1V», «Verano 2027». */
 export interface Semestre {
   clave: string

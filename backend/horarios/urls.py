@@ -29,12 +29,18 @@ from .views_encuesta import (
     QuitarSinPagarView,
     SeAbreView,
 )
+from .views_planeaciones import (
+    MisPlaneacionesView,
+    PlaneacionesView,
+    PlaneacionViewSet,
+)
 
 router = SimpleRouter()
 router.register("materias", MateriaViewSet, basename="materia")
 router.register("grupos", GrupoViewSet, basename="grupo-escolar")
 router.register("salones", SalonViewSet, basename="salon")
 router.register("turnos", TurnoViewSet, basename="turno")
+router.register("planeaciones", PlaneacionViewSet, basename="planeacion")
 urlpatterns = [
     path("periodos/", PeriodosView.as_view(), name="periodos"),
     path("docentes/", DocentesView.as_view(), name="docentes"),
@@ -47,6 +53,8 @@ urlpatterns = [
     path("armado/publicar/", PublicarView.as_view(), name="armado-publicar"),
     path("mio/", MiHorarioView.as_view(), name="mi-horario"),
     path("mio/hoja/", MiHojaView.as_view(), name="mi-hoja-de-horario"),
+    path("mio/planeaciones/", MisPlaneacionesView.as_view(), name="mis-planeaciones"),
+    path("planeaciones/", PlaneacionesView.as_view(), name="planeaciones"),
     path("equivalentes/", EquivalentesView.as_view(), name="equivalentes"),
     path("encuesta/", EncuestaView.as_view(), name="encuesta-de-materias"),
     path("encuesta/se-abre/", SeAbreView.as_view(), name="encuesta-se-abre"),

@@ -8,6 +8,7 @@ import type {
   Falla,
   FichaDePago,
   Insumo,
+  MisPlaneaciones,
   OrdenDeCompra,
   Pagina,
   PeticionDeDatos,
@@ -216,6 +217,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const planeaciones = useDatos<MisPlaneaciones>(
+    usa(perfil, 'horarios') ? '/horarios/mio/planeaciones/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const respaldo = respaldos.datos?.results[0]?.fecha
   const sinRespaldo = respaldo ? diasDesde(respaldo) : 0
   const error = [
@@ -239,6 +245,7 @@ export default function Inicio() {
     ae,
     oficios,
     reservas,
+    planeaciones,
   ].find((d) => d.error)?.error
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
 
@@ -357,6 +364,19 @@ export default function Inicio() {
             texto="Equipo por reparar"
             nota="En talleres y laboratorios"
             atencion={equipo.datos.count > 0}
+          />
+        )}
+        {planeaciones.datos?.id && planeaciones.datos.faltan > 0 && (
+          <Ramal
+            a="/mis-planeaciones"
+            valor={planeaciones.datos.faltan}
+            texto="Planeaciones por terminar"
+            nota={
+              planeaciones.datos.atrasada
+                ? 'Ya se pasó el último día'
+                : `Hasta el ${soloDia(planeaciones.datos.hasta ?? '')}`
+            }
+            atencion
           />
         )}
         {solicitudes.datos && (

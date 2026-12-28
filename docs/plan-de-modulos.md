@@ -15,7 +15,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 | **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B): **hechos**, llegan apagados; falta probarlos con la Facultad | Responden a infraestructura y burocracia |
 | **4** | Marzo – mayo de 2027 | **Materias y horarios** (sección 4): los siete pasos ya están. Falta probarlo con las materias, los docentes y los salones de verdad | Pilotos desde mayo, para agosto |
 | **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C): **hecho**, llega apagado; falta visto bueno con datos reales | Muestra el comparativo del semestre |
-| **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5). **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
+| **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5): la carta descriptiva y la planeación por hora ya están; siguen las academias y la asistencia. **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
 | **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E) con Contabilidad (sección 9) | Traen ingresos y dicen en qué se gastan |
 | **8** | Después | **Acreditación** (propuesta F) y **Badges** (sección 8). **Oficios y minutas** (propuesta H, sección 17) y **Reservas** (propuesta G, sección 18): **hechos**, llegan apagados; falta visto bueno | Aprovechan todo lo anterior |
 
@@ -34,7 +34,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Solicitudes** (sección 6) | La página de los alumnos (pestañas para celular, manifest PWA, reportes de fallas con QR y buzón de Atención) y la de los externos | Avisar por correo; que un externo también pida ahí |
 | **Mantenimiento** (sección 3) | Fallas (incluye reportes de alumnos con foto y QR del equipo), limpieza, rutinas (TPM con hoja PDF imprimible, respetan recesos del calendario), equipo de talleres e insumos, ambos con carga desde Excel | Pruebas en uso real |
 | **Compras** (sección 10) | Pedir, autorizar, ordenar, recibir, factura y pago al proveedor | Comisiones del banco; revisar el RFC de las facturas |
-| **Materias** (sección 4) | Materias de cada plan, cuáles son la misma en otra carrera, grupos, quién da cada una, salones, y el horario: a mano o armado por el sistema, sin choques, publicado a cada docente y con sus hojas en PDF; y las intrasemestrales e intersemestrales: la encuesta, que el alumno se apunte y pague, y su docente, salón y hora | Probarlo con las materias, los docentes y los salones de verdad |
+| **Materias** (sección 4) | Materias de cada plan, cuáles son la misma en otra carrera, grupos, quién da cada una, salones, y el horario: a mano o armado por el sistema, sin choques, publicado a cada docente y con sus hojas en PDF; las intrasemestrales e intersemestrales: la encuesta, que el alumno se apunte y pague, y su docente, salón y hora; y la carta descriptiva y la planeación por hora de cada docente (sección 5) | Probarlo con las materias, los docentes y los salones de verdad |
 | **Privacidad** (sección 11) | Aviso, peticiones de cada alumno (incluye Excel con préstamos de laboratorio, reportes de fallas y casos de Atención) y quién vio sus datos | Que lo revise la Unidad de Transparencia; plazos para borrar |
 | **Laboratorios** (sección 12) | Catálogo prestable, préstamos/devoluciones a alumnos o empleados, daño → falla automática en Mantenimiento y bloqueo para constancia de no adeudo | Pruebas en uso real (llega apagado) |
 | **Calendario y avisos** (sección 13) | Fechas internas (los inhábiles y las vacaciones descuentan días hábiles y pausan atraso de rutinas) y avisos oficiales segmentados por público, carrera y semestre | Pruebas en uso real (llega apagado) |
@@ -51,7 +51,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 
 | Módulo | Para qué | Tamaño | Qué se necesita para empezar |
 |---|---|---|---|
-| Docentes (sección 5) | Que cada quien suba materiales y siga sus academias (su horario ya lo ve) | Mediano | De dónde sale la asistencia |
+| Docentes (sección 5) | Que cada quien siga sus academias y vea sus faltas de asistencia (su horario y su planeación ya están) | Mediano | Quién convoca cada academia y de dónde sale la asistencia |
 | Cursos y diplomados (sección 7) | Inscribirse, pagar, estudiar y terminar con constancia | Grande | Un primer curso de verdad para probarlo |
 | Badges (sección 8) | Insignias que cualquiera comprueba | Chico | Qué insignias y con qué criterio |
 | Contabilidad (sección 9) | Saber en qué se va cada peso, no solo que cuadre con el banco | Mediano | Qué gastos hay además de las compras |
@@ -119,6 +119,7 @@ Nada de esto detiene el trabajo, pero destraba lo que viene. De lo más útil a 
 7. Si a la **limpieza** la atiende otra persona.
 8. Quién guarda la **clave del respaldo** cifrado, y en dónde va la copia.
 9. Que la **Unidad de Transparencia** revise el aviso de privacidad y los plazos.
+10. Cuántas **semanas de clase** tiene el semestre, hasta cuándo se piden las planeaciones, y quién convoca cada **academia**.
 
 En cada sección, «Por confirmar» trae las demás.
 
@@ -437,11 +438,27 @@ necesita más de un grupo y si la Universidad ya tiene un trámite para eso.
 
 ## 5. Docentes
 
-**Primera versión:** cada docente ya ve su horario y dice a qué horas puede (sección 4, paso 4). Falta que suba sus materiales por materia; que vea las
-reuniones de academia en un calendario y confirme si va; y vea los días en que no tiene asistencia registrada.
+La persona pidió empezar este módulo el 27 de diciembre de 2026. Va dentro de «Materias y horarios», por pasos:
 
-**Por confirmar:** de dónde sale la asistencia (reloj checador, lista o captura), qué materiales se piden y con qué fecha
-límite, y quién convoca a cada academia.
+| Paso | Qué | Cómo va |
+|---|---|---|
+| 1 | Su horario, y decir a qué horas puede (`/mi-horario`; sección 4, paso 4) | Hecho; falta el visto bueno |
+| 2 | La carta descriptiva y la planeación de clase, hora por hora, de cada materia (`/mis-planeaciones`), y ver cómo va cada docente (`/planeaciones`) | Hecho; falta el visto bueno |
+| 3 | Las reuniones de su academia: verlas en un calendario y confirmar si va | Falta quién convoca cada academia |
+| 4 | Los días en que no tiene asistencia registrada | Falta de dónde sale: reloj checador, lista o captura |
+
+**No se piden exámenes ni materiales.** Así lo decidió la persona ese día, para que no se filtren: solo cartas descriptivas y planeación. Por eso no
+se sube ningún archivo.
+
+**La planeación.** Sigue el documento de la SEP para la convocatoria de Perfil Deseable 2026
+([Estructura del syllabus](https://dgesui.ses.sep.gob.mx/sites/default/files/2026-05/Estructura_Syllabus.pdf)): formato libre, con datos generales,
+objetivos, temas, metodología, evaluación con su ponderación y recursos, desarrollado en **cada una de las clases** del curso, con el nombre de la
+institución y la firma del docente. Los datos generales los pone el sistema. Es una por materia aunque la dé en varios grupos o sea equivalente en
+otra carrera. Se escribe en pantalla, copiando de la hora anterior, o en un Excel con un renglón por hora; el mismo Excel sirve para traer la del
+semestre pasado o la de otro docente.
+
+**Por confirmar:** cuántas semanas de clase tiene el semestre (se pusieron 16 y se cambia al pedirlas); hasta cuándo se piden; si alguien tiene que
+aprobarlas; si la UAdeC tiene su propio formato de carta descriptiva; quién convoca a cada academia; y de dónde sale la asistencia.
 
 ## 6. Portal de los alumnos
 

@@ -5,9 +5,11 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from constancias.models import Empleado, PlanEstudios
+from constancias.pdf import texto_de
 from constancias.periodos import SEMESTRE, semestre_de
 from pagos.models import Concepto
 
+from . import planeaciones
 from .equivalentes import plan_en_texto
 from .horario import materias_que_da
 from .models import (
@@ -19,8 +21,11 @@ from .models import (
     Encuesta,
     Grupo,
     Hora,
+    HoraPlaneada,
     Materia,
     MateriaDeDocente,
+    Planeacion,
+    PlazoDePlaneacion,
     Salon,
     Turno,
     rango,
@@ -483,3 +488,90 @@ class ApuntarseSerializer(serializers.Serializer):
     encuesta = serializers.IntegerField()
     materia = serializers.IntegerField()
     va = serializers.BooleanField()
+
+
+class PlazoDePlaneacionSerializer(serializers.ModelSerializer):
+    """Hasta cuándo se piden y cuántas semanas de clase tiene el semestre."""
+
+    class Meta:
+        model = PlazoDePlaneacion
+        fields = ["periodo", "hasta", "semanas"]
+
+
+class EmpezarPlaneacionSerializer(serializers.Serializer):
+    """De qué materia y de qué semestre."""
+
+    periodo = serializers.RegexField(PERIODO)
+    materia = serializers.PrimaryKeyRelatedField(queryset=Materia.objects.all())
+
+
+class CriterioSerializer(serializers.Serializer):
+    """Cuánto cuenta algo en la calificación."""
+
+    que = serializers.CharField(max_length=100)
+    porciento = serializers.IntegerField(min_value=1, max_value=100)
+
+
+class HoraPlaneadaSerializer(serializers.ModelSerializer):
+    """Una hora de clase, con lo que PRODEP pide de cada una."""
+
+    class Meta:
+        model = HoraPlaneada
+        fields = ["numero", *planeaciones.CAMPOS]
+
+    def validate_numero(self, numero):
+        """Las que hay son las de la semana por las semanas."""
+        planeacion = self.context["planeacion"]
+        semanas = planeaciones.semanas_de(planeacion.periodo)
+        if not 1 <= numero <= planeacion.materia.horas * semanas:
+            raise serializers.ValidationError("El semestre no tiene esa hora.")
+        return numero
+
+
+class PlaneacionSerializer(serializers.ModelSerializer):
+    """La carta descriptiva se escribe; lo demás es lo que ya se sabe y cómo va."""
+
+    evaluacion = CriterioSerializer(many=True, max_length=10, required=False)
+
+    class Meta:
+        model = Planeacion
+        fields = ["id", "objetivo", "metodologia", "evaluacion", "recursos"]
+
+    def validate_evaluacion(self, criterios):
+        """Se puede guardar a medias, pero no pasarse."""
+        if sum(c["porciento"] for c in criterios) > 100:  # noqa: PLR2004
+            raise serializers.ValidationError("Entre todos pasan de 100 %.")
+        return [dict(c) for c in criterios]
+
+    def update(self, planeacion, datos):
+        """``evaluacion`` es una lista en la misma tabla, no otra tabla."""
+        for campo, valor in datos.items():
+            setattr(planeacion, campo, valor)
+        planeacion.save()
+        return planeacion
+
+    def to_representation(self, p):
+        """Con los datos generales y sus horas."""
+        semanas = planeaciones.semanas_de(p.periodo)
+        total = p.materia.horas * semanas
+        horas = [
+            {"numero": h.numero, **{c: getattr(h, c) for c in planeaciones.CAMPOS}}
+            for h in p.horas.all()
+            if h.numero <= total
+        ]
+        hechas = sum(all(h.values()) for h in horas)
+        carta = planeaciones.carta_completa(p)
+        return {
+            **super().to_representation(p),
+            "nombre": p.materia.nombre,
+            "docente": p.docente.nombre,
+            "periodo": p.periodo,
+            "periodo_texto": texto_de(p.periodo),
+            "programas": planeaciones.programas(p),
+            "a_la_semana": p.materia.horas,
+            "total": total,
+            "horas": horas,
+            "carta": carta,
+            "hechas": hechas,
+            "completa": carta and hechas >= total,
+        }

@@ -111,7 +111,9 @@ const AREAS: Area[] = [
       { a: '/materias', texto: 'Materias', ve: veHorarios },
       { a: '/equivalentes', texto: 'Equivalentes', ve: veHorarios },
       { a: '/encuesta-de-materias', texto: 'Intra e intersemestrales', ve: veHorarios },
+      { a: '/planeaciones', texto: 'Planeaciones', ve: veHorarios },
       { a: '/mi-horario', texto: 'Mi horario' },
+      { a: '/mis-planeaciones', texto: 'Mis planeaciones' },
     ],
   },
   {

@@ -24,7 +24,8 @@ export default function Layout() {
   const suya = areaDe(ruta)
   const actual = areas.find((area) => area.clave === suya?.clave)
   // Lo que no sale en su menú tampoco se abre escribiendo la dirección.
-  const enlace = suya?.enlaces.find((e) => ruta.startsWith(e.a))
+  // La última que empieza igual: «/laboratorios/material» no es «/laboratorios».
+  const enlace = suya?.enlaces.findLast((e) => ruta.startsWith(e.a))
   const manual = `/manual${enlace ? `#${enlace.a}` : ''}`
   const sinPermiso = !actual || (enlace && !actual.enlaces.includes(enlace))
 

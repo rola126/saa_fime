@@ -12,6 +12,7 @@ from constancias.models import Alumno, Empleado, PlanEstudios
 from constancias.pdf import texto_de
 from constancias.periodos import SEMESTRE
 
+SEMANAS = 16  # de clase en un semestre, si no se dice otra cosa
 HORAS_MAXIMAS = 20  # a la semana, de teoría o de práctica
 # Cada hora de clase es de 50 minutos (lo dijo la persona).
 # shortcut: van seguidas desde las 7:00, sin receso; si no, se cambia aquí y en `tramo`.
@@ -359,3 +360,69 @@ def tramo(numero: int) -> str:
 def rango(desde: int, hasta: int) -> str:
     """De la entrada de una clase a la salida de otra: «7:00 a 12:50»."""
     return f"{tramo(desde).split(' a ')[0]} a {tramo(hasta).split(' a ')[1]}"
+
+
+class PlazoDePlaneacion(models.Model):
+    """Hasta cuándo se piden a los docentes las planeaciones de un semestre."""
+
+    periodo = models.CharField(
+        max_length=7, unique=True, validators=[RegexValidator(PERIODO)]
+    )
+    hasta = models.DateField()
+    # Por las horas a la semana de cada materia, dan las que hay que planear.
+    semanas = models.PositiveSmallIntegerField(
+        default=SEMANAS, validators=[MinValueValidator(1), MaxValueValidator(30)]
+    )
+
+    def __str__(self):
+        return self.periodo
+
+
+class Planeacion(models.Model):
+    """La carta descriptiva de una materia que da un docente, y su planeación."""
+
+    docente = models.ForeignKey(
+        Empleado, on_delete=models.PROTECT, related_name="planeaciones"
+    )
+    periodo = models.CharField(max_length=7, validators=[RegexValidator(PERIODO)])
+    materia = models.ForeignKey(Materia, on_delete=models.PROTECT, related_name="+")
+    objetivo = models.TextField(blank=True, max_length=3000)
+    metodologia = models.TextField(blank=True, max_length=3000)
+    evaluacion = models.JSONField(default=list)  # [{"que": "Tareas", "porciento": 20}]
+    recursos = models.TextField(blank=True, max_length=3000)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["docente", "periodo", "materia"],
+                name="una_planeacion_por_materia",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.materia} de {self.docente}"
+
+
+class HoraPlaneada(models.Model):
+    """Lo que se hará en una hora de clase del semestre, contadas desde la primera."""
+
+    planeacion = models.ForeignKey(
+        Planeacion, on_delete=models.CASCADE, related_name="horas"
+    )
+    numero = models.PositiveSmallIntegerField()
+    tema = models.TextField(blank=True, max_length=1000)
+    objetivo = models.TextField(blank=True, max_length=1000)
+    metodologia = models.TextField(blank=True, max_length=1000)
+    evaluacion = models.TextField(blank=True, max_length=1000)
+    recursos = models.TextField(blank=True, max_length=1000)
+
+    class Meta:
+        ordering = ["numero"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["planeacion", "numero"], name="una_vez_cada_hora_planeada"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Hora {self.numero} de {self.planeacion}"

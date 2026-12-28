@@ -32,7 +32,17 @@ from extracurriculares.models import (
     LiberacionAE,
     SesionAE,
 )
-from horarios.models import Armado, Clase, Encuesta, Grupo, Hora, Respuesta
+from horarios.models import (
+    Armado,
+    Clase,
+    Encuesta,
+    Grupo,
+    Hora,
+    HoraPlaneada,
+    Planeacion,
+    PlazoDePlaneacion,
+    Respuesta,
+)
 from laboratorios.models import Prestamo
 from oficios.models import Acuerdo, Minuta, Oficio
 from pagos.models import (
@@ -83,6 +93,9 @@ BORRAR = (
     (Oficio, "oficios"),
     (Reserva, "reservas de espacios y recursos"),
     (Alumno, "alumnos"),
+    (HoraPlaneada, "horas de clase planeadas"),
+    (Planeacion, "cartas descriptivas"),
+    (PlazoDePlaneacion, "plazos para planear"),
     (Armado, "horarios armados"),
     (Hora, "horas de clase"),
     (Clase, "materias con docente"),

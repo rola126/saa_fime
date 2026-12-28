@@ -123,6 +123,12 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   nace su grupo, y ahí se le ponen **docente, salón y hora**, que el alumno ve en su página; las de verano van aparte (periodo `2027-1V`), a mano y
   sin tope de horas a la semana. Falta que diga quién las autoriza, cuánto cuestan (se puso un precio por materia), si piden un mínimo de alumnos
   (no se exige) y cuántas semanas duran las intersemestrales.
+- **Docentes** (sección 5 del plan; pidió empezarlo el 27 de diciembre de 2026), dentro de «Materias y horarios». Hechos, falta su visto bueno: su
+  horario, y las **planeaciones** (`backend/horarios/planeaciones.py`). Ese día decidió: **no pedir exámenes ni materiales** (para que no se
+  filtren), solo la **carta descriptiva y la planeación de clase, por hora, como el syllabus de PRODEP**. Quien arma los horarios dice hasta cuándo y
+  de cuántas semanas (`/planeaciones`); cada docente la escribe en pantalla o en Excel (`/mis-planeaciones`) y sale en PDF para firmar. Falta que
+  diga cuántas semanas tiene el semestre (se pusieron 16), hasta cuándo se piden, si alguien las aprueba y si la UAdeC tiene su propio formato.
+  Siguen las **academias** (falta quién convoca cada una) y la **asistencia** (falta de dónde sale).
 - **Hecho, falta su visto bueno:** «Protección de datos» (sección 11 del plan), que le van a pedir: el aviso de privacidad y quién lo leyó, lo
   que cada alumno pide sobre sus datos (verlos, corregirlos, borrarlos) con su día límite, todo lo suyo en un Excel, y en la bitácora
   quién vio los datos de alguien. **Antes de encenderlo**, la Unidad de Transparencia debe revisar el texto, que es una propuesta, y los

@@ -14,9 +14,9 @@ export const GUIAS: Record<string, Guia> = {
   '/': {
     para: 'Lo que tienes pendiente hoy, en una sola pantalla.',
     pasos: [
-      'Cada número es algo que falta atender: documentos sin pagar, pagos por validar, fallas y limpieza, compras por autorizar, material en préstamo o certificaciones por revisar.',
+      'Cada número es algo que falta atender: documentos sin pagar, pagos por validar, fallas y limpieza, compras por autorizar, material en préstamo, certificaciones por revisar, casos de atención, acuerdos pendientes o, si das clases, planeaciones por terminar.',
       'Toca un número y te lleva a su lista.',
-      'Arriba puedes usar el buscador universal (o presionar Ctrl+K) para encontrar alumnos, documentos, fichas, compras o fallas desde cualquier pantalla.',
+      'Arriba puedes usar el buscador universal (o presionar Ctrl+K) para encontrar alumnos, documentos, fichas, compras, fallas, casos de atención, actividades extracurriculares, oficios o minutas desde cualquier pantalla.',
     ],
     saber: [
       'Se actualiza solo cada minuto. Cada quien ve nada más lo de sus módulos.',
@@ -376,7 +376,7 @@ export const GUIAS: Record<string, Guia> = {
       'Otra persona la autoriza. Esa autorización vale para pedirla y para pagarla.',
       'Se manda su hoja en PDF al proveedor y se marca como pedida.',
       'Al llegar se confirma producto por producto, aunque llegue en partes.',
-      'Se guarda la factura (su XML y su PDF) y su comprobante de vigencia del SAT.',
+      'Se guarda la factura (su XML y su PDF). Con «Verificar en el SAT» se abre la página del SAT ya con sus datos: copia el código que te pide y guarda aquí el comprobante de que está vigente.',
       'Se registra el pago con su comprobante. Si la factura se paga después, se guarda también el complemento que manda el proveedor.',
     ],
     saber: [
@@ -477,6 +477,42 @@ export const GUIAS: Record<string, Guia> = {
       'Qué materias das lo anota quien arma los horarios.',
     ],
   },
+  '/planeaciones': {
+    para: 'Pedir a los docentes la carta descriptiva y la planeación de clase de sus materias, y ver quién ya terminó.',
+    pasos: [
+      'Elige el semestre y pulsa «Pedir las planeaciones»: el último día y cuántas semanas de clase son.',
+      'A cada docente le sale en su Inicio y en «Mis planeaciones», una vez por cada materia que da.',
+      'Toca el nombre de un docente para ver cómo va cada materia. Con «Ver PDF» la abres.',
+      'Con «Les falta algo» ves solo a quienes no han terminado.',
+    ],
+    saber: [
+      'Las horas que se planean salen solas: las de la semana por las semanas de clase.',
+      'Lleva lo que pide el syllabus de PRODEP, en cada hora: objetivo, tema, cómo se aprende, cómo se evalúa y recursos.',
+      'Lo pide quien arma los horarios. La escribe solo su docente; la ve también quien ve los horarios de todos.',
+      'Si da la materia en varios grupos, o una equivalente en otra carrera, es una sola.',
+      'Pasado el último día sale con atraso, pero todavía puede escribir.',
+      'Aquí no se piden exámenes ni otros materiales, y no se aprueba nada: si algo está mal, dile al docente y lo cambia.',
+      'Si fue el sistema quien le dio una materia a alguien, no se le pide mientras no se publique el horario.',
+    ],
+  },
+  '/mis-planeaciones': {
+    para: 'Escribir la carta descriptiva y la planeación, hora por hora, de cada materia que das.',
+    pasos: [
+      'Pulsa «Empezar» en una materia. Primero va la carta descriptiva: objetivos, metodología, qué se evalúa y cuánto cuenta, y recursos.',
+      'Luego cada hora: tócala, escribe y pulsa «Guardar y seguir» para pasar a la que sigue.',
+      'Si se parece a la anterior, usa «Copiar lo de la hora…» y cambia lo que sea distinto.',
+      'Cuando acabes, «Ver PDF», imprímela y fírmala.',
+    ],
+    saber: [
+      'Está terminada cuando la evaluación suma 100 % y ninguna hora tiene huecos. Puedes guardar a medias y seguir otro día.',
+      'Es más rápido en Excel: en «Cargar desde Excel» descarga el machote, que trae un renglón por hora y lo que ya escribiste, llénalo y súbelo.',
+      'Para no empezar de cero, sube el Excel del semestre pasado o el que te pase otro docente de la misma materia.',
+      'El nombre de la materia, la carrera, el semestre, tu nombre y las horas se ponen solos en el PDF.',
+      'Tiene la forma del syllabus que pide PRODEP para el Perfil Deseable.',
+      'Aunque des la materia en varios grupos, es una sola. Si dejas de darla, lo que escribiste se conserva.',
+      'Entras con tu número de expediente. Si dice que tu cuenta no es de un docente, avisa al administrador.',
+    ],
+  },
   '/salones': {
     para: 'Las aulas, los laboratorios y las salas de cómputo donde se dan las clases.',
     pasos: [
@@ -541,7 +577,7 @@ export const GUIAS: Record<string, Guia> = {
       'Al marcarla se abre sola su grupo, uno para todas sus carreras. Ahí mismo pulsa «Poner docente» y luego «Poner horas y salón»: donde no se puede, dice por qué.',
       'Lo que pones lo ven en ese momento los alumnos en su página y el docente en «Mi horario».',
       'Desde ahí el alumno pulsa «Apuntarme»: le queda por pagar, hace su ficha y paga como todo lo demás. Cuando caja valida su pago, su lugar es seguro.',
-      'Aquí ves de cada materia cuántos se apuntaron y cuántos ya tienen su lugar seguro; al tocar cuántos son, cómo va cada uno.',
+      'Aquí ves de cada materia cuántos se apuntaron y cuántos ya tienen su lugar seguro; al tocar cuántos son, cómo va cada uno. «Copiar la lista» la deja lista para pegarla en Excel o en un correo.',
       'Si alguien se apuntó y no pagó, ahí mismo pulsa «Quitar a quienes no pagaron»: deja de deberla.',
     ],
     saber: [
@@ -599,26 +635,27 @@ export const GUIAS: Record<string, Guia> = {
     ],
   },
   '/oficios': {
-    para: 'Registro y foliación consecutiva anual de oficios emitidos y recibidos, con PDF membretado y acuse firmado.',
+    para: 'Los oficios que manda y recibe la Facultad, cada uno con su número, su hoja membretada y su acuse.',
     pasos: [
       'En «Nuevo oficio» elige serie (ej. FIME/DIR), tipo (emitido o recibido), destinatario, asunto, texto y firmante: el folio se asigna solo sin repetirse.',
       'Abre cualquier folio para descargar el PDF oficial, subir el acuse PDF escaneado (máx. 10 MB), marcarlo enviado/respondido o cancelarlo con motivo.',
-      'En «Series» administra los prefijos institucionales, y usa «Descargar Excel» para respaldar el listado.',
+      'En «Series» están los principios del número, uno por área. Con «Descargar Excel» bajas la lista.',
     ],
     saber: [
-      'Los consecutivos se reinician cada año por serie (FIME/DIR/0001/2027).',
-      'Cancelar un oficio conserva su folio para mantener la trazabilidad.',
+      'Cada serie lleva su cuenta y empieza de nuevo cada año: FIME/DIR/0001/2027.',
+      'Un oficio cancelado conserva su número y su motivo: no se vuelve a usar.',
     ],
   },
   '/minutas': {
-    para: 'Minutas de juntas (Dirección, Academia, Consejo, Administrativa) con folio anual MIN-XXXX/YYYY, PDF para firmas y lista de acuerdos.',
+    para: 'Qué se trató y qué se acordó en cada junta (Dirección, Academia, Consejo o Administrativa), con su hoja para firmar.',
     pasos: [
       '«Nueva minuta» registra fecha, lugar, asistentes, orden del día y resumen de puntos tratados.',
       'Dentro de la minuta agrega los acuerdos con responsable y fecha límite, apruébala cuando esté lista y descarga su PDF.',
+      'Si la junta no se hizo o la minuta está mal, usa «Cancelar minuta»: queda guardada con su número.',
     ],
   },
   '/acuerdos': {
-    para: 'Seguimiento transversal de todos los acuerdos de juntas: abiertos, vencidos, propios y cumplidos.',
+    para: 'En qué va cada acuerdo de todas las juntas, y cuáles ya se pasaron de su fecha.',
     pasos: [
       'Usa los filtros para ver acuerdos abiertos, vencidos o solo los asignados a ti.',
       'Toca un acuerdo para actualizar su estado y nota de avance.',
@@ -659,7 +696,7 @@ export const GUIAS: Record<string, Guia> = {
       'Mantenlo al día: de aquí salen la cuota de cada ciclo, las bajas y los reingresos por cobrar.',
       'Sube siempre la lista completa, no solo los nuevos.',
       'Nadie se borra: sus documentos y sus pagos se conservan.',
-      'Pulsa «Expediente» en un alumno para ver en una sola pantalla sus adeudos, pagos, documentos, solicitudes y préstamos.',
+      'Pulsa «Expediente» en un alumno para ver en una sola pantalla sus adeudos, pagos, documentos, solicitudes, préstamos, casos de atención y extracurriculares: lo que te toque ver.',
     ],
   },
   '/administracion/empleados': {
@@ -732,7 +769,7 @@ export const AFUERA: (Guia & { a: string; titulo: string })[] = [
     titulo: 'La página de los alumnos',
     para: 'Cada alumno entra con su matrícula para pedir documentos, ver lo que debe y pagarlo.',
     pasos: [
-      'La primera vez crea su contraseña con el código que le da su secretaria.',
+      'La primera vez crea su contraseña con el código que le da su secretaria. Si el sistema ya manda correos, también puede pulsar «Mandarme el código por correo».',
       'En la pestaña «Por pagar» ve lo que debe: elige qué va a pagar y hace su ficha.',
       'En «Mis trámites» pide su constancia, abre su ficha y la descarga ahí mismo cuando se valida su pago.',
       'Si están encendidos, en «Avisos y talleres» consulta avisos oficiales, fechas próximas, el material de laboratorio prestado y puede reportar fallas (con foto opcional o escaneando el QR del equipo).',
@@ -779,7 +816,10 @@ export const AFUERA: (Guia & { a: string; titulo: string })[] = [
     a: '/verificar',
     titulo: 'Verificar un documento',
     para: 'Cualquiera comprueba que un documento es auténtico.',
-    pasos: ['Escanea el QR del documento o escribe su código, y compara los datos.'],
+    pasos: [
+      'Escanea el QR del documento o escribe su código, y compara los datos.',
+      'Si dice que está cancelado o que tiene inconsistencias, no lo aceptes y avisa a la Facultad.',
+    ],
   },
 ]
 
@@ -814,8 +854,19 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
   },
   {
     quien: 'Docentes',
-    hace: 'Reportan fallas, piden limpieza y hacen la rutina de su taller, si se les encarga. Ven solo lo suyo.',
-    permisos: 'Mantenimiento: entrar. Ya viene en el grupo «Docentes».',
+    hace: 'Reportan fallas, piden limpieza y hacen la rutina de su taller, si se les encarga. Ven su horario, dicen a qué horas pueden y planean sus clases. Si dan una extracurricular, la proponen y pasan lista. Ven solo lo suyo.',
+    permisos:
+      'Mantenimiento: entrar; ya viene en el grupo «Docentes». Para lo demás, márcale a ese grupo Materias y horarios: entrar, y Extracurriculares: entrar.',
+  },
+  {
+    quien: 'Quien arma los horarios',
+    hace: 'Lleva las materias de cada plan, abre los grupos, anota quién da cada materia, arma y publica el horario, abre las intra e intersemestrales y pide las planeaciones a los docentes.',
+    permisos: 'Materias y horarios: entrar, ver y armar. Quien solo los consulta: entrar y ver.',
+  },
+  {
+    quien: 'Quien atiende los datos personales',
+    hace: 'Publica el aviso de privacidad y contesta, antes de su día límite, lo que cada persona pide sobre sus datos.',
+    permisos: 'Protección de datos: entrar.',
   },
   {
     quien: 'Mantenimiento e intendencia',
@@ -895,4 +946,14 @@ export const PARA_EMPEZAR: { que: string; a: string; donde: string }[] = [
     donde: 'Datos personales',
   },
   { que: 'Escribe quién firma.', a: '/administracion/puestos', donde: 'Puestos y firmas' },
+  {
+    que: 'Si aquí se arman los horarios: abre los grupos, anota qué da cada docente y arma el horario.',
+    a: '/grupos',
+    donde: 'Grupos',
+  },
+  {
+    que: 'Pide a los docentes la planeación de sus materias, con su último día.',
+    a: '/planeaciones',
+    donde: 'Planeaciones',
+  },
 ]

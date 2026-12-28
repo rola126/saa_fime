@@ -75,3 +75,10 @@ it('desde una pantalla, «Manual» lleva a su guía', () => {
   const enlaces = screen.getAllByRole('link', { name: 'Manual' })
   expect(enlaces.map((e) => e.getAttribute('href'))).toEqual(Array(2).fill('/manual#/adeudos'))
 })
+
+it('no confunde dos pantallas que empiezan igual', () => {
+  perfil = JEFE
+  abrir('/laboratorios/material')
+  const [enlace] = screen.getAllByRole('link', { name: 'Manual' })
+  expect(enlace).toHaveAttribute('href', '/manual#/laboratorios/material')
+})

@@ -16,9 +16,10 @@
 	# que los buscadores no indexen nada.
 	header X-Robots-Tag "noindex, nofollow"
 
-	# Tope de lo que se puede subir (el padrón pesa hasta 5 MB; la aplicación valida lo suyo).
+	# Tope de lo que se puede subir (el acuse de un oficio y el programa de una actividad pesan
+	# hasta 10 MB; la aplicación valida lo suyo).
 	request_body {
-		max_size 8MB
+		max_size 11MB
 	}
 
 	# "web" es la aplicación dentro de Docker; su puerto no se publica fuera de este proxy.
