@@ -2821,6 +2821,11 @@ export interface PuntoMinuta {
 }
 
 export interface MinutaDetalle extends Minuta {
+  asunto: string
+  /** Qué llevar o preparar. */
+  comentarios: string
+  continua_de: number | null
+  continua_de_texto: string
   resumen: string
   asistentes: AsistenteMinuta[]
   puntos: PuntoMinuta[]
@@ -2849,6 +2854,8 @@ export interface OpcionesOficios {
   personas: { id: number; username: string; nombre: string }[]
   /** Para la lista de asistentes; vacío a quien no gestiona. */
   empleados: { id: number; nombre: string }[]
+  /** Las últimas que ya se hicieron, para decir de cuál es continuación. */
+  juntas: { id: number; nombre: string }[]
   destinatarios_recientes: DestinatarioSugerido[]
   config_hoja: ConfigHojaOficio
 }

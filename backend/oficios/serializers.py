@@ -583,10 +583,15 @@ class MinutaDetalleSerializer(MinutaSerializer):
     pendientes = serializers.SerializerMethodField()
     de_academia = serializers.SerializerMethodField()
     convocar = serializers.BooleanField(write_only=True, default=False)
+    continua_de_texto = serializers.SerializerMethodField()
 
     class Meta(MinutaSerializer.Meta):
         fields = [
             *MinutaSerializer.Meta.fields,
+            "asunto",
+            "comentarios",
+            "continua_de",
+            "continua_de_texto",
             "resumen",
             "asistentes",
             "puntos",
@@ -602,6 +607,10 @@ class MinutaDetalleSerializer(MinutaSerializer):
         if not (abierta and self.context.get("gestiona")):
             return []
         return AcuerdoSerializer(services.pendientes_de_antes(obj), many=True).data
+
+    def get_continua_de_texto(self, obj) -> str:
+        """Folio y título de la junta anterior."""
+        return str(obj.continua_de) if obj.continua_de else ""
 
     def get_de_academia(self, obj) -> bool:
         """Nació al pasar lista en una academia."""
@@ -622,6 +631,12 @@ class MinutaDetalleSerializer(MinutaSerializer):
         if m and hasattr(m, "reunion") and set(attrs) - self.DE_ACADEMIA:
             msg = "Es de una academia: la lista, el día y la hora se cambian ahí."
             raise serializers.ValidationError(msg)
+        antes = attrs.get("continua_de")
+        if antes and antes.pk != (m and m.continua_de_id):
+            hecha = antes.estado in (Minuta.Estado.BORRADOR, Minuta.Estado.APROBADA)
+            if not hecha or antes == m:
+                msg = "Elige una junta que ya se hizo."
+                raise serializers.ValidationError({"continua_de": msg})
         fecha = attrs.get("fecha")
         if m and fecha and fecha.year != m.anio:
             msg = f"Su folio es de {m.anio}: cancélala y haz otra."

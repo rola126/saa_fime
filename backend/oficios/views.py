@@ -186,7 +186,8 @@ class OficioViewSet(
             "puesto", "puesto__firma_digital"
         ).defer("firma_imagen")
         qs = (
-            Oficio.objects.sin_acuse()
+            services.oficios_de(self.request.user)
+            .sin_acuse()
             .select_related("serie", "firmante", "turnado_a", "creado_por")
             .prefetch_related(Prefetch("firmantes", queryset=firmantes_qs))
         )
@@ -487,7 +488,7 @@ class MinutaViewSet(
             .order_by("-fecha", "-anio", "-consecutivo", "-id")
         )
         if self.action != "list":
-            return qs.select_related("reunion").prefetch_related(
+            return qs.select_related("reunion", "continua_de").prefetch_related(
                 "asistentes", "puntos", "acuerdos__responsable", "acuerdos__minuta"
             )
         params = self.request.query_params
@@ -680,6 +681,11 @@ class OpcionesOficiosView(APIView):
         puestos = Puesto.objects.annotate(
             con_firma=Exists(FirmaPuesto.objects.filter(puesto_id=OuterRef("pk")))
         ).order_by("id")
+        gestiona = permisos_de(request.user).maneja_oficios
+        # shortcut: las últimas 50; un buscador si continúan juntas más viejas.
+        juntas = Minuta.objects.filter(
+            estado__in=(Minuta.Estado.BORRADOR, Minuta.Estado.APROBADA)
+        ).order_by("-fecha", "-id")[:50]
         return Response(
             {
                 "series": SerieOficioSerializer(
@@ -696,9 +702,14 @@ class OpcionesOficiosView(APIView):
                     many=True,
                 ).data,
                 "empleados": list(Empleado.objects.values("id", "nombre"))
-                if permisos_de(request.user).maneja_oficios
+                if gestiona
                 else [],
-                "destinatarios_recientes": services.destinatarios_recientes(),
+                "juntas": [{"id": m.pk, "nombre": str(m)} for m in juntas]
+                if gestiona
+                else [],
+                "destinatarios_recientes": services.destinatarios_recientes()
+                if gestiona
+                else [],
                 "config_hoja": {
                     "institucion": settings.INSTITUCION,
                     "dependencia": settings.DEPENDENCIA,

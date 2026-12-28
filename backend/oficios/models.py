@@ -283,6 +283,11 @@ class Minuta(models.Model):
     hora_fin = models.TimeField(null=True, blank=True)
     lugar = models.CharField(max_length=200, blank=True)
     convoco = models.CharField(max_length=180, blank=True)
+    asunto = models.CharField(max_length=300, blank=True)
+    comentarios = models.TextField(blank=True)  # qué llevar o preparar
+    continua_de = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
     resumen = models.TextField(blank=True)
     estado = models.CharField(
         max_length=12, choices=Estado.choices, default=Estado.BORRADOR, db_index=True

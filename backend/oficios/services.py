@@ -414,8 +414,15 @@ def destinatarios_recientes(limite: int = 40) -> list[dict[str, str]]:
     return resultado
 
 
+def oficios_de(usuario) -> QuerySet[Oficio]:
+    """Los que hizo; quien gestiona, todos."""
+    if permisos_de(usuario).maneja_oficios:
+        return Oficio.objects.all()
+    return Oficio.objects.filter(creado_por=usuario)
+
+
 def minutas_de(usuario) -> QuerySet[Minuta]:
-    """Las que puede ver: las que levantó, donde estuvo o le tocó algo; o todas."""
+    """Las que levantó, a las que está convocado o fue, o donde tiene un acuerdo."""
     if permisos_de(usuario).maneja_oficios:
         return Minuta.objects.all()
     suya = OuterRef("pk")
@@ -423,7 +430,15 @@ def minutas_de(usuario) -> QuerySet[Minuta]:
         Q(creada_por=usuario)
         | Exists(
             AsistenteMinuta.objects.filter(
-                minuta=suya, empleado__expediente__iexact=usuario.get_username()
+                Q(fue=True)
+                | Q(
+                    minuta__estado__in=(
+                        Minuta.Estado.CONVOCADA,
+                        Minuta.Estado.CANCELADA,
+                    )
+                ),
+                minuta=suya,
+                empleado__expediente__iexact=usuario.get_username(),
             )
         )
         | Exists(Acuerdo.objects.filter(minuta=suya, responsable=usuario))
@@ -561,16 +576,30 @@ def cancelar_minuta(minuta: Minuta, usuario) -> None:
 
 
 def pendientes_de_antes(minuta: Minuta) -> QuerySet[Acuerdo]:
-    """Lo abierto de juntas anteriores del mismo tipo; de una academia, las suyas."""
+    """Lo abierto de la que continúa y de las anteriores del mismo tipo.
+
+    De una academia, solo lo suyo.
+    """
     antes = Q(minuta__fecha__lt=minuta.fecha) | Q(
         minuta__fecha=minuta.fecha, minuta__lt=minuta.pk
     )
-    suyos = Acuerdo.objects.filter(
-        antes, estado__in=Acuerdo.ABIERTOS, minuta__tipo=minuta.tipo
-    )
+    parecidas = Q(minuta__tipo=minuta.tipo)
     if minuta.tipo == Minuta.Tipo.ACADEMIA:
-        suyos = suyos.filter(minuta__titulo=minuta.titulo)
+        parecidas &= Q(minuta__titulo=minuta.titulo)
+    if minuta.continua_de_id:
+        parecidas |= Q(minuta=minuta.continua_de_id)
+    suyos = Acuerdo.objects.filter(antes, parecidas, estado__in=Acuerdo.ABIERTOS)
     return suyos.select_related("minuta", "responsable")
+
+
+def _de_que_trata(minuta: Minuta) -> str:
+    """Lo que necesita saber quien va: asunto, puntos, qué llevar y de cuál viene."""
+    renglones = [minuta.asunto, *(f"• {p.titulo}" for p in minuta.puntos.all())]
+    if minuta.comentarios:
+        renglones.append(f"Comentarios: {minuta.comentarios}")
+    if minuta.continua_de:
+        renglones.append(f"Es continuación de: {minuta.continua_de}")
+    return "\n".join(r for r in renglones if r)
 
 
 def proximas_juntas(usuario) -> list[dict]:
@@ -581,7 +610,7 @@ def proximas_juntas(usuario) -> list[dict]:
         minuta__estado__in=(Minuta.Estado.CONVOCADA, Minuta.Estado.CANCELADA),
         minuta__hora_inicio__isnull=False,
         minuta__hora_fin__isnull=False,
-    ).select_related("minuta")
+    ).select_related("minuta__continua_de")
     return [
         {
             "id": a.minuta_id,
@@ -590,7 +619,7 @@ def proximas_juntas(usuario) -> list[dict]:
             "desde": f"{a.minuta.hora_inicio:%H:%M}",
             "hasta": f"{a.minuta.hora_fin:%H:%M}",
             "lugar": a.minuta.lugar,
-            "asunto": "\n".join(p.titulo for p in a.minuta.puntos.all()),
+            "asunto": _de_que_trata(a.minuta),
             "cancelada": a.minuta.estado == Minuta.Estado.CANCELADA,
             "folio": "",
             "voy": a.va,
@@ -609,14 +638,17 @@ def resumen_modulo(usuario) -> dict:
     mios = abiertos.filter(responsable=usuario)
     return {
         "anio": anio,
-        "borradores": Oficio.objects.filter(estado=Oficio.Estado.BORRADOR).count(),
-        "oficios_anio": Oficio.objects.filter(anio=anio)
+        "borradores": oficios_de(usuario).filter(estado=Oficio.Estado.BORRADOR).count(),
+        "oficios_anio": oficios_de(usuario)
+        .filter(anio=anio)
         .exclude(estado__in=(Oficio.Estado.BORRADOR, Oficio.Estado.CANCELADO))
         .count(),
-        "oficios_pendientes_respuesta": Oficio.objects.filter(
+        "oficios_pendientes_respuesta": oficios_de(usuario)
+        .filter(
             estado__in=(Oficio.Estado.EMITIDO, Oficio.Estado.ENVIADO),
             fecha_limite__isnull=False,
-        ).count(),
+        )
+        .count(),
         "minutas_anio": minutas_de(usuario)
         .filter(anio=anio, estado__in=(Minuta.Estado.BORRADOR, Minuta.Estado.APROBADA))
         .count(),

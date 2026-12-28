@@ -59,6 +59,7 @@ const PLANTILLAS: PlantillaOficio[] = [
 const OPCIONES: OpcionesOficios = {
   series: SERIES,
   puestos: [{ id: 1, cargo: 'Director', nombre: 'Dr. Uno', con_firma: true }],
+  juntas: [{ id: 1, nombre: 'MIN-0009/2025 · Junta pasada' }],
   empleados: [
     { id: 1, nombre: 'Ana López' },
     { id: 2, nombre: 'Beto Núñez' },
@@ -189,6 +190,10 @@ const MINUTA: Minuta = {
 }
 const MINUTA_DETALLE: MinutaDetalle = {
   ...MINUTA,
+  asunto: 'Arranque',
+  comentarios: 'Traer su lista',
+  continua_de: null,
+  continua_de_texto: '',
   resumen: 'Sin novedades',
   asistentes: [
     { empleado: 1, nombre: 'Ana López', va: true, fue: true },
@@ -373,6 +378,7 @@ describe('Oficios, Minutas y Acuerdos', () => {
     const enviados = ponerMinutas(MINUTA_DETALLE)
     await abrirMinuta()
     expect(await screen.findByText('Revisar calendario de exámenes')).toBeInTheDocument()
+    expect(screen.getByText('Comentarios: Traer su lista')).toBeInTheDocument()
     expect(screen.getByText('Se revisó el calendario')).toBeInTheDocument()
     expect(screen.getByText('No asistieron: Invitado de fuera.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Ya se cumplió: De la junta pasada' }))
@@ -383,11 +389,15 @@ describe('Oficios, Minutas y Acuerdos', () => {
     fireEvent.change(buscar, { target: { value: 'nunez' } })
     fireEvent.keyDown(buscar, { key: 'Enter' })
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ana López' }))
+    fireEvent.change(screen.getByLabelText(/Es continuación de/), { target: { value: '1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Subir el punto 2' }))
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(enviados).toHaveLength(2))
     expect(enviados[1].metodo).toBe('PATCH')
     expect(enviados[1].cuerpo).toMatchObject({
+      asunto: 'Arranque',
+      comentarios: 'Traer su lista',
+      continua_de: '1',
       asistentes: [
         { empleado: 1, fue: false },
         { empleado: null, fue: false },

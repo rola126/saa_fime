@@ -1,6 +1,7 @@
 """Generación de PDFs membretados para oficios (editor rico) y minutas."""
 
 import io
+from functools import partial
 
 from django.conf import settings
 from PIL import Image
@@ -9,6 +10,7 @@ from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
+from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 from reportlab.platypus import (
     HRFlowable,
@@ -45,7 +47,6 @@ from pagos.ficha import (
     SUBTITULO,
     TEXTO,
     TITULO,
-    hoja_membretada,
     tabla_de_renglones,
 )
 
@@ -101,8 +102,16 @@ def _imagen_firma_rgb(raw: bytes) -> tuple[io.BytesIO, float, float] | None:
 class _LienzoOficio(canvas.Canvas):
     """Dibuja membrete, pie oficial, paginación y marcas de borrador/cancelado."""
 
-    def __init__(self, *args, marca_texto: str = "", es_cancelado: bool = False, **kw):
+    def __init__(
+        self,
+        *args,
+        marca_texto: str = "",
+        es_cancelado: bool = False,
+        titulo: str = "",  # se repite desde la segunda hoja
+        **kw,
+    ):
         super().__init__(*args, **kw)
+        self._titulo = titulo
         self._paginas: list[dict] = []
         self._marca_texto = marca_texto
         self._es_cancelado = es_cancelado
@@ -129,6 +138,15 @@ class _LienzoOficio(canvas.Canvas):
             self.drawRightString(
                 ANCHO - MARGEN_X, 2.75 * cm, f"Página {num} de {total}"
             )
+        if self._titulo and num > 1:
+            self.setFillColor(AZUL)
+            self.setFont("Helvetica-Bold", 9)
+            # Uno muy largo se corta: es solo para reconocer la hoja.
+            renglones = simpleSplit(
+                self._titulo, "Helvetica-Bold", 9, ANCHO - 2 * MARGEN_X - 12
+            )
+            texto = renglones[0] + ("…" if len(renglones) > 1 else "")
+            self.drawString(MARGEN_X, ALTO - 3.35 * cm, texto)
         if self._marca_texto:
             self.saveState()
             self.translate(ANCHO / 2, ALTO / 2)
@@ -771,6 +789,14 @@ def minuta_en_pdf(minuta: Minuta) -> bytes:
                     Paragraph("Convocó", ETIQUETA),
                     Paragraph(escape(minuta.convoco or "-"), TEXTO),
                 ],
+                *(
+                    [Paragraph(etiqueta, ETIQUETA), Paragraph(escape(texto), TEXTO)]
+                    for etiqueta, texto in (
+                        ("Asunto", minuta.asunto),
+                        ("Continuación de", str(minuta.continua_de or "")),
+                    )
+                    if texto
+                ),
             ],
             [4.5 * cm, None],
         ),
@@ -797,6 +823,10 @@ def minuta_en_pdf(minuta: Minuta) -> bytes:
         contenido += _parrafos(punto.desarrollo)
         contenido += _tabla_de_acuerdos([a for a in acuerdos if a.punto_id == punto.pk])
 
+    if minuta.comentarios:
+        contenido.append(Paragraph("Comentarios", SUBTITULO))
+        contenido += _parrafos(minuta.comentarios)
+
     if minuta.resumen:
         contenido.append(Paragraph("Notas de la junta", SUBTITULO))
         contenido += _parrafos(minuta.resumen)
@@ -813,4 +843,18 @@ def minuta_en_pdf(minuta: Minuta) -> bytes:
                 Paragraph(f"______________________________  {escape(quien)}", TEXTO)
             )
 
-    return hoja_membretada(f"{nombre} {minuta.folio}", contenido)
+    titulo = f"{nombre} {minuta.folio}"
+    salida = io.BytesIO()
+    SimpleDocTemplate(
+        salida,
+        pagesize=letter,
+        leftMargin=MARGEN_X,
+        rightMargin=MARGEN_X,
+        topMargin=3.6 * cm,
+        bottomMargin=3.1 * cm,
+        title=titulo,
+    ).build(
+        contenido,
+        canvasmaker=partial(_LienzoOficio, titulo=f"{titulo} · {minuta.titulo}"),
+    )
+    return salida.getvalue()

@@ -232,11 +232,11 @@ def _buscar_extracurriculares(q: str) -> list[dict]:
 
 
 def _buscar_oficios(q: str, usuario) -> list[dict]:
-    from oficios.models import Oficio
-    from oficios.services import minutas_de
+    from oficios.services import minutas_de, oficios_de
 
     oficios = (
-        Oficio.objects.sin_acuse()
+        oficios_de(usuario)
+        .sin_acuse()
         .filter(
             Q(folio__icontains=q)
             | Q(folio_externo__icontains=q)

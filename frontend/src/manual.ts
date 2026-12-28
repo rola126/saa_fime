@@ -734,6 +734,7 @@ export const GUIAS: Record<string, Guia> = {
       'Usa «Machotes» para editar o borrar plantillas reutilizables, «Firmas digitales» para subir rúbricas PNG/JPG (con opción de quitar fondo blanco) y «Series» para administrar los prefijos.',
     ],
     saber: [
+      'Quien solo entra ve únicamente los oficios que él hizo; quien gestiona Oficios y minutas los ve todos.',
       'Un borrador no consume folio; solo se asigna al emitir. Un oficio cancelado conserva su número y su motivo.',
       'Si activas el código QR, el texto y las firmas quedan sellados al emitir y cualquier persona puede verificar su autenticidad en /verificar. Para corregir un oficio sellado, usa «Duplicar como borrador».',
       'Al emitir con firma digital se guarda una copia exacta de la rúbrica en ese oficio: cambiarla después no altera oficios anteriores.',
@@ -742,15 +743,15 @@ export const GUIAS: Record<string, Guia> = {
   '/minutas': {
     para: 'Convocar a una junta y dejar escrito qué se trató y qué se acordó, con su hoja para firmar.',
     pasos: [
-      '«Convocar junta» pone día, hora, lugar, orden del día y a quién se convoca. Cada quien contesta aquí, en Inicio o en Calendario si va, y «Avisar por WhatsApp» lleva el mensaje ya escrito.',
+      '«Convocar junta» pone día, hora, lugar, asunto, orden del día y a quién se convoca. En «Comentarios» va lo que deben llevar o preparar, y en «Es continuación de», la junta anterior, si viene de otra. Cada quien contesta aquí, en Inicio o en Calendario si va, y «Avisar por WhatsApp» lleva el mensaje ya escrito.',
       'El día de la junta toca «Empezar la minuta»: llegan marcados los que dijeron que sí. Si no se convocó, usa «Nueva minuta».',
       'En «Escribir o corregir» marca quién fue y anota qué se dijo de cada punto. Después agrega los acuerdos en su punto, con responsable y fecha límite.',
       'Arriba salen los pendientes de juntas anteriores del mismo tipo: ahí mismo se marca «Ya se cumplió».',
-      '«Aprobar» la cierra y se descarga su PDF para firmar. Ya aprobada solo se mueve el avance de sus acuerdos.',
+      '«Aprobar» la cierra y se descarga su PDF para firmar; si ocupa varias hojas, cada una lleva el título y su número de página. Ya aprobada solo se mueve el avance de sus acuerdos.',
       'Si la junta no se hizo o la minuta está mal, cancélala: queda guardada con su número y sus acuerdos abiertos ya no se piden.',
     ],
     saber: [
-      'Cada quien ve solo las juntas a las que lo convocaron, donde estuvo o donde tiene un acuerdo. Quien gestiona Oficios y minutas las ve todas.',
+      'Cada quien ve solo las juntas a las que está convocado, a las que asistió o donde tiene un acuerdo; quien faltó no ve la minuta. Quien gestiona Oficios y minutas las ve todas.',
       'Para verlas y contestar aquí, la persona necesita su cuenta, con su número de expediente como usuario, y permiso de entrar a Oficios y minutas. A los invitados de fuera se les agrega solo con su nombre.',
       'Si cambias el día o la hora de una junta convocada, todos vuelven a contestar.',
       'La minuta de una academia nace al pasar lista en Academias: su gente, su día y su lugar se cambian allá.',
@@ -1159,7 +1160,7 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
     quien: 'Secretaría de Dirección (Oficios y minutas)',
     hace: 'Redacta oficios libres tipo Word (borradores sin folio, machotes, múltiples firmantes/Vo. Bo./comisiones, firma digital PNG opcional, código QR verificable, PDF oficial y Word .docx), archiva acuses, convoca juntas, levanta sus minutas y da seguimiento a los acuerdos.',
     permisos:
-      'Oficios y minutas: entrar (consultar y avanzar acuerdos propios) y gestionar (emitir y administrar).',
+      'Oficios y minutas: entrar (ver los oficios que hizo y sus juntas, y avanzar sus acuerdos) y gestionar (emitir y administrar).',
   },
   {
     quien: 'Encargado de espacios y recursos (Reservas)',

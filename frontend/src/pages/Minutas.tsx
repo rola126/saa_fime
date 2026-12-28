@@ -63,6 +63,7 @@ export default function Minutas() {
     lista.recargar()
     detalle.recargar()
     juntas.recargar()
+    opciones.recargar()
   }
 
   const filtrar = (poner: (valor: string) => void) => (e: { target: { value: string } }) => {
@@ -89,8 +90,8 @@ export default function Minutas() {
       </div>
       <p className="ayuda">
         {gestiona
-          ? 'Convoca antes de la junta, o haz la minuta de una que ya pasó. Cada quien ve solo las juntas donde estuvo o tiene un acuerdo.'
-          : 'Aquí salen las juntas a las que te convocaron y donde tienes un acuerdo.'}
+          ? 'Convoca antes de la junta, o haz la minuta de una que ya pasó. Cada quien ve solo las juntas a las que asistió o donde tiene un acuerdo.'
+          : 'Aquí salen las juntas a las que estás convocado, a las que asististe y donde tienes un acuerdo.'}
       </p>
       {error && (
         <p className="error" role="alert">
@@ -181,6 +182,7 @@ export default function Minutas() {
           minuta={editando === 'esta' ? actual : null}
           convocar={editando === 'convocar'}
           empleados={opciones.datos?.empleados ?? []}
+          juntas={opciones.datos?.juntas ?? []}
           onGuardada={(m) => {
             avisar(
               editando === 'convocar' ? `Se convocó la junta ${m.folio}.` : `Se guardó ${m.folio}.`,

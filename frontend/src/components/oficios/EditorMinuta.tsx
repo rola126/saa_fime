@@ -21,6 +21,7 @@ interface Props {
   /** Solo para una nueva: la junta todavía no pasa. */
   convocar: boolean
   empleados: OpcionesOficios['empleados']
+  juntas: OpcionesOficios['juntas']
   onGuardada: (minuta: MinutaDetalle) => void
   onCancelar: () => void
 }
@@ -34,7 +35,7 @@ const alMinuto = (hora: string | null | undefined) => hora?.slice(0, 5) ?? ''
 
 /** Convocar una junta, escribir su minuta o corregirla: quiénes, qué puntos y qué se dijo. */
 export default function EditorMinuta(props: Props) {
-  const { minuta, empleados, onGuardada, onCancelar } = props
+  const { minuta, empleados, juntas, onGuardada, onCancelar } = props
   const convocada = minuta ? minuta.estado === 'convocada' : props.convocar
   const [campos, setCampos] = useState({
     titulo: minuta?.titulo ?? '',
@@ -44,6 +45,9 @@ export default function EditorMinuta(props: Props) {
     hora_fin: alMinuto(minuta?.hora_fin),
     lugar: minuta?.lugar ?? '',
     convoco: minuta?.convoco ?? '',
+    asunto: minuta?.asunto ?? '',
+    comentarios: minuta?.comentarios ?? '',
+    continua_de: String(minuta?.continua_de ?? ''),
     resumen: minuta?.resumen ?? '',
   })
   const [gente, setGente] = useState<AsistenteMinuta[]>(minuta?.asistentes ?? [])
@@ -106,6 +110,7 @@ export default function EditorMinuta(props: Props) {
       : {
           ...campos,
           ...escrito,
+          continua_de: campos.continua_de || null,
           hora_inicio: campos.hora_inicio || null,
           hora_fin: campos.hora_fin || null,
           asistentes: gente.map(({ empleado, nombre, fue }) => ({ empleado, nombre, fue })),
@@ -186,6 +191,35 @@ export default function EditorMinuta(props: Props) {
               </Campo>
               <Campo etiqueta="Convoca" error={errores.campos.convoco}>
                 <input {...de('convoco')} maxLength={180} />
+              </Campo>
+              <Campo etiqueta="Asunto" error={errores.campos.asunto}>
+                <input {...de('asunto')} maxLength={300} />
+              </Campo>
+              <Campo
+                etiqueta="Es continuación de (opcional)"
+                ayuda="Trae lo que quedó pendiente de esa junta."
+                error={errores.campos.continua_de}
+              >
+                <select {...de('continua_de')}>
+                  <option value="">Ninguna</option>
+                  {minuta?.continua_de && !juntas.some((j) => j.id === minuta.continua_de) && (
+                    <option value={minuta.continua_de}>{minuta.continua_de_texto}</option>
+                  )}
+                  {juntas
+                    .filter((j) => j.id !== minuta?.id)
+                    .map((j) => (
+                      <option key={j.id} value={j.id}>
+                        {j.nombre}
+                      </option>
+                    ))}
+                </select>
+              </Campo>
+              <Campo
+                etiqueta="Comentarios (opcional)"
+                ayuda="Qué deben llevar o preparar."
+                error={errores.campos.comentarios}
+              >
+                <textarea rows={2} {...de('comentarios')} />
               </Campo>
             </div>
 

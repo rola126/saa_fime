@@ -187,7 +187,20 @@ class OficiosTest(TestCase):
         self.assertEqual(r3.data["folio"], "FIME/DIR/0001/2027")
 
         oid = r1.data["id"]
-        pdf_resp = self._cli(self.lector).get(f"/api/oficios/oficios/{oid}/pdf/")
+        lector = self._cli(self.lector)
+        # Quien solo entra ve nada más los oficios que hizo.
+        for ruta in (f"{oid}/", f"{oid}/pdf/", f"{oid}/docx/", f"{oid}/acuse/"):
+            resp = lector.get(f"/api/oficios/oficios/{ruta}")
+            self.assertEqual(resp.status_code, 404, ruta)
+        self.assertEqual(lector.get("/api/oficios/oficios/").data["count"], 0)
+        self.assertEqual(lector.get("/api/oficios/resumen/").data["oficios_anio"], 0)
+        opciones = lector.get("/api/oficios/opciones/").data
+        self.assertEqual(opciones["destinatarios_recientes"], [])
+        folio = Oficio.objects.get(pk=oid).folio
+        hallados = lector.get("/api/buscar/", {"q": folio}).data["resultados"]
+        self.assertEqual(hallados, [])
+        Oficio.objects.filter(pk=oid).update(creado_por=self.lector)
+        pdf_resp = lector.get(f"/api/oficios/oficios/{oid}/pdf/")
         self.assertEqual(pdf_resp.status_code, 200)
         self.assertTrue(pdf_resp.content.startswith(b"%PDF-"))
         self.assertEqual(pdf_resp["Cache-Control"], "private, no-store")
@@ -355,7 +368,7 @@ class OficiosTest(TestCase):
             self.assertEqual(pdf_r.status_code, 200)
             self.assertTrue(pdf_r.content.startswith(b"%PDF-"))
 
-            docx_r = self._cli(self.lector).get(f"/api/oficios/oficios/{oid}/docx/")
+            docx_r = self._cli(self.gestor).get(f"/api/oficios/oficios/{oid}/docx/")
             self.assertEqual(docx_r.status_code, 200)
             self.assertIn(
                 "wordprocessingml.document",

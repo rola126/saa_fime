@@ -58,8 +58,13 @@ export default function VerMinuta(props: Props) {
     `Junta: ${m.titulo}`,
     cuando,
     `Lugar: ${m.lugar}`,
+    m.asunto && `Asunto: ${m.asunto}`,
     ...m.puntos.map((p, i) => `${i + 1}. ${p.titulo}`),
-  ].join('\n')
+    m.comentarios && `Comentarios: ${m.comentarios}`,
+    m.continua_de_texto && `Es continuación de: ${m.continua_de_texto}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
 
   const acuerdosDe = (punto: number | null) => {
     const suyos = m.acuerdos.filter((ac) => ac.punto === punto)
@@ -124,6 +129,9 @@ export default function VerMinuta(props: Props) {
         {ETIQUETA_TIPO[m.tipo]} · {cuando}
         {m.lugar && ` · ${m.lugar}`}
       </p>
+      {m.asunto && <p>Asunto: {m.asunto}</p>}
+      {m.continua_de_texto && <p>Es continuación de: {m.continua_de_texto}</p>}
+      {m.comentarios && <p className="texto-libre">Comentarios: {m.comentarios}</p>}
       {m.estado === 'aprobada' && (
         <p className="ayuda">Ya está aprobada: solo se mueve el avance de sus acuerdos.</p>
       )}

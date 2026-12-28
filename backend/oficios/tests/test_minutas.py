@@ -1,6 +1,7 @@
 """Las juntas: convocar, contestar, levantar la minuta y cerrarla."""
 
 from datetime import timedelta
+from unittest import mock
 
 from django.contrib.auth.models import User
 from django.db import connection
@@ -86,6 +87,15 @@ class MinutasTest(TestCase):
         r = e2.patch(f"{RUTA}{suya}/", {"titulo": "Otra"}, format="json")
         self.assertEqual(r.status_code, 403)
 
+    def test_quien_no_fue_no_ve_la_minuta(self):
+        gente = [{"empleado": self.gente["e1"].pk, "fue": False}]
+        self.crear(asistentes=gente)
+        ana = self.de(self.cuentas["e1"])
+        self.assertEqual(ana.get(RUTA).data["count"], 0)
+        # Antes de la junta sí: tiene que contestar.
+        self.crear(asistentes=gente, convocar=True)
+        self.assertEqual(ana.get(RUTA).data["count"], 1)
+
     def test_se_corrige_y_los_puntos_conservan_sus_acuerdos(self):
         m = self.crear().data
         uno, dos = m["puntos"]
@@ -149,7 +159,7 @@ class MinutasTest(TestCase):
         pk = m["id"]
         ana, beto = self.cuentas.values()
         [mia] = self.de(ana).get(f"{RUTA}proximas/").data
-        self.assertEqual((mia["voy"], mia["asunto"]), (None, "Talleres\nAvisos"))
+        self.assertEqual((mia["voy"], mia["asunto"]), (None, "• Talleres\n• Avisos"))
         self.assertEqual(self.accion(pk, "contestar", ana, va=True).status_code, 204)
         self.assertEqual(self.accion(pk, "contestar", beto, va=False).status_code, 204)
         self.assertEqual(self.accion(pk, "contestar", va=True).status_code, 400)
@@ -164,6 +174,52 @@ class MinutasTest(TestCase):
         self.assertEqual(r.data["estado"], "borrador")
         self.assertEqual([a["fue"] for a in r.data["asistentes"]], [True, False])
         self.assertEqual(self.de(ana).get(f"{RUTA}proximas/").data, [])
+
+    def test_lleva_asunto_comentarios_y_de_cual_es_continuacion(self):
+        antes = self.crear(titulo="La de antes", tipo="consejo").data["id"]
+        self.acordar(antes, descripcion="Quedó abierto")
+        m = self.crear(
+            convocar=True, asunto="Arranque", comentarios="Traer <lista>",
+            continua_de=antes,
+        ).data  # fmt: skip
+        # Trae lo pendiente de la que continúa, aunque sea de otro tipo.
+        self.assertEqual(len(m["pendientes"]), 1)
+        self.assertIn("La de antes", m["continua_de_texto"])
+        ana = self.de(self.cuentas["e1"])
+        [mia] = ana.get(f"{RUTA}proximas/").data
+        for dice in ("Arranque", "• Avisos", "Traer <lista>", "La de antes"):
+            self.assertIn(dice, mia["asunto"])
+        self.assertEqual(ana.get(f"{RUTA}{m['id']}/pdf/").status_code, 200)
+        juntas = self.de().get("/api/oficios/opciones/").data["juntas"]
+        self.assertEqual([j["id"] for j in juntas], [antes])
+        self.assertEqual(ana.get("/api/oficios/opciones/").data["juntas"], [])
+        # Ni una que no se ha hecho, ni ella misma.
+        self.assertEqual(self.crear(continua_de=m["id"]).status_code, 400)
+        self.assertEqual(self.cambiar(antes, continua_de=antes).status_code, 400)
+
+    def test_en_varias_hojas_se_repite_el_titulo_y_van_numeradas(self):
+        def pie_y_titulo(**mas):
+            """Lo que se dibuja fuera del texto: números de hoja y título repetido."""
+            pk = self.crear(**mas).data["id"]
+            lienzo = "oficios.pdf._LienzoOficio."
+            with (
+                mock.patch(lienzo + "drawRightString") as numeros,
+                mock.patch(lienzo + "drawString") as titulos,
+            ):
+                self.assertEqual(self.de().get(f"{RUTA}{pk}/pdf/").status_code, 200)
+            return tuple(
+                [c.args[2] for c in m.call_args_list] for m in (numeros, titulos)
+            )
+
+        self.assertEqual(pie_y_titulo(), ([], []))
+        numeros, titulos = pie_y_titulo(titulo="Junta " * 33, resumen="Dicho.\n" * 90)
+        total = len(numeros)
+        self.assertGreater(total, 1)
+        esperado = [f"Página {n} de {total}" for n in range(1, total + 1)]
+        self.assertEqual(numeros, esperado)
+        self.assertEqual(len(titulos), total - 1)  # en la primera ya va en grande
+        self.assertTrue(titulos[0].startswith("Minuta MIN-0002/"))
+        self.assertTrue(titulos[0].endswith("…"))
 
     def test_si_cambia_el_dia_se_vuelve_a_preguntar(self):
         pk = self.crear(convocar=True).data["id"]
