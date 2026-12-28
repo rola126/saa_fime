@@ -37,6 +37,7 @@ from .serializers import (
     CancelarSerializer,
     ComplementarSerializer,
     CompradoSerializer,
+    ConciliarManualSalidaSerializer,
     ConciliarSerializer,
     FacturarSerializer,
     NuevaOrdenSerializer,
@@ -46,6 +47,7 @@ from .serializers import (
     ProveedorSerializer,
     RecibirLoPedidoSerializer,
     RecibirSerializer,
+    RegistrarSalidaManualSerializer,
     RequisicionSerializer,
     SalidaSerializer,
     VerificarSerializer,
@@ -470,16 +472,41 @@ class SalidaViewSet(mixins.ListModelMixin, _AccionesDeCompra):
 
     def get_queryset(self):
         """Todas; en la lista, las conciliadas de ese periodo."""
-        qs = Salida.objects.select_related("conciliado_por", "devuelve")
+        qs = Salida.objects.select_related(
+            "conciliado_por", "devuelve", "gasto_directo"
+        )
         qs = qs.prefetch_related("pagos__orden__proveedor", "pagos__factura")
         if self.action != "list":
             return qs
         return qs.filter(en(**self._periodo())).exclude(conciliado=None)
 
+    def create(self, request):
+        """Registra manualmente una salida del banco para conciliarla después."""
+        datos = self._entrada(RegistrarSalidaManualSerializer)
+        salida = conciliacion.registrar_manual(request.user, **datos)
+        return self._respuesta(salida.pk, status.HTTP_201_CREATED)
+
+    def destroy(self, request, pk=None):
+        """Elimina una salida capturada a mano si todavía no está conciliada."""
+        conciliacion.eliminar_manual(self.get_object())
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     @action(detail=False)
     def estado(self, request):
         """Cómo va un periodo: qué pagos no tienen factura y cuáles no han salido."""
         return Response(conciliacion.estado(**self._periodo()))
+
+    @action(detail=False, methods=["post"], url_path="conciliar-manual")
+    def conciliar_manual(self, request):
+        """Concilia directamente un pago registrado en Compras sin subir archivo."""
+        datos = self._entrada(ConciliarManualSalidaSerializer)
+        salida = conciliacion.conciliar_manual(
+            datos["pago"],
+            request.user,
+            fecha=datos.get("fecha"),
+            descripcion=datos.get("descripcion", ""),
+        )
+        return self._respuesta(salida.pk, status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"])
     def conciliar(self, request, pk=None):
@@ -491,5 +518,7 @@ class SalidaViewSet(mixins.ListModelMixin, _AccionesDeCompra):
     @action(detail=True, methods=["post"])
     def deshacer(self, request, pk=None):
         """No era ese; el pago sigue registrado en su orden."""
-        conciliacion.deshacer(self.get_object())
+        salida = self.get_object()
+        if conciliacion.deshacer(salida):
+            return Response({"id": salida.pk, "eliminado": True})
         return self._respuesta(pk)

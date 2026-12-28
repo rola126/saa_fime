@@ -622,40 +622,52 @@ export default function GastosContables() {
                     Desconciliar salida
                   </button>
                 </>
-              ) : salidasLibres.length === 0 ? (
-                <p className="ayuda">
-                  No hay salidas bancarias sin conciliar por {pesos(detalle.monto)}.
-                </p>
               ) : (
-                <div className="edicion-campos">
-                  <Campo etiqueta="Salida bancaria del mismo monto">
-                    <select
-                      value={salidaElegida}
-                      onChange={(e) => setSalidaElegida(e.target.value)}
-                    >
-                      <option value="">Elige una…</option>
-                      {salidasLibres.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {soloDia(s.fecha)} · {pesos(s.monto)} · {s.descripcion}
-                        </option>
-                      ))}
-                    </select>
-                  </Campo>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={!salidaElegida}
-                    onClick={() =>
-                      void ejecutar(
-                        'conciliar-salida',
-                        { salida: Number(salidaElegida) },
-                        'Gasto conciliado con el banco.',
-                      )
+                <>
+                  {salidasLibres.length === 0 ? (
+                    <p className="ayuda">
+                      No hay salidas bancarias sin conciliar por {pesos(detalle.monto)}.
+                    </p>
+                  ) : (
+                    <div className="edicion-campos">
+                      <Campo etiqueta="Salida bancaria del mismo monto">
+                        <select
+                          value={salidaElegida}
+                          onChange={(e) => setSalidaElegida(e.target.value)}
+                        >
+                          <option value="">Elige una…</option>
+                          {salidasLibres.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {soloDia(s.fecha)} · {pesos(s.monto)} · {s.descripcion}
+                            </option>
+                          ))}
+                        </select>
+                      </Campo>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={!salidaElegida}
+                        onClick={() =>
+                          void ejecutar(
+                            'conciliar-salida',
+                            { salida: Number(salidaElegida) },
+                            'Gasto conciliado con el banco.',
+                          )
+                        }
+                      >
+                        Conciliar con salida
+                      </button>
+                    </div>
+                  )}
+                  <ConciliarGastoManual
+                    key={detalle.id}
+                    fechaMin={detalle.fecha}
+                    claveInicial={detalle.clave || ''}
+                    onConfirmar={(datos) =>
+                      ejecutar('conciliar-manual', datos, 'Gasto conciliado manualmente.')
                     }
-                  >
-                    Conciliar con salida
-                  </button>
-                </div>
+                  />
+                </>
               )}
             </div>
           )}
@@ -687,5 +699,72 @@ export default function GastosContables() {
         </Panel>
       )}
     </>
+  )
+}
+
+function ConciliarGastoManual({
+  fechaMin,
+  claveInicial,
+  onConfirmar,
+}: {
+  fechaMin: string
+  claveInicial: string
+  onConfirmar: (datos: { fecha: string; descripcion: string }) => Promise<void>
+}) {
+  const [abierto, setAbierto] = useState(false)
+  const [fecha, setFecha] = useState(fechaMin)
+  const [descripcion, setDescripcion] = useState(claveInicial)
+  const [guardando, setGuardando] = useState(false)
+
+  if (!abierto) {
+    return (
+      <div className="acciones" style={{ marginTop: '0.75rem' }}>
+        <button type="button" className="btn secundario" onClick={() => setAbierto(true)}>
+          Conciliar manual
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <form
+      className="edicion-campos"
+      style={{ marginTop: '0.75rem' }}
+      onSubmit={async (e) => {
+        e.preventDefault()
+        setGuardando(true)
+        await onConfirmar({ fecha, descripcion: descripcion.trim() })
+        setGuardando(false)
+        setAbierto(false)
+      }}
+    >
+      <Campo etiqueta="Fecha en el banco">
+        <input
+          type="date"
+          required
+          min={fechaMin}
+          max={hoy}
+          value={fecha}
+          onChange={(e) => setFecha(e.target.value)}
+        />
+      </Campo>
+      <Campo etiqueta="Referencia o nota del banco (opcional)">
+        <input
+          type="text"
+          maxLength={500}
+          value={descripcion}
+          onChange={(e) => setDescripcion(e.target.value)}
+          placeholder="Ej. cargo visto en banca en línea"
+        />
+      </Campo>
+      <div className="acciones">
+        <button type="submit" className="btn" disabled={guardando}>
+          Confirmar conciliación manual
+        </button>
+        <button type="button" className="btn secundario" onClick={() => setAbierto(false)}>
+          Cancelar
+        </button>
+      </div>
+    </form>
   )
 }

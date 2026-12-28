@@ -278,3 +278,82 @@ it('permite clasificar órdenes de compra por rubro y centro de costo', async ()
     }),
   )
 })
+
+it('permite conciliar manualmente un gasto autorizado sin salidas del banco', async () => {
+  const gasto = {
+    id: 8,
+    folio: 'GD-0008',
+    tipo: 'comision',
+    tipo_texto: 'Comisión bancaria',
+    rubro: 7,
+    rubro_codigo: '5400',
+    rubro_nombre: 'Comisiones bancarias',
+    centro: 1,
+    centro_clave: 'DIR',
+    centro_nombre: 'Dirección',
+    fecha: '2026-12-27',
+    monto: '150.00',
+    medio: 'cargo_banco',
+    medio_texto: 'Cargo automático del banco',
+    descripcion: 'Comisión banca en línea',
+    beneficiario: 'Banorte',
+    rfc: '',
+    folio_fiscal: '',
+    folio_factura: '',
+    clave: 'REF-1',
+    notas: '',
+    estado: 'autorizado',
+    estado_texto: 'Autorizado',
+    con_comprobante: false,
+    comprobante_nombre: '',
+    salida: null,
+    salida_info: null,
+    conciliado: false,
+    creado_por: 1,
+    creado_por_nombre: 'conta',
+    autorizado_por: 1,
+    autorizado_por_nombre: 'conta',
+    autorizado_en: '2026-12-27T10:00:00Z',
+    motivo_anulacion: '',
+    anulado_por: null,
+    anulado_por_nombre: '',
+    anulado_en: null,
+    creado: '2026-12-27T10:00:00Z',
+    actualizado: '2026-12-27T10:00:00Z',
+  }
+  getMock.mockImplementation((url: string) => {
+    if (url.startsWith('/contabilidad/gastos/?')) {
+      return Promise.resolve({ count: 1, next: null, previous: null, results: [gasto] })
+    }
+    if (url === '/contabilidad/gastos/8/') return Promise.resolve(gasto)
+    if (url.startsWith('/contabilidad/rubros/')) return Promise.resolve([])
+    if (url.startsWith('/contabilidad/centros/')) return Promise.resolve([])
+    if (url.startsWith('/contabilidad/salidas-libres/')) return Promise.resolve([])
+    return Promise.resolve({})
+  })
+  postMock.mockResolvedValue({
+    ...gasto,
+    salida: 50,
+    conciliado: true,
+    salida_info: { id: 50, fecha: '2026-12-27', monto: '150.00', descripcion: 'REF-1' },
+  })
+
+  render(
+    <MemoryRouter>
+      <GastosContables />
+    </MemoryRouter>,
+  )
+
+  fireEvent.click(await screen.findByRole('button', { name: 'GD-0008' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Conciliar manual' }))
+  fireEvent.change(screen.getByLabelText('Referencia o nota del banco (opcional)'), {
+    target: { value: 'Cargo visto en banca' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar conciliación manual' }))
+  await waitFor(() =>
+    expect(postMock).toHaveBeenCalledWith('/contabilidad/gastos/8/conciliar-manual/', {
+      fecha: '2026-12-27',
+      descripcion: 'Cargo visto en banca',
+    }),
+  )
+})

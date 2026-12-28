@@ -23,7 +23,7 @@ import CamposPeriodo from '../components/administracion/CamposPeriodo'
 import { Campo } from '../components/administracion/Formulario'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { usa } from '../modulos'
-import { soloDia } from '../utils/fecha'
+import { comoCampo, soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 
 const PORQUE: Record<DepositoLibre['porque'], string> = {
@@ -48,14 +48,18 @@ export default function Conciliacion() {
   const [subidas, setSubidas] = useState(0)
   const avisar = useAvisar()
   const Lado = salio ? Salidas : Entradas
+  const ampliarPeriodo = (fecha: string) =>
+    setPeriodo((p) => ({
+      desde: !p.desde || fecha < p.desde ? fecha : p.desde,
+      hasta: !p.hasta || fecha > p.hasta ? fecha : p.hasta,
+    }))
 
   return (
     <>
       <h1>Conciliación</h1>
       <p className="ayuda">
-        Un pago se concilia cuando aparece en la cuenta del banco. Baja del banco los movimientos en
-        Excel y súbelos aquí: el sistema propone de qué es cada uno y tú confirmas. El saldo no se
-        guarda.
+        Un pago se concilia cuando aparece en la cuenta del banco. Puedes subir los movimientos en
+        Excel o CSV, o conciliar manualmente movimiento por movimiento. El saldo no se guarda.
       </p>
       <SubirMovimientos
         onSubidos={(r) => {
@@ -82,13 +86,21 @@ export default function Conciliacion() {
         </div>
       )}
       <CamposPeriodo periodo={periodo} onCambio={setPeriodo} />
-      {!alReves(periodo) && <Lado key={subidas} periodo={periodo} />}
+      {!alReves(periodo) && (
+        <Lado key={subidas} periodo={periodo} onFechaRegistrada={ampliarPeriodo} />
+      )}
     </>
   )
 }
 
 /** Los ingresos de la cuenta: el sistema propone de quién es cada uno y la persona concilia. */
-function Entradas({ periodo }: { periodo: Periodo }) {
+function Entradas({
+  periodo,
+  onFechaRegistrada,
+}: {
+  periodo: Periodo
+  onFechaRegistrada?: (fecha: string) => void
+}) {
   const consulta = consultaReporte(periodo.desde, periodo.hasta, '')
   const { datos, error, enCurso, recargar } = useDatos<Estado>(
     `/pagos/conciliacion/${consulta}`,
@@ -102,9 +114,15 @@ function Entradas({ periodo }: { periodo: Periodo }) {
           <h2>Lo que entró a la cuenta</h2>
           <p>
             {datos.ultimo
-              ? `El último depósito subido es del ${soloDia(datos.ultimo)}.`
-              : 'Todavía no se sube ningún movimiento del banco.'}
+              ? `El último depósito registrado es del ${soloDia(datos.ultimo)}.`
+              : 'Todavía no se registra ningún movimiento del banco.'}
           </p>
+          <RegistrarDepositoManual
+            onRegistrado={(fecha) => {
+              onFechaRegistrada?.(fecha)
+              recargar()
+            }}
+          />
           {datos.ultimo && (
             <>
               <div className="cifras">
@@ -159,7 +177,7 @@ function Entradas({ periodo }: { periodo: Periodo }) {
                   <h2>Por devolver</h2>
                   <p className="ayuda">
                     De cualquier fecha. El dinero se regresa desde el banco, no desde aquí: cuando
-                    subas los movimientos, liga cada uno con su salida.
+                    registres los movimientos, liga cada uno con su salida.
                   </p>
                   <Tabla>
                     {datos.por_devolver.map((d) => (
@@ -172,8 +190,8 @@ function Entradas({ periodo }: { periodo: Periodo }) {
           )}
           <h2>Solo validados</h2>
           <p className="ayuda">
-            Alguien revisó que se pagaron, pero su depósito no está en los movimientos que se han
-            subido: no están conciliados.
+            Alguien revisó que se pagaron, pero todavía no se ligan con un depósito del banco.
+            Puedes subir el archivo o conciliarlos manualmente.
           </p>
           {datos.sin_conciliar.length === 0 ? (
             <p className="vacio">No hay ninguno en estas fechas.</p>
@@ -190,20 +208,19 @@ function Entradas({ periodo }: { periodo: Periodo }) {
                     <th>Fecha</th>
                     <th>Monto</th>
                     <th>Folio o clave</th>
+                    <th>Acción</th>
                   </tr>
                 </thead>
                 <tbody>
                   {datos.sin_conciliar.map((p) => (
-                    <tr key={p.id}>
-                      <td data-label="Alumno">
-                        <Link to={`/pagos/${p.id}`}>{p.alumno}</Link>
-                        <span className="sub">{p.matricula}</span>
-                      </td>
-                      <td data-label="Concepto">{p.concepto}</td>
-                      <td data-label="Fecha">{p.validado && soloDia(p.validado)}</td>
-                      <td data-label="Monto">{pesos(p.monto)}</td>
-                      <td data-label="Folio o clave">{p.clave}</td>
-                    </tr>
+                    <FilaSoloValidado
+                      key={p.id}
+                      ficha={p}
+                      onConciliado={(fecha) => {
+                        onFechaRegistrada?.(fecha)
+                        recargar()
+                      }}
+                    />
                   ))}
                 </tbody>
               </table>
@@ -212,6 +229,193 @@ function Entradas({ periodo }: { periodo: Periodo }) {
         </div>
       )}
     </>
+  )
+}
+
+function RegistrarDepositoManual({ onRegistrado }: { onRegistrado: (fecha: string) => void }) {
+  const [abierto, setAbierto] = useState(false)
+  const [fecha, setFecha] = useState(() => comoCampo())
+  const [monto, setMonto] = useState('')
+  const [descripcion, setDescripcion] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState('')
+  const avisar = useAvisar()
+
+  async function guardar(e: FormEvent) {
+    e.preventDefault()
+    setGuardando(true)
+    setError('')
+    try {
+      await api.post('/pagos/depositos/', { fecha, monto, descripcion: descripcion.trim() })
+      avisar('Depósito manual registrado.')
+      setMonto('')
+      setDescripcion('')
+      setAbierto(false)
+      onRegistrado(fecha)
+    } catch (err) {
+      setError(primerMensaje(err))
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  if (!abierto) {
+    return (
+      <p className="acciones">
+        <button className="btn secundario pequeno" type="button" onClick={() => setAbierto(true)}>
+          Registrar depósito manual
+        </button>
+      </p>
+    )
+  }
+
+  return (
+    <form className="edicion edicion-campos" onSubmit={(e) => void guardar(e)}>
+      <Campo etiqueta="Fecha en el banco">
+        <input
+          type="date"
+          required
+          max={comoCampo()}
+          value={fecha}
+          onChange={(e) => setFecha(e.target.value)}
+        />
+      </Campo>
+      <Campo etiqueta="Monto">
+        <input
+          type="number"
+          step="0.01"
+          min="0.01"
+          required
+          value={monto}
+          onChange={(e) => setMonto(e.target.value)}
+        />
+      </Campo>
+      <Campo etiqueta="Descripción o referencia del banco">
+        <input
+          type="text"
+          required
+          maxLength={500}
+          value={descripcion}
+          onChange={(e) => setDescripcion(e.target.value)}
+          placeholder="Ej. SPEI rastreo o depósito en ventanilla"
+        />
+      </Campo>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="acciones">
+        <button className="btn" disabled={guardando}>
+          Guardar depósito
+        </button>
+        <button
+          type="button"
+          className="btn secundario"
+          onClick={() => {
+            setAbierto(false)
+            setError('')
+          }}
+        >
+          Cancelar
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function FilaSoloValidado({
+  ficha: p,
+  onConciliado,
+}: {
+  ficha: FichaCorta
+  onConciliado: (fecha: string) => void
+}) {
+  const [abierto, setAbierto] = useState(false)
+  const [fecha, setFecha] = useState(p.validado ?? comoCampo())
+  const [descripcion, setDescripcion] = useState(p.clave)
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState('')
+  const avisar = useAvisar()
+
+  async function confirmar(e: FormEvent) {
+    e.preventDefault()
+    setGuardando(true)
+    setError('')
+    try {
+      await api.post('/pagos/depositos/conciliar-manual/', {
+        ficha: p.id,
+        fecha,
+        descripcion: descripcion.trim(),
+      })
+      avisar('Pago conciliado manualmente.')
+      setAbierto(false)
+      onConciliado(fecha)
+    } catch (err) {
+      setError(primerMensaje(err))
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <tr>
+      <td data-label="Alumno">
+        <Link to={`/pagos/${p.id}`}>{p.alumno}</Link>
+        <span className="sub">{p.matricula}</span>
+      </td>
+      <td data-label="Concepto">{p.concepto}</td>
+      <td data-label="Fecha">{p.validado && soloDia(p.validado)}</td>
+      <td data-label="Monto">{pesos(p.monto)}</td>
+      <td data-label="Folio o clave">{p.clave}</td>
+      <td data-label="Acción">
+        {abierto ? (
+          <form className="edicion edicion-campos" onSubmit={(e) => void confirmar(e)}>
+            <Campo etiqueta="Fecha en el banco">
+              <input
+                type="date"
+                required
+                max={comoCampo()}
+                value={fecha}
+                onChange={(e) => setFecha(e.target.value)}
+              />
+            </Campo>
+            <Campo etiqueta="Referencia del banco (opcional)">
+              <input
+                type="text"
+                maxLength={500}
+                value={descripcion}
+                onChange={(e) => setDescripcion(e.target.value)}
+              />
+            </Campo>
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="acciones">
+              <button className="btn pequeno" disabled={guardando}>
+                Confirmar
+              </button>
+              <button
+                type="button"
+                className="btn secundario pequeno"
+                onClick={() => {
+                  setAbierto(false)
+                  setError('')
+                }}
+              >
+                Cancelar
+              </button>
+            </div>
+          </form>
+        ) : (
+          <button className="btn secundario pequeno" type="button" onClick={() => setAbierto(true)}>
+            Conciliar manual
+          </button>
+        )}
+      </td>
+    </tr>
   )
 }
 
@@ -346,6 +550,19 @@ function Deposito({ deposito: d, fichas, onCambio }: DepositoProps) {
     }
   }
 
+  async function eliminar() {
+    setGuardando(true)
+    setErrores(SIN_ERRORES)
+    try {
+      await api.delete(`/pagos/depositos/${d.id}/`)
+      avisar('Depósito manual eliminado.')
+      onCambio()
+    } catch (e) {
+      setErrores(erroresDeFormulario(e))
+      setGuardando(false)
+    }
+  }
+
   return (
     <tr>
       <Renglon titulo="Depósito" de={d} />
@@ -459,6 +676,16 @@ function Deposito({ deposito: d, fichas, onCambio }: DepositoProps) {
             <button className="btn secundario pequeno" onClick={() => setBuscando(true)}>
               {propuesta ? 'Es de otro' : 'Buscar de quién es'}
             </button>
+            {d.manual === true && (
+              <button
+                className="btn secundario pequeno"
+                type="button"
+                disabled={guardando}
+                onClick={() => void eliminar()}
+              >
+                Eliminar
+              </button>
+            )}
           </p>
         )}
         {(errores.general || errores.campos.clave) && (

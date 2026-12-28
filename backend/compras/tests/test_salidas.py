@@ -197,3 +197,68 @@ class SalidasTest(BaseDeCompras):
         self.banco((0, "SPEI RASTREO-1", "730.80"))
         call_command("vaciar_documentos", "--confirmar", stdout=StringIO())
         self.assertFalse(Salida.objects.exists() or Egreso.objects.exists())
+
+    def test_salidas_manuales_y_conciliacion_directa(self):
+        # Permisos: sin concilia_pagos -> 403
+        self.assertEqual(
+            self.mandar(
+                SALIDAS,
+                {"fecha": str(HOY), "monto": "100.00", "descripcion": "No"},
+                self.jefa,
+            ).status_code,
+            403,
+        )
+
+        # Registrar salida manual, ver manual=True, eliminar si no conciliada
+        r = self.mandar(
+            SALIDAS,
+            {"fecha": str(HOY), "monto": "120.00", "descripcion": "Cheque 101"},
+            self.conta,
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertTrue(r.data["manual"])
+        sid = r.data["id"]
+        self.assertTrue(self.estado()["por_conciliar"][0]["manual"])
+        self.assertEqual(
+            self.cliente(self.conta).delete(f"{SALIDAS}{sid}/").status_code, 204
+        )
+        self.assertFalse(Salida.objects.filter(pk=sid).exists())
+
+        # No permite borrar salida proveniente de archivo del banco
+        self.banco((0, "BANCO", "50.00"))
+        real = Salida.objects.get()
+        self.assertEqual(
+            self.cliente(self.conta).delete(f"{SALIDAS}{real.pk}/").status_code, 400
+        )
+
+        # Conciliación manual directa de pago a proveedor
+        orden = self.pagada(clave="MAN-77", dias=2)
+        pago = orden["facturas"][0]["pagos"][0]["id"]
+        # Rechaza fecha anterior al pago
+        ayer_antes = (HOY - timedelta(3)).isoformat()
+        bad = self.mandar(
+            f"{SALIDAS}conciliar-manual/",
+            {"pago": pago, "fecha": ayer_antes},
+            self.conta,
+        )
+        self.assertEqual(bad.status_code, 400)
+
+        ok = self.mandar(
+            f"{SALIDAS}conciliar-manual/",
+            {"pago": pago, "fecha": str(HOY), "descripcion": "Visto en banco"},
+            self.conta,
+        )
+        self.assertEqual(ok.status_code, 201, ok.data)
+        self.assertTrue(ok.data["manual"])
+        msid = ok.data["id"]
+        self.assertEqual(
+            self.cliente(self.conta).delete(f"{SALIDAS}{msid}/").status_code, 400
+        )
+        self.assertEqual(self.estado()["sin_banco"], [])
+
+        # Deshacer borra la salida manual-directo y regresa el pago a sin_banco
+        des = self.mandar(f"{SALIDAS}{msid}/deshacer/", {}, self.conta)
+        self.assertEqual(des.status_code, 200)
+        self.assertTrue(des.data.get("eliminado"))
+        self.assertFalse(Salida.objects.filter(pk=msid).exists())
+        self.assertEqual(len(self.estado()["sin_banco"]), 1)

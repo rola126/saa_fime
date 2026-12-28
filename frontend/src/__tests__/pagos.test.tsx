@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { api } from '../api/client'
 import type { FichaDePago, Perfil } from '../api/types'
 import Avisos from '../components/administracion/Avisos'
 import { areasDe } from '../modulos'
@@ -902,7 +903,7 @@ describe('Conciliación', () => {
       const dias = { desde: '2026-12-20', hasta: '2026-12-24' }
       return [{ nuevos: 3, salidas: 2, repetidos: 1, ...dias, sin_fecha: [9] }]
     })
-    await screen.findByText('Todavía no se sube ningún movimiento del banco.')
+    await screen.findByText('Todavía no se registra ningún movimiento del banco.')
     fireEvent.change(screen.getByLabelText('Movimientos del banco'), {
       target: { files: [new File(['x'], 'dic.csv')] },
     })
@@ -1134,6 +1135,116 @@ describe('Conciliación', () => {
     abrir('/conciliacion', FICHA, () => [ESTADO])
     await screen.findByText('$155.00')
     expect(screen.queryByRole('button', { name: 'Lo que salió' })).not.toBeInTheDocument()
+  })
+
+  it('permite conciliar manual desde Solo validados, registrar y eliminar depósito manual', async () => {
+    perfil = CAJA
+    const delSpy = vi.spyOn(api, 'delete').mockResolvedValue(undefined)
+    const sinArchivo = {
+      ...ESTADO,
+      ultimo: null,
+      por_conciliar: [],
+    }
+    const conManual = {
+      ...ESTADO,
+      ultimo: '2026-12-28',
+      por_conciliar: [
+        { ...SIN_DUENO, id: 44, monto: '125.00', descripcion: 'SPEI manual 1', manual: true },
+      ],
+    }
+    let paso = 0
+    const enviadas = abrir('/conciliacion', FICHA, (metodo) =>
+      metodo === 'GET' ? [paso === 0 ? sinArchivo : conManual] : [{ id: 44 }],
+    )
+
+    // Sin archivo previo: conciliar manual directo desde «Solo validados»
+    fireEvent.click(await screen.findByRole('button', { name: 'Conciliar manual' }))
+    escribir('Fecha en el banco', '2026-12-23')
+    escribir('Referencia del banco (opcional)', 'Visto en banca')
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    await screen.findByText('Pago conciliado manualmente.')
+
+    // Registrar depósito manual
+    paso = 1
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar depósito manual' }))
+    escribir('Fecha en el banco', '2026-12-23')
+    escribir('Monto', '125.00')
+    escribir('Descripción o referencia del banco', 'SPEI manual 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar depósito' }))
+    await screen.findByText('Depósito manual registrado.')
+    await screen.findByText('SPEI manual 1')
+
+    // Eliminar depósito manual libre
+    const filaManual = fila('$125.00')
+    expect(filaManual.getByText('Manual')).toBeInTheDocument()
+    fireEvent.click(filaManual.getByRole('button', { name: 'Eliminar' }))
+    await waitFor(() => expect(delSpy).toHaveBeenCalledWith('/pagos/depositos/44/'))
+    expect(enviadas).toEqual([
+      {
+        ruta: '/pagos/depositos/conciliar-manual/',
+        cuerpo: { ficha: 3, fecha: '2026-12-23', descripcion: 'Visto en banca' },
+      },
+      {
+        ruta: '/pagos/depositos/',
+        cuerpo: { fecha: '2026-12-23', monto: '125.00', descripcion: 'SPEI manual 1' },
+      },
+    ])
+  })
+
+  it('en Lo que salió permite registrar salida manual y conciliar manual desde Pagos que no han salido', async () => {
+    perfil = {
+      modulos: ['pagos', 'compras'],
+      permisos: { ...CONTA.permisos, maneja_compras: true },
+    }
+    const PAGO = {
+      id: 9,
+      orden: 8,
+      proveedor: 'Papelería',
+      facturas: 'F-99',
+      fecha: '2026-12-20',
+      monto: '90.00',
+      clave: 'R-99',
+    }
+    const salidas = {
+      ultimo: null,
+      banco: { pagos: 0, total: '0.00' },
+      conciliado: { pagos: 0, total: '0.00' },
+      falta: { pagos: 0, total: '0.00' },
+      por_conciliar: [],
+      pagos: [PAGO],
+      sin_banco: [PAGO],
+    }
+    const enviadas = abrir('/conciliacion', FICHA, (metodo, ruta) =>
+      ruta.startsWith('/compras/') && metodo === 'GET'
+        ? [salidas]
+        : ruta.startsWith('/compras/')
+          ? [{ id: 55 }]
+          : [ESTADO],
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Lo que salió' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Registrar salida manual' }))
+    escribir('Fecha en el banco', '2026-12-22')
+    escribir('Monto', '90.00')
+    escribir('Descripción o referencia del banco', 'Cheque 99')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar salida' }))
+    await screen.findByText('Salida manual registrada.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Conciliar manual' }))
+    escribir('Fecha en el banco', '2026-12-22')
+    escribir('Referencia del banco (opcional)', 'SPEI R-99')
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    await screen.findByText('Pago conciliado manualmente.')
+
+    expect(enviadas).toEqual([
+      {
+        ruta: '/compras/salidas/',
+        cuerpo: { fecha: '2026-12-22', monto: '90.00', descripcion: 'Cheque 99' },
+      },
+      {
+        ruta: '/compras/salidas/conciliar-manual/',
+        cuerpo: { pago: 9, fecha: '2026-12-22', descripcion: 'SPEI R-99' },
+      },
+    ])
   })
 
   it('la ficha distingue lo validado de lo conciliado, con el renglón del banco', async () => {

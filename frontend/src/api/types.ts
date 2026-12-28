@@ -1311,6 +1311,8 @@ export interface RenglonDelBanco {
   fecha: string
   monto: string
   descripcion: string
+  /** True si se registró o concilió manualmente sin archivo del banco. */
+  manual?: boolean
 }
 
 /** Un ingreso del banco que falta conciliar. */
@@ -1384,10 +1386,12 @@ export interface SalidaLibre extends RenglonDelBanco {
 }
 
 export interface SalidaConciliada extends RenglonDelBanco {
-  /** Vacío si con ella se devolvió un depósito. */
+  /** Vacío si con ella se devolvió un depósito o pagó un gasto directo. */
   pago: PagoEnBanco | null
   /** A quién y por qué se le devolvió. */
   devuelve: string
+  /** Gasto directo ligado a la salida, si aplica. */
+  gasto?: string
   conciliado_por: string | null
 }
 

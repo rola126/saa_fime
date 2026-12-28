@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { primerMensaje } from '../api/errores'
@@ -8,7 +9,7 @@ import type { PagoEnBanco, SalidaConciliada, SalidaLibre, SalidasDelBanco } from
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import { manejaCompras } from '../modulos'
-import { soloDia } from '../utils/fecha'
+import { comoCampo, soloDia } from '../utils/fecha'
 import { pesos } from '../utils/pesos'
 import { Cifra, Conciliados, Renglon } from './DelBanco'
 import { Campo } from './administracion/Formulario'
@@ -25,7 +26,13 @@ const enTexto = (p: PagoEnBanco) =>
   `${p.proveedor}, factura ${p.facturas}: ${pesos(p.monto)}, pagado el ${soloDia(p.fecha)}`
 
 /** Lo que salió de la cuenta: cada salida es un pago, y cada pago lleva su factura, aunque llegue después. */
-export default function Salidas({ periodo }: { periodo: Periodo }) {
+export default function Salidas({
+  periodo,
+  onFechaRegistrada,
+}: {
+  periodo: Periodo
+  onFechaRegistrada?: (fecha: string) => void
+}) {
   const consulta = consultaReporte(periodo.desde, periodo.hasta, '')
   const { datos, error, enCurso, recargar } = useDatos<SalidasDelBanco>(
     `/compras/salidas/estado/${consulta}`,
@@ -40,9 +47,15 @@ export default function Salidas({ periodo }: { periodo: Periodo }) {
       <h2>Lo que salió de la cuenta</h2>
       <p>
         {datos.ultimo
-          ? `Lo último que se subió es del ${soloDia(datos.ultimo)}.`
-          : 'Todavía no se sube nada que haya salido de la cuenta.'}
+          ? `Lo último registrado es del ${soloDia(datos.ultimo)}.`
+          : 'Todavía no se registra nada que haya salido de la cuenta.'}
       </p>
+      <RegistrarSalidaManual
+        onRegistrada={(fecha) => {
+          onFechaRegistrada?.(fecha)
+          recargar()
+        }}
+      />
       {datos.ultimo && (
         <>
           <div className="cifras">
@@ -86,13 +99,17 @@ export default function Salidas({ periodo }: { periodo: Periodo }) {
               nombre={(s) =>
                 s.pago
                   ? `${s.pago.proveedor}, factura ${s.pago.facturas}`
-                  : `Devuelto: ${s.devuelve}`
+                  : s.gasto
+                    ? s.gasto
+                    : `Devuelto: ${s.devuelve}`
               }
               enlace={(s) => (compra && s.pago ? `/compras/${s.pago.orden}` : null)}
               deshecho={(s) =>
                 s.pago
                   ? 'El pago sigue registrado en su orden.'
-                  : 'El depósito vuelve a estar por devolver.'
+                  : s.gasto
+                    ? 'El gasto directo sigue autorizado.'
+                    : 'El depósito vuelve a estar por devolver.'
               }
               onCambio={recargar}
             />
@@ -101,7 +118,8 @@ export default function Salidas({ periodo }: { periodo: Periodo }) {
       )}
       <h2>Pagos que no han salido</h2>
       <p className="ayuda">
-        Se registraron en su orden, pero no están en los movimientos que se han subido.
+        Se registraron en su orden, pero todavía no se ligan con un movimiento del banco. Puedes
+        subir el archivo o conciliarlos manualmente.
       </p>
       {datos.sin_banco.length === 0 ? (
         <p className="vacio">No hay ninguno en estas fechas.</p>
@@ -114,24 +132,214 @@ export default function Salidas({ periodo }: { periodo: Periodo }) {
               <th>Fecha</th>
               <th>Monto</th>
               <th>Rastreo o número</th>
+              <th>Acción</th>
             </tr>
           </thead>
           <tbody>
             {datos.sin_banco.map((p) => (
-              <tr key={p.id}>
-                <td data-label="Proveedor">
-                  {compra ? <Link to={`/compras/${p.orden}`}>{p.proveedor}</Link> : p.proveedor}
-                </td>
-                <td data-label="Factura">{p.facturas}</td>
-                <td data-label="Fecha">{soloDia(p.fecha)}</td>
-                <td data-label="Monto">{pesos(p.monto)}</td>
-                <td data-label="Rastreo o número">{p.clave}</td>
-              </tr>
+              <FilaPagoSinBanco
+                key={p.id}
+                pago={p}
+                compra={compra}
+                onConciliado={(fecha) => {
+                  onFechaRegistrada?.(fecha)
+                  recargar()
+                }}
+              />
             ))}
           </tbody>
         </table>
       )}
     </div>
+  )
+}
+
+function RegistrarSalidaManual({ onRegistrada }: { onRegistrada: (fecha: string) => void }) {
+  const [abierto, setAbierto] = useState(false)
+  const [fecha, setFecha] = useState(() => comoCampo())
+  const [monto, setMonto] = useState('')
+  const [descripcion, setDescripcion] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState('')
+  const avisar = useAvisar()
+
+  async function guardar(e: FormEvent) {
+    e.preventDefault()
+    setGuardando(true)
+    setError('')
+    try {
+      await api.post('/compras/salidas/', { fecha, monto, descripcion: descripcion.trim() })
+      avisar('Salida manual registrada.')
+      setMonto('')
+      setDescripcion('')
+      setAbierto(false)
+      onRegistrada(fecha)
+    } catch (err) {
+      setError(primerMensaje(err))
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  if (!abierto) {
+    return (
+      <p className="acciones">
+        <button className="btn secundario pequeno" type="button" onClick={() => setAbierto(true)}>
+          Registrar salida manual
+        </button>
+      </p>
+    )
+  }
+
+  return (
+    <form className="edicion edicion-campos" onSubmit={(e) => void guardar(e)}>
+      <Campo etiqueta="Fecha en el banco">
+        <input
+          type="date"
+          required
+          max={comoCampo()}
+          value={fecha}
+          onChange={(e) => setFecha(e.target.value)}
+        />
+      </Campo>
+      <Campo etiqueta="Monto">
+        <input
+          type="number"
+          step="0.01"
+          min="0.01"
+          required
+          value={monto}
+          onChange={(e) => setMonto(e.target.value)}
+        />
+      </Campo>
+      <Campo etiqueta="Descripción o referencia del banco">
+        <input
+          type="text"
+          required
+          maxLength={500}
+          value={descripcion}
+          onChange={(e) => setDescripcion(e.target.value)}
+          placeholder="Ej. SPEI rastreo o cheque"
+        />
+      </Campo>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="acciones">
+        <button className="btn" disabled={guardando}>
+          Guardar salida
+        </button>
+        <button
+          type="button"
+          className="btn secundario"
+          onClick={() => {
+            setAbierto(false)
+            setError('')
+          }}
+        >
+          Cancelar
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function FilaPagoSinBanco({
+  pago: p,
+  compra,
+  onConciliado,
+}: {
+  pago: PagoEnBanco
+  compra: boolean
+  onConciliado: (fecha: string) => void
+}) {
+  const [abierto, setAbierto] = useState(false)
+  const [fecha, setFecha] = useState(p.fecha)
+  const [descripcion, setDescripcion] = useState(p.clave)
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState('')
+  const avisar = useAvisar()
+
+  async function confirmar(e: FormEvent) {
+    e.preventDefault()
+    setGuardando(true)
+    setError('')
+    try {
+      await api.post('/compras/salidas/conciliar-manual/', {
+        pago: p.id,
+        fecha,
+        descripcion: descripcion.trim(),
+      })
+      avisar('Pago conciliado manualmente.')
+      setAbierto(false)
+      onConciliado(fecha)
+    } catch (err) {
+      setError(primerMensaje(err))
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <tr>
+      <td data-label="Proveedor">
+        {compra ? <Link to={`/compras/${p.orden}`}>{p.proveedor}</Link> : p.proveedor}
+      </td>
+      <td data-label="Factura">{p.facturas}</td>
+      <td data-label="Fecha">{soloDia(p.fecha)}</td>
+      <td data-label="Monto">{pesos(p.monto)}</td>
+      <td data-label="Rastreo o número">{p.clave}</td>
+      <td data-label="Acción">
+        {abierto ? (
+          <form className="edicion edicion-campos" onSubmit={(e) => void confirmar(e)}>
+            <Campo etiqueta="Fecha en el banco">
+              <input
+                type="date"
+                required
+                min={p.fecha}
+                max={comoCampo()}
+                value={fecha}
+                onChange={(e) => setFecha(e.target.value)}
+              />
+            </Campo>
+            <Campo etiqueta="Referencia del banco (opcional)">
+              <input
+                type="text"
+                maxLength={500}
+                value={descripcion}
+                onChange={(e) => setDescripcion(e.target.value)}
+              />
+            </Campo>
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="acciones">
+              <button className="btn pequeno" disabled={guardando}>
+                Confirmar
+              </button>
+              <button
+                type="button"
+                className="btn secundario pequeno"
+                onClick={() => {
+                  setAbierto(false)
+                  setError('')
+                }}
+              >
+                Cancelar
+              </button>
+            </div>
+          </form>
+        ) : (
+          <button className="btn secundario pequeno" type="button" onClick={() => setAbierto(true)}>
+            Conciliar manual
+          </button>
+        )}
+      </td>
+    </tr>
   )
 }
 
@@ -157,6 +365,19 @@ function Salida({ salida: s, pagos, compra, onCambio }: SalidaProps) {
     try {
       await api.post(`/compras/salidas/${s.id}/conciliar/`, { pago })
       avisar('Quedó conciliado.')
+      onCambio()
+    } catch (e) {
+      setError(primerMensaje(e))
+      setGuardando(false)
+    }
+  }
+
+  async function eliminar() {
+    setGuardando(true)
+    setError('')
+    try {
+      await api.delete(`/compras/salidas/${s.id}/`)
+      avisar('Salida manual eliminada.')
       onCambio()
     } catch (e) {
       setError(primerMensaje(e))
@@ -225,7 +446,7 @@ function Salida({ salida: s, pagos, compra, onCambio }: SalidaProps) {
             </div>
           </form>
         ) : (
-          pagos.length > 0 && (
+          (pagos.length > 0 || s.manual === true) && (
             <p className="acciones">
               {propuesta && (
                 <button
@@ -236,9 +457,19 @@ function Salida({ salida: s, pagos, compra, onCambio }: SalidaProps) {
                   Sí, es ese
                 </button>
               )}
-              {(!propuesta || pagos.length > 1) && (
+              {pagos.length > 0 && (!propuesta || pagos.length > 1) && (
                 <button className="btn secundario pequeno" onClick={() => setEligiendo(true)}>
                   {propuesta ? 'Es otro' : 'Elegir cuál es'}
+                </button>
+              )}
+              {s.manual === true && (
+                <button
+                  className="btn secundario pequeno"
+                  type="button"
+                  disabled={guardando}
+                  onClick={() => void eliminar()}
+                >
+                  Eliminar
                 </button>
               )}
             </p>

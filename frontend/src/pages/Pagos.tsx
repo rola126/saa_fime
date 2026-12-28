@@ -99,7 +99,9 @@ function pasoDelBanco(f: FichaDePago): Paso {
         </p>
         <p className="ayuda">
           {d.conciliado_por ? `Concilió ${d.conciliado_por}. ` : 'Se concilió por su folio. '}
-          Archivo {d.archivo}, lo subió {d.subido_por}, {conHora(d.subido)}
+          {d.archivo === 'manual' || d.archivo === 'manual-directo'
+            ? `Registro manual de ${d.subido_por}, ${conHora(d.subido)}`
+            : `Archivo ${d.archivo}, lo subió ${d.subido_por}, ${conHora(d.subido)}`}
         </p>
       </>
     ),

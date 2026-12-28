@@ -444,3 +444,101 @@ class ContabilidadAPITest(TestCase):
         self.assertEqual(CierreMensual.objects.count(), 0)
         self.assertEqual(Rubro.objects.count(), antes_rubros)
         self.assertEqual(CentroCosto.objects.count(), antes_centros)
+
+    def test_conciliacion_manual_gasto_directo(self):
+        self._encender("contabilidad", "pagos", "compras")
+        hoy = timezone.localdate()
+        cli_c = self._cli(self.conta)
+        cli_a = self._cli(self.autoriza)
+
+        com = cli_c.post(
+            "/api/contabilidad/gastos/",
+            {
+                "tipo": "comision",
+                "rubro": self.rubro_com.pk,
+                "centro": self.centro_dir.pk,
+                "fecha": str(hoy),
+                "monto": "199.50",
+                "medio": "cargo_banco",
+                "descripcion": "Comisión SPEI manual",
+                "beneficiario": "Banorte",
+            },
+            format="json",
+        )
+        self.assertEqual(com.status_code, 201)
+        cid = com.data["id"]
+
+        # Fecha anterior al gasto -> 400
+        bad = cli_c.post(
+            f"/api/contabilidad/gastos/{cid}/conciliar-manual/",
+            {"fecha": str(hoy.replace(day=1)) if hoy.day > 1 else "2020-01-01"},
+            format="json",
+        )
+        self.assertEqual(bad.status_code, 400)
+
+        # Conciliar manual OK
+        ok = cli_c.post(
+            f"/api/contabilidad/gastos/{cid}/conciliar-manual/",
+            {"fecha": str(hoy), "descripcion": "Cargo visto en estado"},
+            format="json",
+        )
+        self.assertEqual(ok.status_code, 200, ok.data)
+        self.assertTrue(ok.data["conciliado"])
+        sid = ok.data["salida"]
+        self.assertEqual(Salida.objects.get(pk=sid).archivo, "manual-directo")
+
+        # Desconciliar borra la salida manual-directo
+        des = cli_c.post(
+            f"/api/contabilidad/gastos/{cid}/desconciliar-salida/",
+            {},
+            format="json",
+        )
+        self.assertEqual(des.status_code, 200)
+        self.assertFalse(des.data["conciliado"])
+        self.assertFalse(Salida.objects.filter(pk=sid).exists())
+
+        # Volver a conciliar manual y anular -> también borra la salida manual-directo
+        ok2 = cli_c.post(
+            f"/api/contabilidad/gastos/{cid}/conciliar-manual/",
+            {"fecha": str(hoy)},
+            format="json",
+        )
+        self.assertEqual(ok2.status_code, 200)
+        sid2 = ok2.data["salida"]
+        anu = cli_a.post(
+            f"/api/contabilidad/gastos/{cid}/anular/",
+            {"motivo": "Error de captura"},
+            format="json",
+        )
+        self.assertEqual(anu.status_code, 200)
+        self.assertFalse(Salida.objects.filter(pk=sid2).exists())
+
+        # Mes cerrado bloquea conciliación manual
+        from contabilidad.models import CierreMensual
+
+        com2 = cli_c.post(
+            "/api/contabilidad/gastos/",
+            {
+                "tipo": "comision",
+                "rubro": self.rubro_com.pk,
+                "centro": self.centro_dir.pk,
+                "fecha": str(hoy),
+                "monto": "50.00",
+                "medio": "cargo_banco",
+                "descripcion": "Comisión cerrada",
+                "beneficiario": "Banorte",
+            },
+            format="json",
+        )
+        CierreMensual.objects.create(
+            anio=hoy.year,
+            mes=hoy.month,
+            estado=CierreMensual.Estado.CERRADO,
+            cerrado_por=self.conta,
+        )
+        cerrado = cli_c.post(
+            f"/api/contabilidad/gastos/{com2.data['id']}/conciliar-manual/",
+            {"fecha": str(hoy)},
+            format="json",
+        )
+        self.assertEqual(cerrado.status_code, 400)

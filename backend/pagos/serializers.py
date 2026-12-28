@@ -16,6 +16,7 @@ from constancias.periodos import SEMESTRE
 
 from . import services
 from .adeudos import MOTIVOS_PARA_QUITAR
+from .conciliacion import ARCHIVOS_MANUALES
 from .ficha import clabe_valida, cuenta_de_banco
 from .models import (
     Adeudo,
@@ -172,13 +173,18 @@ class ConciliadoSerializer(serializers.ModelSerializer):
     ficha = serializers.IntegerField(source="pago.ficha_id", default=None)
     alumno = serializers.CharField(source="pago.ficha.pagador.nombre", default="")
     conciliado_por = serializers.StringRelatedField()
+    manual = serializers.SerializerMethodField()
 
     class Meta:
         model = Deposito
         fields = [
             "id", "fecha", "monto", "descripcion", "ficha", "alumno", "concepto",
-            "apartado", "nota", "conciliado", "conciliado_por",
+            "apartado", "nota", "conciliado", "conciliado_por", "manual",
         ]  # fmt: skip
+
+    def get_manual(self, deposito: Deposito) -> bool:
+        """Indica si el depósito fue capturado o conciliado manualmente."""
+        return deposito.archivo in ARCHIVOS_MANUALES
 
 
 class RenglonSerializer(serializers.ModelSerializer):
@@ -701,6 +707,35 @@ class ConciliarSerializer(serializers.Serializer):
         if ("ficha" in attrs) == ("concepto" in attrs):
             raise serializers.ValidationError("Di de qué ficha es o qué fue.")
         return attrs
+
+
+class RegistrarDepositoManualSerializer(serializers.Serializer):
+    """Depósito del banco capturado a mano sin subir archivo Excel/CSV."""
+
+    fecha = serializers.DateField(validators=[_no_futura])
+    monto = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0.01")
+    )
+    descripcion = serializers.CharField(max_length=500)
+
+    def validate_descripcion(self, valor: str) -> str:
+        """Exige una referencia o descripción no vacía."""
+        limpio = valor.strip()
+        if not limpio:
+            raise serializers.ValidationError("Escribe la referencia o descripción.")
+        return limpio
+
+
+class ConciliarManualDepositoSerializer(serializers.Serializer):
+    """Concilia directamente un pago ya validado sin archivo previo del banco."""
+
+    ficha = serializers.PrimaryKeyRelatedField(queryset=Ficha.objects.all())
+    fecha = serializers.DateField(
+        required=False, allow_null=True, validators=[_no_futura]
+    )
+    descripcion = serializers.CharField(
+        max_length=500, required=False, allow_blank=True, default=""
+    )
 
 
 class ApartarSerializer(serializers.Serializer):

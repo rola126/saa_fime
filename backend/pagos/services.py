@@ -364,7 +364,8 @@ def anular_pago(ficha: Ficha, usuario, *, pago: int, motivo: str) -> None:
         msg = "Esta ficha cambió mientras la veías. Ciérrala y vuelve a abrirla."
         raise ValidationError({"detail": msg})
     ficha.renglones.update(cubre=None)
-    # Su depósito vuelve a quedar por conciliar.
+    # Lo creado por conciliación manual directa se elimina; lo del banco queda libre.
+    Deposito.objects.filter(pago=pago, archivo="manual-directo").delete()
     Deposito.objects.filter(pago=pago).update(
         pago=None, conciliado=None, conciliado_por=None
     )

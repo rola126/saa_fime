@@ -9,6 +9,7 @@ ya validado cuyo día, monto y folio son los del depósito.
 import re
 from collections import Counter
 from datetime import date, timedelta
+from decimal import Decimal
 from functools import lru_cache
 
 from django.db import transaction
@@ -29,6 +30,21 @@ TARDANZA = timedelta(days=30)
 FOLIO_MINIMO = 5  # uno más corto sale por casualidad en cualquier renglón
 YA_SE_CONCILIO = "Eso ya se concilió. Vuelve a cargar la página."
 POR_DEVOLVER = Deposito.Apartado.POR_DEVOLVER
+MANUAL = "manual"
+MANUAL_DIRECTO = "manual-directo"
+ARCHIVOS_MANUALES = (MANUAL, MANUAL_DIRECTO)
+
+
+def siguiente_orden(modelo, fecha: date, monto: Decimal) -> int:
+    """Siguiente ``orden`` disponible para un movimiento del mismo día y monto."""
+    ultimo = (
+        modelo.objects.select_for_update()
+        .filter(fecha=fecha, monto=monto)
+        .order_by("-orden")
+        .values_list("orden", flat=True)
+        .first()
+    )
+    return 0 if ultimo is None else ultimo + 1
 
 
 def guardar(modelo, movimientos: list[Movimiento], archivo: str, usuario) -> int:
@@ -45,13 +61,18 @@ def guardar(modelo, movimientos: list[Movimiento], archivo: str, usuario) -> int
         grupos.setdefault((m.fecha, m.monto), []).append(m.descripcion)
     dias = [m.fecha for m in movimientos]
     guardados: dict[tuple, list[str]] = {}
+    max_orden: dict[tuple, int] = {}
     for d in modelo.objects.filter(fecha__range=(min(dias), max(dias))):
-        guardados.setdefault((d.fecha, d.monto), []).append(d.descripcion)
+        llave = (d.fecha, d.monto)
+        guardados.setdefault(llave, []).append(d.descripcion)
+        if d.orden > max_orden.get(llave, -1):
+            max_orden[llave] = d.orden
 
     nuevos = []
     for (fecha, monto), textos in grupos.items():
         ya = guardados.get((fecha, monto), [])
         distintos = list((Counter(textos) - Counter(ya)).elements())
+        inicio = max_orden.get((fecha, monto), -1) + 1
         nuevos += [
             modelo(
                 fecha=fecha,
@@ -62,7 +83,7 @@ def guardar(modelo, movimientos: list[Movimiento], archivo: str, usuario) -> int
                 subido_por=usuario,
             )
             for orden, texto in enumerate(
-                distintos[: max(0, len(textos) - len(ya))], start=len(ya)
+                distintos[: max(0, len(textos) - len(ya))], start=inicio
             )
         ]
     # Si dos personas suben el mismo archivo a la vez, el orden repetido no entra.
@@ -192,14 +213,72 @@ def devolver(deposito: Deposito, usuario, *, salida: Salida) -> None:
 
 
 @transaction.atomic
-def deshacer(deposito: Deposito) -> None:
-    """Vuelve a quedar por conciliar. Si era de una ficha, sigue validada."""
+def registrar_manual(
+    usuario, *, fecha: date, monto: Decimal, descripcion: str
+) -> Deposito:
+    """Registra un depósito del banco capturado a mano para conciliarlo después."""
+    return Deposito.objects.create(
+        fecha=fecha,
+        monto=monto,
+        descripcion=descripcion.strip()[:500],
+        orden=siguiente_orden(Deposito, fecha, monto),
+        archivo=MANUAL,
+        subido_por=usuario,
+        conciliado=None,
+    )
+
+
+@transaction.atomic
+def conciliar_manual(
+    ficha: Ficha, usuario, *, fecha: date | None = None, descripcion: str = ""
+) -> Deposito:
+    """Concilia directamente un pago ya validado sin haber subido archivo del banco."""
+    ficha = Ficha.objects.select_for_update().get(pk=ficha.pk)
+    pago = ficha.pago
+    if pago is None:
+        raise ValidationError({"ficha": "Esta ficha todavía no está validada."})
+    if Deposito.objects.filter(pago=pago).exists():
+        raise ValidationError({"detail": YA_SE_CONCILIO})
+    dia = fecha or pago.fecha
+    texto = (descripcion or "").strip() or f"Conciliación manual · {pago.clave}"
+    return Deposito.objects.create(
+        fecha=dia,
+        monto=pago.monto,
+        descripcion=texto[:500],
+        orden=siguiente_orden(Deposito, dia, pago.monto),
+        archivo=MANUAL_DIRECTO,
+        subido_por=usuario,
+        pago=pago,
+        conciliado=timezone.now(),
+        conciliado_por=usuario,
+    )
+
+
+@transaction.atomic
+def eliminar_manual(deposito: Deposito) -> None:
+    """Borra un depósito capturado a mano mientras no esté conciliado."""
+    deposito = Deposito.objects.select_for_update().get(pk=deposito.pk)
+    if deposito.archivo not in ARCHIVOS_MANUALES:
+        msg = "Los movimientos que vinieron del banco no se eliminan."
+        raise ValidationError({"detail": msg})
+    if deposito.conciliado is not None or deposito.pago_id is not None:
+        raise ValidationError({"detail": "Primero deshaz su conciliación."})
+    deposito.delete()
+
+
+@transaction.atomic
+def deshacer(deposito: Deposito) -> bool:
+    """Vuelve a quedar por conciliar. Si era manual directo, se elimina."""
     Salida.objects.filter(devuelve=deposito).update(
         devuelve=None, conciliado=None, conciliado_por=None
     )
+    if deposito.archivo == MANUAL_DIRECTO:
+        Deposito.objects.filter(pk=deposito.pk).delete()
+        return True
     Deposito.objects.filter(pk=deposito.pk).update(
         pago=None, concepto="", conciliado=None, conciliado_por=None
     )
+    return False
 
 
 def _candidata(ficha: Ficha, pago: Pago | None = None) -> dict:
@@ -359,6 +438,7 @@ def estado(desde: date | None = None, hasta: date | None = None) -> dict:
             "alumno": alumnos.get(d.pk),
             "apartado": d.apartado,
             "nota": d.nota,
+            "manual": d.archivo in ARCHIVOS_MANUALES,
         }
 
     return {

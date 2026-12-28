@@ -22,12 +22,12 @@ export function Cifra({ de, cobrado }: { de: string; cobrado: Cobrado }) {
   )
 }
 
-/** El renglón tal como lo escribió el banco. */
+/** El renglón tal como lo escribió el banco (o capturado a mano). */
 export function Renglon({ titulo, de: r }: { titulo: string; de: RenglonDelBanco }) {
   return (
     <>
       <td data-label={titulo}>
-        {soloDia(r.fecha)}
+        {soloDia(r.fecha)} {r.manual && <span className="etiqueta">Manual</span>}
         <span className="sub">{r.descripcion}</span>
       </td>
       <td data-label="Monto">{pesos(r.monto)}</td>
@@ -110,7 +110,9 @@ export function Conciliados<T extends Conciliado>({
                       {a ? <Link to={a}>{nombre(r)}</Link> : nombre(r)}
                       <span className="sub">
                         {r.conciliado_por
-                          ? `Concilió ${r.conciliado_por}`
+                          ? r.manual
+                            ? `Concilió ${r.conciliado_por} (manual)`
+                            : `Concilió ${r.conciliado_por}`
                           : 'Se concilió por su folio'}
                       </span>
                       <p className="acciones">

@@ -13,6 +13,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.serializers import ValidationError
 
 from compras.models import Egreso, Orden, Salida
+from pagos.conciliacion import MANUAL_DIRECTO, siguiente_orden
 from pagos.models import Concepto, Deposito, Pago
 
 from .models import (
@@ -121,10 +122,8 @@ def anular_gasto(gasto: GastoDirecto, usuario, motivo: str) -> GastoDirecto:
     if gasto.estado == GastoDirecto.Estado.ANULADO:
         raise ValidationError({"detail": "Este gasto ya estaba anulado."})
     verificar_mes_abierto(gasto.fecha)
-    if gasto.salida_id:
-        Salida.objects.filter(pk=gasto.salida_id).update(
-            conciliado=None, conciliado_por=None
-        )
+    salida_id = gasto.salida_id
+    if salida_id:
         gasto.salida = None
     gasto.estado = GastoDirecto.Estado.ANULADO
     gasto.motivo_anulacion = motivo
@@ -139,7 +138,16 @@ def anular_gasto(gasto: GastoDirecto, usuario, motivo: str) -> GastoDirecto:
             "anulado_en",
         ]
     )
+    if salida_id:
+        _soltar_salida(salida_id)
     return gasto
+
+
+def _soltar_salida(salida_id: int) -> None:
+    """Borra salidas creadas manualmente en directo; libera las del banco."""
+    borradas, _ = Salida.objects.filter(pk=salida_id, archivo=MANUAL_DIRECTO).delete()
+    if not borradas:
+        Salida.objects.filter(pk=salida_id).update(conciliado=None, conciliado_por=None)
 
 
 @transaction.atomic
@@ -182,17 +190,64 @@ def conciliar_con_salida(gasto: GastoDirecto, salida_id: int, usuario) -> GastoD
 
 
 @transaction.atomic
-def desconciliar_salida(gasto: GastoDirecto) -> GastoDirecto:
-    """Desliga el gasto de la salida bancaria dejándola otra vez por conciliar."""
+def conciliar_manual(
+    gasto: GastoDirecto,
+    *,
+    fecha: date | None,
+    descripcion: str,
+    usuario,
+) -> GastoDirecto:
+    """Concilia manualmente un gasto directo autorizado sin subir archivo del banco."""
     gasto = GastoDirecto.objects.select_for_update().get(pk=gasto.pk)
-    if not gasto.salida_id:
+    if gasto.estado != GastoDirecto.Estado.AUTORIZADO:
+        raise ValidationError(
+            {"detail": "Solo se concilian gastos directos ya autorizados."}
+        )
+    if gasto.salida_id is not None:
+        raise ValidationError({"detail": "Este gasto ya está ligado a una salida."})
+    dia = fecha or gasto.fecha
+    if dia < gasto.fecha:
+        raise ValidationError(
+            {
+                "fecha": [
+                    "La fecha del banco no puede ser anterior a la fecha del gasto."
+                ]
+            }
+        )
+    if dia > timezone.localdate():
+        raise ValidationError({"fecha": ["La fecha no puede ser futura."]})
+    verificar_mes_abierto(gasto.fecha)
+    if (dia.year, dia.month) != (gasto.fecha.year, gasto.fecha.month):
+        verificar_mes_abierto(dia)
+    texto = (descripcion or "").strip() or (
+        f"Conciliación manual · {gasto.folio} {gasto.beneficiario}"
+    )
+    salida = Salida.objects.create(
+        fecha=dia,
+        monto=gasto.monto,
+        descripcion=texto[:500],
+        orden=siguiente_orden(Salida, dia, gasto.monto),
+        archivo=MANUAL_DIRECTO,
+        subido_por=usuario,
+        conciliado=timezone.now(),
+        conciliado_por=usuario,
+    )
+    gasto.salida = salida
+    gasto.save(update_fields=["salida"])
+    return gasto
+
+
+@transaction.atomic
+def desconciliar_salida(gasto: GastoDirecto) -> GastoDirecto:
+    """Desliga el gasto de la salida bancaria (borra si era manual directa)."""
+    gasto = GastoDirecto.objects.select_for_update().get(pk=gasto.pk)
+    salida_id = gasto.salida_id
+    if not salida_id:
         raise ValidationError({"detail": "Este gasto no está ligado a una salida."})
     verificar_mes_abierto(gasto.fecha)
-    Salida.objects.filter(pk=gasto.salida_id).update(
-        conciliado=None, conciliado_por=None
-    )
     gasto.salida = None
     gasto.save(update_fields=["salida"])
+    _soltar_salida(salida_id)
     return gasto
 
 

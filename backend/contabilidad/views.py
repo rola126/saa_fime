@@ -38,6 +38,7 @@ from .serializers import (
     ClasificarConceptoSerializer,
     ClasificarOrdenSerializer,
     ComprobantePdfSerializer,
+    ConciliarManualGastoSerializer,
     ConciliarSalidaSerializer,
     GastoDirectoSerializer,
     MotivoContableSerializer,
@@ -49,6 +50,7 @@ from .services import (
     autorizar_gasto,
     cerrar_mes,
     conciliar_con_salida,
+    conciliar_manual,
     crear_gasto,
     desconciliar_salida,
     reabrir_mes,
@@ -196,6 +198,7 @@ class GastoDirectoViewSet(
             "update",
             "partial_update",
             "conciliar_salida",
+            "conciliar_manual",
             "desconciliar_salida",
         ):
             return [IsAuthenticated(), ManejaContabilidad()]
@@ -288,6 +291,19 @@ class GastoDirectoViewSet(
         ser.is_valid(raise_exception=True)
         gasto = conciliar_con_salida(
             self.get_object(), ser.validated_data["salida"], request.user
+        )
+        return Response(self._refrescar(gasto.pk))
+
+    @action(detail=True, methods=["post"], url_path="conciliar-manual")
+    def conciliar_manual(self, request, pk=None):
+        """Concilia manualmente un gasto autorizado sin archivo del banco."""
+        ser = ConciliarManualGastoSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        gasto = conciliar_manual(
+            self.get_object(),
+            fecha=ser.validated_data.get("fecha"),
+            descripcion=ser.validated_data.get("descripcion", ""),
+            usuario=request.user,
         )
         return Response(self._refrescar(gasto.pk))
 

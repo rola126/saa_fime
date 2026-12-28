@@ -634,8 +634,10 @@ periodo se puede subir muchas veces sin repetir nada. De cada ingreso **propone*
 ficha, su matrícula, su nombre o, si no hay otro igual, el día y el monto; si le queda a varios, no escoge. La persona lo
 concilia con un clic; si la ficha no estaba validada, también queda validada. Si el ingreso no tiene ficha, escribe qué fue.
 Lo ya validado se concilia solo cuando coinciden día, monto y folio. Lo que sigue solo validado sale en una lista aparte, y una
-conciliación equivocada se puede deshacer: la ficha sigue validada. Cada pago guarda como evidencia el renglón del banco, el
-archivo, quién lo subió y quién lo concilió.
+conciliación equivocada se puede deshacer: la ficha sigue validada. También es posible **conciliar manualmente** sin subir archivo
+del banco: registrando un depósito o salida manual (etiquetados como «Manual» y eliminables mientras no estén conciliados) o usando
+«Conciliar manual» en «Solo validados», «Pagos que no han salido» y «Gastos y comisiones». Cada pago guarda como evidencia el
+renglón del banco, el origen (archivo o registro manual), quién lo registró y quién lo concilió.
 
 Un depósito que ya se buscó y no aparece se **aparta** (`Deposito.apartado`): «sin identificar» se ve siempre, sea de la fecha que sea,
 y se sigue comparando con las fichas y avisos que lleguen; «por devolver» dice a quién y por qué, no se le acredita a nadie, y se cierra

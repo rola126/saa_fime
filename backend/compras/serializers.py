@@ -1,11 +1,13 @@
 """Lo que se manda y se recibe de las órdenes y los proveedores."""
 
+from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import serializers
 
 from constancias import foto
 from constancias.serializers import _imprimible
+from pagos.conciliacion import ARCHIVOS_MANUALES
 from pagos.models import Tercero
-from pagos.serializers import FotoField
+from pagos.serializers import FotoField, _no_futura
 
 from . import cfdi
 from .conciliacion import juntar
@@ -415,6 +417,30 @@ class ConciliarSerializer(serializers.Serializer):
     pago = serializers.PrimaryKeyRelatedField(queryset=Egreso.objects.all())
 
 
+class RegistrarSalidaManualSerializer(serializers.Serializer):
+    """Salida del banco capturada a mano sin subir archivo Excel/CSV."""
+
+    fecha = serializers.DateField(validators=[_no_futura])
+    monto = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=CENTAVO)
+    descripcion = _Texto(max_length=500)
+
+    def validate_descripcion(self, valor: str) -> str:
+        """Exige una referencia o descripción no vacía."""
+        if not valor:
+            raise serializers.ValidationError("Escribe la referencia o descripción.")
+        return valor
+
+
+class ConciliarManualSalidaSerializer(serializers.Serializer):
+    """Concilia directamente un pago registrado en Compras sin subir archivo."""
+
+    pago = serializers.PrimaryKeyRelatedField(queryset=Egreso.objects.all())
+    fecha = serializers.DateField(
+        required=False, allow_null=True, validators=[_no_futura]
+    )
+    descripcion = _Texto(max_length=500, required=False, allow_blank=True, default="")
+
+
 class SalidaSerializer(serializers.ModelSerializer):
     """Lo que salió de la cuenta y, si ya se concilió, a quién se le pagó."""
 
@@ -422,13 +448,28 @@ class SalidaSerializer(serializers.ModelSerializer):
     pago = serializers.SerializerMethodField()
     # A quién y por qué, si con ella se regresó un depósito.
     devuelve = serializers.CharField(source="devuelve.nota", default="")
+    gasto = serializers.SerializerMethodField()
+    manual = serializers.SerializerMethodField()
 
     class Meta:
         model = Salida
         fields = [
-            "id", "fecha", "monto", "descripcion", "pago", "devuelve", "conciliado_por",
+            "id", "fecha", "monto", "descripcion", "pago", "devuelve", "gasto",
+            "conciliado_por", "manual",
         ]  # fmt: skip
 
     def get_pago(self, salida) -> dict | None:
         """Como lo ve el banco: uno solo, aunque pague varias facturas."""
         return next(iter(juntar(salida.pagos.all())), None)
+
+    def get_gasto(self, salida) -> str:
+        """Gasto directo ligado a esta salida, si no es de Compras ni devolución."""
+        try:
+            gasto = salida.gasto_directo
+        except ObjectDoesNotExist:
+            return ""
+        return f"{gasto.folio}: {gasto.descripcion}"
+
+    def get_manual(self, salida) -> bool:
+        """Indica si la salida fue capturada o conciliada manualmente."""
+        return salida.archivo in ARCHIVOS_MANUALES

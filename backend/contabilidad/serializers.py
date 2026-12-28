@@ -8,6 +8,7 @@ from rest_framework import serializers
 
 from compras.models import Orden
 from pagos.models import Concepto
+from pagos.serializers import _no_futura
 
 from .models import (
     CentroCosto,
@@ -213,6 +214,17 @@ class ConciliarSalidaSerializer(serializers.Serializer):
     """ID de la salida bancaria a ligar con el gasto directo."""
 
     salida = serializers.IntegerField(min_value=1)
+
+
+class ConciliarManualGastoSerializer(serializers.Serializer):
+    """Conciliación manual de un gasto directo sin subir archivo del banco."""
+
+    fecha = serializers.DateField(
+        required=False, allow_null=True, validators=[_no_futura]
+    )
+    descripcion = serializers.CharField(
+        max_length=500, required=False, allow_blank=True, default=""
+    )
 
 
 class ClasificarConceptoSerializer(serializers.Serializer):

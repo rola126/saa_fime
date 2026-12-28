@@ -511,3 +511,131 @@ class ConciliacionTest(BaseDePagos):
         r = self.cliente(self.conta).post(CONCILIACION, {})
         self.assertEqual(r.status_code, 400)
         self.assertEqual(Deposito.objects.count(), 2)
+
+    def test_conciliacion_manual_depositos_y_directa(self):
+        # Permisos: caja y secretaria reciben 403
+        for u in (self.caja, self.sec):
+            c = self.cliente(u)
+            self.assertEqual(
+                c.post(
+                    DEPOSITOS,
+                    {"fecha": str(HOY), "monto": "80.00", "descripcion": "M"},
+                    format="json",
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                c.post(f"{DEPOSITOS}conciliar-manual/", {"ficha": 1}).status_code, 403
+            )
+
+        # Registrar depósito manual -> aparece con manual=True -> se concilia ->
+        # no se puede eliminar conciliado; deshacer deja libre -> se puede eliminar.
+        r_reg = self.cliente(self.conta).post(
+            DEPOSITOS,
+            {"fecha": str(HOY), "monto": "80.00", "descripcion": "SPEI MANUAL 1"},
+            format="json",
+        )
+        self.assertEqual(r_reg.status_code, 201, r_reg.data)
+        self.assertTrue(r_reg.data["manual"])
+        dep_id = r_reg.data["id"]
+
+        est = self.estado()
+        self.assertTrue(est["por_conciliar"][0]["manual"])
+        ficha_libre = self.ficha()
+        self.assertEqual(
+            self.conciliar(Deposito.objects.get(pk=dep_id), ficha_libre).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.cliente(self.conta).delete(f"{DEPOSITOS}{dep_id}/").status_code, 400
+        )
+        self.assertEqual(
+            self.cliente(self.conta).post(f"{DEPOSITOS}{dep_id}/deshacer/").status_code,
+            200,
+        )
+        self.assertEqual(
+            self.cliente(self.conta).delete(f"{DEPOSITOS}{dep_id}/").status_code, 204
+        )
+        self.assertFalse(Deposito.objects.filter(pk=dep_id).exists())
+
+        # No se puede eliminar un depósito venido del banco
+        self.assertEqual(self.subir_banco((0, "BANCO REAL", "80")).status_code, 200)
+        real = Deposito.objects.get()
+        self.assertEqual(
+            self.cliente(self.conta).delete(f"{DEPOSITOS}{real.pk}/").status_code, 400
+        )
+        real.delete()
+
+        # Conciliación manual directa: rechaza ficha no validada
+        ficha2 = self.ficha()
+        r_no_val = self.cliente(self.conta).post(
+            f"{DEPOSITOS}conciliar-manual/", {"ficha": ficha2["id"]}, format="json"
+        )
+        self.assertEqual(r_no_val.status_code, 400)
+
+        # Validar y conciliar directo
+        self.confirmar(ficha2, clave="FOLIO-M1")
+        r_dir = self.cliente(self.conta).post(
+            f"{DEPOSITOS}conciliar-manual/",
+            {"ficha": ficha2["id"], "fecha": str(HOY), "descripcion": "Visto en banca"},
+            format="json",
+        )
+        self.assertEqual(r_dir.status_code, 201, r_dir.data)
+        self.assertTrue(r_dir.data["manual"])
+        dir_id = r_dir.data["id"]
+        self.assertNotIn(
+            ficha2["id"], [f["id"] for f in self.estado()["sin_conciliar"]]
+        )
+
+        # Rechaza conciliar dos veces
+        self.assertEqual(
+            self.cliente(self.conta)
+            .post(
+                f"{DEPOSITOS}conciliar-manual/", {"ficha": ficha2["id"]}, format="json"
+            )
+            .status_code,
+            400,
+        )
+
+        # Deshacer elimina el depósito manual-directo y regresa a sin_conciliar
+        r_des = self.cliente(self.conta).post(f"{DEPOSITOS}{dir_id}/deshacer/")
+        self.assertEqual(r_des.status_code, 200)
+        self.assertTrue(r_des.data.get("eliminado"))
+        self.assertFalse(Deposito.objects.filter(pk=dir_id).exists())
+        self.assertCountEqual(
+            [f["id"] for f in self.estado()["sin_conciliar"]],
+            [ficha_libre["id"], ficha2["id"]],
+        )
+
+        # Dos manuales, borra el 1º y sube CSV: no choca en orden ni duplica.
+        m1 = (
+            self.cliente(self.conta)
+            .post(
+                DEPOSITOS,
+                {"fecha": str(HOY), "monto": "80.00", "descripcion": "UNO"},
+                format="json",
+            )
+            .data["id"]
+        )
+        self.cliente(self.conta).post(
+            DEPOSITOS,
+            {"fecha": str(HOY), "monto": "80.00", "descripcion": "DOS"},
+            format="json",
+        )
+        self.cliente(self.conta).delete(f"{DEPOSITOS}{m1}/")
+        self.assertEqual(self.subir_banco((0, "DOS", "80")).status_code, 200)
+        self.assertEqual(Deposito.objects.filter(fecha=HOY, monto=80).count(), 1)
+        self.assertEqual(
+            self.subir_banco((0, "DOS", "80"), (0, "TRES", "80")).status_code, 200
+        )
+        self.assertEqual(Deposito.objects.filter(fecha=HOY, monto=80).count(), 2)
+
+        # anular_pago también borra el depósito manual-directo
+        ficha3 = self.ficha()
+        pago3 = self.confirmar(ficha3, clave="FOLIO-M3").data["pagos"][0]["id"]
+        r_dir3 = self.cliente(self.conta).post(
+            f"{DEPOSITOS}conciliar-manual/", {"ficha": ficha3["id"]}, format="json"
+        )
+        self.assertEqual(r_dir3.status_code, 201)
+        self.assertEqual(self.anular(ficha3, pago3, self.admin).status_code, 200)
+        self.assertFalse(Deposito.objects.filter(pk=r_dir3.data["id"]).exists())

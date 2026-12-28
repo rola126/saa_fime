@@ -57,6 +57,7 @@ from .serializers import (
     AvisoSerializer,
     ConceptoSerializer,
     ConciliadoSerializer,
+    ConciliarManualDepositoSerializer,
     ConciliarSerializer,
     ConfirmarSerializer,
     CuentaDeBancoSerializer,
@@ -71,6 +72,7 @@ from .serializers import (
     NuevaFichaSerializer,
     PagoHechoSerializer,
     RechazarSerializer,
+    RegistrarDepositoManualSerializer,
     RevisionSerializer,
     TerceroSerializer,
     UnoDelLoteSerializer,
@@ -667,6 +669,35 @@ class DepositoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             conciliado=None
         )
 
+    def create(self, request):
+        """Registra manualmente un depósito del banco para conciliarlo después."""
+        entrada = RegistrarDepositoManualSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        deposito = conciliacion.registrar_manual(request.user, **entrada.validated_data)
+        return Response(
+            self.get_serializer(deposito).data, status=status.HTTP_201_CREATED
+        )
+
+    def destroy(self, request, pk=None):
+        """Elimina un depósito capturado a mano si todavía no está conciliado."""
+        conciliacion.eliminar_manual(self.get_object())
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=False, methods=["post"], url_path="conciliar-manual")
+    def conciliar_manual(self, request):
+        """Concilia directamente un pago ya validado sin archivo previo del banco."""
+        entrada = ConciliarManualDepositoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        deposito = conciliacion.conciliar_manual(
+            entrada.validated_data["ficha"],
+            request.user,
+            fecha=entrada.validated_data.get("fecha"),
+            descripcion=entrada.validated_data.get("descripcion", ""),
+        )
+        return Response(
+            self.get_serializer(deposito).data, status=status.HTTP_201_CREATED
+        )
+
     @action(detail=True, methods=["post"])
     def conciliar(self, request, pk=None):
         """Con la ficha que paga o, si no tiene ficha, con lo que fue."""
@@ -696,7 +727,9 @@ class DepositoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     @action(detail=True, methods=["post"])
     def deshacer(self, request, pk=None):
         """Se concilió con quien no era; la validación de su ficha no cambia."""
-        conciliacion.deshacer(self.get_object())
+        deposito = self.get_object()
+        if conciliacion.deshacer(deposito):
+            return Response({"id": deposito.pk, "eliminado": True})
         return Response(self.get_serializer(self.get_object()).data)
 
 
