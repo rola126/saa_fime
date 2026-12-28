@@ -500,11 +500,14 @@ export const GUIAS: Record<string, Guia> = {
     para: 'Convocar a las reuniones de cada academia, saber quién va, pasar lista y sacar la minuta para firmar.',
     pasos: [
       'Quien arma los horarios agrega cada academia: su nombre, quién la coordina y quiénes la forman.',
+      'Cada semestre tiene sus miembros. Al empezar uno nuevo, elígelo arriba y pulsa «Traer las del semestre anterior»: vienen con su gente, y con «Cambiar» quitas o agregas a quien haga falta.',
       'Quien coordina pulsa «Convocar»: día, hora, dónde y qué se va a tratar. Luego, «Avisar por WhatsApp» lleva el mensaje listo al grupo que elijas.',
       'Cada docente, al entrar, ve sus próximas reuniones aquí y en Inicio, y marca «Sí voy» o «No puedo».',
       'Ese día, o después, quien coordina pulsa «Pasar lista»: quiénes fueron y qué se acordó. Sale la minuta con su folio, con un renglón de firma por persona.',
     ],
     saber: [
+      'Cambiar a los miembros de un semestre no toca los anteriores: ahí queda quiénes eran, sus reuniones y sus minutas.',
+      'Se convoca a los miembros del semestre en que cae ese día. Para una junta antes de empezar el semestre, convoca desde el semestre nuevo.',
       'Al convocar, abre la reunión: te dice quién da clase a esa hora y si el día es inhábil. No lo impide, por si así conviene.',
       'Si cambias el día o la hora, todos vuelven a contestar. Si la cancelas, les sale cancelada.',
       'La minuta es la misma de «Oficios y minutas». Se puede corregir hasta que ahí la aprueben; ahí también se le da responsable y fecha a cada acuerdo.',

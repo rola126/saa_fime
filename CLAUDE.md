@@ -3,7 +3,7 @@
 Sistema interno de la FIME Unidad Norte (UAdeC, Monclova): un solo sistema y un solo usuario para todos los procesos de la
 facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En qué vamos» al terminar cada trabajo**.
 
-## En qué vamos (27 de diciembre de 2026)
+## En qué vamos (28 de diciembre de 2026)
 
 - **Cómo quiere seguir** (27 de diciembre de 2026): no está revisando paso por paso. Pidió **avanzar y dejarle un manual** de qué hace
   cada sección y cómo se usa; si algo no le gusta, pide cambios. El manual está en el sistema (`/manual`, textos en
@@ -129,7 +129,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   de cuántas semanas (`/planeaciones`); cada docente la escribe en pantalla o en Excel (`/mis-planeaciones`) y sale en PDF para firmar. Falta que
   diga cuántas semanas tiene el semestre (se pusieron 16), hasta cuándo se piden, si alguien las aprueba y si la UAdeC tiene su propio formato.
   Hechas también las **academias** (`/academias`, `backend/horarios/academias.py`): convoca quien la coordina o quien arma los horarios, cada docente dice
-  si va, y al pasar lista sale la minuta de Oficios con su folio; haber ido cuenta en Evidencias de PTC. Falta que diga cuáles hay, quién coordina y
+  si va, y al pasar lista sale la minuta de Oficios con su folio; haber ido cuenta en Evidencias de PTC. **Los miembros pueden cambiar cada semestre**
+  (lo dijo el 28 de diciembre de 2026): cada uno tiene los suyos y se traen los del anterior. Falta que diga cuáles hay, quién coordina y
   quiénes las forman. Sigue la **asistencia** (falta de dónde sale).
 - **Hecho, falta su visto bueno:** «Protección de datos» (sección 11 del plan), que le van a pedir: el aviso de privacidad y quién lo leyó, lo
   que cada alumno pide sobre sus datos (verlos, corregirlos, borrarlos) con su día límite, todo lo suyo en un Excel, y en la bitácora

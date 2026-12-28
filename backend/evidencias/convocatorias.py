@@ -479,7 +479,7 @@ def _pdf(p: Papel, de_quien: Empleado) -> bytes:
         return bytes(RegistroCapacitacion.objects.get(pk=p.de_pk).constancia_pdf)
     if p.de == "Academias":
         academia = Academia.objects.get(pk=p.de_pk)
-        return academias.constancia(de_quien, academia, p.fecha.year)
+        return academias.constancia(de_quien, academia)
     planeacion = Planeacion.objects.select_related("docente", "materia__plan__carrera")
     suya = planeacion.get(pk=p.de_pk)
     horas = list(suya.horas.all())

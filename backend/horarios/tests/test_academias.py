@@ -34,6 +34,7 @@ class AcademiasTest(_Base):
             self.cuentas[empleado] = cuenta
         r = self.poner(
             "academias/",
+            periodo=PERIODO,
             nombre=" Ciencias  Básicas ",
             coordina=self.ana.pk,
             miembros=[self.beto.pk],
@@ -60,9 +61,14 @@ class AcademiasTest(_Base):
         ruta = f"{RUTA}reuniones/{Reunion.objects.latest('pk').pk}/{que}/"
         return self.de(de or self.ana).post(ruta, datos, format="json")
 
+    def academias(self, de=None, periodo=PERIODO):
+        """Las que ve alguien en un semestre."""
+        ruta = f"{RUTA}academias/?periodo={periodo}"
+        return self.de(de).get(ruta).data["academias"]
+
     def ver(self, de=None):
         """La última reunión, como la ve alguien."""
-        [academia] = self.de(de).get(f"{RUTA}academias/").data
+        [academia] = self.academias(de)
         return academia["reuniones"][-1]
 
     def lista(self, *fueron, de=None, acuerdos="Usar el mismo formato"):
@@ -72,7 +78,9 @@ class AcademiasTest(_Base):
     def test_quien_la_coordina_es_parte_y_no_hay_dos_con_el_mismo_nombre(self):
         self.assertEqual(self.academia.nombre, "Ciencias Básicas")
         self.assertCountEqual(self.academia.miembros.all(), [self.ana, self.beto])
-        r = self.poner("academias/", nombre="ciencias básicas", miembros=[])
+        r = self.poner(
+            "academias/", periodo=PERIODO, nombre="ciencias básicas", miembros=[]
+        )
         self.assertEqual((r.status_code, list(r.data)), (400, ["nombre"]))
         # Al quitar a todos, quien coordina se queda.
         ruta = f"{RUTA}academias/{self.academia.pk}/"
@@ -81,12 +89,13 @@ class AcademiasTest(_Base):
 
     def test_cada_quien_ve_las_suyas_y_solo_las_arma_quien_arma_horarios(self):
         for quien, ve in ((None, 1), (self.ana, 1), (self.beto, 1), (self.caro, 0)):
-            self.assertEqual(len(self.de(quien).get(f"{RUTA}academias/").data), ve)
-        self.assertEqual(len(self.cliente(self.mira).get(f"{RUTA}academias/").data), 1)
+            self.assertEqual(len(self.academias(quien)), ve)
+        r = self.cliente(self.mira).get(f"{RUTA}academias/")
+        self.assertEqual(len(r.data["academias"]), 1)
         ruta = f"{RUTA}academias/{self.academia.pk}/"
         for quien in (self.cuentas[self.ana], self.mira):
             cliente = self.cliente(quien)
-            datos = {"nombre": "Otra", "miembros": []}
+            datos = {"periodo": PERIODO, "nombre": "Otra", "miembros": []}
             r = cliente.post(f"{RUTA}academias/", datos, format="json")
             self.assertEqual(r.status_code, 403)
             self.assertEqual(cliente.patch(ruta, datos, format="json").status_code, 403)
@@ -251,10 +260,68 @@ class AcademiasTest(_Base):
             ),
         )
         self.assertEqual(papeles[self.beto], [])
-        hoja = academias.constancia(self.ana, self.academia, 2027)
+        hoja = academias.constancia(self.ana, self.academia)
         self.assertTrue(hoja.startswith(b"%PDF"))
         Minuta.objects.update(estado="cancelada")
         self.assertEqual(de_cada_quien([self.ana])[self.ana.pk][0], [])
+
+    def test_cada_semestre_tiene_sus_miembros(self):
+        self.poner("academias/", periodo=PERIODO, nombre="Control", miembros=[])
+        nueva = {"periodo": "2027-2", "nombre": "CONTROL", "miembros": [self.caro.pk]}
+        self.assertEqual(self.poner("academias/", **nueva).status_code, 201)
+        ruta = f"{RUTA}academias/?periodo=2027-2"
+        self.assertEqual(
+            self.de().get(ruta).data["por_traer"],
+            {"de": "Enero – junio 2027", "nombres": ["Ciencias Básicas"]},
+        )
+        for traidas in (1, 0):  # la segunda vez ya no hay qué traer
+            r = self.poner("academias/traer/", periodo="2027-2")
+            self.assertEqual(r.data, {"traidas": traidas})
+        otra = Academia.objects.get(periodo="2027-2", nombre="Ciencias Básicas")
+        self.assertEqual(otra.coordina, self.ana)
+        r = self.de().patch(
+            f"{RUTA}academias/{otra.pk}/",
+            {"miembros": [self.caro.pk], "periodo": PERIODO},
+            format="json",
+        )
+        self.assertEqual((r.status_code, r.data["periodo"]), (200, "2027-2"))
+        self.assertCountEqual(otra.miembros.all(), [self.ana, self.caro])
+        # Lo del semestre anterior queda como estaba, y cada quien ve en el que está.
+        self.assertCountEqual(self.academia.miembros.all(), [self.ana, self.beto])
+        self.assertEqual(len(self.academias(self.beto, "2027-2")), 1)
+        vista = self.de(self.beto).get(ruta).data
+        self.assertEqual([p["clave"] for p in vista["periodos"]], [PERIODO])
+        self.assertEqual(vista["por_traer"], {"de": "", "nombres": []})
+        vista = self.de(self.caro).get(f"{RUTA}academias/").data
+        self.assertEqual((vista["periodo"], len(vista["academias"])), ("2027-2", 2))
+        for quien in (self.ana, self.beto):
+            r = self.de(quien).post(f"{RUTA}academias/traer/", {"periodo": "2028-1"})
+            self.assertEqual(r.status_code, 403)
+
+    def test_se_convoca_a_los_miembros_del_semestre_de_ese_dia(self):
+        r = self.convocar(fecha="2027-08-10")
+        self.assertEqual((r.status_code, list(r.data)), (400, ["fecha"]))
+        self.convocar(fecha="2027-07-31")
+        ruta = f"{RUTA}reuniones/{Reunion.objects.get().pk}/"
+        r = self.de(self.ana).patch(ruta, {"fecha": "2027-08-10"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        # La de antes de empezar el semestre sí puede ser con los que entran.
+        Academia.objects.update(periodo="2027-2")
+        self.assertEqual(self.convocar(fecha="2027-07-31").status_code, 201)
+
+    def test_se_empieza_con_el_semestre_que_va(self):
+        def entrada(hoy, de=None):
+            with mock.patch("django.utils.timezone.localdate", return_value=hoy):
+                vista = self.de(de).get(f"{RUTA}academias/").data
+            return vista["periodo"], vista["termino"]
+
+        self.assertEqual(entrada(HOY), (PERIODO, False))
+        # Al acabar diciembre, el que sigue; en agosto, el nuevo, aunque esté vacío.
+        self.assertEqual(entrada(date(2026, 12, 28)), (PERIODO, False))
+        self.assertEqual(entrada(date(2027, 8, 2)), ("2027-2", False))
+        # El docente, el último en que estuvo.
+        self.assertEqual(entrada(date(2027, 8, 2), self.beto), (PERIODO, True))
+        self.assertEqual(entrada(HOY, self.caro)[0], "")
 
     def test_la_que_ya_tuvo_reuniones_no_se_quita(self):
         ruta = f"{RUTA}academias/{self.academia.pk}/"

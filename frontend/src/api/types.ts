@@ -1752,6 +1752,18 @@ export interface ReunionDeAcademia {
   avisos: string[]
 }
 
+/** Las academias de un semestre: cada uno tiene sus miembros. */
+export interface AcademiasDeSemestre {
+  /** Vacío: quien pregunta no está en ninguna. */
+  periodo: string
+  periodos: { clave: string; texto: string }[]
+  /** Ese semestre ya terminó: no se convoca. */
+  termino: boolean
+  /** Las del semestre anterior que aquí todavía no están. */
+  por_traer: { de: string; nombres: string[] }
+  academias: Academia[]
+}
+
 export interface Academia {
   id: number
   nombre: string

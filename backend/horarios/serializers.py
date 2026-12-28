@@ -584,16 +584,22 @@ class AcademiaSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Academia
-        fields = ["id", "nombre", "coordina", "miembros"]
+        fields = ["id", "periodo", "nombre", "coordina", "miembros"]
 
     def validate_nombre(self, nombre) -> str:
-        """Sin espacios de más y una sola vez."""
-        nombre = " ".join(nombre.split())
+        """Sin espacios de más."""
+        return " ".join(nombre.split())
+
+    def validate(self, attrs):
+        """No cambia de semestre, y en cada uno es una sola con ese nombre."""
+        if self.instance:
+            attrs["periodo"] = self.instance.periodo
         otras = Academia.objects.exclude(pk=self.instance.pk if self.instance else None)
-        if otras.filter(nombre__iexact=nombre).exists():
-            msg = "Ya hay una academia con ese nombre."
-            raise serializers.ValidationError(msg)
-        return nombre
+        nombre = attrs.get("nombre", "")
+        if otras.filter(periodo=attrs["periodo"], nombre__iexact=nombre).exists():
+            msg = "Ya hay una academia con ese nombre en este semestre."
+            raise serializers.ValidationError({"nombre": msg})
+        return attrs
 
     @transaction.atomic
     def save(self, **kwargs):
@@ -619,11 +625,21 @@ class ReunionSerializer(serializers.ModelSerializer):
 
         if queda("fecha") < timezone.localdate():
             raise serializers.ValidationError({"fecha": "Ese día ya pasó."})
+        academia = self.instance.academia if self.instance else self.context["academia"]
+        if semestre_de(queda("fecha")) > academia.periodo:
+            msg = "Ese día ya es de otro semestre: convoca a los miembros de entonces."
+            raise serializers.ValidationError({"fecha": msg})
         if queda("hasta") <= queda("desde"):
             raise serializers.ValidationError(
                 {"hasta": "Debe terminar después de empezar."}
             )
         return attrs
+
+
+class TraerAcademiasSerializer(serializers.Serializer):
+    """A qué semestre se traen."""
+
+    periodo = serializers.RegexField(SEMESTRE)
 
 
 class ContestarReunionSerializer(serializers.Serializer):

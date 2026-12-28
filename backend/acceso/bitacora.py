@@ -107,6 +107,7 @@ ACCIONES = {
     ("docencia", "PATCH"): "Cambió lo que da un docente y a qué horas puede",
     ("mi-horario", "PATCH"): "Dijo a qué horas puede dar clases",
     ("academia-list", "POST"): "Agregó una academia",
+    ("academia-traer", "POST"): "Trajo las academias del semestre anterior",
     ("academia-detail", "PATCH"): "Cambió una academia",
     ("academia-detail", "DELETE"): "Quitó una academia",
     ("academia-reuniones", "POST"): "Convocó a una reunión de academia",

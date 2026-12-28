@@ -363,8 +363,13 @@ def rango(desde: int, hasta: int) -> str:
 
 
 class Academia(models.Model):
-    """Los docentes que se reúnen por área, y quién la coordina y convoca."""
+    """Los docentes que se reúnen por área en un semestre, y quién los convoca.
 
+    Cada semestre tiene la suya, porque sus miembros cambian: así se conserva quiénes
+    eran en los anteriores.
+    """
+
+    periodo = models.CharField(max_length=6, validators=[RegexValidator(SEMESTRE)])
     nombre = models.CharField(max_length=120)
     coordina = models.ForeignKey(
         Empleado, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
@@ -374,7 +379,9 @@ class Academia(models.Model):
     class Meta:
         ordering = ["nombre"]
         constraints = [
-            models.UniqueConstraint(Upper("nombre"), name="academia_una_sola_vez"),
+            models.UniqueConstraint(
+                "periodo", Upper("nombre"), name="academia_una_por_semestre"
+            ),
         ]
 
     def __str__(self):

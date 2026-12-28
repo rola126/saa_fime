@@ -3,7 +3,7 @@ import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { abrirArchivo, mensajeDePdf } from '../api/pdf'
-import type { Academia, ReunionDeAcademia } from '../api/types'
+import type { Academia, AcademiasDeSemestre, ReunionDeAcademia } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import MisReuniones from '../components/MisReuniones'
@@ -27,7 +27,12 @@ export default function Academias() {
   const arma = perfil?.es_admin || perfil?.permisos?.arma_horarios === true
   const [abierto, setAbierto] = useState<Abierto | null>(null)
   const error = 'No se pudieron cargar las academias.'
-  const todas = useDatos<Academia[]>('/horarios/academias/', error)
+  const [elegido, setElegido] = useState('')
+  const [trayendo, setTrayendo] = useState(false)
+  const todas = useDatos<AcademiasDeSemestre>(
+    `/horarios/academias/${elegido && `?periodo=${elegido}`}`,
+    error,
+  )
   const mias = useDatos<ReunionDeAcademia[]>('/horarios/mio/reuniones/', error)
   const datos = todas.datos
 
@@ -58,6 +63,15 @@ export default function Academias() {
     void hacer(() => api.post(`/horarios/reuniones/${r.id}/cancelar/`, {}), 'Se canceló.')
   }
 
+  async function traer(periodo: string) {
+    setTrayendo(true)
+    await hacer(
+      () => api.post('/horarios/academias/traer/', { periodo }),
+      'Ya están. Cambia a quien ya no esté o entre.',
+    )
+    setTrayendo(false)
+  }
+
   function guardado(mensaje: string) {
     setAbierto(null)
     avisar(mensaje)
@@ -68,7 +82,7 @@ export default function Academias() {
     <>
       <div className="encabezado-seccion">
         <h1>Academias</h1>
-        {arma && (
+        {arma && datos && (
           <button className="btn" onClick={() => setAbierto({ que: 'academia', academia: null })}>
             Agregar academia
           </button>
@@ -80,18 +94,47 @@ export default function Academias() {
       </p>
       {(todas.error || mias.error) && <p className="error">{error}</p>}
       <MisReuniones reuniones={mias.datos ?? []} onCambio={recargar} />
-      {datos?.length === 0 && (
+      {datos && datos.periodos.length > 0 && (
+        <div className="herramientas">
+          <label>
+            Semestre
+            <select value={datos.periodo} onChange={(e) => setElegido(e.target.value)}>
+              {datos.periodos.map((p) => (
+                <option key={p.clave} value={p.clave}>
+                  {p.texto}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {datos && datos.por_traer.nombres.length > 0 && (
+        <div className="aviso">
+          <p>
+            De {datos.por_traer.de} faltan aquí: {datos.por_traer.nombres.join(', ')}. Al traerlas
+            vienen con su gente, y solo cambias a quien ya no esté o entre.
+          </p>
+          <button
+            className="btn secundario"
+            disabled={trayendo}
+            onClick={() => void traer(datos.periodo)}
+          >
+            Traer las del semestre anterior
+          </button>
+        </div>
+      )}
+      {datos?.academias.length === 0 && (
         <p className="vacio">
           {arma
-            ? 'Todavía no hay ninguna. Agrega la primera con quienes la forman.'
+            ? 'En este semestre todavía no hay ninguna.'
             : 'No estás en ninguna academia. Te agrega quien arma los horarios.'}
         </p>
       )}
-      {datos?.map((a) => (
+      {datos?.academias.map((a) => (
         <section key={a.id} aria-label={a.nombre}>
           <div className="encabezado-seccion">
             <h2>{a.nombre}</h2>
-            {a.convoca && (
+            {a.convoca && !datos.termino && (
               <button
                 className="btn secundario"
                 aria-label={`Convocar a ${a.nombre}`}
@@ -143,6 +186,7 @@ export default function Academias() {
       {abierto?.que === 'academia' && (
         <FormAcademia
           academia={abierto.academia}
+          periodo={datos?.periodo ?? ''}
           onGuardada={() => guardado('Se guardó la academia.')}
           onCancelar={() => setAbierto(null)}
         />
@@ -283,9 +327,10 @@ function useGuardar(onGuardada: () => void) {
 
 function FormAcademia({
   academia,
+  periodo,
   onGuardada,
   onCancelar,
-}: FormProps & { academia: Academia | null }) {
+}: FormProps & { academia: Academia | null; periodo: string }) {
   const [nombre, setNombre] = useState(academia?.nombre ?? '')
   const [coordina, setCoordina] = useState(String(academia?.coordina ?? ''))
   const [miembros, setMiembros] = useState(academia?.miembros.map((m) => m.id) ?? [])
@@ -304,7 +349,7 @@ function FormAcademia({
         void guardar(() =>
           academia
             ? api.patch(`/horarios/academias/${academia.id}/`, cuerpo)
-            : api.post('/horarios/academias/', cuerpo),
+            : api.post('/horarios/academias/', { ...cuerpo, periodo }),
         )
       }}
       onCancelar={onCancelar}
@@ -337,6 +382,7 @@ function FormAcademia({
       </Campo>
       <fieldset>
         <legend>Quiénes la forman ({miembros.length})</legend>
+        <p className="ayuda">Solo en este semestre: en los demás queda como estaba.</p>
         <input
           type="search"
           placeholder="Buscar por nombre"

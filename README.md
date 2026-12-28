@@ -812,7 +812,8 @@ cambiarlo, `arma_horarios`.
    Qué falta no se guarda: sale de quién da cada materia, así que si cambia de docente se le pide al nuevo y el otro conserva lo suyo. Lo que
    asignó el sistema no se pide mientras no se publique el horario. Se llena en pantalla o en Excel, y el PDF (`syllabus.py`) lleva el membrete y
    el renglón para su firma. No se suben archivos ni se piden exámenes: así lo decidió la persona, para que no se filtren.
-11. **Academias** (`backend/horarios/academias.py`): las arma quien arma los horarios; convoca, cambia, cancela y pasa lista quien la coordina
+11. **Academias** (`backend/horarios/academias.py`): una por semestre (`Academia.periodo`), porque sus miembros cambian; `traer` copia las del
+   semestre anterior con su gente. Las arma quien arma los horarios; convoca, cambia, cancela y pasa lista quien la coordina
    (`Academia.coordina`) o quien arma los horarios. Cada docente contesta por sí mismo mientras la reunión no pase; si cambia el día o la hora,
    se borra lo contestado. Al pasar lista nace la `Minuta` de Oficios y minutas, con su folio, y se corrige mientras no la aprueben; si ahí la
    cancelan, se puede hacer otra. Los choques con clases y los días inhábiles solo se avisan. Cada quien ve sus academias; con `ve_horarios`, todas.
@@ -927,7 +928,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/horarios/mio/planeaciones/` | Las materias del docente que pregunta en un `periodo` y cómo va la planeación de cada una; y empezar la de una `materia` |
 | `GET/POST/DELETE /api/horarios/planeaciones/` | De un `periodo`, cómo va cada docente; y pedirlas o cambiar el plazo (`periodo`, `hasta`, `semanas`), o dejar de pedirlas |
 | `GET /api/horarios/mio/reuniones/` | Las reuniones de academia de hoy en adelante de quien pregunta, con lo que contestó |
-| `GET/POST/PATCH/DELETE /api/horarios/academias/`, `POST …/{id}/reuniones/` | Las academias que puede ver, con su gente y sus reuniones; armarlas (`arma_horarios`) y convocar (quien la coordina, o `arma_horarios`) |
+| `GET/POST/PATCH/DELETE /api/horarios/academias/`, `POST …/traer/`, `POST …/{id}/reuniones/` | De un `periodo`, las academias que puede ver, con su gente y sus reuniones; armarlas o traer las del semestre anterior (`arma_horarios`) y convocar (quien la coordina, o `arma_horarios`) |
 | `PATCH /api/horarios/reuniones/{id}/`, `POST …/cancelar/`, `POST …/contestar/`, `POST …/lista/`, `GET …/minuta/` | Cambiarla o cancelarla; decir si `va`; pasar lista (`fueron` y `acuerdos`), que hace la minuta; y su PDF |
 | `GET/PATCH /api/horarios/planeaciones/{id}/`, `POST …/hora/`, `GET …/pdf/`, `GET …/machote/`, `POST …/importar/` | Una planeación: su carta, cada hora (`numero` y sus textos; en blanco, se quita), el PDF y el Excel con un renglón por hora. La escribe solo su docente |
 | `GET/POST /api/horarios/salones/`, `PATCH/DELETE …/{id}/` | Los salones (`nombre`, `tipo`, `lugares`, `activo`) |

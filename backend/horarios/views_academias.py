@@ -1,7 +1,5 @@
 """API de las academias y sus reuniones."""
 
-from datetime import date
-
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -12,6 +10,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from constancias.models import permisos_de
+from constancias.pdf import texto_de
+from constancias.periodos import semestre_de
 from oficios.pdf import minuta_en_pdf
 
 from . import academias, horario
@@ -21,6 +22,7 @@ from .serializers import (
     ContestarReunionSerializer,
     PasarListaSerializer,
     ReunionSerializer,
+    TraerAcademiasSerializer,
 )
 from .views import ArmaHorarios, _SeQuitaSiNoSeUsa
 
@@ -56,13 +58,17 @@ class AcademiaViewSet(
         return academias.de_quien(self.request.user)
 
     def list(self, request):
-        """Con su gente y sus reuniones."""
+        """Las de un semestre, con su gente y sus reuniones."""
         yo = horario.docente_de(request.user)
-        # shortcut: desde enero del año pasado; si piden ver más, se elige el año.
         hoy = timezone.localdate()
-        desde = date(hoy.year - 1, 1, 1)
+        arma = permisos_de(request.user).arma_horarios
+        suyas = self.get_queryset()
+        periodos, periodo = academias.periodos(suyas, arma=arma)
+        if request.query_params.get("periodo") in periodos:
+            periodo = request.query_params["periodo"]
+        de, faltan = academias.por_traer(periodo) if arma else ("", ())
         salida = []
-        for a in academias.con_todo(self.get_queryset(), desde):
+        for a in academias.con_todo(suyas.filter(periodo=periodo)):
             convoca = academias.convoca(a, request.user, yo)
             salida.append(
                 {
@@ -80,14 +86,33 @@ class AcademiaViewSet(
                     ],
                 }
             )
-        return Response(salida)
+        return Response(
+            {
+                "periodo": periodo,
+                "periodos": [{"clave": p, "texto": texto_de(p)} for p in periodos],
+                # Las que ya terminaron no se convocan.
+                "termino": periodo < semestre_de(hoy),
+                "por_traer": {
+                    "de": texto_de(de) if de else "",
+                    "nombres": [a.nombre for a in faltan],
+                },
+                "academias": salida,
+            }
+        )
+
+    @action(detail=False, methods=["post"])
+    def traer(self, request):
+        """Las del semestre anterior que aquí faltan, con la misma gente."""
+        entrada = TraerAcademiasSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        return Response({"traidas": academias.traer(**entrada.validated_data)})
 
     @action(detail=True, methods=["post"])
     def reuniones(self, request, pk=None):
         """Convoca a una reunión."""
         academia = self.get_object()
         _solo_quien_convoca(academia, request)
-        entrada = ReunionSerializer(data=request.data)
+        entrada = ReunionSerializer(data=request.data, context={"academia": academia})
         entrada.is_valid(raise_exception=True)
         entrada.save(academia=academia)
         return Response(entrada.data, status=status.HTTP_201_CREATED)

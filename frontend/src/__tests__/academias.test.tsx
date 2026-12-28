@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
-import type { Academia, Perfil, ReunionDeAcademia } from '../api/types'
+import type { Academia, AcademiasDeSemestre, Perfil, ReunionDeAcademia } from '../api/types'
 import Avisos from '../components/administracion/Avisos'
 import Academias from '../pages/Academias'
 
@@ -37,13 +37,24 @@ const ACADEMIA: Academia = {
   reuniones: [REUNION],
 }
 
+const DATOS: AcademiasDeSemestre = {
+  periodo: '2027-1',
+  periodos: [
+    { clave: '2027-2', texto: 'Agosto – diciembre 2027' },
+    { clave: '2027-1', texto: 'Enero – junio 2027' },
+  ],
+  termino: false,
+  por_traer: { de: '', nombres: [] },
+  academias: [ACADEMIA],
+}
+
 let respuestas: Record<string, unknown>
 let mandar: ReturnType<typeof vi.spyOn>
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-03-01T12:00') })
   perfil = { es_admin: false }
   respuestas = {
-    '/horarios/academias/': [ACADEMIA],
+    '/horarios/academias/': DATOS,
     '/horarios/mio/reuniones/': [REUNION],
     '/horarios/docentes/': [...ACADEMIA.miembros, { id: 3, nombre: 'CARO PRUEBA' }],
   }
@@ -71,7 +82,8 @@ const pulsar = (nombre: string | RegExp) =>
   })
 const con = (cambio: Partial<ReunionDeAcademia>, de: Partial<Academia> = {}) => {
   const reunion = { ...REUNION, ...cambio }
-  respuestas['/horarios/academias/'] = [{ ...ACADEMIA, ...de, reuniones: [reunion] }]
+  const academias = [{ ...ACADEMIA, ...de, reuniones: [reunion] }]
+  respuestas['/horarios/academias/'] = { ...DATOS, academias }
   respuestas['/horarios/mio/reuniones/'] = [reunion]
 }
 
@@ -168,5 +180,29 @@ it('quien arma los horarios agrega una academia con su gente', async () => {
     nombre: 'Control',
     coordina: 3,
     miembros: [2],
+    periodo: '2027-1',
   })
+})
+
+it('en el semestre nuevo se traen las del anterior con su gente', async () => {
+  perfil = { es_admin: true }
+  respuestas['/horarios/academias/?periodo=2027-2'] = {
+    ...DATOS,
+    periodo: '2027-2',
+    por_traer: { de: 'Enero – junio 2027', nombres: ['Ciencias Básicas'] },
+    academias: [],
+  }
+  await abrir()
+  expect(screen.queryByRole('button', { name: /Traer/ })).toBeNull()
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Semestre'), { target: { value: '2027-2' } })
+  })
+  await pulsar('Traer las del semestre anterior')
+  expect(mandar).toHaveBeenCalledWith('/horarios/academias/traer/', { periodo: '2027-2' })
+})
+
+it('en un semestre que ya terminó no se convoca', async () => {
+  respuestas['/horarios/academias/'] = { ...DATOS, termino: true }
+  await abrir()
+  expect(screen.queryByRole('button', { name: /Convocar/ })).toBeNull()
 })

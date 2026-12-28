@@ -5,18 +5,19 @@ misma de «Oficios y minutas», con su folio.
 """
 
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 
 from django.db import transaction
 from django.db.models import Prefetch, Q, QuerySet
+from django.db.models.functions import Upper
 from django.utils import timezone
 from reportlab.lib.units import cm
 from reportlab.platypus import HRFlowable, KeepTogether, Paragraph, Spacer
 from rest_framework import serializers
 
 from constancias.models import Empleado, permisos_de
-from constancias.pdf import AZUL, escape, fecha_larga
-from constancias.periodos import es_inhabil
+from constancias.pdf import AZUL, escape, fecha_larga, texto_de
+from constancias.periodos import es_inhabil, semestre_de, siguiente
 from oficios.models import Minuta
 from oficios.services import crear_minuta
 from pagos.ficha import (
@@ -51,7 +52,46 @@ def convoca(academia: Academia, usuario, yo: Empleado | None) -> bool:
     return suya or permisos_de(usuario).arma_horarios
 
 
-def con_todo(academias: QuerySet[Academia], desde: date) -> QuerySet[Academia]:
+def periodos(suyas: QuerySet[Academia], *, arma: bool) -> tuple[list[str], str]:
+    """Los semestres que se pueden ver, del más nuevo al más viejo, y con cuál empezar.
+
+    Las dos últimas semanas de un semestre ya se empieza con el que sigue.
+    """
+    con = set(suyas.order_by().values_list("periodo", flat=True))
+    este = semestre_de(timezone.localdate() + timedelta(days=15))
+    todos = con | {este, siguiente(este)} if arma else con
+    vigentes = [p for p in con if p >= este]
+    entrada = min(vigentes) if vigentes else este if arma else max(con, default="")
+    return sorted(todos, reverse=True), entrada
+
+
+def por_traer(periodo: str) -> tuple[str, QuerySet[Academia]]:
+    """El semestre anterior con academias, y las suyas que aquí todavía no están."""
+    antes = Academia.objects.filter(periodo__lt=periodo)
+    de = antes.order_by("-periodo").values_list("periodo", flat=True).first() or ""
+    con_nombre = Academia.objects.annotate(igual=Upper("nombre"))
+    ya = con_nombre.filter(periodo=periodo).values("igual")
+    return de, con_nombre.filter(periodo=de).exclude(igual__in=ya)
+
+
+@transaction.atomic
+def traer(periodo: str) -> int:
+    """Las del semestre anterior, con su gente, para cambiar solo a quien cambió."""
+    de, _ = por_traer(periodo)
+    # Si se pulsa dos veces, la segunda espera y ya no encuentra qué traer.
+    list(Academia.objects.select_for_update().filter(periodo=de).order_by("pk"))
+    suyas = list(por_traer(periodo)[1].prefetch_related("miembros"))
+    for a in suyas:
+        nueva = Academia.objects.create(
+            periodo=periodo, nombre=a.nombre, coordina_id=a.coordina_id
+        )
+        nueva.miembros.set(a.miembros.all())
+    return len(suyas)
+
+
+def con_todo(
+    academias: QuerySet[Academia], desde: date = date.min
+) -> QuerySet[Academia]:
     """Con su gente y sus reuniones desde ese día, sin una consulta por cada una."""
     reuniones = Reunion.objects.filter(fecha__gte=desde).select_related("minuta")
     return academias.select_related("coordina").prefetch_related(
@@ -218,23 +258,23 @@ def _con_lista(**de) -> QuerySet[Reunion]:
 
 
 def participaciones(docentes: list[Empleado]) -> list[tuple]:
-    """Por docente, academia y año en que fue: de cuándo a cuándo."""
+    """Por docente y academia de un semestre a la que fue: de cuándo a cuándo."""
     fechas = defaultdict(list)
     for docente, pk, nombre, fecha in Asistente.objects.filter(
         docente__in=docentes, fue=True, reunion__in=_con_lista()
     ).values_list(
         "docente", "reunion__academia", "reunion__academia__nombre", "reunion__fecha"
     ):
-        fechas[docente, pk, nombre, fecha.year].append(fecha)
+        fechas[docente, pk, nombre].append(fecha)
     return [
         (docente, pk, nombre, min(suyas), max(suyas))
-        for (docente, pk, nombre, _), suyas in fechas.items()
+        for (docente, pk, nombre), suyas in fechas.items()
     ]
 
 
-def constancia(docente: Empleado, academia: Academia, anio: int) -> bytes:
-    """A cuáles reuniones de ese año fue, con renglón para las firmas."""
-    todas = _con_lista(academia=academia, fecha__year=anio)
+def constancia(docente: Empleado, academia: Academia) -> bytes:
+    """A cuáles reuniones del semestre fue, con renglón para las firmas."""
+    todas = _con_lista(academia=academia)
     suyas = todas.filter(asistentes__docente=docente, asistentes__fue=True)
     filas = [[Paragraph(t, ETIQUETA) for t in ("Fecha", "Minuta", "Asunto")]]
     for r in suyas.select_related("minuta"):
@@ -249,8 +289,9 @@ def constancia(docente: Empleado, academia: Academia, anio: int) -> bytes:
         Paragraph("Participación en academia", TITULO),
         Paragraph(escape(docente.nombre), DATO),
         Paragraph(
-            f"Asistió a {suyas.count()} de las {todas.count()} reuniones que tuvo en "
-            f"{anio} la academia de {escape(academia.nombre)}.",
+            f"Asistió a {suyas.count()} de las {todas.count()} reuniones de la "
+            f"academia de {escape(academia.nombre)}. "
+            f"Semestre: {texto_de(academia.periodo)}.",
             TEXTO,
         ),
         Spacer(1, 0.4 * cm),

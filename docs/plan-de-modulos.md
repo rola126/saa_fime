@@ -459,10 +459,14 @@ institución y la firma del docente. Los datos generales los pone el sistema. Es
 otra carrera. Se escribe en pantalla, copiando de la hora anterior, o en un Excel con un renglón por hora; el mismo Excel sirve para traer la del
 semestre pasado o la de otro docente.
 
-**Las academias.** Como no se dijo quién convoca, puede hacerlo quien coordina cada una y también quien arma los horarios, que es quien las agrega.
+**Las academias.** Sus miembros pueden cambiar cada semestre (lo dijo la persona el 28 de diciembre de 2026): cada semestre tiene los suyos y se
+conserva quiénes eran antes. Al empezar uno se traen las del anterior con su gente, y solo se cambia a quien ya no esté o entre.
+
+Como no se dijo quién convoca, puede hacerlo quien coordina cada una y también quien arma los horarios, que es quien las agrega.
 El camino: se convoca (el sistema avisa, sin impedirlo, quién da clase a esa hora y si el día es inhábil) → cada docente dice si va → ese día, o
 después, se pasa lista y se escribe qué se trató y qué se acordó → sale la **minuta** con folio, la misma de «Oficios y minutas» (sección 17), que se
-corrige hasta que ahí la aprueben. Si cambia el día o la hora, se vuelve a preguntar. Donde se prueba no se mandan correos: hay un botón que abre
+corrige hasta que ahí la aprueben. Se convoca a los miembros del
+semestre en que cae ese día. Si cambia el día o la hora, se vuelve a preguntar. Donde se prueba no se mandan correos: hay un botón que abre
 WhatsApp con el mensaje listo. A los PTC, haber ido les cuenta solo como evidencia, con su hoja de participación (sección 19). No se suben archivos, y
 la pantalla pide no escribir preguntas de exámenes. No aparta el salón: eso es de Reservas.
 
