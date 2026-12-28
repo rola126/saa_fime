@@ -21,6 +21,7 @@ import type {
   EstadoAlumno,
   MiCasoAtencion,
   PaginaDeAlumno,
+  PortalCursos,
   SinEntrar,
   SolicitudDeAlumno,
   TipoAtencion,
@@ -316,6 +317,7 @@ type PestanaAlumno =
   | 'materias'
   | 'extracurriculares'
   | 'badges'
+  | 'cursos'
   | 'avisos'
   | 'atencion'
   | 'datos'
@@ -351,6 +353,8 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
   const conAE = Boolean(datos.extracurriculares)
   const conBadges = datos.badges !== null && datos.badges !== undefined
   const badges = datos.badges ?? []
+  const conCursos = datos.cursos !== null && datos.cursos !== undefined
+  const cursos = datos.cursos
   const eligio = (e: EncuestaDeAlumno) => e.materias.some((m) => m.marcada)
   const seAbre = (e: EncuestaDeAlumno) =>
     e.materias.filter((m) => m.se_abre && m.marcada && !m.situacion).map((m) => m.nombre)
@@ -370,6 +374,16 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
           {
             id: 'badges' as const,
             etiqueta: badges.length ? `Insignias (${badges.length})` : 'Insignias',
+          },
+        ]
+      : []),
+    ...(conCursos
+      ? [
+          {
+            id: 'cursos' as const,
+            etiqueta: cursos?.inscripciones.length
+              ? `Cursos (${cursos.inscripciones.length})`
+              : 'Cursos',
           },
         ]
       : []),
@@ -590,6 +604,7 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
         />
       )}
       {actual === 'badges' && conBadges && <InsigniasAlumno badges={badges} />}
+      {actual === 'cursos' && cursos && <CursosAlumno cursos={cursos} />}
       {actual === 'atencion' && conAtencion && (
         <div role="tabpanel" aria-label="Atención">
           <AtencionAlumno casos={casos} onCambio={onCambio} onSalir={onSalir} />
@@ -601,6 +616,90 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
         </div>
       )}
     </main>
+  )
+}
+
+function CursosAlumno({ cursos }: { cursos: PortalCursos }) {
+  const etiquetaEstado: Record<string, string> = {
+    pendiente_pago: 'Pendiente de pago',
+    activa: 'En curso',
+    completada: 'Completado',
+    cancelada: 'Cancelada',
+  }
+  const claseEstado: Record<string, string> = {
+    pendiente_pago: 'etiqueta pendiente',
+    activa: 'etiqueta',
+    completada: 'etiqueta pagado',
+    cancelada: 'etiqueta cancelado',
+  }
+
+  return (
+    <div role="tabpanel" aria-label="Cursos">
+      <div className="encabezado-seccion">
+        <h2>Mis cursos y diplomados</h2>
+        <Link className="btn secundario" to="/cursos">
+          Ver catálogo completo
+        </Link>
+      </div>
+      {cursos.inscripciones.length === 0 ? (
+        <p className="vacio">Todavía no estás inscrito en ningún curso o diplomado.</p>
+      ) : (
+        cursos.inscripciones.map((ins) => (
+          <div className="bloque" key={ins.id} style={{ marginBottom: '0.75rem' }}>
+            <div className="encabezado-seccion">
+              <div>
+                <strong>{ins.curso_titulo}</strong>{' '}
+                <span className={claseEstado[ins.estado] ?? 'etiqueta'}>
+                  {etiquetaEstado[ins.estado] ?? ins.estado}
+                </span>
+                <p className="ayuda">
+                  {ins.folio} · {ins.curso_tipo} · {ins.modalidad} · Avance: {ins.porcentaje}%
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {ins.estado === 'pendiente_pago' && ins.ficha_codigo && (
+                  <Link className="btn secundario" to={`/avisar/${ins.ficha_codigo}`}>
+                    Ver ficha de pago
+                  </Link>
+                )}
+                <Link className="btn" to={`/cursos/${ins.curso_clave}`}>
+                  Abrir aula
+                </Link>
+                {ins.codigo_constancia && (
+                  <Link
+                    className="btn secundario"
+                    to={`/constancia-curso/${ins.codigo_constancia}`}
+                  >
+                    Verificar constancia
+                  </Link>
+                )}
+                {ins.badge_codigo && (
+                  <Link className="btn secundario" to={`/insignia/${ins.badge_codigo}`}>
+                    Ver insignia
+                  </Link>
+                )}
+              </div>
+            </div>
+          </div>
+        ))
+      )}
+      {cursos.disponibles.length > 0 && (
+        <>
+          <h3>Oferta disponible</h3>
+          <ul className="derivaciones">
+            {cursos.disponibles.map((c) => (
+              <li key={c.clave}>
+                <Link to={`/cursos/${c.clave}`}>{c.titulo}</Link>
+                <span>
+                  {c.tipo} · {c.modalidad} · {c.duracion_horas} h
+                </span>
+                <span className="entero">{c.es_gratuito ? 'Gratuito' : `$${c.precio}`}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   )
 }
 

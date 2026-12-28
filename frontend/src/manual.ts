@@ -837,6 +837,25 @@ export const GUIAS: Record<string, Guia> = {
       'En producción ejecuta «python manage.py generar_llave_badges» y guarda el valor en BADGES_LLAVE_PRIVADA antes de emitir insignias públicas.',
     ],
   },
+  '/gestion-cursos': {
+    para: 'Crear y publicar cursos, talleres y diplomados con módulos, lecciones, evaluaciones autocalificadas y vínculo opcional a Pagos y Badges.',
+    pasos: [
+      'El catálogo arranca vacío hasta que des de alta tu primer curso, taller o diplomado.',
+      'Asigna título, clave única, modalidad, horas, cupo opcional, concepto de cobro (si no es gratuito) e insignia Open Badges 3.0 opcional.',
+      'Agrega módulos y lecciones con texto, enlace de video o reunión externa (https://) y PDF de apoyo opcional (máx. 5 MB).',
+      'Crea evaluaciones de opción múltiple indicando calificación mínima y máximo de intentos; las respuestas correctas nunca se envían al participante.',
+      'Publica el curso para que aparezca en /cursos y en el portal de alumnos.',
+    ],
+  },
+  '/inscripciones-cursos': {
+    para: 'Dar seguimiento a alumnos y participantes externos inscritos, revisar proyectos, registrar asistencia y emitir constancias PDF o insignias.',
+    pasos: [
+      'Filtra por curso, estado de pago/avance, origen (alumno o externo) o entregas por revisar.',
+      'Inscribe manualmente a un alumno por matrícula cuando se requiera.',
+      'Revisa entregas de proyecto (PDF o enlace), devuelve observaciones o aprueba para cerrar automáticamente el curso si se cumplen los requisitos.',
+      'Registra el porcentaje de asistencia en cursos presenciales o híbridos, concluye inscripciones pagadas y descarga la constancia PDF con QR o el Excel.',
+    ],
+  },
   '/administracion/alumnos': {
     para: 'El padrón: quién es alumno, quién egresó y quién causó baja.',
     pasos: [
@@ -983,6 +1002,23 @@ export const AFUERA: (Guia & { a: string; titulo: string })[] = [
       'Si está vigente, ofrece el botón «Agregar a LinkedIn», descarga en PNG OB 3.0, certificado PDF con QR, JSON-LD y VC-JWT.',
     ],
   },
+  {
+    a: '/cursos',
+    titulo: 'Catálogo y aula de cursos y diplomados',
+    para: 'Alumnos y personas externas consultan la oferta publicada, se inscriben, estudian y descargan constancias.',
+    pasos: [
+      'Los alumnos con sesión en /alumnos entran directo; las personas externas crean su cuenta con correo y contraseña.',
+      'Los cursos con costo generan una ficha en Pagos; el contenido se desbloquea en cuanto Caja valida el pago.',
+    ],
+  },
+  {
+    a: '/constancia-curso',
+    titulo: 'Verificar una constancia de curso o diplomado',
+    para: 'Cualquiera comprueba por código QR la validez de una constancia expedida al concluir un curso.',
+    pasos: [
+      'Escanea el código QR del PDF o escribe el código para revisar folio, curso, duración y fecha de acreditación.',
+    ],
+  },
 ]
 
 /** Para la dirección: quién hace qué y con qué permisos. */
@@ -1092,6 +1128,12 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
     hace: 'Define el catálogo Open Badges 3.0 (por ejemplo, «Programador Jr. en Python»), emite insignias individuales o en lote y revoca las que proceda con motivo.',
     permisos:
       'Badges: entrar (consultar y descargar) y administrar (catálogo, emitir, revocar y Excel).',
+  },
+  {
+    quien: 'Coordinación de cursos y diplomados (LMS)',
+    hace: 'Crea y publica cursos, talleres y diplomados, arma módulos y evaluaciones, revisa entregas, registra asistencia y emite constancias PDF e insignias.',
+    permisos:
+      'Cursos: entrar (consulta y reportes) y administrar (catálogo, revisiones, inscripciones y constancias).',
   },
   {
     quien: 'Dirección',

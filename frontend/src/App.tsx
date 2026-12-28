@@ -80,6 +80,10 @@ import GastosContables from './pages/GastosContables'
 import Badges from './pages/Badges'
 import CatalogoBadges from './pages/CatalogoBadges'
 import InsigniaPublica from './pages/InsigniaPublica'
+import ConstanciaCursoPublica from './pages/ConstanciaCursoPublica'
+import CursosPublico from './pages/CursosPublico'
+import GestionCursos from './pages/GestionCursos'
+import InscripcionesCursos from './pages/InscripcionesCursos'
 import Tablero from './pages/Tablero'
 import Verificar from './pages/Verificar'
 
@@ -93,6 +97,10 @@ export default function App() {
           <Route path="/verificar/:codigo" element={<Verificar />} />
           <Route path="/insignia" element={<InsigniaPublica />} />
           <Route path="/insignia/:codigo" element={<InsigniaPublica />} />
+          <Route path="/cursos" element={<CursosPublico />} />
+          <Route path="/cursos/:clave" element={<CursosPublico />} />
+          <Route path="/constancia-curso" element={<ConstanciaCursoPublica />} />
+          <Route path="/constancia-curso/:codigo" element={<ConstanciaCursoPublica />} />
           <Route path="/avisar/:codigo?" element={<Avisar />} />
           <Route path="/checador" element={<Checador />} />
           <Route path="/checar" element={<Checar />} />
@@ -131,6 +139,8 @@ export default function App() {
             <Route path="clasificacion-contable" element={<ClasificacionContable />} />
             <Route path="badges" element={<Badges />} />
             <Route path="catalogo-badges" element={<CatalogoBadges />} />
+            <Route path="gestion-cursos" element={<GestionCursos />} />
+            <Route path="inscripciones-cursos" element={<InscripcionesCursos />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="rutinas/:id?" element={<Rutinas />} />
             <Route path="equipos/:id?" element={<Equipos />} />

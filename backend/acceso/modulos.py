@@ -393,6 +393,24 @@ MODULOS = (
             ),
         ),
     ),
+    Modulo(
+        clave="cursos",
+        nombre="Cursos y diplomados",
+        descripcion=(
+            "Oferta de cursos, talleres y diplomados con aula en línea, pagos "
+            "integrados, constancias QR e insignias."
+        ),
+        rutas=("/api/cursos",),
+        permisos=(
+            ("usa_cursos", "Entrar a Cursos y diplomados"),
+            (
+                "maneja_cursos",
+                "Crear cursos, módulos, evaluaciones, revisar entregas y emitir "
+                "constancias",
+            ),
+        ),
+        de_fabrica=False,
+    ),
 )
 
 

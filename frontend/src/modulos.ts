@@ -36,6 +36,7 @@ export const manejaContabilidad = (p: Perfil) =>
 export const autorizaContabilidad = (p: Perfil) =>
   p.es_admin || Boolean(p.permisos?.autoriza_contabilidad)
 export const manejaBadges = (p: Perfil) => p.es_admin || Boolean(p.permisos?.maneja_badges)
+export const manejaCursos = (p: Perfil) => p.es_admin || Boolean(p.permisos?.maneja_cursos)
 /** Ve los horarios de todos; un docente, solo el suyo. */
 const veHorarios = (p: Perfil) => p.es_admin || p.permisos?.ve_horarios
 const llevaAsistencia = (p: Perfil) => p.es_admin || p.permisos?.lleva_asistencia
@@ -215,6 +216,14 @@ const AREAS: Area[] = [
     ],
   },
   {
+    clave: 'cursos',
+    nombre: 'Cursos',
+    enlaces: [
+      { a: '/gestion-cursos', texto: 'Cursos y diplomados' },
+      { a: '/inscripciones-cursos', texto: 'Inscritos y revisiones' },
+    ],
+  },
+  {
     clave: 'personas',
     nombre: 'Personas',
     base: true,
@@ -273,6 +282,7 @@ export const NINGUNO: Permisos = {
   usa_reservas: false,
   usa_contabilidad: false,
   usa_badges: false,
+  usa_cursos: false,
   todos_los_documentos: false,
   documentos: [],
   puede_cancelar: false,
@@ -306,6 +316,7 @@ export const NINGUNO: Permisos = {
   maneja_contabilidad: false,
   autoriza_contabilidad: false,
   maneja_badges: false,
+  maneja_cursos: false,
   quitados: [],
   documentos_quitados: [],
 }

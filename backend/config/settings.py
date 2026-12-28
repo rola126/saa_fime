@@ -124,6 +124,7 @@ INSTALLED_APPS = [
     "evidencias",
     "contabilidad",
     "badges",
+    "cursos",
     "acceso",
 ]
 
@@ -256,6 +257,8 @@ REST_FRAMEWORK = {
         "portal_entrar": "120/min",  # un salón completo crea su contraseña a la vez
         "portal_matricula": "30/hour",
         "portal_codigo": "5/hour",  # correos a un mismo alumno
+        "cursos_entrar": "20/min",
+        "cursos_registro": "10/min",
     },
     "NUM_PROXIES": NUM_PROXIES,
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],

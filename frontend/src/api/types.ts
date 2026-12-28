@@ -175,6 +175,7 @@ export interface Perfil {
     maneja_contabilidad?: boolean
     autoriza_contabilidad?: boolean
     maneja_badges?: boolean
+    maneja_cursos?: boolean
   }
 }
 
@@ -197,6 +198,7 @@ export interface Permisos {
   usa_reservas: boolean
   usa_contabilidad: boolean
   usa_badges: boolean
+  usa_cursos: boolean
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -258,6 +260,8 @@ export interface Permisos {
   autoriza_contabilidad: boolean
   /** Crear insignias, emitir individual o masivamente, revocar y exportar Excel. */
   maneja_badges: boolean
+  /** Crear cursos, módulos, evaluaciones, revisar entregas y emitir constancias. */
+  maneja_cursos: boolean
   /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
   quitados?: Interruptor[]
   documentos_quitados?: number[]
@@ -1566,6 +1570,8 @@ export interface PaginaDeAlumno {
   extracurriculares?: PortalExtracurriculares | null
   /** Insignias digitales Open Badges 3.0 cuando el módulo está encendido. */
   badges?: CredencialPortal[] | null
+  /** Cursos y diplomados (LMS) cuando el módulo está encendido. */
+  cursos?: PortalCursos | null
   /** Aviso devuelto al inscribirse en un área ya cubierta o por cubrirse. */
   aviso_ae?: string
 }
@@ -2336,6 +2342,13 @@ export interface TableroResumen {
       emitidas_anterior: number
       vigentes_total: number
       revocadas_periodo: number
+    }
+    cursos?: {
+      cursos_publicados: number
+      inscripciones_periodo: number
+      inscripciones_anterior: number
+      completadas_periodo: number
+      entregas_por_revisar: number
     }
   }
 }
@@ -3213,4 +3226,321 @@ export interface VerificacionArchivoInsignia {
   receptor_nombre?: string
   emitida_en?: string
   vence_en?: string | null
+}
+
+// --- Cursos y diplomados (LMS ligero) ---------------------------------------
+
+export type TipoCurso = 'curso' | 'taller' | 'diplomado'
+export type ModalidadCurso = 'en_linea' | 'presencial' | 'hibrido'
+export type EstadoInscripcionCurso = 'pendiente_pago' | 'activa' | 'completada' | 'cancelada'
+export type EstadoEntregaCurso = 'enviada' | 'aprobada' | 'observaciones'
+
+export interface ResumenCursos {
+  cursos_total: number
+  cursos_publicados: number
+  inscripciones_activas: number
+  pendientes_pago: number
+  completadas: number
+  entregas_por_revisar: number
+}
+
+export interface OpcionesCursos {
+  conceptos: { id: number; clave: number; nombre: string; precio: string }[]
+  insignias: { id: number; clave: string; nombre: string; tipo: string }[]
+  instructores: { id: number; nombre: string }[]
+}
+
+export interface PreguntaAdmin {
+  id: number
+  evaluacion: number
+  enunciado: string
+  opciones: string[]
+  correcta: number
+  orden: number
+}
+
+export interface LeccionAdmin {
+  id: number
+  modulo: number
+  titulo: string
+  contenido: string
+  video_url: string
+  enlace_url: string
+  archivo_nombre: string
+  con_pdf: boolean
+  duracion_min: number
+  orden: number
+  obligatoria: boolean
+}
+
+export interface ModuloCursoAdmin {
+  id: number
+  curso: number
+  titulo: string
+  descripcion: string
+  orden: number
+  lecciones: LeccionAdmin[]
+}
+
+export interface EvaluacionAdmin {
+  id: number
+  curso: number
+  modulo: number | null
+  titulo: string
+  instrucciones: string
+  calificacion_minima: number
+  intentos_maximos: number
+  activa: boolean
+  orden: number
+  preguntas: PreguntaAdmin[]
+}
+
+export interface CursoAdmin {
+  id: number
+  clave: string
+  titulo: string
+  tipo: TipoCurso
+  tipo_texto: string
+  modalidad: ModalidadCurso
+  modalidad_texto: string
+  descripcion: string
+  objetivos: string
+  instructor_nombre: string
+  instructor_usuario: number | null
+  duracion_horas: number
+  fecha_inicio: string | null
+  fecha_fin: string | null
+  cupo: number | null
+  inscritos: number
+  concepto: number | null
+  concepto_nombre: string
+  es_gratuito: boolean
+  precio: string | null
+  insignia: number | null
+  insignia_nombre: string
+  requiere_proyecto: boolean
+  instrucciones_proyecto: string
+  requiere_asistencia: boolean
+  asistencia_minima_pct: number
+  publicado: boolean
+  activo: boolean
+  modulos_total: number
+  evaluaciones_total: number
+  creado: string
+  actualizado: string
+  modulos?: ModuloCursoAdmin[]
+  evaluaciones?: EvaluacionAdmin[]
+}
+
+export interface ProgresoCurso {
+  pago_cubierto: boolean
+  lecciones_completadas: number
+  lecciones_totales: number
+  porcentaje_lecciones: number
+  evaluaciones_aprobadas: number
+  evaluaciones_totales: number
+  calificacion_promedio: number | null
+  proyecto_requerido: boolean
+  proyecto_estado: EstadoEntregaCurso | null
+  proyecto_ok: boolean
+  asistencia_requerida: boolean
+  asistencia_minima_pct: number
+  asistencia_pct: number
+  asistencia_ok: boolean
+  requisitos_cumplidos: boolean
+  lecciones_completadas_ids: number[]
+}
+
+export interface EntregaCursoItem {
+  id: number
+  url_entrega: string
+  archivo_nombre: string
+  con_pdf: boolean
+  nota: string
+  estado: EstadoEntregaCurso
+  estado_texto: string
+  retroalimentacion: string
+  enviada_en: string
+  revisada_en: string | null
+}
+
+export interface InscripcionCursoAdmin {
+  id: number
+  folio: string
+  codigo: string
+  codigo_formateado: string
+  curso: number
+  curso_clave: string
+  curso_titulo: string
+  curso_tipo_texto: string
+  curso_tiene_insignia: boolean
+  participante_nombre: string
+  participante_correo: string
+  tipo_participante: 'alumno' | 'externo'
+  matricula: string
+  estado: EstadoInscripcionCurso
+  estado_texto: string
+  pago_cubierto: boolean
+  ficha_referencia: string
+  ficha_codigo: string
+  asistencia_pct: number
+  calificacion_final: string | null
+  badge_codigo: string
+  inscrita_en: string
+  completada_en: string | null
+  cancelada_en: string | null
+  motivo_cancelacion: string
+  progreso: ProgresoCurso
+  entrega: EntregaCursoItem | null
+}
+
+export interface CursoPublico {
+  id: number
+  clave: string
+  titulo: string
+  tipo: TipoCurso
+  tipo_texto: string
+  modalidad: ModalidadCurso
+  modalidad_texto: string
+  descripcion: string
+  objetivos: string
+  instructor_nombre: string
+  duracion_horas: number
+  fecha_inicio: string | null
+  fecha_fin: string | null
+  cupo: number | null
+  inscritos: number
+  cupo_disponible: number | null
+  es_gratuito: boolean
+  precio: string | null
+  requiere_proyecto: boolean
+  requiere_asistencia: boolean
+  asistencia_minima_pct: number
+  insignia_nombre: string
+  temario: {
+    id: number
+    titulo: string
+    orden: number
+    lecciones: { id: number; titulo: string; duracion_min: number; obligatoria: boolean }[]
+  }[]
+}
+
+export interface AulaInscripcionResumen {
+  id: number
+  folio: string
+  curso_clave: string
+  curso_titulo: string
+  curso_tipo: string
+  modalidad: string
+  estado: EstadoInscripcionCurso
+  pago_cubierto: boolean
+  ficha_referencia?: string | null
+  ficha_codigo: string | null
+  porcentaje: number
+  codigo_constancia: string | null
+  badge_codigo: string | null
+}
+
+export interface AulaYo {
+  perfil: {
+    tipo: 'alumno' | 'externo'
+    nombre: string
+    correo: string
+    matricula: string
+  }
+  inscripciones: AulaInscripcionResumen[]
+}
+
+export interface PortalCursos {
+  inscripciones: AulaInscripcionResumen[]
+  disponibles: {
+    clave: string
+    titulo: string
+    tipo: string
+    modalidad: string
+    duracion_horas: number
+    es_gratuito: boolean
+    precio: string | null
+  }[]
+}
+
+export interface AulaCursoDetalle {
+  inscripcion: {
+    id: number
+    folio: string
+    estado: EstadoInscripcionCurso
+    pago_cubierto: boolean
+    ficha_referencia: string | null
+    ficha_codigo: string | null
+    ficha_monto: string | null
+    asistencia_pct: number
+    calificacion_final: number | null
+    codigo_constancia: string | null
+    badge_codigo: string | null
+    completada_en: string | null
+  }
+  curso: {
+    id: number
+    clave: string
+    titulo: string
+    tipo_texto: string
+    modalidad_texto: string
+    descripcion: string
+    objetivos: string
+    instructor_nombre: string
+    duracion_horas: number
+    requiere_proyecto: boolean
+    instrucciones_proyecto: string
+    requiere_asistencia: boolean
+    asistencia_minima_pct: number
+    insignia_nombre: string
+  }
+  progreso: ProgresoCurso
+  modulos: {
+    id: number
+    titulo: string
+    descripcion: string
+    orden: number
+    lecciones: {
+      id: number
+      titulo: string
+      contenido: string
+      video_url: string
+      enlace_url: string
+      con_pdf: boolean
+      archivo_nombre: string
+      duracion_min: number
+      obligatoria: boolean
+      completada: boolean
+    }[]
+  }[]
+  evaluaciones: {
+    id: number
+    titulo: string
+    instrucciones: string
+    calificacion_minima: number
+    intentos_maximos: number
+    intentos_usados: number
+    intentos_restantes: number
+    mejor_calificacion: number | null
+    aprobada: boolean
+    preguntas: { id: number; enunciado: string; opciones: string[]; orden: number }[]
+  }[]
+  entrega: EntregaCursoItem | null
+}
+
+export interface VerificacionCursoPublica {
+  valida: boolean
+  motivo?: string
+  folio?: string
+  codigo_formateado?: string
+  participante?: string
+  curso_titulo?: string
+  curso_tipo?: string
+  modalidad?: string
+  duracion_horas?: number
+  instructor_nombre?: string
+  completada_en?: string | null
+  calificacion_final?: number | null
+  badge_codigo?: string | null
 }

@@ -23,6 +23,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Evidencias de PTC**: lo que cada profesor de tiempo completo junta para Perfil Deseable (PRODEP), SNII y estímulo docente, qué le falta y su carpeta en ZIP.
 - **Contabilidad de la FIME**: rubros y centros de costo, clasificación de ingresos/compras, gastos directos y comisiones bancarias (sin efectivo, con conciliación de salidas), cierres mensuales, PDF y Excel.
 - **Badges (Open Badges 3.0)**: insignias digitales verificables con catálogo inicial limpio, firma Ed25519 (`did:web` en `/.well-known/did.json`), JSON-LD + VC-JWT, PNG horneado, verificación pública (`/insignia/:codigo`), botón «Agregar a LinkedIn», PDF con QR y lista de revocaciones. Para producción genera la llave con `python manage.py generar_llave_badges` y guárdala en `BADGES_LLAVE_PRIVADA`.
+- **Cursos y diplomados (LMS ligero)**: catálogo inicial limpio, acceso para alumnos (`/alumnos`) y externos (`/cursos`), cobro integrado con fichas de `pagos`, módulos y lecciones con PDF (máx. 5 MB) y enlaces externos de video, exámenes autocalificados, entregas de proyecto, asistencia opcional, constancias PDF con QR (`/constancia-curso/:codigo`) e insignias Open Badges 3.0.
 
 **Personas** (padrón de estudiantes y empleados) y **Configuración** (módulos, usuarios, grupos de permisos y bitácora) son
 la base y no se apagan.
@@ -58,6 +59,7 @@ backend/    API REST (Django + Django REST Framework + JWT)
   evidencias/      Evidencias de los PTC y qué les falta en cada convocatoria (convocatorias.py)
   contabilidad/    Rubros, centros de costo, gastos directos, comisiones y cierres mensuales
   badges/          Insignias Open Badges 3.0 (did:web, Ed25519, PNG horneado y verificación pública)
+  cursos/          Cursos y diplomados (LMS ligero, acceso externo, pagos, exámenes, entregas y QR)
   acceso/          Entrada en dos pasos, bitácora y módulos
 frontend/   SPA responsiva (React + TypeScript + Vite)
 Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker

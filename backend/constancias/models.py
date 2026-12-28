@@ -539,6 +539,9 @@ class PermisosBase(models.Model):
     # Badges (Open Badges 3.0): consultar; crear insignias, emitir y revocar.
     usa_badges = models.BooleanField(default=False)
     maneja_badges = models.BooleanField(default=False)
+    # Cursos y diplomados (LMS): entrar; gestionar cursos, revisiones y constancias.
+    usa_cursos = models.BooleanField(default=False)
+    maneja_cursos = models.BooleanField(default=False)
 
     class Meta:
         abstract = True

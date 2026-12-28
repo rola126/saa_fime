@@ -1,0 +1,1067 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ApiError, api } from '../api/client'
+import type {
+  CursoAdmin,
+  EvaluacionAdmin,
+  ModalidadCurso,
+  ModuloCursoAdmin,
+  OpcionesCursos,
+  TipoCurso,
+} from '../api/types'
+import { useAuth } from '../auth/AuthContext'
+import { Campo } from '../components/administracion/Formulario'
+import { manejaCursos } from '../modulos'
+
+const CURSO_VACIO = {
+  clave: '',
+  titulo: '',
+  tipo: 'curso' as TipoCurso,
+  modalidad: 'en_linea' as ModalidadCurso,
+  descripcion: '',
+  objetivos: '',
+  instructor_nombre: '',
+  instructor_usuario: '',
+  duracion_horas: '10',
+  fecha_inicio: '',
+  fecha_fin: '',
+  cupo: '',
+  concepto: '',
+  insignia: '',
+  requiere_proyecto: false,
+  instrucciones_proyecto: '',
+  requiere_asistencia: false,
+  asistencia_minima_pct: '80',
+}
+
+function descargarBlob(blob: Blob, nombre: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = nombre
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+/** Gestión del catálogo de cursos, módulos, lecciones y evaluaciones. */
+export default function GestionCursos() {
+  const { perfil } = useAuth()
+  const [params] = useSearchParams()
+  const puedeManejar = perfil ? manejaCursos(perfil) : false
+
+  const [cursos, setCursos] = useState<CursoAdmin[]>([])
+  const [opciones, setOpciones] = useState<OpcionesCursos>({
+    conceptos: [],
+    insignias: [],
+    instructores: [],
+  })
+  const [seleccionId, setSeleccionId] = useState<number | null>(
+    params.get('curso') ? Number(params.get('curso')) : null,
+  )
+  const [detalle, setDetalle] = useState<CursoAdmin | null>(null)
+  const [mostrarFormCurso, setMostrarFormCurso] = useState(false)
+  const [editandoId, setEditandoId] = useState<number | null>(null)
+  const [formCurso, setFormCurso] = useState(CURSO_VACIO)
+
+  const [formModulo, setFormModulo] = useState({ titulo: '', descripcion: '', orden: '1' })
+  const [moduloParaLeccion, setModuloParaLeccion] = useState<number | null>(null)
+  const [formLeccion, setFormLeccion] = useState({
+    titulo: '',
+    contenido: '',
+    video_url: '',
+    enlace_url: '',
+    duracion_min: '15',
+    orden: '1',
+    obligatoria: true,
+  })
+  const [formEval, setFormEval] = useState({
+    titulo: '',
+    instrucciones: '',
+    calificacion_minima: '70',
+    intentos_maximos: '3',
+    orden: '1',
+  })
+  const [evalParaPregunta, setEvalParaPregunta] = useState<number | null>(null)
+  const [formPregunta, setFormPregunta] = useState({
+    enunciado: '',
+    opcionesTexto: '',
+    correcta: '0',
+    orden: '1',
+  })
+
+  const [cargando, setCargando] = useState(true)
+  const [aviso, setAviso] = useState('')
+  const [error, setError] = useState('')
+
+  const cargarCursos = useCallback(async () => {
+    setCargando(true)
+    try {
+      const [lista, ops] = await Promise.all([
+        api.get<CursoAdmin[]>('/cursos/catalogo/'),
+        api.get<OpcionesCursos>('/cursos/opciones/'),
+      ])
+      setCursos(lista)
+      setOpciones(ops)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'No se pudo cargar el catálogo de cursos.')
+    } finally {
+      setCargando(false)
+    }
+  }, [])
+
+  const cargarDetalle = useCallback(async (id: number | null) => {
+    if (!id) {
+      setDetalle(null)
+      return
+    }
+    try {
+      const d = await api.get<CursoAdmin>(`/cursos/catalogo/${id}/`)
+      setDetalle(d)
+    } catch {
+      setDetalle(null)
+    }
+  }, [])
+
+  useEffect(() => {
+    void cargarCursos()
+  }, [cargarCursos])
+
+  useEffect(() => {
+    void cargarDetalle(seleccionId)
+  }, [seleccionId, cargarDetalle])
+
+  const abrirNuevo = () => {
+    setEditandoId(null)
+    setFormCurso(CURSO_VACIO)
+    setMostrarFormCurso(true)
+    setError('')
+    setAviso('')
+  }
+
+  const abrirEditar = (c: CursoAdmin) => {
+    setEditandoId(c.id)
+    setFormCurso({
+      clave: c.clave,
+      titulo: c.titulo,
+      tipo: c.tipo,
+      modalidad: c.modalidad,
+      descripcion: c.descripcion,
+      objetivos: c.objetivos,
+      instructor_nombre: c.instructor_nombre,
+      instructor_usuario: c.instructor_usuario ? String(c.instructor_usuario) : '',
+      duracion_horas: String(c.duracion_horas),
+      fecha_inicio: c.fecha_inicio ?? '',
+      fecha_fin: c.fecha_fin ?? '',
+      cupo: c.cupo !== null ? String(c.cupo) : '',
+      concepto: c.concepto !== null ? String(c.concepto) : '',
+      insignia: c.insignia !== null ? String(c.insignia) : '',
+      requiere_proyecto: c.requiere_proyecto,
+      instrucciones_proyecto: c.instrucciones_proyecto,
+      requiere_asistencia: c.requiere_asistencia,
+      asistencia_minima_pct: String(c.asistencia_minima_pct),
+    })
+    setMostrarFormCurso(true)
+    setError('')
+    setAviso('')
+  }
+
+  const guardarCurso = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setAviso('')
+    const cuerpo = {
+      clave: formCurso.clave.trim(),
+      titulo: formCurso.titulo.trim(),
+      tipo: formCurso.tipo,
+      modalidad: formCurso.modalidad,
+      descripcion: formCurso.descripcion.trim(),
+      objetivos: formCurso.objetivos.trim(),
+      instructor_nombre: formCurso.instructor_nombre.trim(),
+      instructor_usuario: formCurso.instructor_usuario
+        ? Number(formCurso.instructor_usuario)
+        : null,
+      duracion_horas: Number(formCurso.duracion_horas) || 1,
+      fecha_inicio: formCurso.fecha_inicio || null,
+      fecha_fin: formCurso.fecha_fin || null,
+      cupo: formCurso.cupo ? Number(formCurso.cupo) : null,
+      concepto: formCurso.concepto ? Number(formCurso.concepto) : null,
+      insignia: formCurso.insignia ? Number(formCurso.insignia) : null,
+      requiere_proyecto: formCurso.requiere_proyecto,
+      instrucciones_proyecto: formCurso.instrucciones_proyecto.trim(),
+      requiere_asistencia: formCurso.requiere_asistencia,
+      asistencia_minima_pct: Number(formCurso.asistencia_minima_pct) || 80,
+    }
+    try {
+      const guardado = editandoId
+        ? await api.patch<CursoAdmin>(`/cursos/catalogo/${editandoId}/`, cuerpo)
+        : await api.post<CursoAdmin>('/cursos/catalogo/', cuerpo)
+      setMostrarFormCurso(false)
+      setAviso(editandoId ? 'Curso actualizado.' : 'Curso creado en borrador.')
+      await cargarCursos()
+      setSeleccionId(guardado.id)
+      await cargarDetalle(guardado.id)
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? (Object.values(err.campos())[0] ?? err.message)
+          : 'No se pudo guardar el curso.',
+      )
+    }
+  }
+
+  const togglePublicar = async (c: CursoAdmin) => {
+    setError('')
+    setAviso('')
+    try {
+      await api.post(`/cursos/catalogo/${c.id}/publicar/`, { publicado: !c.publicado })
+      setAviso(
+        !c.publicado ? 'Curso publicado en /cursos.' : 'Curso ocultado del catálogo público.',
+      )
+      await cargarCursos()
+      if (seleccionId === c.id) await cargarDetalle(c.id)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo cambiar la publicación.')
+    }
+  }
+
+  const agregarModulo = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!detalle) return
+    setError('')
+    try {
+      await api.post(`/cursos/catalogo/${detalle.id}/modulos/`, {
+        titulo: formModulo.titulo.trim(),
+        descripcion: formModulo.descripcion.trim(),
+        orden: Number(formModulo.orden) || 1,
+      })
+      setFormModulo({
+        titulo: '',
+        descripcion: '',
+        orden: String((detalle.modulos?.length ?? 0) + 2),
+      })
+      setAviso('Módulo agregado.')
+      await cargarDetalle(detalle.id)
+      await cargarCursos()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo agregar el módulo.')
+    }
+  }
+
+  const borrarModulo = async (mod: ModuloCursoAdmin) => {
+    if (!detalle) return
+    try {
+      await api.delete(`/cursos/modulos/${mod.id}/`)
+      await cargarDetalle(detalle.id)
+      await cargarCursos()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo eliminar el módulo.')
+    }
+  }
+
+  const agregarLeccion = async (e: FormEvent, moduloId: number) => {
+    e.preventDefault()
+    if (!detalle) return
+    setError('')
+    try {
+      await api.post(`/cursos/modulos/${moduloId}/lecciones/`, {
+        titulo: formLeccion.titulo.trim(),
+        contenido: formLeccion.contenido.trim(),
+        video_url: formLeccion.video_url.trim(),
+        enlace_url: formLeccion.enlace_url.trim(),
+        duracion_min: Number(formLeccion.duracion_min) || 15,
+        orden: Number(formLeccion.orden) || 1,
+        obligatoria: formLeccion.obligatoria,
+      })
+      setFormLeccion({
+        titulo: '',
+        contenido: '',
+        video_url: '',
+        enlace_url: '',
+        duracion_min: '15',
+        orden: '1',
+        obligatoria: true,
+      })
+      setModuloParaLeccion(null)
+      setAviso('Lección agregada.')
+      await cargarDetalle(detalle.id)
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? (Object.values(err.campos())[0] ?? err.message)
+          : 'No se pudo agregar la lección.',
+      )
+    }
+  }
+
+  const subirPdfLeccion = async (leccionId: number, archivo: File | null) => {
+    if (!archivo || !detalle) return
+    setError('')
+    try {
+      const fd = new FormData()
+      fd.append('archivo', archivo)
+      await api.postForm(`/cursos/lecciones/${leccionId}/pdf/`, fd)
+      setAviso('PDF de lección cargado.')
+      await cargarDetalle(detalle.id)
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? (Object.values(err.campos())[0] ?? err.message)
+          : 'No se pudo subir el PDF.',
+      )
+    }
+  }
+
+  const bajarPdfLeccion = async (leccionId: number, nombre: string) => {
+    try {
+      descargarBlob(await api.blob(`/cursos/lecciones/${leccionId}/pdf/`), nombre || 'leccion.pdf')
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo descargar el PDF.')
+    }
+  }
+
+  const quitarPdfLeccion = async (leccionId: number) => {
+    if (!detalle) return
+    try {
+      await api.delete(`/cursos/lecciones/${leccionId}/pdf/`)
+      await cargarDetalle(detalle.id)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo quitar el PDF.')
+    }
+  }
+
+  const borrarLeccion = async (leccionId: number) => {
+    if (!detalle) return
+    try {
+      await api.delete(`/cursos/lecciones/${leccionId}/`)
+      await cargarDetalle(detalle.id)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo eliminar la lección.')
+    }
+  }
+
+  const agregarEvaluacion = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!detalle) return
+    setError('')
+    try {
+      await api.post(`/cursos/catalogo/${detalle.id}/evaluaciones/`, {
+        titulo: formEval.titulo.trim(),
+        instrucciones: formEval.instrucciones.trim(),
+        calificacion_minima: Number(formEval.calificacion_minima) || 70,
+        intentos_maximos: Number(formEval.intentos_maximos) || 3,
+        orden: Number(formEval.orden) || 1,
+      })
+      setFormEval({
+        titulo: '',
+        instrucciones: '',
+        calificacion_minima: '70',
+        intentos_maximos: '3',
+        orden: '1',
+      })
+      setAviso('Evaluación creada.')
+      await cargarDetalle(detalle.id)
+      await cargarCursos()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo crear la evaluación.')
+    }
+  }
+
+  const borrarEvaluacion = async (ev: EvaluacionAdmin) => {
+    if (!detalle) return
+    try {
+      await api.delete(`/cursos/evaluaciones/${ev.id}/`)
+      await cargarDetalle(detalle.id)
+      await cargarCursos()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo eliminar la evaluación.')
+    }
+  }
+
+  const agregarPregunta = async (e: FormEvent, evalId: number) => {
+    e.preventDefault()
+    if (!detalle) return
+    setError('')
+    const opcionesLista = formPregunta.opcionesTexto
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+    try {
+      await api.post(`/cursos/evaluaciones/${evalId}/preguntas/`, {
+        enunciado: formPregunta.enunciado.trim(),
+        opciones: opcionesLista,
+        correcta: Number(formPregunta.correcta) || 0,
+        orden: Number(formPregunta.orden) || 1,
+      })
+      setFormPregunta({ enunciado: '', opcionesTexto: '', correcta: '0', orden: '1' })
+      setEvalParaPregunta(null)
+      setAviso('Pregunta agregada.')
+      await cargarDetalle(detalle.id)
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? (Object.values(err.campos())[0] ?? err.message)
+          : 'No se pudo guardar la pregunta.',
+      )
+    }
+  }
+
+  const borrarPregunta = async (preguntaId: number) => {
+    if (!detalle) return
+    try {
+      await api.delete(`/cursos/preguntas/${preguntaId}/`)
+      await cargarDetalle(detalle.id)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo borrar la pregunta.')
+    }
+  }
+
+  return (
+    <>
+      <div className="encabezado-seccion">
+        <div>
+          <h1>Cursos y diplomados</h1>
+          <p className="ayuda">
+            Catálogo LMS ligero. Los cursos publicados aparecen en <Link to="/cursos">/cursos</Link>
+            .
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <Link className="btn secundario" to="/inscripciones-cursos">
+            Inscritos y revisiones
+          </Link>
+          {puedeManejar && (
+            <button className="btn" type="button" onClick={abrirNuevo}>
+              Nuevo curso
+            </button>
+          )}
+        </div>
+      </div>
+
+      {aviso && (
+        <p className="aviso" role="status">
+          {aviso}
+        </p>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {mostrarFormCurso && puedeManejar && (
+        <form onSubmit={guardarCurso} className="bloque" style={{ marginBottom: '1rem' }}>
+          <h2>{editandoId ? 'Editar curso' : 'Nuevo curso o diplomado'}</h2>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: '0.75rem',
+            }}
+          >
+            <Campo etiqueta="Clave (slug único)">
+              <input
+                value={formCurso.clave}
+                onChange={(e) => setFormCurso({ ...formCurso, clave: e.target.value })}
+                placeholder="python-jr-2027"
+                required
+              />
+            </Campo>
+            <Campo etiqueta="Título">
+              <input
+                value={formCurso.titulo}
+                onChange={(e) => setFormCurso({ ...formCurso, titulo: e.target.value })}
+                required
+              />
+            </Campo>
+            <Campo etiqueta="Tipo">
+              <select
+                value={formCurso.tipo}
+                onChange={(e) => setFormCurso({ ...formCurso, tipo: e.target.value as TipoCurso })}
+              >
+                <option value="curso">Curso</option>
+                <option value="taller">Taller</option>
+                <option value="diplomado">Diplomado</option>
+              </select>
+            </Campo>
+            <Campo etiqueta="Modalidad">
+              <select
+                value={formCurso.modalidad}
+                onChange={(e) =>
+                  setFormCurso({ ...formCurso, modalidad: e.target.value as ModalidadCurso })
+                }
+              >
+                <option value="en_linea">En línea</option>
+                <option value="presencial">Presencial</option>
+                <option value="hibrido">Híbrido</option>
+              </select>
+            </Campo>
+            <Campo etiqueta="Instructor (nombre visible)">
+              <input
+                value={formCurso.instructor_nombre}
+                onChange={(e) => setFormCurso({ ...formCurso, instructor_nombre: e.target.value })}
+              />
+            </Campo>
+            <Campo etiqueta="Usuario instructor (opcional)">
+              <select
+                value={formCurso.instructor_usuario}
+                onChange={(e) => setFormCurso({ ...formCurso, instructor_usuario: e.target.value })}
+              >
+                <option value="">Sin vincular</option>
+                {opciones.instructores.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.nombre}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+            <Campo etiqueta="Duración (horas)">
+              <input
+                type="number"
+                min={1}
+                value={formCurso.duracion_horas}
+                onChange={(e) => setFormCurso({ ...formCurso, duracion_horas: e.target.value })}
+                required
+              />
+            </Campo>
+            <Campo etiqueta="Cupo máximo (vacío = ilimitado)">
+              <input
+                type="number"
+                min={1}
+                value={formCurso.cupo}
+                onChange={(e) => setFormCurso({ ...formCurso, cupo: e.target.value })}
+              />
+            </Campo>
+            <Campo etiqueta="Concepto de pago (vacío = gratuito)">
+              <select
+                value={formCurso.concepto}
+                onChange={(e) => setFormCurso({ ...formCurso, concepto: e.target.value })}
+              >
+                <option value="">Gratuito</option>
+                {opciones.conceptos.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre} (${c.precio})
+                  </option>
+                ))}
+              </select>
+            </Campo>
+            <Campo etiqueta="Insignia Open Badges 3.0 (opcional)">
+              <select
+                value={formCurso.insignia}
+                onChange={(e) => setFormCurso({ ...formCurso, insignia: e.target.value })}
+              >
+                <option value="">Sin insignia</option>
+                {opciones.insignias.map((ins) => (
+                  <option key={ins.id} value={ins.id}>
+                    {ins.nombre}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+            <Campo etiqueta="Fecha de inicio (opcional)">
+              <input
+                type="date"
+                value={formCurso.fecha_inicio}
+                onChange={(e) => setFormCurso({ ...formCurso, fecha_inicio: e.target.value })}
+              />
+            </Campo>
+            <Campo etiqueta="Fecha de fin (opcional)">
+              <input
+                type="date"
+                value={formCurso.fecha_fin}
+                onChange={(e) => setFormCurso({ ...formCurso, fecha_fin: e.target.value })}
+              />
+            </Campo>
+          </div>
+          <Campo etiqueta="Descripción">
+            <textarea
+              rows={2}
+              value={formCurso.descripcion}
+              onChange={(e) => setFormCurso({ ...formCurso, descripcion: e.target.value })}
+            />
+          </Campo>
+          <Campo etiqueta="Objetivos">
+            <textarea
+              rows={2}
+              value={formCurso.objetivos}
+              onChange={(e) => setFormCurso({ ...formCurso, objetivos: e.target.value })}
+            />
+          </Campo>
+          <div
+            style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}
+          >
+            <label>
+              <input
+                type="checkbox"
+                checked={formCurso.requiere_proyecto}
+                onChange={(e) =>
+                  setFormCurso({ ...formCurso, requiere_proyecto: e.target.checked })
+                }
+              />{' '}
+              Requiere entrega de proyecto
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={formCurso.requiere_asistencia}
+                onChange={(e) =>
+                  setFormCurso({ ...formCurso, requiere_asistencia: e.target.checked })
+                }
+              />{' '}
+              Requiere asistencia mínima (%)
+            </label>
+          </div>
+          {formCurso.requiere_proyecto && (
+            <Campo etiqueta="Instrucciones del proyecto">
+              <textarea
+                rows={2}
+                value={formCurso.instrucciones_proyecto}
+                onChange={(e) =>
+                  setFormCurso({ ...formCurso, instrucciones_proyecto: e.target.value })
+                }
+              />
+            </Campo>
+          )}
+          {formCurso.requiere_asistencia && (
+            <Campo etiqueta="Asistencia mínima (%)">
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={formCurso.asistencia_minima_pct}
+                onChange={(e) =>
+                  setFormCurso({ ...formCurso, asistencia_minima_pct: e.target.value })
+                }
+              />
+            </Campo>
+          )}
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button className="btn" type="submit">
+              Guardar
+            </button>
+            <button
+              className="btn secundario"
+              type="button"
+              onClick={() => setMostrarFormCurso(false)}
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
+      )}
+
+      {cargando ? (
+        <p>Cargando cursos…</p>
+      ) : cursos.length === 0 ? (
+        <div className="bloque">
+          <p className="vacio">
+            El catálogo está vacío. Crea tu primer curso, taller o diplomado cuando definas tu
+            oferta.
+          </p>
+        </div>
+      ) : (
+        <table className="tabla-responsiva" style={{ marginBottom: '1rem' }}>
+          <thead>
+            <tr>
+              <th>Curso</th>
+              <th>Tipo / Modalidad</th>
+              <th>Costo</th>
+              <th>Inscritos</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {cursos.map((c) => (
+              <tr key={c.id}>
+                <td data-label="Curso">
+                  <strong>{c.titulo}</strong>
+                  <div className="ayuda">{c.clave}</div>
+                </td>
+                <td data-label="Tipo / Modalidad">
+                  {c.tipo_texto} · {c.modalidad_texto}
+                </td>
+                <td data-label="Costo">{c.es_gratuito ? 'Gratuito' : `$${c.precio}`}</td>
+                <td data-label="Inscritos">
+                  {c.inscritos}
+                  {c.cupo !== null ? ` / ${c.cupo}` : ''}
+                </td>
+                <td data-label="Estado">
+                  <span className={c.publicado ? 'etiqueta pagado' : 'etiqueta pendiente'}>
+                    {c.publicado ? 'Publicado' : 'Borrador'}
+                  </span>
+                </td>
+                <td data-label="Acciones">
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                    <button
+                      className="btn secundario"
+                      type="button"
+                      onClick={() => setSeleccionId(c.id)}
+                    >
+                      Temario
+                    </button>
+                    {puedeManejar && (
+                      <>
+                        <button
+                          className="btn secundario"
+                          type="button"
+                          onClick={() => abrirEditar(c)}
+                        >
+                          Editar
+                        </button>
+                        <button
+                          className="btn"
+                          type="button"
+                          onClick={() => void togglePublicar(c)}
+                        >
+                          {c.publicado ? 'Ocultar' : 'Publicar'}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {detalle && (
+        <section className="bloque" aria-label="Editor de temario y evaluaciones">
+          <div className="encabezado-seccion">
+            <div>
+              <h2>Contenido de: {detalle.titulo}</h2>
+              <p className="ayuda">
+                {detalle.insignia_nombre
+                  ? `Insignia vinculada: ${detalle.insignia_nombre}`
+                  : 'Sin insignia vinculada'}
+              </p>
+            </div>
+            <button className="btn secundario" type="button" onClick={() => setSeleccionId(null)}>
+              Cerrar
+            </button>
+          </div>
+
+          <h3>Módulos y lecciones</h3>
+          {(detalle.modulos ?? []).length === 0 ? (
+            <p className="vacio">Sin módulos todavía.</p>
+          ) : (
+            (detalle.modulos ?? []).map((mod) => (
+              <div
+                key={mod.id}
+                style={{
+                  borderTop: '2px solid var(--linea)',
+                  paddingTop: '0.75rem',
+                  marginTop: '0.75rem',
+                }}
+              >
+                <div className="encabezado-seccion">
+                  <strong>
+                    {mod.orden}. {mod.titulo}
+                  </strong>
+                  {puedeManejar && (
+                    <div style={{ display: 'flex', gap: '0.4rem' }}>
+                      <button
+                        className="btn secundario"
+                        type="button"
+                        onClick={() => setModuloParaLeccion(mod.id)}
+                      >
+                        Agregar lección
+                      </button>
+                      <button
+                        className="btn secundario"
+                        type="button"
+                        onClick={() => void borrarModulo(mod)}
+                      >
+                        Borrar módulo
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {mod.lecciones.map((lec) => (
+                  <div
+                    key={lec.id}
+                    style={{
+                      borderLeft: '2px solid var(--linea)',
+                      paddingLeft: '0.75rem',
+                      margin: '0.5rem 0',
+                    }}
+                  >
+                    <div className="encabezado-seccion">
+                      <span>
+                        {lec.orden}. {lec.titulo} ({lec.duracion_min} min)
+                        {lec.con_pdf ? ` · PDF: ${lec.archivo_nombre}` : ''}
+                      </span>
+                      {puedeManejar && (
+                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          {lec.con_pdf && (
+                            <>
+                              <button
+                                className="btn secundario"
+                                type="button"
+                                onClick={() => void bajarPdfLeccion(lec.id, lec.archivo_nombre)}
+                              >
+                                Ver PDF
+                              </button>
+                              <button
+                                className="btn secundario"
+                                type="button"
+                                onClick={() => void quitarPdfLeccion(lec.id)}
+                              >
+                                Quitar PDF
+                              </button>
+                            </>
+                          )}
+                          <label className="btn secundario" style={{ cursor: 'pointer' }}>
+                            Subir PDF
+                            <input
+                              type="file"
+                              accept="application/pdf,.pdf"
+                              hidden
+                              onChange={(e) =>
+                                void subirPdfLeccion(lec.id, e.target.files?.[0] ?? null)
+                              }
+                            />
+                          </label>
+                          <button
+                            className="btn secundario"
+                            type="button"
+                            onClick={() => void borrarLeccion(lec.id)}
+                          >
+                            Borrar
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {puedeManejar && moduloParaLeccion === mod.id && (
+                  <form
+                    onSubmit={(e) => void agregarLeccion(e, mod.id)}
+                    style={{ marginTop: '0.5rem' }}
+                  >
+                    <Campo etiqueta="Título de la lección">
+                      <input
+                        value={formLeccion.titulo}
+                        onChange={(e) => setFormLeccion({ ...formLeccion, titulo: e.target.value })}
+                        required
+                      />
+                    </Campo>
+                    <Campo etiqueta="Contenido o guía">
+                      <textarea
+                        rows={2}
+                        value={formLeccion.contenido}
+                        onChange={(e) =>
+                          setFormLeccion({ ...formLeccion, contenido: e.target.value })
+                        }
+                      />
+                    </Campo>
+                    <Campo etiqueta="Enlace de video/clase (https://...)">
+                      <input
+                        value={formLeccion.video_url}
+                        onChange={(e) =>
+                          setFormLeccion({ ...formLeccion, video_url: e.target.value })
+                        }
+                      />
+                    </Campo>
+                    <Campo etiqueta="Enlace de recurso adicional (https://...)">
+                      <input
+                        value={formLeccion.enlace_url}
+                        onChange={(e) =>
+                          setFormLeccion({ ...formLeccion, enlace_url: e.target.value })
+                        }
+                      />
+                    </Campo>
+                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                      <button className="btn" type="submit">
+                        Guardar lección
+                      </button>
+                      <button
+                        className="btn secundario"
+                        type="button"
+                        onClick={() => setModuloParaLeccion(null)}
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            ))
+          )}
+
+          {puedeManejar && (
+            <form onSubmit={agregarModulo} style={{ marginTop: '1rem' }}>
+              <h4>Agregar módulo</h4>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'end' }}>
+                <Campo etiqueta="Título">
+                  <input
+                    value={formModulo.titulo}
+                    onChange={(e) => setFormModulo({ ...formModulo, titulo: e.target.value })}
+                    required
+                  />
+                </Campo>
+                <Campo etiqueta="Orden">
+                  <input
+                    type="number"
+                    min={1}
+                    value={formModulo.orden}
+                    onChange={(e) => setFormModulo({ ...formModulo, orden: e.target.value })}
+                  />
+                </Campo>
+                <button className="btn" type="submit">
+                  Agregar módulo
+                </button>
+              </div>
+            </form>
+          )}
+
+          <h3 style={{ marginTop: '1.5rem' }}>Evaluaciones autocalificables</h3>
+          {(detalle.evaluaciones ?? []).length === 0 ? (
+            <p className="vacio">Sin evaluaciones todavía.</p>
+          ) : (
+            (detalle.evaluaciones ?? []).map((ev) => (
+              <div
+                key={ev.id}
+                style={{
+                  borderTop: '2px solid var(--linea)',
+                  paddingTop: '0.75rem',
+                  marginTop: '0.75rem',
+                }}
+              >
+                <div className="encabezado-seccion">
+                  <strong>
+                    {ev.titulo} (mín. {ev.calificacion_minima}% · {ev.intentos_maximos} intentos)
+                  </strong>
+                  {puedeManejar && (
+                    <div style={{ display: 'flex', gap: '0.4rem' }}>
+                      <button
+                        className="btn secundario"
+                        type="button"
+                        onClick={() => setEvalParaPregunta(ev.id)}
+                      >
+                        Agregar pregunta
+                      </button>
+                      <button
+                        className="btn secundario"
+                        type="button"
+                        onClick={() => void borrarEvaluacion(ev)}
+                      >
+                        Borrar evaluación
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {ev.preguntas.map((p) => (
+                  <div key={p.id} style={{ margin: '0.4rem 0' }}>
+                    <span>
+                      {p.orden}. {p.enunciado} ({p.opciones.length} opciones, correcta: índice{' '}
+                      {p.correcta})
+                    </span>{' '}
+                    {puedeManejar && (
+                      <button
+                        className="btn secundario"
+                        type="button"
+                        onClick={() => void borrarPregunta(p.id)}
+                      >
+                        Quitar
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {puedeManejar && evalParaPregunta === ev.id && (
+                  <form
+                    onSubmit={(e) => void agregarPregunta(e, ev.id)}
+                    style={{ marginTop: '0.5rem' }}
+                  >
+                    <Campo etiqueta="Pregunta">
+                      <input
+                        value={formPregunta.enunciado}
+                        onChange={(e) =>
+                          setFormPregunta({ ...formPregunta, enunciado: e.target.value })
+                        }
+                        required
+                      />
+                    </Campo>
+                    <Campo etiqueta="Opciones (una por línea, entre 2 y 6)">
+                      <textarea
+                        rows={3}
+                        value={formPregunta.opcionesTexto}
+                        onChange={(e) =>
+                          setFormPregunta({ ...formPregunta, opcionesTexto: e.target.value })
+                        }
+                        required
+                      />
+                    </Campo>
+                    <Campo etiqueta="Índice de la opción correcta (0 = primera)">
+                      <input
+                        type="number"
+                        min={0}
+                        max={5}
+                        value={formPregunta.correcta}
+                        onChange={(e) =>
+                          setFormPregunta({ ...formPregunta, correcta: e.target.value })
+                        }
+                        required
+                      />
+                    </Campo>
+                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                      <button className="btn" type="submit">
+                        Guardar pregunta
+                      </button>
+                      <button
+                        className="btn secundario"
+                        type="button"
+                        onClick={() => setEvalParaPregunta(null)}
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            ))
+          )}
+
+          {puedeManejar && (
+            <form onSubmit={agregarEvaluacion} style={{ marginTop: '1rem' }}>
+              <h4>Agregar evaluación</h4>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'end' }}>
+                <Campo etiqueta="Título">
+                  <input
+                    value={formEval.titulo}
+                    onChange={(e) => setFormEval({ ...formEval, titulo: e.target.value })}
+                    required
+                  />
+                </Campo>
+                <Campo etiqueta="Mínimo %">
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={formEval.calificacion_minima}
+                    onChange={(e) =>
+                      setFormEval({ ...formEval, calificacion_minima: e.target.value })
+                    }
+                  />
+                </Campo>
+                <Campo etiqueta="Intentos">
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={formEval.intentos_maximos}
+                    onChange={(e) => setFormEval({ ...formEval, intentos_maximos: e.target.value })}
+                  />
+                </Campo>
+                <button className="btn" type="submit">
+                  Crear evaluación
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      )}
+    </>
+  )
+}

@@ -49,6 +49,16 @@ def _credenciales_alumno(alumno: Alumno):
     )
 
 
+def _inscripciones_cursos(alumno: Alumno):
+    from cursos.models import InscripcionCurso
+
+    return (
+        InscripcionCurso.objects.filter(alumno=alumno)
+        .select_related("curso", "credencial_badge")
+        .order_by("inscrita_en", "id")
+    )
+
+
 def _hojas(alumno: Alumno) -> dict:
     """Título de cada hoja → sus columnas y sus renglones."""
     suyo = {"alumno": alumno}
@@ -265,6 +275,39 @@ def _hojas(alumno: Alumno) -> dict:
                     c.motivo_revocacion,
                 )
                 for c in _credenciales_alumno(alumno)
+            ],
+        ),
+        "Cursos": (
+            (
+                "Folio",
+                "Código",
+                "Curso o diplomado",
+                "Tipo",
+                "Modalidad",
+                "Estado",
+                "Inscrito",
+                "Completado",
+                "Calificación final",
+                "Insignia OBv3",
+            ),
+            [
+                (
+                    ins.folio,
+                    ins.codigo_formateado,
+                    ins.curso.titulo,
+                    ins.curso.get_tipo_display(),
+                    ins.curso.get_modalidad_display(),
+                    ins.get_estado_display(),
+                    _dia(ins.inscrita_en),
+                    _dia(ins.completada_en) if ins.completada_en else "",
+                    float(ins.calificacion_final)
+                    if ins.calificacion_final is not None
+                    else "",
+                    ins.credencial_badge.codigo_formateado
+                    if ins.credencial_badge_id
+                    else "",
+                )
+                for ins in _inscripciones_cursos(alumno)
             ],
         ),
         "Privacidad": (

@@ -77,6 +77,7 @@ urlpatterns = [
     path("evidencias/", include("evidencias.urls")),
     path("contabilidad/", include("contabilidad.urls")),
     path("badges/", include("badges.urls")),
+    path("cursos/", include("cursos.urls")),
     path("", include("solicitudes.urls")),
     path("", include(router.urls)),
 ]

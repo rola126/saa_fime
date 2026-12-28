@@ -27,6 +27,13 @@ from constancias.models import (
     TipoDocumento,
 )
 from contabilidad.models import CierreMensual, ClasificacionOrden, GastoDirecto
+from cursos.models import (
+    AvanceLeccion,
+    CuentaExterna,
+    EntregaCurso,
+    InscripcionCurso,
+    IntentoEvaluacion,
+)
 from evidencias.models import Evidencia
 from extracurriculares.models import (
     ActividadAE,
@@ -70,6 +77,11 @@ from solicitudes.models import Cuenta, Solicitud
 
 # De los que dependen a los que protegen: así ningún borrado choca con PROTECT.
 BORRAR = (
+    (AvanceLeccion, "avances de lecciones de cursos"),
+    (IntentoEvaluacion, "intentos de evaluación de cursos"),
+    (EntregaCurso, "entregas de proyectos de cursos"),
+    (InscripcionCurso, "inscripciones a cursos y diplomados"),
+    (CuentaExterna, "cuentas externas de cursos"),
     (FotoTicket, "fotos de tickets"),
     (GastoDirecto, "gastos directos y comisiones"),
     (CierreMensual, "cierres mensuales contables"),

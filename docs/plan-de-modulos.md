@@ -17,7 +17,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 | **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C): **hecho**, llega apagado; falta visto bueno con datos reales | Muestra el comparativo del semestre |
 | **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5): los cuatro pasos ya están; falta comprar el checador de red, conectarlo y probarlo unas semanas junto con la lista de siempre. **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
 | **Ya** | Enero – mayo de 2027 | **Evidencias de PTC** (sección 19): **hecho**, llega apagado; falta visto bueno | El estímulo de la UAdeC suele abrir en enero, Perfil Deseable en marzo y SNII en abril |
-| **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E). **Contabilidad** (sección 9): **hecho**, llega apagado; falta visto bueno | Traen ingresos y dicen en qué se gastan |
+| **7** | 2028 | **Vinculación** (propuesta D) y **Presupuesto y proyectos** (propuesta E). **Contabilidad** (sección 9) y **Cursos y diplomados** (sección 7): **hechos**, llegan apagados; falta visto bueno | Traen ingresos y dicen en qué se gastan |
 | **8** | Después | **Acreditación** (propuesta F). **Badges** (sección 8), **Oficios y minutas** (propuesta H, sección 17) y **Reservas** (propuesta G, sección 18): **hechos**, llegan apagados; falta visto bueno | Aprovechan todo lo anterior |
 
 Las fechas de la 2 y la 4 salen de lo que dijo la persona; las demás son propuesta. Ella decide en cada paso con cuál se sigue.
@@ -48,6 +48,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Contabilidad** (sección 9) | 9 rubros y 6 centros de costo, clasificación de ingresos y compras, gastos directos y comisiones bancarias sin efectivo, conciliación de salidas, cierres mensuales, PDF y Excel | Pruebas en uso real (llega apagado) |
 | **Evidencias de PTC** (sección 19) | Cada profesor de tiempo completo guarda lo suyo para Perfil Deseable, SNII y estímulo docente, ve qué le falta y baja su carpeta; Vinculación ve a quiénes les falta cada cosa | El instrumento completo del estímulo de la UAdeC; pruebas en uso real (llega apagado) |
 | **Badges** (sección 8) | Open Badges 3.0 con firma Ed25519 (`did:web`, `/.well-known/did.json`), JSON-LD + VC-JWT, PNG horneado, emblema FIME automático, verificación pública `/insignia/:codigo`, botón de LinkedIn, lista de revocaciones y PDF con QR | Definir estrategia y primeras insignias en el catálogo limpio (llega apagado) |
+| **Cursos y diplomados** (sección 7) | LMS ligero con catálogo inicial limpio, acceso para alumnos (`/alumnos`) y externos (`/cursos`), cobro automático en `pagos`, módulos/lecciones con PDF (5 MB) y enlaces externos, exámenes autocalificados, entrega de proyectos, constancias PDF con QR (`/constancia-curso/:codigo`) y emisión automática de Open Badges 3.0 | Crear el primer curso real y dar visto bueno (llega apagado) |
 
 ## Lo que falta y ya se acordó
 
@@ -56,7 +57,6 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | Módulo | Para qué | Tamaño | Qué se necesita para empezar |
 |---|---|---|---|
 | Probar el checador de red con el aparato de verdad (sección 5) | Ya está hecho del lado del sistema; falta conectarlo | Chico | El aparato, y el sistema en una dirección de internet con HTTPS |
-| Cursos y diplomados (sección 7) | Inscribirse, pagar, estudiar y terminar con constancia | Grande | Un primer curso de verdad para probarlo |
 
 ## Lo que se propone
 
@@ -527,11 +527,14 @@ usan el correo del padrón y si hay matrículas de más de 8 dígitos.
 
 ## 7. Cursos en línea y diplomados
 
-**Primera versión:** catálogo, inscripción con su pago, material por temas, avance y constancia o diploma al terminar.
+**Hecho (28 de diciembre de 2026), falta su visto bueno** (módulo «Cursos y diplomados», apagado; `backend/cursos/`, `/gestion-cursos`, `/inscripciones-cursos`, páginas públicas `/cursos` y `/constancia-curso/:codigo`, y pestaña «Cursos» en `/alumnos`).
 
-También se venden a personas de fuera: la ficha de pago ya les sirve.
-
-**Por confirmar:** si hay exámenes en línea y dónde se guardan los videos.
+- **Catálogo inicial limpio**: no siembra cursos ni diplomados precargados en migraciones.
+- **Acceso dual**: los alumnos ingresan con su sesión de `/alumnos`; las personas externas crean su cuenta con correo y contraseña (`CuentaExterna` vinculada a `pagos.Tercero`, cookie HttpOnly + CSRF, sin acceso a `/api/portal/`).
+- **Cobro integrado con `pagos`**: un curso sin concepto es gratuito (acceso inmediato); uno con concepto de pago genera una `pagos.Ficha` y mantiene el aula bloqueada en `pendiente_pago` hasta que Caja valide el pago.
+- **Experiencia LMS ligera**: módulos y lecciones ordenadas con texto, enlace de video/reunión externo (`http://`/`https://`) y PDF de apoyo opcional (máx. 5 MB); barra de avance; evaluaciones autocalificables (calificación mínima y máximo de intentos, sin exponer jamás la respuesta correcta); entrega de proyecto con PDF/URL y revisión del instructor; porcentaje de asistencia opcional para cursos presenciales o híbridos.
+- **Constancias QR e insignias Open Badges 3.0**: al cumplir todos los requisitos (o concluir manualmente), se genera la constancia PDF membretada con folio `CUR-XXXX` y código QR verificable públicamente en `/constancia-curso/:codigo` (funciona aunque el módulo se apague después). Si el curso tiene una insignia vinculada y `badges` está encendido, se emite automáticamente la credencial Open Badges 3.0.
+- **Permisos e integraciones**: `usa_cursos` (consulta, PDF y Excel) y `maneja_cursos` (catálogo, módulos, evaluaciones, revisiones, asistencia y cierre). Integrado en buscador universal (`CUR-`), Expediente 360°, portal `/alumnos`, hoja `"Cursos"` en ARCO, Inicio, Tablero (y PDF), `DominioAlumnosMiddleware` y `vaciar_documentos` (borra inscripciones y cuentas externas; conserva el catálogo de cursos).
 
 ## 8. Badges
 

@@ -260,6 +260,24 @@ def generar_informe(datos: dict) -> bytes:
                 ("Revocadas en el periodo", str(bg["revocadas_periodo"]), "—"),
             ]
         )
+    if cur := sec.get("cursos"):
+        contenido.append(Paragraph("Cursos y diplomados (LMS)", SUBTITULO))
+        contenido += _tabla(
+            [
+                ("Cursos publicados", str(cur["cursos_publicados"]), "—"),
+                (
+                    "Inscripciones en el periodo",
+                    str(cur["inscripciones_periodo"]),
+                    str(cur["inscripciones_anterior"]),
+                ),
+                ("Completados en el periodo", str(cur["completadas_periodo"]), "—"),
+                (
+                    "Entregas por revisar (hoy)",
+                    str(cur["entregas_por_revisar"]),
+                    "—",
+                ),
+            ]
+        )
     if not sec:
         contenido.append(
             Paragraph("No hay módulos operativos encendidos en este momento.", TEXTO)

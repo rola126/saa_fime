@@ -1,0 +1,600 @@
+"""Lógica de negocio del módulo Cursos y diplomados."""
+
+import os
+import re
+from decimal import Decimal
+
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from acceso.modulos import encendidos
+from constancias.models import Alumno
+from pagos.models import Pago, TipoPersona, perfil_de
+from pagos.services import crear_ficha
+
+from .models import (
+    MAX_PDF,
+    AvanceLeccion,
+    CuentaExterna,
+    Curso,
+    EntregaCurso,
+    Evaluacion,
+    InscripcionCurso,
+    IntentoEvaluacion,
+    Leccion,
+    validar_url_segura,
+)
+
+NOMBRE_SEGURO = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _limpiar_nombre_pdf(nombre: str) -> str:
+    base = os.path.basename(nombre or "documento.pdf")
+    limpio = NOMBRE_SEGURO.sub("_", base).strip("._") or "documento"
+    if not limpio.lower().endswith(".pdf"):
+        limpio = f"{limpio}.pdf"
+    return limpio[:180]
+
+
+def validar_pdf_subido(archivo) -> tuple[bytes, str]:
+    """Valida que un archivo subido sea PDF real y no rebase ``MAX_PDF``."""
+    if archivo is None:
+        raise ValidationError({"archivo": "Selecciona un archivo PDF."})
+    if getattr(archivo, "size", 0) > MAX_PDF:
+        mb = MAX_PDF // (1024 * 1024)
+        raise ValidationError({"archivo": f"El PDF no debe pesar más de {mb} MB."})
+    datos = archivo.read()
+    if len(datos) > MAX_PDF:
+        mb = MAX_PDF // (1024 * 1024)
+        raise ValidationError({"archivo": f"El PDF no debe pesar más de {mb} MB."})
+    if not datos.startswith(b"%PDF-"):
+        raise ValidationError({"archivo": "El archivo debe ser un PDF válido."})
+    return datos, _limpiar_nombre_pdf(getattr(archivo, "name", "archivo.pdf"))
+
+
+def sincronizar_pago(inscripcion: InscripcionCurso) -> InscripcionCurso:
+    """Activa una inscripción ``pendiente_pago`` en cuanto su ficha queda pagada."""
+    if inscripcion.estado != InscripcionCurso.EstadoInscripcion.PENDIENTE_PAGO:
+        return inscripcion
+    pagada = False
+    if inscripcion.ficha_id is None:
+        pagada = inscripcion.curso.es_gratuito
+    else:
+        pagada = Pago.objects.filter(
+            ficha_id=inscripcion.ficha_id, anulado=None
+        ).exists()
+    if pagada:
+        inscripcion.estado = InscripcionCurso.EstadoInscripcion.ACTIVA
+        inscripcion.save(update_fields=["estado"])
+    return inscripcion
+
+
+def cupo_ocupado(curso: Curso) -> int:
+    """Inscripciones no canceladas de un curso."""
+    return curso.inscripciones.exclude(
+        estado=InscripcionCurso.EstadoInscripcion.CANCELADA
+    ).count()
+
+
+def inscribir(
+    *,
+    curso: Curso,
+    alumno: Alumno | None = None,
+    cuenta_externa: CuentaExterna | None = None,
+    usuario=None,
+    permitir_no_publicado: bool = False,
+) -> InscripcionCurso:
+    """Inscribe a un alumno o externo; genera ficha en ``pagos`` si tiene costo."""
+    if bool(alumno) == bool(cuenta_externa):
+        raise ValidationError("Indica exactamente un alumno o una cuenta externa.")
+
+    with transaction.atomic():
+        curso = (
+            Curso.objects.select_for_update(of=("self",))
+            .select_related("concepto")
+            .get(pk=curso.pk)
+        )
+        if not curso.activo:
+            raise ValidationError({"curso": "Este curso no está disponible."})
+        if not permitir_no_publicado and not curso.publicado:
+            raise ValidationError({"curso": "Este curso aún no está publicado."})
+
+        filtro = {"curso": curso}
+        if alumno:
+            filtro["alumno"] = alumno
+        else:
+            filtro["cuenta_externa"] = cuenta_externa
+
+        existente = (
+            InscripcionCurso.objects.filter(**filtro)
+            .exclude(estado=InscripcionCurso.EstadoInscripcion.CANCELADA)
+            .first()
+        )
+        if existente is not None:
+            sincronizar_pago(existente)
+            return existente
+
+        if curso.cupo is not None and cupo_ocupado(curso) >= curso.cupo:
+            raise ValidationError({"curso": "Este curso ya llenó su cupo."})
+
+        ficha = None
+        estado = InscripcionCurso.EstadoInscripcion.ACTIVA
+        if not curso.es_gratuito:
+            tipo = perfil_de(alumno) if alumno else TipoPersona.EXTERNO
+            ficha = crear_ficha(
+                usuario,
+                tipo=tipo,
+                renglones=[{"concepto": curso.concepto, "cantidad": 1}],
+                alumno=alumno,
+                cliente="" if alumno else cuenta_externa.tercero.nombre,
+            )
+            estado = InscripcionCurso.EstadoInscripcion.PENDIENTE_PAGO
+
+        return InscripcionCurso.objects.create(
+            curso=curso,
+            alumno=alumno,
+            cuenta_externa=cuenta_externa,
+            ficha=ficha,
+            estado=estado,
+        )
+
+
+def calcular_progreso(inscripcion: InscripcionCurso) -> dict:
+    """Calcula avance de lecciones, evaluaciones, proyecto, asistencia y cierre."""
+    curso = inscripcion.curso
+    lecciones_qs = Leccion.objects.sin_pdf().filter(
+        modulo__curso=curso, obligatoria=True
+    )
+    ids_obligatorias = list(lecciones_qs.values_list("id", flat=True))
+    total_lecciones = len(ids_obligatorias)
+    completadas_ids = set(
+        AvanceLeccion.objects.filter(inscripcion=inscripcion).values_list(
+            "leccion_id", flat=True
+        )
+    )
+    lecciones_hechas = sum(1 for lid in ids_obligatorias if lid in completadas_ids)
+    porcentaje_lecciones = (
+        round((lecciones_hechas / total_lecciones) * 100)
+        if total_lecciones > 0
+        else 100
+    )
+
+    evaluaciones = list(
+        Evaluacion.objects.filter(curso=curso, activa=True).prefetch_related(
+            "preguntas"
+        )
+    )
+    evals_con_preguntas = [e for e in evaluaciones if e.preguntas.all()]
+    mejores: dict[int, IntentoEvaluacion] = {}
+    for intento in IntentoEvaluacion.objects.filter(
+        inscripcion=inscripcion, evaluacion__in=evals_con_preguntas
+    ).order_by("-calificacion", "-id"):
+        if intento.evaluacion_id not in mejores:
+            mejores[intento.evaluacion_id] = intento
+
+    evals_aprobadas = sum(
+        1 for e in evals_con_preguntas if mejores.get(e.id) and mejores[e.id].aprobado
+    )
+    total_evals = len(evals_con_preguntas)
+    calificacion_promedio: Decimal | None = None
+    if total_evals > 0 and len(mejores) == total_evals:
+        suma = sum(
+            (mejores[e.id].calificacion for e in evals_con_preguntas), Decimal(0)
+        )
+        calificacion_promedio = (suma / Decimal(total_evals)).quantize(Decimal("0.01"))
+    elif mejores:
+        suma = sum((m.calificacion for m in mejores.values()), Decimal(0))
+        calificacion_promedio = (suma / Decimal(len(mejores))).quantize(Decimal("0.01"))
+
+    entrega = EntregaCurso.objects.sin_pdf().filter(inscripcion=inscripcion).first()
+    proyecto_ok = (not curso.requiere_proyecto) or (
+        entrega is not None and entrega.estado == EntregaCurso.EstadoEntrega.APROBADA
+    )
+    asistencia_ok = (not curso.requiere_asistencia) or (
+        inscripcion.asistencia_pct >= curso.asistencia_minima_pct
+    )
+    lecciones_ok = lecciones_hechas >= total_lecciones
+    evaluaciones_ok = evals_aprobadas >= total_evals
+
+    pago_ok = inscripcion.pago_cubierto
+    tiene_requisitos = (
+        total_lecciones > 0
+        or total_evals > 0
+        or curso.requiere_proyecto
+        or curso.requiere_asistencia
+    )
+    requisitos_cumplidos = (
+        pago_ok
+        and tiene_requisitos
+        and lecciones_ok
+        and evaluaciones_ok
+        and proyecto_ok
+        and asistencia_ok
+    )
+
+    return {
+        "pago_cubierto": pago_ok,
+        "lecciones_completadas": lecciones_hechas,
+        "lecciones_totales": total_lecciones,
+        "porcentaje_lecciones": porcentaje_lecciones,
+        "evaluaciones_aprobadas": evals_aprobadas,
+        "evaluaciones_totales": total_evals,
+        "calificacion_promedio": (
+            float(calificacion_promedio) if calificacion_promedio is not None else None
+        ),
+        "proyecto_requerido": curso.requiere_proyecto,
+        "proyecto_estado": entrega.estado if entrega else None,
+        "proyecto_ok": proyecto_ok,
+        "asistencia_requerida": curso.requiere_asistencia,
+        "asistencia_minima_pct": curso.asistencia_minima_pct,
+        "asistencia_pct": inscripcion.asistencia_pct,
+        "asistencia_ok": asistencia_ok,
+        "requisitos_cumplidos": requisitos_cumplidos,
+        "lecciones_completadas_ids": sorted(completadas_ids),
+    }
+
+
+def _buscar_credencial_vigente(inscripcion: InscripcionCurso):
+    from badges.models import Credencial
+
+    ahora = timezone.now()
+    qs = Credencial.objects.filter(
+        insignia_id=inscripcion.curso.insignia_id, revocada_en__isnull=True
+    ).filter(Q(vence_en__isnull=True) | Q(vence_en__gte=ahora))
+    if inscripcion.alumno_id:
+        return qs.filter(alumno_id=inscripcion.alumno_id).first()
+    correo = inscripcion.participante_correo
+    if correo:
+        return qs.filter(
+            alumno__isnull=True,
+            empleado__isnull=True,
+            receptor_correo__iexact=correo,
+        ).first()
+    return None
+
+
+def emitir_badge_inscripcion(
+    inscripcion: InscripcionCurso, *, usuario_emisor=None, base_url: str = ""
+):
+    """Emite o vincula la insignia Open Badges 3.0 al completar el curso."""
+    if inscripcion.estado != InscripcionCurso.EstadoInscripcion.COMPLETADA:
+        raise ValidationError(
+            "La insignia solo puede emitirse cuando el curso está completado."
+        )
+    if inscripcion.credencial_badge_id:
+        return inscripcion.credencial_badge
+    insignia = inscripcion.curso.insignia
+    if insignia is None or not insignia.activa or "badges" not in encendidos():
+        return None
+
+    existente = _buscar_credencial_vigente(inscripcion)
+    if existente is not None:
+        inscripcion.credencial_badge = existente
+        inscripcion.save(update_fields=["credencial_badge"])
+        return existente
+
+    from badges.crypto import base_url_publica
+    from badges.services import emitir_credencial
+
+    emisor = (
+        usuario_emisor
+        or inscripcion.curso.instructor_usuario
+        or inscripcion.curso.creado_por
+    )
+    url_base = (base_url or base_url_publica()).rstrip("/")
+    evidencia = f"{url_base}/constancia-curso/{inscripcion.codigo}" if url_base else ""
+    cred = emitir_credencial(
+        insignia=insignia,
+        usuario=emisor,
+        base_url=url_base or "https://fime.uadec.mx",
+        alumno=inscripcion.alumno,
+        receptor_nombre=inscripcion.participante_nombre,
+        receptor_correo=inscripcion.participante_correo,
+        evidencia_url=evidencia,
+        evidencia_nota=(
+            f"Acreditación del {inscripcion.curso.get_tipo_display().lower()} "
+            f"«{inscripcion.curso.titulo}» (folio {inscripcion.folio})."
+        ),
+    )
+    inscripcion.credencial_badge = cred
+    inscripcion.save(update_fields=["credencial_badge"])
+    return cred
+
+
+def evaluar_cierre(
+    inscripcion: InscripcionCurso,
+    *,
+    usuario_emisor=None,
+    base_url: str = "",
+    forzar: bool = False,
+) -> tuple[InscripcionCurso, dict]:
+    """Evalúa si la inscripción cumplió requisitos para marcarse como completada."""
+    sincronizar_pago(inscripcion)
+    progreso = calcular_progreso(inscripcion)
+    if inscripcion.estado == InscripcionCurso.EstadoInscripcion.CANCELADA:
+        return inscripcion, progreso
+    if inscripcion.estado == InscripcionCurso.EstadoInscripcion.COMPLETADA:
+        if (
+            inscripcion.credencial_badge_id is None
+            and inscripcion.curso.insignia_id
+            and inscripcion.curso.insignia.activa
+            and "badges" in encendidos()
+        ):
+            emitir_badge_inscripcion(
+                inscripcion, usuario_emisor=usuario_emisor, base_url=base_url
+            )
+        return inscripcion, progreso
+
+    if forzar and not inscripcion.pago_cubierto:
+        raise ValidationError("No se puede concluir mientras el pago siga pendiente.")
+
+    if forzar or progreso["requisitos_cumplidos"]:
+        inscripcion.estado = InscripcionCurso.EstadoInscripcion.COMPLETADA
+        inscripcion.completada_en = timezone.now()
+        if progreso["calificacion_promedio"] is not None:
+            inscripcion.calificacion_final = Decimal(
+                str(progreso["calificacion_promedio"])
+            ).quantize(Decimal("0.01"))
+        inscripcion.save(
+            update_fields=["estado", "completada_en", "calificacion_final"]
+        )
+        if (
+            inscripcion.curso.insignia_id
+            and inscripcion.curso.insignia.activa
+            and "badges" in encendidos()
+        ):
+            emitir_badge_inscripcion(
+                inscripcion, usuario_emisor=usuario_emisor, base_url=base_url
+            )
+    return inscripcion, progreso
+
+
+def calificar_intento(
+    inscripcion: InscripcionCurso,
+    evaluacion: Evaluacion,
+    respuestas: dict,
+    *,
+    base_url: str = "",
+) -> dict:
+    """Califica un intento en el servidor sin exponer respuestas correctas antes."""
+    sincronizar_pago(inscripcion)
+    if not inscripcion.pago_cubierto:
+        raise ValidationError(
+            "Cubre primero el pago del curso para presentar exámenes."
+        )
+    if inscripcion.estado == InscripcionCurso.EstadoInscripcion.CANCELADA:
+        raise ValidationError("Esta inscripción está cancelada.")
+    if evaluacion.curso_id != inscripcion.curso_id or not evaluacion.activa:
+        raise ValidationError("Esta evaluación no está disponible para este curso.")
+
+    preguntas = list(evaluacion.preguntas.all().order_by("orden", "id"))
+    if not preguntas:
+        raise ValidationError("Esta evaluación aún no tiene preguntas.")
+
+    realizados = IntentoEvaluacion.objects.filter(
+        inscripcion=inscripcion, evaluacion=evaluacion
+    ).count()
+    if realizados >= evaluacion.intentos_maximos:
+        raise ValidationError(
+            "Ya alcanzaste el número máximo de intentos para esta evaluación."
+        )
+
+    aciertos = 0
+    normalizadas: dict[str, int | None] = {}
+    detalles: list[dict] = []
+    for p in preguntas:
+        raw = respuestas.get(str(p.id), respuestas.get(p.id))
+        elegida = None
+        if isinstance(raw, int) and not isinstance(raw, bool):
+            elegida = raw
+        elif isinstance(raw, str) and raw.isdigit():
+            elegida = int(raw)
+        ok = elegida is not None and elegida == p.correcta
+        if ok:
+            aciertos += 1
+        normalizadas[str(p.id)] = elegida
+        detalles.append({"pregunta": p.id, "correcta": ok})
+
+    total = len(preguntas)
+    calificacion = (Decimal(aciertos) * Decimal(100) / Decimal(total)).quantize(
+        Decimal("0.01")
+    )
+    aprobado = calificacion >= Decimal(evaluacion.calificacion_minima)
+
+    intento = IntentoEvaluacion.objects.create(
+        inscripcion=inscripcion,
+        evaluacion=evaluacion,
+        respuestas=normalizadas,
+        aciertos=aciertos,
+        total=total,
+        calificacion=calificacion,
+        aprobado=aprobado,
+    )
+    inscripcion, progreso = evaluar_cierre(inscripcion, base_url=base_url)
+    return {
+        "intento": {
+            "id": intento.id,
+            "aciertos": intento.aciertos,
+            "total": intento.total,
+            "calificacion": float(intento.calificacion),
+            "aprobado": intento.aprobado,
+            "enviado_en": intento.enviado_en,
+            "detalles": detalles,
+        },
+        "intentos_restantes": max(0, evaluacion.intentos_maximos - (realizados + 1)),
+        "estado_inscripcion": inscripcion.estado,
+        "progreso": progreso,
+    }
+
+
+def guardar_entrega(
+    inscripcion: InscripcionCurso,
+    *,
+    url_entrega: str = "",
+    archivo_pdf: bytes | None = None,
+    archivo_nombre: str = "",
+    nota: str = "",
+) -> EntregaCurso:
+    """Registra o actualiza la entrega de proyecto de un participante."""
+    sincronizar_pago(inscripcion)
+    if not inscripcion.pago_cubierto:
+        raise ValidationError(
+            "Cubre primero el pago del curso para enviar tu proyecto."
+        )
+    if inscripcion.estado == InscripcionCurso.EstadoInscripcion.CANCELADA:
+        raise ValidationError("Esta inscripción está cancelada.")
+    if not inscripcion.curso.requiere_proyecto:
+        raise ValidationError("Este curso no solicita entrega de proyecto.")
+
+    url_limpia = (url_entrega or "").strip()
+    if url_limpia:
+        try:
+            validar_url_segura(url_limpia)
+        except DjangoValidationError as err:
+            raise ValidationError({"url_entrega": err.messages[0]}) from err
+
+    entrega = EntregaCurso.objects.filter(inscripcion=inscripcion).first()
+    tiene_pdf = archivo_pdf is not None or (entrega is not None and entrega.con_pdf)
+    if not url_limpia and not tiene_pdf:
+        raise ValidationError(
+            "Adjunta un archivo PDF o escribe un enlace válido a tu proyecto."
+        )
+
+    if entrega is None:
+        return EntregaCurso.objects.create(
+            inscripcion=inscripcion,
+            url_entrega=url_limpia,
+            archivo_pdf=archivo_pdf,
+            archivo_nombre=archivo_nombre,
+            nota=(nota or "").strip()[:2000],
+            estado=EntregaCurso.EstadoEntrega.ENVIADA,
+        )
+
+    entrega.url_entrega = url_limpia
+    if archivo_pdf is not None:
+        entrega.archivo_pdf = archivo_pdf
+        entrega.archivo_nombre = archivo_nombre
+    entrega.nota = (nota or "").strip()[:2000]
+    entrega.estado = EntregaCurso.EstadoEntrega.ENVIADA
+    entrega.enviada_en = timezone.now()
+    entrega.save()
+    return entrega
+
+
+def revisar_entrega(
+    entrega: EntregaCurso,
+    *,
+    estado: str,
+    retroalimentacion: str,
+    usuario,
+    base_url: str = "",
+) -> tuple[EntregaCurso, InscripcionCurso]:
+    """Aprueba o devuelve con observaciones un proyecto entregado."""
+    if estado not in (
+        EntregaCurso.EstadoEntrega.APROBADA,
+        EntregaCurso.EstadoEntrega.OBSERVACIONES,
+    ):
+        raise ValidationError({"estado": "Elige «Aprobada» o «Con observaciones»."})
+    entrega.estado = estado
+    entrega.retroalimentacion = (retroalimentacion or "").strip()[:2000]
+    entrega.revisada_por = usuario
+    entrega.revisada_en = timezone.now()
+    entrega.save(
+        update_fields=["estado", "retroalimentacion", "revisada_por", "revisada_en"]
+    )
+    inscripcion = entrega.inscripcion
+    if estado == EntregaCurso.EstadoEntrega.APROBADA:
+        inscripcion, _ = evaluar_cierre(
+            inscripcion, usuario_emisor=usuario, base_url=base_url
+        )
+    return entrega, inscripcion
+
+
+def cancelar_inscripcion(
+    inscripcion: InscripcionCurso, motivo: str
+) -> InscripcionCurso:
+    """Cancela una inscripción conservando el historial."""
+    if inscripcion.estado == InscripcionCurso.EstadoInscripcion.CANCELADA:
+        raise ValidationError("Esta inscripción ya está cancelada.")
+    inscripcion.estado = InscripcionCurso.EstadoInscripcion.CANCELADA
+    inscripcion.cancelada_en = timezone.now()
+    inscripcion.motivo_cancelacion = (motivo or "").strip()[:300]
+    inscripcion.save(update_fields=["estado", "cancelada_en", "motivo_cancelacion"])
+    return inscripcion
+
+
+def resumen_modulo() -> dict:
+    """Indicadores rápidos para portada y encabezados."""
+    return {
+        "cursos_total": Curso.objects.filter(activo=True).count(),
+        "cursos_publicados": Curso.objects.filter(activo=True, publicado=True).count(),
+        "inscripciones_activas": InscripcionCurso.objects.filter(
+            estado=InscripcionCurso.EstadoInscripcion.ACTIVA
+        ).count(),
+        "pendientes_pago": InscripcionCurso.objects.filter(
+            estado=InscripcionCurso.EstadoInscripcion.PENDIENTE_PAGO
+        ).count(),
+        "completadas": InscripcionCurso.objects.filter(
+            estado=InscripcionCurso.EstadoInscripcion.COMPLETADA
+        ).count(),
+        "entregas_por_revisar": EntregaCurso.objects.filter(
+            estado=EntregaCurso.EstadoEntrega.ENVIADA
+        ).count(),
+    }
+
+
+def para_portal(alumno: Alumno) -> dict:
+    """Resumen de cursos inscritos y oferta abierta para ``/alumnos``."""
+    inscripciones = (
+        InscripcionCurso.objects.filter(alumno=alumno)
+        .exclude(estado=InscripcionCurso.EstadoInscripcion.CANCELADA)
+        .select_related("curso", "curso__concepto", "ficha", "credencial_badge")
+        .order_by("-inscrita_en", "-id")[:20]
+    )
+    mis_cursos = []
+    for ins in inscripciones:
+        sincronizar_pago(ins)
+        prog = calcular_progreso(ins)
+        mis_cursos.append(
+            {
+                "id": ins.id,
+                "folio": ins.folio,
+                "curso_clave": ins.curso.clave,
+                "curso_titulo": ins.curso.titulo,
+                "curso_tipo": ins.curso.get_tipo_display(),
+                "modalidad": ins.curso.get_modalidad_display(),
+                "estado": ins.estado,
+                "pago_cubierto": ins.pago_cubierto,
+                "ficha_codigo": ins.ficha.codigo if ins.ficha_id else None,
+                "porcentaje": prog["porcentaje_lecciones"],
+                "codigo_constancia": (
+                    ins.codigo
+                    if ins.estado == InscripcionCurso.EstadoInscripcion.COMPLETADA
+                    else None
+                ),
+                "badge_codigo": (
+                    ins.credencial_badge.codigo if ins.credencial_badge_id else None
+                ),
+            }
+        )
+    disponibles = Curso.objects.filter(activo=True, publicado=True).select_related(
+        "concepto"
+    )[:12]
+    return {
+        "inscripciones": mis_cursos,
+        "disponibles": [
+            {
+                "clave": c.clave,
+                "titulo": c.titulo,
+                "tipo": c.get_tipo_display(),
+                "modalidad": c.get_modalidad_display(),
+                "duracion_horas": c.duracion_horas,
+                "es_gratuito": c.es_gratuito,
+                "precio": f"{c.precio:.2f}" if c.precio is not None else None,
+            }
+            for c in disponibles
+        ],
+    }

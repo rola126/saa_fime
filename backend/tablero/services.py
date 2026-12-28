@@ -302,6 +302,30 @@ def _badges(desde: date, hasta: date, ant_desde: date, ant_hasta: date):
     }
 
 
+def _cursos(desde: date, hasta: date, ant_desde: date, ant_hasta: date):
+    from cursos.models import Curso, EntregaCurso, InscripcionCurso
+
+    return {
+        "cursos_publicados": Curso.objects.filter(activo=True, publicado=True).count(),
+        "inscripciones_periodo": InscripcionCurso.objects.filter(
+            inscrita_en__date__range=(desde, hasta)
+        )
+        .exclude(estado=InscripcionCurso.EstadoInscripcion.CANCELADA)
+        .count(),
+        "inscripciones_anterior": InscripcionCurso.objects.filter(
+            inscrita_en__date__range=(ant_desde, ant_hasta)
+        )
+        .exclude(estado=InscripcionCurso.EstadoInscripcion.CANCELADA)
+        .count(),
+        "completadas_periodo": InscripcionCurso.objects.filter(
+            completada_en__date__range=(desde, hasta)
+        ).count(),
+        "entregas_por_revisar": EntregaCurso.objects.filter(
+            estado=EntregaCurso.EstadoEntrega.ENVIADA
+        ).count(),
+    }
+
+
 def resumen_ejecutivo(desde: date, hasta: date) -> dict:
     """Reúne indicadores de módulos encendidos y los compara con el periodo previo."""
     dias = (hasta - desde).days + 1
@@ -335,6 +359,8 @@ def resumen_ejecutivo(desde: date, hasta: date) -> dict:
         secciones["contabilidad"] = _contabilidad(desde, hasta)
     if "badges" in activos:
         secciones["badges"] = _badges(desde, hasta, ant_desde, ant_hasta)
+    if "cursos" in activos:
+        secciones["cursos"] = _cursos(desde, hasta, ant_desde, ant_hasta)
     return {
         "desde": str(desde),
         "hasta": str(hasta),

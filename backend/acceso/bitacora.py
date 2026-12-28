@@ -303,6 +303,32 @@ ACCIONES = {
     ("badge-credencial-revocar", "POST"): "Revocó una insignia digital",
     ("badge-credencial-pdf", "GET"): "Descargó el certificado PDF de una insignia",
     ("badge-credencial-excel", "GET"): "Descargó el Excel de insignias emitidas",
+    ("curso-catalogo-list", "POST"): "Creó un curso o diplomado",
+    ("curso-catalogo-detail", "PATCH"): "Editó un curso o diplomado",
+    ("curso-catalogo-detail", "DELETE"): "Eliminó un curso o diplomado",
+    ("curso-catalogo-publicar", "POST"): "Publicó u ocultó un curso",
+    ("curso-catalogo-modulos", "POST"): "Agregó un módulo a un curso",
+    ("curso-catalogo-evaluaciones", "POST"): "Agregó una evaluación a un curso",
+    ("curso-modulo-detail", "PATCH"): "Editó un módulo de curso",
+    ("curso-modulo-detail", "DELETE"): "Eliminó un módulo de curso",
+    ("curso-modulo-lecciones", "POST"): "Agregó una lección a un curso",
+    ("curso-leccion-detail", "PATCH"): "Editó una lección de curso",
+    ("curso-leccion-detail", "DELETE"): "Eliminó una lección de curso",
+    ("curso-leccion-pdf", "POST"): "Subió el PDF de una lección",
+    ("curso-leccion-pdf", "DELETE"): "Quitó el PDF de una lección",
+    ("curso-evaluacion-detail", "PATCH"): "Editó una evaluación de curso",
+    ("curso-evaluacion-detail", "DELETE"): "Eliminó una evaluación de curso",
+    ("curso-evaluacion-preguntas", "POST"): "Agregó una pregunta a una evaluación",
+    ("curso-pregunta-detail", "PATCH"): "Editó una pregunta de evaluación",
+    ("curso-pregunta-detail", "DELETE"): "Eliminó una pregunta de evaluación",
+    ("curso-inscripcion-list", "POST"): "Inscribió manualmente a un alumno en un curso",
+    ("curso-inscripcion-asistencia", "POST"): "Actualizó asistencia en un curso",
+    ("curso-inscripcion-revisar-entrega", "POST"): "Revisó una entrega de curso",
+    ("curso-inscripcion-completar", "POST"): "Concluyó manualmente un curso",
+    ("curso-inscripcion-emitir-badge", "POST"): "Emitió la insignia de un curso",
+    ("curso-inscripcion-cancelar", "POST"): "Canceló una inscripción de curso",
+    ("curso-inscripcion-constancia", "GET"): "Descargó constancia PDF de curso",
+    ("curso-inscripcion-excel", "GET"): "Descargó el Excel de inscritos en cursos",
     ("admin:login", "POST"): "Entró al panel avanzado",
 }
 # No cambian nada, o ya se anotan aparte (la entrada, varios pagos, las hojas).
@@ -331,6 +357,13 @@ SIN_ANOTAR = {
     "ae-portal-constancia",
     "ae-portal-programa",
     "badge-publico-verificar-archivo",
+    "curso-publico-registro",
+    "curso-publico-entrar",
+    "curso-aula-salir",
+    "curso-aula-inscribirse",
+    "curso-aula-completar-leccion",
+    "curso-aula-intentar-evaluacion",
+    "curso-aula-entrega",
 }
 # Sacan muchos datos de una vez.
 LECTURAS = {
@@ -354,6 +387,8 @@ LECTURAS = {
     "contabilidad-excel",
     "badge-credencial-pdf",
     "badge-credencial-excel",
+    "curso-inscripcion-constancia",
+    "curso-inscripcion-excel",
 }
 # Abren los datos de una persona: queda quién los vio.
 # shortcut: las listas y las búsquedas también traen nombres y no se anotan; hacerlo si

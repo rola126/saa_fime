@@ -33,6 +33,7 @@ _MODULOS_ALUMNO = (
     "atencion",
     "extracurriculares",
     "badges",
+    "cursos",
 )
 _MAX_GRUPO = 5
 
@@ -355,6 +356,48 @@ def _buscar_badges(q: str) -> list[dict]:
     ]
 
 
+def _buscar_cursos(q: str) -> list[dict]:
+    from cursos.models import Curso, InscripcionCurso
+
+    limpio = normalizar_codigo(q)
+    filtro_ins = (
+        busca_nombre("curso__titulo", q)
+        | busca_nombre("alumno__nombre", q)
+        | busca_nombre("cuenta_externa__nombre", q)
+        | Q(alumno__matricula__icontains=q)
+        | Q(codigo__icontains=limpio if limpio else q)
+    )
+    if (num := _numero_de_folio(q, "CUR")) is not None:
+        filtro_ins |= Q(pk=num)
+    inscripciones = (
+        InscripcionCurso.objects.select_related("curso", "alumno", "cuenta_externa")
+        .filter(filtro_ins)
+        .order_by("-inscrita_en", "-id")[:_MAX_GRUPO]
+    )
+    resultados = [
+        {
+            "grupo": "Cursos",
+            "titulo": f"{i.folio} · {i.curso.titulo}",
+            "detalle": f"{i.participante_nombre} · {i.get_estado_display()}",
+            "ruta": f"/inscripciones-cursos?inscripcion={i.id}",
+        }
+        for i in inscripciones
+    ]
+    cursos = Curso.objects.filter(
+        busca_nombre("titulo", q) | Q(clave__icontains=q)
+    ).order_by("-publicado", "titulo")[:3]
+    resultados.extend(
+        {
+            "grupo": "Cursos",
+            "titulo": c.titulo,
+            "detalle": f"{c.get_tipo_display()} · {c.get_modalidad_display()}",
+            "ruta": f"/gestion-cursos?curso={c.id}",
+        }
+        for c in cursos
+    )
+    return resultados
+
+
 class BuscarView(APIView):
     """Buscador universal: solo consulta módulos encendidos y permitidos."""
 
@@ -397,6 +440,8 @@ class BuscarView(APIView):
             resultados.extend(_buscar_contabilidad(q))
         if "badges" in activos:
             resultados.extend(_buscar_badges(q))
+        if "cursos" in activos:
+            resultados.extend(_buscar_cursos(q))
         return Response({"resultados": resultados})
 
 
@@ -440,6 +485,8 @@ class ExpedienteAlumnoView(APIView):
             respuesta["extracurriculares"] = self._extracurriculares(alumno)
         if "badges" in activos:
             respuesta["badges"] = self._badges(alumno)
+        if "cursos" in activos:
+            respuesta["cursos"] = self._cursos(alumno)
         return Response(respuesta)
 
     @staticmethod
@@ -654,6 +701,47 @@ class ExpedienteAlumnoView(APIView):
             }
             for c in qs
         ]
+
+    @staticmethod
+    def _cursos(alumno: Alumno) -> list[dict]:
+        from cursos.models import InscripcionCurso
+        from cursos.services import calcular_progreso, sincronizar_pago
+
+        qs = (
+            InscripcionCurso.objects.filter(alumno=alumno)
+            .select_related("curso", "curso__concepto", "ficha", "credencial_badge")
+            .prefetch_related("ficha__pagos")
+            .order_by("-inscrita_en", "-id")[:20]
+        )
+        salida = []
+        for ins in qs:
+            sincronizar_pago(ins)
+            prog = calcular_progreso(ins)
+            salida.append(
+                {
+                    "id": ins.id,
+                    "folio": ins.folio,
+                    "curso_titulo": ins.curso.titulo,
+                    "curso_tipo_texto": ins.curso.get_tipo_display(),
+                    "estado": ins.estado,
+                    "estado_texto": ins.get_estado_display(),
+                    "porcentaje": prog["porcentaje_lecciones"],
+                    "calificacion_final": (
+                        float(ins.calificacion_final)
+                        if ins.calificacion_final is not None
+                        else None
+                    ),
+                    "codigo_constancia": (
+                        ins.codigo
+                        if ins.estado == InscripcionCurso.EstadoInscripcion.COMPLETADA
+                        else None
+                    ),
+                    "badge_codigo": (
+                        ins.credencial_badge.codigo if ins.credencial_badge_id else None
+                    ),
+                }
+            )
+        return salida
 
 
 class ArranqueView(APIView):

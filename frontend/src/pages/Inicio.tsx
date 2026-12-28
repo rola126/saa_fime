@@ -20,6 +20,7 @@ import type {
   ResumenAE,
   ResumenAtencion,
   ResumenBadges,
+  ResumenCursos,
   ResumenCapacitacion,
   ResumenContabilidad,
   ResumenLaboratorios,
@@ -252,6 +253,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const cursos = useDatos<ResumenCursos>(
+    usa(perfil, 'cursos') ? '/cursos/resumen/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const respaldo = respaldos.datos?.results[0]?.fecha
   const sinRespaldo = respaldo ? diasDesde(respaldo) : 0
   const error = [
@@ -281,6 +287,7 @@ export default function Inicio() {
     miAsistencia,
     contabilidad,
     badges,
+    cursos,
   ].find((d) => d.error)?.error
   const porIr = (reuniones.datos ?? []).filter((r) => !r.cancelada && r.voy !== false)
   const proxima = porIr.at(0)
@@ -668,6 +675,19 @@ export default function Inicio() {
                 ? `${badges.datos.insignias_activas} en catálogo · ${badges.datos.emitidas_mes} este mes`
                 : 'Catálogo vacío'
             }
+          />
+        )}
+        {cursos.datos && (
+          <Ramal
+            a="/inscripciones-cursos"
+            valor={cursos.datos.inscripciones_activas}
+            texto="Inscritos en cursos"
+            nota={
+              cursos.datos.cursos_publicados > 0
+                ? `${cursos.datos.cursos_publicados} publicados · ${cursos.datos.entregas_por_revisar} entregas por revisar`
+                : 'Catálogo vacío'
+            }
+            atencion={cursos.datos.entregas_por_revisar > 0}
           />
         )}
       </ul>

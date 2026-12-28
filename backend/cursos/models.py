@@ -1,0 +1,526 @@
+"""Modelos del módulo Cursos y diplomados (LMS ligero)."""
+
+import secrets
+from urllib.parse import urlparse
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+
+from constancias.models import formatear_codigo, nuevo_codigo
+
+MAX_PDF = 5 * 1024 * 1024  # 5 MB (debajo del límite de 8 MB de Caddy)
+
+
+def _nuevo_sello() -> str:
+    """Sello aleatorio que invalida sesiones al cambiar la contraseña."""
+    return secrets.token_hex(16)
+
+
+def validar_url_segura(valor: str) -> None:
+    """Permite únicamente URLs http:// o https:// con host válido."""
+    limpio = (valor or "").strip()
+    if not limpio:
+        return
+    partes = urlparse(limpio)
+    if partes.scheme not in ("http", "https") or not partes.netloc:
+        raise ValidationError(
+            "La dirección debe empezar con http:// o https:// y tener un "
+            "dominio válido."
+        )
+
+
+class CuentaExterna(models.Model):
+    """Cuenta para personas externas que toman cursos sin matrícula institucional."""
+
+    tercero = models.ForeignKey(
+        "pagos.Tercero",
+        on_delete=models.PROTECT,
+        related_name="cuentas_cursos",
+    )
+    correo = models.EmailField(unique=True)
+    nombre = models.CharField(max_length=200)
+    telefono = models.CharField("teléfono", max_length=30, blank=True)
+    contrasena = models.CharField(max_length=128)
+    sello = models.CharField(max_length=32, default=_nuevo_sello, editable=False)
+    activa = models.BooleanField(default=True)
+    creada = models.DateTimeField(auto_now_add=True)
+    actualizada = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["nombre", "correo"]
+        verbose_name = "cuenta externa de cursos"
+        verbose_name_plural = "cuentas externas de cursos"
+
+    def __str__(self):
+        return f"{self.nombre} ({self.correo})"
+
+    @property
+    def is_authenticated(self) -> bool:
+        """DRF exige este atributo en ``request.user``."""
+        return True
+
+
+class Curso(models.Model):
+    """Curso, taller o diplomado ofertado por la Facultad."""
+
+    class TipoCurso(models.TextChoices):
+        """Tipo de oferta académica."""
+
+        CURSO = "curso", "Curso"
+        TALLER = "taller", "Taller"
+        DIPLOMADO = "diplomado", "Diplomado"
+
+    class ModalidadCurso(models.TextChoices):
+        """Modalidad de impartición."""
+
+        EN_LINEA = "en_linea", "En línea"
+        PRESENCIAL = "presencial", "Presencial"
+        HIBRIDO = "hibrido", "Híbrido"
+
+    clave = models.SlugField(max_length=60, unique=True)
+    titulo = models.CharField(max_length=180)
+    tipo = models.CharField(
+        max_length=20, choices=TipoCurso.choices, default=TipoCurso.CURSO
+    )
+    modalidad = models.CharField(
+        max_length=20, choices=ModalidadCurso.choices, default=ModalidadCurso.EN_LINEA
+    )
+    descripcion = models.TextField(blank=True)
+    objetivos = models.TextField(blank=True)
+    instructor_nombre = models.CharField(max_length=180, blank=True)
+    instructor_usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="cursos_impartidos",
+    )
+    duracion_horas = models.PositiveSmallIntegerField(
+        default=10, validators=[MinValueValidator(1), MaxValueValidator(1000)]
+    )
+    fecha_inicio = models.DateField(null=True, blank=True)
+    fecha_fin = models.DateField(null=True, blank=True)
+    cupo = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(5000)],
+        help_text="Vacío = sin límite de cupo.",
+    )
+    concepto = models.ForeignKey(
+        "pagos.Concepto",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="cursos",
+        help_text="Vacío = curso gratuito.",
+    )
+    insignia = models.ForeignKey(
+        "badges.Insignia",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="cursos",
+    )
+    requiere_proyecto = models.BooleanField(default=False)
+    instrucciones_proyecto = models.TextField(blank=True)
+    requiere_asistencia = models.BooleanField(default=False)
+    asistencia_minima_pct = models.PositiveSmallIntegerField(
+        default=80, validators=[MinValueValidator(0), MaxValueValidator(100)]
+    )
+    publicado = models.BooleanField(default=False)
+    activo = models.BooleanField(default=True)
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="cursos_creados",
+    )
+    creado = models.DateTimeField(auto_now_add=True)
+    actualizado = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-publicado", "-creado", "titulo"]
+        verbose_name = "curso o diplomado"
+        verbose_name_plural = "cursos y diplomados"
+
+    def __str__(self):
+        return f"{self.titulo} ({self.clave})"
+
+    @property
+    def es_gratuito(self) -> bool:
+        """Indica si el curso no tiene concepto de cobro activo."""
+        return self.concepto_id is None or not (
+            self.concepto.activo and self.concepto.precio
+        )
+
+    @property
+    def precio(self):
+        """Precio vigente del concepto vinculado o None si es gratuito."""
+        if self.concepto_id and self.concepto.activo and self.concepto.precio:
+            return self.concepto.precio
+        return None
+
+
+class ModuloCurso(models.Model):
+    """Unidad o módulo ordenado dentro de un curso."""
+
+    curso = models.ForeignKey(Curso, on_delete=models.CASCADE, related_name="modulos")
+    titulo = models.CharField(max_length=180)
+    descripcion = models.TextField(blank=True)
+    orden = models.PositiveSmallIntegerField(default=1)
+
+    class Meta:
+        ordering = ["orden", "id"]
+        verbose_name = "módulo de curso"
+        verbose_name_plural = "módulos de curso"
+
+    def __str__(self):
+        return f"{self.orden}. {self.titulo} ({self.curso.clave})"
+
+
+class LeccionQuerySet(models.QuerySet):
+    """Consultas de lecciones evitando cargar PDFs en listados."""
+
+    def sin_pdf(self):
+        """Omite los bytes binarios del archivo PDF."""
+        return self.defer("archivo_pdf")
+
+
+class Leccion(models.Model):
+    """Lección individual con texto, video/enlace externo y PDF opcional."""
+
+    modulo = models.ForeignKey(
+        ModuloCurso, on_delete=models.CASCADE, related_name="lecciones"
+    )
+    titulo = models.CharField(max_length=180)
+    contenido = models.TextField(blank=True)
+    video_url = models.URLField(
+        max_length=500, blank=True, validators=[validar_url_segura]
+    )
+    enlace_url = models.URLField(
+        max_length=500, blank=True, validators=[validar_url_segura]
+    )
+    archivo_pdf = models.BinaryField(null=True, blank=True, editable=False)
+    archivo_nombre = models.CharField(max_length=180, blank=True)
+    duracion_min = models.PositiveSmallIntegerField(
+        default=15, validators=[MinValueValidator(1), MaxValueValidator(1440)]
+    )
+    orden = models.PositiveSmallIntegerField(default=1)
+    obligatoria = models.BooleanField(default=True)
+
+    objects = LeccionQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["orden", "id"]
+        verbose_name = "lección"
+        verbose_name_plural = "lecciones"
+
+    def __str__(self):
+        return f"{self.orden}. {self.titulo}"
+
+    @property
+    def con_pdf(self) -> bool:
+        """Indica si la lección tiene un archivo PDF adjunto."""
+        return bool(self.archivo_nombre)
+
+
+class Evaluacion(models.Model):
+    """Examen autocalificable de opción múltiple asociado a un curso o módulo."""
+
+    curso = models.ForeignKey(
+        Curso, on_delete=models.CASCADE, related_name="evaluaciones"
+    )
+    modulo = models.ForeignKey(
+        ModuloCurso,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="evaluaciones",
+    )
+    titulo = models.CharField(max_length=180)
+    instrucciones = models.TextField(blank=True)
+    calificacion_minima = models.PositiveSmallIntegerField(
+        default=70, validators=[MinValueValidator(1), MaxValueValidator(100)]
+    )
+    intentos_maximos = models.PositiveSmallIntegerField(
+        default=3, validators=[MinValueValidator(1), MaxValueValidator(20)]
+    )
+    activa = models.BooleanField(default=True)
+    orden = models.PositiveSmallIntegerField(default=1)
+
+    class Meta:
+        ordering = ["orden", "id"]
+        verbose_name = "evaluación"
+        verbose_name_plural = "evaluaciones"
+
+    def __str__(self):
+        return f"{self.titulo} ({self.curso.clave})"
+
+
+class Pregunta(models.Model):
+    """Pregunta de opción múltiple (la respuesta correcta jamás se envía al alumno)."""
+
+    evaluacion = models.ForeignKey(
+        Evaluacion, on_delete=models.CASCADE, related_name="preguntas"
+    )
+    enunciado = models.TextField()
+    opciones = models.JSONField(default=list)
+    correcta = models.PositiveSmallIntegerField(default=0)
+    orden = models.PositiveSmallIntegerField(default=1)
+
+    class Meta:
+        ordering = ["orden", "id"]
+        verbose_name = "pregunta"
+        verbose_name_plural = "preguntas"
+
+    def __str__(self):
+        return f"{self.orden}. {self.enunciado[:60]}"
+
+
+class InscripcionCurso(models.Model):
+    """Inscripción de un alumno o participante externo en un curso."""
+
+    class EstadoInscripcion(models.TextChoices):
+        """Ciclo de vida de la inscripción."""
+
+        PENDIENTE_PAGO = "pendiente_pago", "Pendiente de pago"
+        ACTIVA = "activa", "Activa"
+        COMPLETADA = "completada", "Completada"
+        CANCELADA = "cancelada", "Cancelada"
+
+    curso = models.ForeignKey(
+        Curso, on_delete=models.PROTECT, related_name="inscripciones"
+    )
+    alumno = models.ForeignKey(
+        "constancias.Alumno",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="inscripciones_cursos",
+    )
+    cuenta_externa = models.ForeignKey(
+        CuentaExterna,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="inscripciones",
+    )
+    ficha = models.ForeignKey(
+        "pagos.Ficha",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="inscripciones_cursos",
+    )
+    codigo = models.CharField(
+        max_length=16, unique=True, default=nuevo_codigo, editable=False
+    )
+    estado = models.CharField(
+        max_length=20,
+        choices=EstadoInscripcion.choices,
+        default=EstadoInscripcion.ACTIVA,
+    )
+    asistencia_pct = models.PositiveSmallIntegerField(
+        default=0, validators=[MinValueValidator(0), MaxValueValidator(100)]
+    )
+    calificacion_final = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True
+    )
+    credencial_badge = models.ForeignKey(
+        "badges.Credencial",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="inscripciones_cursos",
+    )
+    inscrita_en = models.DateTimeField(default=timezone.now)
+    completada_en = models.DateTimeField(null=True, blank=True)
+    cancelada_en = models.DateTimeField(null=True, blank=True)
+    motivo_cancelacion = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-inscrita_en", "-id"]
+        verbose_name = "inscripción a curso"
+        verbose_name_plural = "inscripciones a cursos"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["curso", "alumno"],
+                condition=Q(alumno__isnull=False) & ~Q(estado="cancelada"),
+                name="curso_alumno_unico_activo",
+            ),
+            models.UniqueConstraint(
+                fields=["curso", "cuenta_externa"],
+                condition=Q(cuenta_externa__isnull=False) & ~Q(estado="cancelada"),
+                name="curso_externo_unico_activo",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    (Q(alumno__isnull=False) & Q(cuenta_externa__isnull=True))
+                    | (Q(alumno__isnull=True) & Q(cuenta_externa__isnull=False))
+                ),
+                name="inscripcion_un_solo_participante",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.folio} · {self.curso.clave} — {self.participante_nombre}"
+
+    @property
+    def folio(self) -> str:
+        """Folio consecutivo legible."""
+        return f"CUR-{self.pk:04d}" if self.pk else "CUR-0000"
+
+    @property
+    def codigo_formateado(self) -> str:
+        """Código con guiones para lectura y verificación manual."""
+        return formatear_codigo(self.codigo)
+
+    @property
+    def participante_nombre(self) -> str:
+        """Nombre del alumno o participante externo."""
+        if self.alumno_id:
+            return self.alumno.nombre
+        if self.cuenta_externa_id:
+            return self.cuenta_externa.nombre
+        return "Participante"
+
+    @property
+    def participante_correo(self) -> str:
+        """Correo del participante."""
+        if self.alumno_id:
+            return self.alumno.correo or ""
+        if self.cuenta_externa_id:
+            return self.cuenta_externa.correo or ""
+        return ""
+
+    @property
+    def tipo_participante(self) -> str:
+        """Etiqueta de origen: alumno o externo."""
+        return "alumno" if self.alumno_id else "externo"
+
+    @property
+    def pago_cubierto(self) -> bool:
+        """Indica si la inscripción ya tiene acceso académico (gratis o pagada)."""
+        if self.estado in (
+            self.EstadoInscripcion.ACTIVA,
+            self.EstadoInscripcion.COMPLETADA,
+        ):
+            return True
+        if self.estado == self.EstadoInscripcion.CANCELADA:
+            return False
+        if self.ficha_id is None:
+            return self.curso.es_gratuito
+        return self.ficha.pago is not None
+
+
+class AvanceLeccion(models.Model):
+    """Registro de lección completada por un participante."""
+
+    inscripcion = models.ForeignKey(
+        InscripcionCurso, on_delete=models.CASCADE, related_name="avances"
+    )
+    leccion = models.ForeignKey(
+        Leccion, on_delete=models.CASCADE, related_name="avances"
+    )
+    completada_en = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["inscripcion", "leccion"], name="avance_leccion_unico"
+            )
+        ]
+        verbose_name = "avance de lección"
+        verbose_name_plural = "avances de lecciones"
+
+    def __str__(self):
+        return f"{self.inscripcion_id} -> lección {self.leccion_id}"
+
+
+class IntentoEvaluacion(models.Model):
+    """Intento enviado y calificado en el servidor."""
+
+    inscripcion = models.ForeignKey(
+        InscripcionCurso, on_delete=models.CASCADE, related_name="intentos"
+    )
+    evaluacion = models.ForeignKey(
+        Evaluacion, on_delete=models.CASCADE, related_name="intentos"
+    )
+    respuestas = models.JSONField(default=dict)
+    aciertos = models.PositiveSmallIntegerField(default=0)
+    total = models.PositiveSmallIntegerField(default=0)
+    calificacion = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    aprobado = models.BooleanField(default=False)
+    enviado_en = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-enviado_en", "-id"]
+        verbose_name = "intento de evaluación"
+        verbose_name_plural = "intentos de evaluación"
+
+    def __str__(self):
+        return (
+            f"{self.inscripcion_id} · eval {self.evaluacion_id}: {self.calificacion}%"
+        )
+
+
+class EntregaQuerySet(models.QuerySet):
+    """Consultas de entregas sin cargar los bytes del PDF."""
+
+    def sin_pdf(self):
+        """Omite el archivo PDF binario en listados."""
+        return self.defer("archivo_pdf")
+
+
+class EntregaCurso(models.Model):
+    """Proyecto o entrega final evaluada por el instructor."""
+
+    class EstadoEntrega(models.TextChoices):
+        """Estado de revisión del proyecto."""
+
+        ENVIADA = "enviada", "En revisión"
+        APROBADA = "aprobada", "Aprobada"
+        OBSERVACIONES = "observaciones", "Con observaciones"
+
+    inscripcion = models.OneToOneField(
+        InscripcionCurso, on_delete=models.CASCADE, related_name="entrega"
+    )
+    url_entrega = models.URLField(
+        max_length=500, blank=True, validators=[validar_url_segura]
+    )
+    archivo_pdf = models.BinaryField(null=True, blank=True, editable=False)
+    archivo_nombre = models.CharField(max_length=180, blank=True)
+    nota = models.TextField(blank=True)
+    estado = models.CharField(
+        max_length=20,
+        choices=EstadoEntrega.choices,
+        default=EstadoEntrega.ENVIADA,
+    )
+    retroalimentacion = models.TextField(blank=True)
+    revisada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="entregas_curso_revisadas",
+    )
+    revisada_en = models.DateTimeField(null=True, blank=True)
+    enviada_en = models.DateTimeField(default=timezone.now)
+    actualizada = models.DateTimeField(auto_now=True)
+
+    objects = EntregaQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = "entrega de curso"
+        verbose_name_plural = "entregas de cursos"
+
+    def __str__(self):
+        return f"Entrega {self.inscripcion.folio} ({self.estado})"
+
+    @property
+    def con_pdf(self) -> bool:
+        """Indica si la entrega incluye un archivo PDF adjunto."""
+        return bool(self.archivo_nombre)

@@ -128,6 +128,8 @@ class PermisosTest(TestCase):
                 "autoriza_contabilidad": False,
                 "usa_badges": False,
                 "maneja_badges": False,
+                "usa_cursos": False,
+                "maneja_cursos": False,
                 "quitados": [],
                 "documentos_quitados": [],
             },

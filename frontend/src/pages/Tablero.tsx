@@ -461,6 +461,33 @@ export default function Tablero() {
           </div>
         </section>
       )}
+      {sec?.cursos && (
+        <section>
+          <h2>Cursos y diplomados (LMS)</h2>
+          <div className="cifras">
+            <div className="cifra">
+              <strong>{sec.cursos.inscripciones_periodo}</strong>
+              <span>inscripciones en el periodo</span>
+              <Comparativo
+                actual={sec.cursos.inscripciones_periodo}
+                previo={sec.cursos.inscripciones_anterior}
+              />
+            </div>
+            <div className="cifra">
+              <strong>{sec.cursos.completadas_periodo}</strong>
+              <span>completados en el periodo</span>
+            </div>
+            <div className="cifra">
+              <strong>{sec.cursos.cursos_publicados}</strong>
+              <span>cursos publicados</span>
+            </div>
+            <div className={sec.cursos.entregas_por_revisar > 0 ? 'cifra alerta' : 'cifra'}>
+              <strong>{sec.cursos.entregas_por_revisar}</strong>
+              <span>entregas por revisar</span>
+            </div>
+          </div>
+        </section>
+      )}
     </>
   )
 }

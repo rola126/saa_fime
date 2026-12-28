@@ -114,6 +114,18 @@ export interface ExpedienteDatos {
     emitida_en: string
     vence_en: string | null
   }[]
+  cursos?: {
+    id: number
+    folio: string
+    curso_titulo: string
+    curso_tipo_texto: string
+    estado: string
+    estado_texto: string
+    porcentaje: number
+    calificacion_final: number | null
+    codigo_constancia: string | null
+    badge_codigo: string | null
+  }[]
 }
 
 const SITUACION_SOL: Record<string, string> = {
@@ -147,6 +159,7 @@ type Pestana =
   | 'atencion'
   | 'extracurriculares'
   | 'badges'
+  | 'cursos'
 
 /** Vista 360° de un alumno: reúne solo la información de los módulos permitidos. */
 export default function Expediente() {
@@ -187,6 +200,9 @@ export default function Expediente() {
       : []),
     ...(datos.badges
       ? [{ id: 'badges' as const, etiqueta: `Insignias (${datos.badges.length})` }]
+      : []),
+    ...(datos.cursos
+      ? [{ id: 'cursos' as const, etiqueta: `Cursos (${datos.cursos.length})` }]
       : []),
   ]
   const emite = usa(perfil, 'tramites') && perfil?.permisos?.emite !== false
@@ -325,6 +341,12 @@ export default function Expediente() {
               <div className="cifra">
                 <strong>{datos.badges.filter((b) => b.estado === 'vigente').length}</strong>
                 <span>insignias vigentes</span>
+              </div>
+            )}
+            {datos.cursos && (
+              <div className="cifra">
+                <strong>{datos.cursos.filter((c) => c.estado === 'completada').length}</strong>
+                <span>cursos completados</span>
               </div>
             )}
           </div>
@@ -578,6 +600,35 @@ export default function Expediente() {
                   </span>
                   <span className="entero">
                     <Link to={`/insignia/${b.codigo}`}>Verificar</Link>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {pestana === 'cursos' && datos.cursos && (
+        <div role="tabpanel" aria-label="Cursos">
+          {datos.cursos.length === 0 ? (
+            <p className="vacio">Sin inscripciones a cursos o diplomados.</p>
+          ) : (
+            <ul className="derivaciones">
+              {datos.cursos.map((c) => (
+                <li key={c.id}>
+                  <Link to={`/inscripciones-cursos?inscripcion=${c.id}`}>
+                    {c.folio} · {c.curso_titulo}
+                  </Link>
+                  <span>
+                    {c.curso_tipo_texto} · {c.estado_texto} · {c.porcentaje}%
+                    {c.calificacion_final !== null ? ` · ${c.calificacion_final} / 100` : ''}
+                  </span>
+                  <span className="entero">
+                    {c.codigo_constancia ? (
+                      <Link to={`/constancia-curso/${c.codigo_constancia}`}>Verificar</Link>
+                    ) : (
+                      '—'
+                    )}
                   </span>
                 </li>
               ))}
