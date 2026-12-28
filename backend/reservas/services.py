@@ -6,7 +6,8 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
-from constancias.periodos import es_inhabil, semestre_de
+from constancias.periodos import es_inhabil
+from horarios.horario import periodo_de
 from horarios.models import ENTRADA, MINUTOS, Armado, Hora
 
 from .models import Recurso, Reserva
@@ -20,18 +21,11 @@ def _minutos(valor: time) -> int:
     return valor.hour * 60 + valor.minute
 
 
-def _periodo_de_fecha(fecha: date) -> str:
-    """Devuelve el periodo escolar de ``fecha``, o verano si cae en julio."""
-    if fecha.month == 7:  # noqa: PLR2004
-        return f"{fecha.year}-1V"
-    return semestre_de(fecha)
-
-
 def clases_en_dia(recurso: Recurso, fecha: date) -> list[dict]:
     """Clases del horario que ocupan el salón ligado ese día de la semana."""
     if not recurso.salon_id or fecha.isoweekday() > 6 or es_inhabil(fecha):  # noqa: PLR2004
         return []
-    periodo = _periodo_de_fecha(fecha)
+    periodo = periodo_de(fecha)
     publicado = Armado.objects.filter(periodo=periodo, publicado__isnull=False).exists()
     qs = Hora.objects.filter(
         salon_id=recurso.salon_id,

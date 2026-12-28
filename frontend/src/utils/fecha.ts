@@ -36,3 +36,12 @@ export const soloDia = (fecha: string) =>
   new Date(fecha.length === 10 ? `${fecha}T00:00` : fecha).toLocaleDateString('es-MX', {
     dateStyle: 'medium',
   })
+
+/** «martes, 2 de marzo de 2027, 12:00 a 13:00». */
+export const cuandoEs = (r: { fecha: string; desde: string; hasta: string }) =>
+  `${new Date(`${r.fecha}T00:00`).toLocaleDateString('es-MX', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })}, ${r.desde} a ${r.hasta}`

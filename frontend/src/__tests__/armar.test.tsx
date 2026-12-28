@@ -267,5 +267,5 @@ it('una cuenta que no es de un docente lo dice', async () => {
 it('a un docente solo le sale lo suyo en el menú', () => {
   const docente = { es_admin: false, modulos: ['horarios'], permisos: {} } as unknown as Perfil
   const suyas = areasDe(docente).find((a) => a.clave === 'horarios')
-  expect(suyas?.enlaces.map((e) => e.a)).toEqual(['/mi-horario', '/mis-planeaciones'])
+  expect(suyas?.enlaces.map((e) => e.a)).toEqual(['/academias', '/mi-horario', '/mis-planeaciones'])
 })

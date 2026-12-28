@@ -362,6 +362,76 @@ def rango(desde: int, hasta: int) -> str:
     return f"{tramo(desde).split(' a ')[0]} a {tramo(hasta).split(' a ')[1]}"
 
 
+class Academia(models.Model):
+    """Los docentes que se reúnen por área, y quién la coordina y convoca."""
+
+    nombre = models.CharField(max_length=120)
+    coordina = models.ForeignKey(
+        Empleado, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    miembros = models.ManyToManyField(Empleado, blank=True, related_name="academias")
+
+    class Meta:
+        ordering = ["nombre"]
+        constraints = [
+            models.UniqueConstraint(Upper("nombre"), name="academia_una_sola_vez"),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Reunion(models.Model):
+    """Una reunión de academia. Al pasar lista nace su minuta, con folio."""
+
+    academia = models.ForeignKey(
+        Academia, on_delete=models.PROTECT, related_name="reuniones"
+    )
+    fecha = models.DateField()
+    desde = models.TimeField()
+    hasta = models.TimeField()
+    lugar = models.CharField(max_length=120)
+    asunto = models.TextField(max_length=2000)
+    cancelada = models.BooleanField(default=False)
+    minuta = models.OneToOneField(
+        "oficios.Minuta", on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["fecha", "desde", "pk"]
+
+    def __str__(self):
+        return f"{self.academia}, {self.fecha}"
+
+    @property
+    def acta(self):
+        """Su minuta; si la cancelaron en Oficios, es como si no hubiera."""
+        cancelada = self.minuta and self.minuta.estado == "cancelada"
+        return None if cancelada else self.minuta
+
+
+class Asistente(models.Model):
+    """Lo que dijo un docente de una reunión, y si al final fue."""
+
+    reunion = models.ForeignKey(
+        Reunion, on_delete=models.CASCADE, related_name="asistentes"
+    )
+    docente = models.ForeignKey(Empleado, on_delete=models.PROTECT, related_name="+")
+    va = models.BooleanField(null=True)  # vacío: no ha contestado
+    fue = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["docente__nombre", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["reunion", "docente"], name="una_respuesta_por_reunion"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.docente} en {self.reunion}"
+
+
 class PlazoDePlaneacion(models.Model):
     """Hasta cuándo se piden a los docentes las planeaciones de un semestre."""
 

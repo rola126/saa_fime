@@ -16,6 +16,7 @@ from .models import (
     CLASES_AL_DIA,
     HORAS_MAXIMAS,
     PERIODO,
+    Academia,
     Clase,
     Docencia,
     Encuesta,
@@ -26,6 +27,7 @@ from .models import (
     MateriaDeDocente,
     Planeacion,
     PlazoDePlaneacion,
+    Reunion,
     Salon,
     Turno,
     rango,
@@ -575,3 +577,65 @@ class PlaneacionSerializer(serializers.ModelSerializer):
             "hechas": hechas,
             "completa": carta and hechas >= total,
         }
+
+
+class AcademiaSerializer(serializers.ModelSerializer):
+    """Su nombre, quiénes la forman y quién la coordina."""
+
+    class Meta:
+        model = Academia
+        fields = ["id", "nombre", "coordina", "miembros"]
+
+    def validate_nombre(self, nombre) -> str:
+        """Sin espacios de más y una sola vez."""
+        nombre = " ".join(nombre.split())
+        otras = Academia.objects.exclude(pk=self.instance.pk if self.instance else None)
+        if otras.filter(nombre__iexact=nombre).exists():
+            msg = "Ya hay una academia con ese nombre."
+            raise serializers.ValidationError(msg)
+        return nombre
+
+    @transaction.atomic
+    def save(self, **kwargs):
+        """Quien la coordina también es parte de ella."""
+        academia = super().save(**kwargs)
+        if academia.coordina:
+            academia.miembros.add(academia.coordina)
+        return academia
+
+
+class ReunionSerializer(serializers.ModelSerializer):
+    """Cuándo, dónde y para qué."""
+
+    class Meta:
+        model = Reunion
+        fields = ["fecha", "desde", "hasta", "lugar", "asunto"]
+
+    def validate(self, attrs):
+        """De hoy en adelante, y que termine después de empezar."""
+
+        def queda(campo):
+            return attrs.get(campo, getattr(self.instance, campo, None))
+
+        if queda("fecha") < timezone.localdate():
+            raise serializers.ValidationError({"fecha": "Ese día ya pasó."})
+        if queda("hasta") <= queda("desde"):
+            raise serializers.ValidationError(
+                {"hasta": "Debe terminar después de empezar."}
+            )
+        return attrs
+
+
+class ContestarReunionSerializer(serializers.Serializer):
+    """Si va o no."""
+
+    va = serializers.BooleanField()
+
+
+class PasarListaSerializer(serializers.Serializer):
+    """Quiénes fueron y qué se acordó."""
+
+    fueron = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), min_length=1, max_length=200
+    )
+    acuerdos = serializers.CharField(max_length=5000)

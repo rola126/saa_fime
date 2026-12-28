@@ -12,6 +12,7 @@ from .views import (
     PeriodosView,
     SalonViewSet,
 )
+from .views_academias import AcademiaViewSet, MisReunionesView, ReunionViewSet
 from .views_armado import (
     ArmadoView,
     DocenciaView,
@@ -40,6 +41,8 @@ router.register("materias", MateriaViewSet, basename="materia")
 router.register("grupos", GrupoViewSet, basename="grupo-escolar")
 router.register("salones", SalonViewSet, basename="salon")
 router.register("turnos", TurnoViewSet, basename="turno")
+router.register("academias", AcademiaViewSet, basename="academia")
+router.register("reuniones", ReunionViewSet, basename="reunion")
 router.register("planeaciones", PlaneacionViewSet, basename="planeacion")
 urlpatterns = [
     path("periodos/", PeriodosView.as_view(), name="periodos"),
@@ -54,6 +57,7 @@ urlpatterns = [
     path("mio/", MiHorarioView.as_view(), name="mi-horario"),
     path("mio/hoja/", MiHojaView.as_view(), name="mi-hoja-de-horario"),
     path("mio/planeaciones/", MisPlaneacionesView.as_view(), name="mis-planeaciones"),
+    path("mio/reuniones/", MisReunionesView.as_view(), name="mis-reuniones"),
     path("planeaciones/", PlaneacionesView.as_view(), name="planeaciones"),
     path("equivalentes/", EquivalentesView.as_view(), name="equivalentes"),
     path("encuesta/", EncuestaView.as_view(), name="encuesta-de-materias"),

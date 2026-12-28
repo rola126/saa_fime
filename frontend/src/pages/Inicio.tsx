@@ -9,6 +9,7 @@ import type {
   FichaDePago,
   Insumo,
   MisPlaneaciones,
+  ReunionDeAcademia,
   OrdenDeCompra,
   Pagina,
   PeticionDeDatos,
@@ -223,6 +224,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const reuniones = useDatos<ReunionDeAcademia[]>(
+    usa(perfil, 'horarios') ? '/horarios/mio/reuniones/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const contabilidad = useDatos<ResumenContabilidad>(
     usa(perfil, 'contabilidad') ? '/contabilidad/resumen/' : null,
     ERROR,
@@ -252,8 +258,11 @@ export default function Inicio() {
     oficios,
     reservas,
     planeaciones,
+    reuniones,
     contabilidad,
   ].find((d) => d.error)?.error
+  const porIr = (reuniones.datos ?? []).filter((r) => !r.cancelada && r.voy !== false)
+  const proxima = porIr.at(0)
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
 
   return (
@@ -384,6 +393,17 @@ export default function Inicio() {
                 : `Hasta el ${soloDia(planeaciones.datos.hasta ?? '')}`
             }
             atencion
+          />
+        )}
+        {proxima && (
+          <Ramal
+            a="/academias"
+            valor={porIr.length}
+            texto={porIr.length === 1 ? 'Reunión de academia' : 'Reuniones de academia'}
+            nota={`${soloDia(proxima.fecha)}, ${proxima.desde}${
+              porIr.some((r) => r.voy === null) ? '. Falta decir si vas' : ''
+            }`}
+            atencion={porIr.some((r) => r.voy === null)}
           />
         )}
         {solicitudes.datos && (

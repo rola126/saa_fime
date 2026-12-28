@@ -3,12 +3,20 @@ import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
 import { ETIQUETA_EVENTO, ETIQUETA_PUBLICO } from '../api/types'
-import type { CategoriaEvento, EventoCalendario, Pagina, PublicoComunicacion } from '../api/types'
+import type {
+  CategoriaEvento,
+  EventoCalendario,
+  Pagina,
+  PublicoComunicacion,
+  ReunionDeAcademia,
+} from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
+import MisReuniones from '../components/MisReuniones'
 import Paginacion from '../components/Paginacion'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
+import { usa } from '../modulos'
 import { comoCampo, soloDia } from '../utils/fecha'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
@@ -31,6 +39,10 @@ export default function Calendario() {
   const { datos, error, recargar } = useDatos<Pagina<EventoCalendario>>(
     `/comunicacion/eventos/?${filtros}`,
     'No se pudo cargar el calendario.',
+  )
+  const mias = useDatos<ReunionDeAcademia[]>(
+    usa(perfil, 'horarios') ? '/horarios/mio/reuniones/' : null,
+    'No se pudieron cargar tus reuniones de academia.',
   )
 
   async function borrar(ev: EventoCalendario) {
@@ -58,6 +70,8 @@ export default function Calendario() {
         Los días marcados como «Día inhábil» o «Vacaciones» no cuentan en los plazos por días
         hábiles: las fichas de inscripción, Atención, Protección de datos y las rutinas.
       </p>
+      {mias.error && <p className="error">{mias.error}</p>}
+      <MisReuniones reuniones={mias.datos ?? []} onCambio={mias.recargar} />
       <div className="herramientas">
         <input
           type="search"

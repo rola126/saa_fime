@@ -1732,6 +1732,37 @@ export interface Planeacion {
   completa: boolean
 }
 
+/** Una reunión de academia, como la ve quien pregunta. */
+export interface ReunionDeAcademia {
+  id: number
+  academia: string
+  fecha: string
+  desde: string
+  hasta: string
+  lugar: string
+  asunto: string
+  cancelada: boolean
+  /** El de su minuta; vacío, todavía no se pasa lista. */
+  folio: string
+  acuerdos: string
+  /** Nulo: no ha contestado. */
+  voy: boolean | null
+  personas: { id: number; nombre: string; va: boolean | null; fue: boolean }[]
+  /** Quién da clase a esa hora o si es inhábil; solo para quien convoca. */
+  avisos: string[]
+}
+
+export interface Academia {
+  id: number
+  nombre: string
+  coordina: number | null
+  coordina_nombre: string
+  miembros: { id: number; nombre: string }[]
+  /** Quien pregunta puede convocar. */
+  convoca: boolean
+  reuniones: ReunionDeAcademia[]
+}
+
 /** Algo que guarda un PTC. */
 export interface EvidenciaDePtc {
   /** Nulo: no la subió, salió de otra parte del sistema (`de`). */

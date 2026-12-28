@@ -128,7 +128,9 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   filtren), solo la **carta descriptiva y la planeación de clase, por hora, como el syllabus de PRODEP**. Quien arma los horarios dice hasta cuándo y
   de cuántas semanas (`/planeaciones`); cada docente la escribe en pantalla o en Excel (`/mis-planeaciones`) y sale en PDF para firmar. Falta que
   diga cuántas semanas tiene el semestre (se pusieron 16), hasta cuándo se piden, si alguien las aprueba y si la UAdeC tiene su propio formato.
-  Siguen las **academias** (falta quién convoca cada una) y la **asistencia** (falta de dónde sale).
+  Hechas también las **academias** (`/academias`, `backend/horarios/academias.py`): convoca quien la coordina o quien arma los horarios, cada docente dice
+  si va, y al pasar lista sale la minuta de Oficios con su folio; haber ido cuenta en Evidencias de PTC. Falta que diga cuáles hay, quién coordina y
+  quiénes las forman. Sigue la **asistencia** (falta de dónde sale).
 - **Hecho, falta su visto bueno:** «Protección de datos» (sección 11 del plan), que le van a pedir: el aviso de privacidad y quién lo leyó, lo
   que cada alumno pide sobre sus datos (verlos, corregirlos, borrarlos) con su día límite, todo lo suyo en un Excel, y en la bitácora
   quién vio los datos de alguien. **Antes de encenderlo**, la Unidad de Transparencia debe revisar el texto, que es una propuesta, y los
@@ -160,8 +162,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
 - **Contabilidad de la FIME (`backend/contabilidad/`, `/contabilidad`, `/gastos-contables`, `/clasificacion-contable`, llega apagado, 27 de diciembre de 2026):** 9 rubros (`4100`–`4300`, `5100`–`5600`) y 6 centros de costo (`DIR`, `SA`, `SADM`, `TALLERES`, `LABS`, `ACADEMIA`), clasificación de conceptos y órdenes, gastos directos y comisiones bancarias (nunca efectivo, separación de funciones al autorizar, comprobante PDF, UUID único y enlace a `compras.Salida`), cierres mensuales con bloqueo/reapertura, estado financiero en PDF y Excel (4 hojas), buscador, Inicio, Tablero, `entradas_y_salidas` y `vaciar_documentos` (conserva catálogos).
 - **Evidencias de PTC** (`backend/evidencias/`, `/mis-evidencias`, `/evidencias`, llega apagado; la persona lo pidió el 27 de diciembre de 2026, falta
   su visto bueno): cada profesor de tiempo completo guarda sus PDF y ve qué le falta para **Perfil Deseable, SNII y el estímulo docente de la
-  UAdeC**, y baja su carpeta; **Vinculación** ve a quiénes les falta cada cosa y dice quiénes son PTC. Las planeaciones y los cursos de Capacitación
-  cuentan solos; los exámenes no se guardan ahí. Los requisitos están en `convocatorias.py` y **se revisan con cada convocatoria**: los del
+  UAdeC**, y baja su carpeta; **Vinculación** ve a quiénes les falta cada cosa y dice quiénes son PTC. Las planeaciones, los cursos de Capacitación
+  y las academias cuentan solos; los exámenes no se guardan ahí. Los requisitos están en `convocatorias.py` y **se revisan con cada convocatoria**: los del
   estímulo no se leyeron completos (sección 19 del plan).
 - **Revisión de esos cinco módulos nuevos (27 de diciembre de 2026):** la persona pidió «mejorar los módulos». Se probaron con datos difíciles y con
   1,200 alumnos: se corrigió lo que fallaba (el Tablero no cuadraba con el corte de caja y tardaba, solo se podían prestar los primeros

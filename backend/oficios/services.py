@@ -1,6 +1,6 @@
 """Servicios de foliación atómica y resumen del módulo Oficios y minutas."""
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from .models import Acuerdo, Minuta, Oficio, SerieOficio
@@ -46,12 +46,10 @@ def crear_minuta(datos: dict, usuario) -> Minuta:
     """Asigna el siguiente folio anual ``MIN-XXXX/YYYY``."""
     fecha = datos.get("fecha") or timezone.localdate()
     anio = fecha.year
-    ultimo = (
-        Minuta.objects.select_for_update()
-        .filter(anio=anio)
-        .order_by("-consecutivo")
-        .first()
-    )
+    # Quien llega al mismo tiempo espera: dos minutas nunca llevan el mismo folio.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"MIN-{anio}"])
+    ultimo = Minuta.objects.filter(anio=anio).order_by("-consecutivo").first()
     consecutivo = (ultimo.consecutivo if ultimo else 0) + 1
     folio = f"MIN-{consecutivo:04d}/{anio}"
     return Minuta.objects.create(

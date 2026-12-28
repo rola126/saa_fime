@@ -27,8 +27,8 @@ from django.utils import timezone
 from capacitacion.models import RegistroCapacitacion
 from constancias.models import Empleado
 from constancias.reportes import _agregar
-from horarios import planeaciones, syllabus
-from horarios.models import Grupo, Planeacion
+from horarios import academias, planeaciones, syllabus
+from horarios.models import Academia, Grupo, Planeacion
 
 from .models import DURAN, Evidencia, Tipo
 
@@ -75,7 +75,7 @@ class Papel:
     fecha: date
     termino: date | None = None
     pk: int | None = None  # nulo: no la subió, y no se cambia aquí
-    de: str = ""  # de dónde salió: «Planeación» o «Capacitación»
+    de: str = ""  # de dónde salió: «Planeación», «Capacitación» o «Academias»
     de_pk: int = 0
 
     def hasta(self) -> date:
@@ -374,6 +374,11 @@ def de_cada_quien(empleados: list[Empleado]) -> dict[int, tuple[list[Papel], int
         papeles[r.empleado_id].append(
             Papel(Tipo.CURSO, r.nombre, r.fecha, de="Capacitación", de_pk=r.pk)
         )
+    for docente, pk, nombre, desde, hasta in academias.participaciones(empleados):
+        nombre = f"Academia de {nombre}"
+        papeles[docente].append(
+            Papel(Tipo.COLEGIADO, nombre, desde, hasta, de="Academias", de_pk=pk)
+        )
     anio = anio_de_convocatoria()
     for periodo in _periodos(anio):
         solo = {"docente__in": empleados}
@@ -467,11 +472,14 @@ def _seguro(texto: str) -> str:
     return re.sub(r"[^\w .-]+", "", texto).strip(" .")[:80] or "evidencia"
 
 
-def _pdf(p: Papel) -> bytes:
+def _pdf(p: Papel, de_quien: Empleado) -> bytes:
     if p.pk:
         return bytes(Evidencia.objects.get(pk=p.pk).archivo)
     if p.de == "Capacitación":
         return bytes(RegistroCapacitacion.objects.get(pk=p.de_pk).constancia_pdf)
+    if p.de == "Academias":
+        academia = Academia.objects.get(pk=p.de_pk)
+        return academias.constancia(de_quien, academia, p.fecha.year)
     planeacion = Planeacion.objects.select_related("docente", "materia__plan__carrera")
     suya = planeacion.get(pk=p.de_pk)
     horas = list(suya.horas.all())
@@ -503,7 +511,7 @@ def carpeta(empleado: Empleado, convocatoria: Convocatoria):
                     f"{n:02d} {_seguro(r.que)}/{len(nombres) + 1:02d} {p.fecha.year} "
                     f"{_seguro(p.nombre)}.pdf"
                 )
-                z.writestr(nombre, _pdf(p))
+                z.writestr(nombre, _pdf(p, empleado))
                 nombres.append(nombre)
             for nombre in nombres or [""]:
                 _agregar(hoja, [r.que, suyo["lleva"], suyo["cuantas"], nombre])

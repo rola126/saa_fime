@@ -63,6 +63,7 @@ import MaterialesLaboratorio from './pages/MaterialesLaboratorio'
 import ReportesAE from './pages/ReportesAE'
 import Evidencias from './pages/Evidencias'
 import Extracurriculares from './pages/Extracurriculares'
+import Academias from './pages/Academias'
 import Acuerdos from './pages/Acuerdos'
 import Minutas from './pages/Minutas'
 import Oficios from './pages/Oficios'
@@ -129,6 +130,7 @@ export default function App() {
             <Route path="mi-horario" element={<MiHorario />} />
             <Route path="materias" element={<Materias />} />
             <Route path="planeaciones" element={<Planeaciones />} />
+            <Route path="academias" element={<Academias />} />
             <Route path="mis-planeaciones" element={<MisPlaneaciones />} />
             <Route path="mis-planeaciones/:id" element={<MiPlaneacion />} />
             <Route path="equivalentes" element={<Equivalentes />} />

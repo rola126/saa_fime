@@ -154,13 +154,14 @@ MODULOS = (
         clave="horarios",
         nombre="Materias y horarios",
         descripcion=(
-            "Las materias, los grupos, quién da cada una, su horario y su planeación."
+            "Las materias, los grupos, quién da cada una, su horario, su planeación y "
+            "las academias."
         ),
         rutas=("/api/horarios",),
         permisos=(
             (
                 "usa_horarios",
-                "Entrar: el docente ve su horario, dice sus horas y planea sus clases",
+                "Entrar: el docente ve su horario, sus planeaciones y sus academias",
             ),
             ("ve_horarios", "Ver las materias, los grupos y los horarios de todos"),
             (

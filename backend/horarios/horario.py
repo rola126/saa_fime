@@ -5,6 +5,7 @@ hora, en el mismo salón y con el mismo docente. Todo lo demás que coincida es 
 """
 
 from collections import Counter
+from datetime import date
 
 from django.db import transaction
 from django.db.models import Q, QuerySet
@@ -156,6 +157,13 @@ def repetidas(periodo: str) -> Counter:
     for (docente, _dia, _numero), n in veces.items():
         de_mas[docente] += n - 1
     return de_mas
+
+
+def periodo_de(fecha: date) -> str:
+    """El de las clases que hay ese día; julio es de las intersemestrales."""
+    if fecha.month == 7:  # noqa: PLR2004
+        return f"{fecha.year}-1V"
+    return semestre_de(fecha)
 
 
 def docente_de(usuario) -> Empleado | None:

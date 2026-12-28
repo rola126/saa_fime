@@ -99,7 +99,8 @@ async function leer<T>(r: Response): Promise<T> {
     const detalle = (await r.json().catch(() => ({}))) as Record<string, unknown>
     throw new ApiError(r.status, detalle)
   }
-  return (await r.json()) as T
+  // 204: se hizo, y no hay nada que devolver.
+  return (r.status === 204 ? undefined : await r.json()) as T
 }
 
 /** URL absoluta de un recurso público de la API (p. ej. una imagen en un <img>). */

@@ -303,6 +303,7 @@ export const GUIAS: Record<string, Guia> = {
       'Quien publica agrega o edita fechas indicando su categoría y a quién van dirigidas.',
       'Se ve de hoy en adelante; con «Todas» salen también las que ya pasaron.',
       'Las próximas fechas salen en el Inicio del personal y en la página de los alumnos.',
+      'Cada docente ve aquí, arriba, las reuniones de su academia y dice si va.',
     ],
     saber: [
       'Los días marcados como «Día inhábil» o «Vacaciones» no cuentan en los plazos por días hábiles: las fichas de inscripción, Atención y Protección de datos. Tampoco dejan que las rutinas salgan atrasadas en receso.',
@@ -495,6 +496,25 @@ export const GUIAS: Record<string, Guia> = {
       'Si fue el sistema quien le dio una materia a alguien, no se le pide mientras no se publique el horario.',
     ],
   },
+  '/academias': {
+    para: 'Convocar a las reuniones de cada academia, saber quién va, pasar lista y sacar la minuta para firmar.',
+    pasos: [
+      'Quien arma los horarios agrega cada academia: su nombre, quién la coordina y quiénes la forman.',
+      'Quien coordina pulsa «Convocar»: día, hora, dónde y qué se va a tratar. Luego, «Avisar por WhatsApp» lleva el mensaje listo al grupo que elijas.',
+      'Cada docente, al entrar, ve sus próximas reuniones aquí y en Inicio, y marca «Sí voy» o «No puedo».',
+      'Ese día, o después, quien coordina pulsa «Pasar lista»: quiénes fueron y qué se acordó. Sale la minuta con su folio, con un renglón de firma por persona.',
+    ],
+    saber: [
+      'Al convocar, abre la reunión: te dice quién da clase a esa hora y si el día es inhábil. No lo impide, por si así conviene.',
+      'Si cambias el día o la hora, todos vuelven a contestar. Si la cancelas, les sale cancelada.',
+      'La minuta es la misma de «Oficios y minutas». Se puede corregir hasta que ahí la aprueben; ahí también se le da responsable y fecha a cada acuerdo.',
+      'A los profesores de tiempo completo, haber ido les cuenta solo en «Mis evidencias», con su hoja de participación.',
+      'Cada docente ve solo sus academias. Todas las ve quien arma o consulta los horarios.',
+      'No escribas preguntas de exámenes: lo leen todos los de la academia y queda en la minuta.',
+      'No aparta el lugar. Si es en un salón o en el auditorio, apártalo en Reservas.',
+      'La que ya tuvo reuniones no se quita, para conservar sus minutas.',
+    ],
+  },
   '/mis-planeaciones': {
     para: 'Escribir la carta descriptiva y la planeación, hora por hora, de cada materia que das.',
     pasos: [
@@ -673,7 +693,7 @@ export const GUIAS: Record<string, Guia> = {
       'Cuando abra la convocatoria, «Bajar la carpeta» te da todo en orden: una carpeta por requisito y un índice en Excel.',
     ],
     saber: [
-      'Tus planeaciones terminadas y tus cursos de Capacitación con constancia en PDF salen solos: no los subas.',
+      'Tus planeaciones terminadas, tus cursos de Capacitación con constancia en PDF y las reuniones de academia a las que fuiste salen solos: no los subas.',
       'La misma evidencia sirve para las tres: súbela una vez.',
       'De lo que dura (una tesis, un comité, un proyecto) se pide cuándo empezó y cuándo terminó. Si sigue, deja vacío el final.',
       '«Falta» es indispensable. «Suma puntos» no lo es, pero te sube el estímulo. «Es de ese año» todavía no se puede juntar.',
@@ -912,13 +932,13 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
   },
   {
     quien: 'Docentes',
-    hace: 'Reportan fallas, piden limpieza y hacen la rutina de su taller, si se les encarga. Ven su horario, dicen a qué horas pueden y planean sus clases. Si dan una extracurricular, la proponen y pasan lista. Ven solo lo suyo.',
+    hace: 'Reportan fallas, piden limpieza y hacen la rutina de su taller, si se les encarga. Ven su horario, dicen a qué horas pueden, planean sus clases y contestan si van a las reuniones de su academia. Quien coordina una, convoca y pasa lista. Si dan una extracurricular, la proponen y pasan lista. Ven solo lo suyo.',
     permisos:
       'Mantenimiento: entrar; ya viene en el grupo «Docentes». Para lo demás, márcale a ese grupo Materias y horarios: entrar, y Extracurriculares: entrar.',
   },
   {
     quien: 'Quien arma los horarios',
-    hace: 'Lleva las materias de cada plan, abre los grupos, anota quién da cada materia, arma y publica el horario, abre las intra e intersemestrales y pide las planeaciones a los docentes.',
+    hace: 'Lleva las materias de cada plan, abre los grupos, anota quién da cada materia, arma y publica el horario, abre las intra e intersemestrales, pide las planeaciones a los docentes y arma las academias.',
     permisos: 'Materias y horarios: entrar, ver y armar. Quien solo los consulta: entrar y ver.',
   },
   {

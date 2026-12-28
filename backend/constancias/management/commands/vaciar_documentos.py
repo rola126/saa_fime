@@ -36,6 +36,7 @@ from extracurriculares.models import (
 )
 from horarios.models import (
     Armado,
+    Asistente,
     Clase,
     Encuesta,
     Grupo,
@@ -44,6 +45,7 @@ from horarios.models import (
     Planeacion,
     PlazoDePlaneacion,
     Respuesta,
+    Reunion,
 )
 from laboratorios.models import Prestamo
 from oficios.models import Acuerdo, Minuta, Oficio
@@ -93,6 +95,8 @@ BORRAR = (
     (SesionAE, "sesiones de extracurriculares"),
     (ActividadAE, "actividades extracurriculares"),
     (LiberacionAE, "liberaciones AE"),
+    (Asistente, "asistencias a reuniones de academia"),
+    (Reunion, "reuniones de academia"),
     (Acuerdo, "acuerdos de minutas"),
     (Minuta, "minutas de juntas"),
     (Oficio, "oficios"),

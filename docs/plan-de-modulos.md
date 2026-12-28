@@ -15,7 +15,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 | **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B): **hechos**, llegan apagados; falta probarlos con la Facultad | Responden a infraestructura y burocracia |
 | **4** | Marzo – mayo de 2027 | **Materias y horarios** (sección 4): los siete pasos ya están. Falta probarlo con las materias, los docentes y los salones de verdad | Pilotos desde mayo, para agosto |
 | **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C): **hecho**, llega apagado; falta visto bueno con datos reales | Muestra el comparativo del semestre |
-| **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5): la carta descriptiva y la planeación por hora ya están; siguen las academias y la asistencia. **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
+| **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5): la carta descriptiva, la planeación por hora y las academias ya están; sigue la asistencia. **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
 | **Ya** | Enero – mayo de 2027 | **Evidencias de PTC** (sección 19): **hecho**, llega apagado; falta visto bueno | El estímulo de la UAdeC suele abrir en enero, Perfil Deseable en marzo y SNII en abril |
 | **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E). **Contabilidad** (sección 9): **hecho**, llega apagado; falta visto bueno | Traen ingresos y dicen en qué se gastan |
 | **8** | Después | **Acreditación** (propuesta F) y **Badges** (sección 8). **Oficios y minutas** (propuesta H, sección 17) y **Reservas** (propuesta G, sección 18): **hechos**, llegan apagados; falta visto bueno | Aprovechan todo lo anterior |
@@ -54,7 +54,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 
 | Módulo | Para qué | Tamaño | Qué se necesita para empezar |
 |---|---|---|---|
-| Docentes (sección 5) | Que cada quien siga sus academias y vea sus faltas de asistencia (su horario y su planeación ya están) | Mediano | Quién convoca cada academia y de dónde sale la asistencia |
+| Docentes (sección 5) | Que cada quien vea sus faltas de asistencia (su horario, su planeación y sus academias ya están) | Chico | De dónde sale la asistencia |
 | Cursos y diplomados (sección 7) | Inscribirse, pagar, estudiar y terminar con constancia | Grande | Un primer curso de verdad para probarlo |
 | Badges (sección 8) | Insignias que cualquiera comprueba | Chico | Qué insignias y con qué criterio |
 
@@ -121,7 +121,7 @@ Nada de esto detiene el trabajo, pero destraba lo que viene. De lo más útil a 
 7. Si a la **limpieza** la atiende otra persona.
 8. Quién guarda la **clave del respaldo** cifrado, y en dónde va la copia.
 9. Que la **Unidad de Transparencia** revise el aviso de privacidad y los plazos.
-10. Cuántas **semanas de clase** tiene el semestre, hasta cuándo se piden las planeaciones, y quién convoca cada **academia**.
+10. Cuántas **semanas de clase** tiene el semestre, hasta cuándo se piden las planeaciones, y qué **academias** hay, con quién coordina y quiénes forman cada una.
 
 En cada sección, «Por confirmar» trae las demás.
 
@@ -446,7 +446,7 @@ La persona pidió empezar este módulo el 27 de diciembre de 2026. Va dentro de 
 |---|---|---|
 | 1 | Su horario, y decir a qué horas puede (`/mi-horario`; sección 4, paso 4) | Hecho; falta el visto bueno |
 | 2 | La carta descriptiva y la planeación de clase, hora por hora, de cada materia (`/mis-planeaciones`), y ver cómo va cada docente (`/planeaciones`) | Hecho; falta el visto bueno |
-| 3 | Las reuniones de su academia: verlas en un calendario y confirmar si va | Falta quién convoca cada academia |
+| 3 | Las reuniones de su academia (`/academias`): verlas en Inicio y en el Calendario, y confirmar si va | Hecho; falta el visto bueno |
 | 4 | Los días en que no tiene asistencia registrada | Falta de dónde sale: reloj checador, lista o captura |
 
 **No se piden exámenes ni materiales.** Así lo decidió la persona ese día, para que no se filtren: solo cartas descriptivas y planeación. Por eso no
@@ -459,8 +459,16 @@ institución y la firma del docente. Los datos generales los pone el sistema. Es
 otra carrera. Se escribe en pantalla, copiando de la hora anterior, o en un Excel con un renglón por hora; el mismo Excel sirve para traer la del
 semestre pasado o la de otro docente.
 
+**Las academias.** Como no se dijo quién convoca, puede hacerlo quien coordina cada una y también quien arma los horarios, que es quien las agrega.
+El camino: se convoca (el sistema avisa, sin impedirlo, quién da clase a esa hora y si el día es inhábil) → cada docente dice si va → ese día, o
+después, se pasa lista y se escribe qué se trató y qué se acordó → sale la **minuta** con folio, la misma de «Oficios y minutas» (sección 17), que se
+corrige hasta que ahí la aprueben. Si cambia el día o la hora, se vuelve a preguntar. Donde se prueba no se mandan correos: hay un botón que abre
+WhatsApp con el mensaje listo. A los PTC, haber ido les cuenta solo como evidencia, con su hoja de participación (sección 19). No se suben archivos, y
+la pantalla pide no escribir preguntas de exámenes. No aparta el salón: eso es de Reservas.
+
 **Por confirmar:** cuántas semanas de clase tiene el semestre (se pusieron 16 y se cambia al pedirlas); hasta cuándo se piden; si alguien tiene que
-aprobarlas; si la UAdeC tiene su propio formato de carta descriptiva; quién convoca a cada academia; y de dónde sale la asistencia.
+aprobarlas; si la UAdeC tiene su propio formato de carta descriptiva; qué academias hay, con quién
+coordina y quiénes forman cada una; y de dónde sale la asistencia.
 
 ## 6. Portal de los alumnos
 
@@ -698,8 +706,8 @@ y borrar, y si pide un documento de seguridad del sistema.
 guardando sus evidencias y vean qué les falta, para que Vinculación se los busque.
 
 - **Una evidencia es** qué es (con las palabras de las convocatorias), su nombre, su fecha y su PDF; si dura (una tesis, un comité), cuándo
-  empezó y cuándo terminó. Se guarda una vez y sirve para las tres. Las planeaciones terminadas y los cursos de Capacitación con su
-  constancia cuentan solos.
+  empezó y cuándo terminó. Se guarda una vez y sirve para las tres. Las planeaciones terminadas, los cursos de Capacitación con su
+  constancia y las reuniones de academia a las que fue cuentan solos.
 - **Qué le falta**, por convocatoria: Perfil Deseable, SNII Candidatura, SNII Nivel 1 y estímulo docente. Se distingue lo indispensable, lo que
   solo suma puntos y lo que es de un año que no ha empezado. **Cuenta papeles; no dice si se lo van a dar.**
 - **La carpeta** (ZIP): una por requisito, cada papel una sola vez, y un índice en Excel con lo que lleva y lo que se pide.

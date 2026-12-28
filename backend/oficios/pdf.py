@@ -111,7 +111,7 @@ def minuta_en_pdf(minuta: Minuta) -> bytes:
                     Paragraph(escape(minuta.lugar or "-"), TEXTO),
                 ],
                 [
-                    Paragraph("Convoco", ETIQUETA),
+                    Paragraph("Convocó", ETIQUETA),
                     Paragraph(escape(minuta.convoco or "-"), TEXTO),
                 ],
             ],
@@ -125,7 +125,7 @@ def minuta_en_pdf(minuta: Minuta) -> bytes:
         contenido += _parrafos(minuta.asistentes)
 
     if minuta.orden_del_dia:
-        contenido.append(Paragraph("Orden del dia", SUBTITULO))
+        contenido.append(Paragraph("Orden del día", SUBTITULO))
         contenido += _parrafos(minuta.orden_del_dia)
 
     if minuta.resumen:
@@ -133,13 +133,13 @@ def minuta_en_pdf(minuta: Minuta) -> bytes:
         contenido += _parrafos(minuta.resumen)
 
     acuerdos = list(minuta.acuerdos.all().order_by("fecha_limite", "id"))
-    contenido.append(Paragraph("Acuerdos", SUBTITULO))
     if acuerdos:
+        contenido.append(Paragraph("Acuerdos", SUBTITULO))
         filas = [
             [
                 Paragraph("Acuerdo", ETIQUETA),
                 Paragraph("Responsable", ETIQUETA),
-                Paragraph("Limite", ETIQUETA),
+                Paragraph("Límite", ETIQUETA),
                 Paragraph("Estado", ETIQUETA),
             ]
         ]
@@ -161,8 +161,6 @@ def minuta_en_pdf(minuta: Minuta) -> bytes:
         contenido.append(
             tabla_de_renglones(filas, [None, 3.8 * cm, 2.5 * cm, 2.6 * cm])
         )
-    else:
-        contenido.append(Paragraph("Sin acuerdos registrados.", TEXTO))
 
     contenido += [
         Spacer(1, 22),
@@ -172,7 +170,7 @@ def minuta_en_pdf(minuta: Minuta) -> bytes:
         ln.strip() for ln in (minuta.asistentes or "").splitlines() if ln.strip()
     ]
     if asistentes_lineas:
-        for nombre in asistentes_lineas[:12]:
+        for nombre in asistentes_lineas:
             contenido.append(Spacer(1, 14))
             contenido.append(
                 Paragraph(
