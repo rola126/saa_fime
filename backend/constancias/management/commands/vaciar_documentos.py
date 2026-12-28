@@ -25,7 +25,7 @@ from constancias.models import (
     PlanEstudios,
     TipoDocumento,
 )
-from horarios.models import Clase, Grupo
+from horarios.models import Clase, Encuesta, Grupo, Respuesta
 from laboratorios.models import Prestamo
 from pagos.models import (
     Adeudo,
@@ -63,6 +63,8 @@ BORRAR = (
     (Prestamo, "préstamos de laboratorios"),
     (RespuestaCaso, "respuestas de atención"),
     (Caso, "casos de atención"),
+    (Respuesta, "respuestas a la encuesta de materias"),
+    (Encuesta, "encuestas de materias"),
     (Alumno, "alumnos"),
     (Clase, "materias con docente"),
     (Grupo, "grupos del semestre"),

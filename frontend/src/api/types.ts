@@ -1528,6 +1528,51 @@ export interface PaginaDeAlumno {
   atencion?: {
     casos: MiCasoAtencion[]
   } | null
+  /** Las intrasemestrales y las intersemestrales, si hay algo que decirle. */
+  encuestas?: EncuestaDeAlumno[]
+}
+
+export interface EncuestaDeAlumno {
+  id: number
+  titulo: string
+  /** El último día para contestar. */
+  hasta: string
+  abierta: boolean
+  /** De cada materia; `null`, todavía no se sabe. */
+  precio: string | null
+  /** Las de su plan; ya cerrada, solo las que se abren. */
+  materias: {
+    id: number
+    nombre: string
+    semestre: number
+    optativa: boolean
+    se_abre: boolean
+  }[]
+  marcadas: number[]
+}
+
+/** Lo mismo, visto por quien arma los horarios. */
+export interface EncuestaDeMaterias {
+  conceptos: { id: number; nombre: string; precio: string }[]
+  /** `null`, todavía no se abre. */
+  encuesta: { nombre: string; hasta: string; concepto: number | null; contestaron: number } | null
+  materias: MateriaDeEncuesta[]
+}
+
+export interface MateriaDeEncuesta {
+  id: number
+  nombre: string
+  /** En qué planes se da: las equivalentes van juntas. */
+  planes: string[]
+  alumnos: number
+  se_abre: boolean
+}
+
+export interface Interesado {
+  matricula: string
+  nombre: string
+  carrera: string
+  semestre: number | null
 }
 
 /** Su página antes de entrar. */

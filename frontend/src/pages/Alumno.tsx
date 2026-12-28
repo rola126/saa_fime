@@ -16,6 +16,7 @@ import type {
   AvisoDePago,
   AvisoDePrivacidad,
   CategoriaAtencion,
+  EncuestaDeAlumno,
   EstadoAlumno,
   MiCasoAtencion,
   PaginaDeAlumno,
@@ -31,6 +32,7 @@ import { Circuito, CircuitoCorto } from '../components/Circuito'
 import type { Contacto } from '../components/Circuito'
 import Encabezado from '../components/Encabezado'
 import ListaDeServicios from '../components/ListaDeServicios'
+import MateriasConCosto from '../components/MateriasConCosto'
 import QueSePaga from '../components/QueSePaga'
 import TusDatos from '../components/TusDatos'
 import { comoCampo, haceCuanto, soloDia } from '../utils/fecha'
@@ -306,7 +308,7 @@ const YA_NO: Partial<Record<EstadoAlumno, string>> = {
   baja: 'Estás de baja',
 }
 
-type PestanaAlumno = 'pagar' | 'tramites' | 'avisos' | 'atencion' | 'datos'
+type PestanaAlumno = 'pagar' | 'tramites' | 'materias' | 'avisos' | 'atencion' | 'datos'
 
 const ESTADO_PRESTAMO_ALUMNO: Record<string, string> = {
   prestado: 'En préstamo',
@@ -335,6 +337,10 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
     avisos.length > 0 || eventos.length > 0 || prestamos.length > 0 || conMantenimiento
   const conAtencion = datos.atencion !== null && datos.atencion !== undefined
   const casos = datos.atencion?.casos ?? []
+  const encuestas = datos.encuestas ?? []
+  const seAbre = (e: EncuestaDeAlumno) =>
+    e.materias.filter((m) => m.se_abre && e.marcadas.includes(m.id)).map((m) => m.nombre)
+  const porDecirle = encuestas.filter((e) => (e.marcadas.length ? seAbre(e).length > 0 : e.abierta))
   const pestanas: { id: PestanaAlumno; etiqueta: string }[] = [
     { id: 'pagar', etiqueta: conteoPagar ? `Por pagar (${conteoPagar})` : 'Por pagar' },
     {
@@ -343,6 +349,7 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
         ? `Mis trámites (${datos.solicitudes.length})`
         : 'Mis trámites',
     },
+    ...(encuestas.length ? [{ id: 'materias' as const, etiqueta: 'Materias' }] : []),
     ...(conExtra ? [{ id: 'avisos' as const, etiqueta: 'Avisos y talleres' }] : []),
     ...(conAtencion
       ? [
@@ -381,6 +388,20 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
           <p className="texto-libre">{a.cuerpo}</p>
         </article>
       ))}
+      {actual !== 'materias' &&
+        porDecirle.map((e) => (
+          <div key={e.id} className="aviso">
+            <strong>{e.titulo}.</strong>{' '}
+            {e.marcadas.length
+              ? `Ya es seguro que se abre lo que elegiste: ${seAbre(e).join(', ')}.`
+              : `Se van a abrir y tienen costo. Dinos cuáles llevarías, a más tardar el ${soloDia(e.hasta)}.`}
+            <div className="acciones">
+              <button className="btn secundario" onClick={() => setPestana('materias')}>
+                {e.marcadas.length ? 'Ver materias' : 'Elegir materias'}
+              </button>
+            </div>
+          </div>
+        ))}
       <div className="pestanas" role="tablist" aria-label="Secciones de tu página">
         {pestanas.map((p) => (
           <button
@@ -453,6 +474,13 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
               <ListaDeServicios servicios={datos.servicios} />
             </section>
           )}
+        </div>
+      )}
+      {actual === 'materias' && (
+        <div role="tabpanel" aria-label="Materias">
+          {encuestas.map((e) => (
+            <MateriasConCosto key={e.id} de={e} onCambio={onCambio} onSalir={onSalir} />
+          ))}
         </div>
       )}
       {actual === 'avisos' && conExtra && (

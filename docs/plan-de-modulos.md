@@ -13,7 +13,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 | **1** | Antes de los pagos de enero | La **prueba de ataques** ya se hizo (`README.md`, «Seguridad»), el **cifrado de respaldos** (`RESPALDO_CLAVE_CIFRADO`) y el **sello HMAC** (`SELLO_CLAVE`) ya están implementados: falta que la persona diga quién guarda las claves y adónde va la copia | En enero hay pagos de verdad |
 | **2** | Enero – febrero de 2027 | **Adeudos y Pagos** en la prueba: corregir lo que salga y leer un archivo real de Banorte. Los depósitos sin identificar y lo pagado que falta entregar ya están | Es lo más urgente de la persona |
 | **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B): **hechos**, llegan apagados; falta probarlos con la Facultad | Responden a infraestructura y burocracia |
-| **4** | Marzo – mayo de 2027 | **Materias y horarios**, paso 5 (sección 4): la encuesta de las materias que no se abrieron y las intrasemestrales. Que el horario se arme solo (paso 4) ya está | Pilotos desde mayo, para agosto |
+| **4** | Marzo – mayo de 2027 | **Materias y horarios**, paso 6 (sección 4): cobrar y ponerles docente y hora a las intrasemestrales e intersemestrales. La encuesta (paso 5) y que el horario se arme solo (paso 4) ya están | Pilotos desde mayo, para agosto |
 | **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C): **hecho**, llega apagado; falta visto bueno con datos reales | Muestra el comparativo del semestre |
 | **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5) y **Extracurriculares** (sección 2) | Docentes sale del horario ya publicado |
 | **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E) con Contabilidad (sección 9) | Traen ingresos y dicen en qué se gastan |
@@ -34,7 +34,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Solicitudes** (sección 6) | La página de los alumnos (pestañas para celular, manifest PWA, reportes de fallas con QR y buzón de Atención) y la de los externos | Avisar por correo; que un externo también pida ahí |
 | **Mantenimiento** (sección 3) | Fallas (incluye reportes de alumnos con foto y QR del equipo), limpieza, rutinas (TPM con hoja PDF imprimible, respetan recesos del calendario), equipo de talleres e insumos, ambos con carga desde Excel | Pruebas en uso real |
 | **Compras** (sección 10) | Pedir, autorizar, ordenar, recibir, factura y pago al proveedor | Comisiones del banco; revisar el RFC de las facturas |
-| **Materias** (sección 4) | Materias de cada plan, cuáles son la misma en otra carrera, grupos, quién da cada una, salones, y el horario: a mano o armado por el sistema, sin choques, publicado a cada docente y con sus hojas en PDF | Paso 5: la encuesta. Probarlo con las materias, los docentes y los salones de verdad |
+| **Materias** (sección 4) | Materias de cada plan, cuáles son la misma en otra carrera, grupos, quién da cada una, salones, y el horario: a mano o armado por el sistema, sin choques, publicado a cada docente y con sus hojas en PDF; y las encuestas de las intrasemestrales e intersemestrales | Paso 6: abrirlas y cobrarlas. Probarlo con las materias, los docentes y los salones de verdad |
 | **Privacidad** (sección 11) | Aviso, peticiones de cada alumno (incluye Excel con préstamos de laboratorio, reportes de fallas y casos de Atención) y quién vio sus datos | Que lo revise la Unidad de Transparencia; plazos para borrar |
 | **Laboratorios** (sección 12) | Catálogo prestable, préstamos/devoluciones a alumnos o empleados, daño → falla automática en Mantenimiento y bloqueo para constancia de no adeudo | Pruebas en uso real (llega apagado) |
 | **Calendario y avisos** (sección 13) | Fechas internas (los inhábiles y las vacaciones descuentan días hábiles y pausan atraso de rutinas) y avisos oficiales segmentados por público, carrera y semestre | Pruebas en uso real (llega apagado) |
@@ -48,7 +48,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 
 | Módulo | Para qué | Tamaño | Qué se necesita para empezar |
 |---|---|---|---|
-| Horarios, paso 5 (sección 4) | Saber qué materias que no se abrieron llevarían los alumnos, y pedirlas como intrasemestrales | Mediano | Quién las autoriza, si se cobran y si piden un mínimo de alumnos |
+| Horarios, paso 6 (sección 4) | De la materia que se va a abrir, que el alumno se apunte y pague, y que quede con su docente, su salón y su hora | Mediano | Quién las autoriza, cuánto cuestan (por materia o por hora), si piden un mínimo de alumnos y si primero se paga |
 | Docentes (sección 5) | Que cada quien suba materiales y siga sus academias (su horario ya lo ve) | Mediano | De dónde sale la asistencia |
 | Extracurriculares (sección 2) | Actividades, asistencia, horas y liberación de AE1 a AE6 | Grande | Saber si `sistema-ae` ya tiene datos reales |
 | Cursos y diplomados (sección 7) | Inscribirse, pagar, estudiar y terminar con constancia | Grande | Un primer curso de verdad para probarlo |
@@ -92,8 +92,8 @@ lo autoriza.
 **H. Oficios y acuerdos** (chico). El número consecutivo de cada oficio, su PDF y a quién se mandó; y de cada junta, qué se acordó, quién lo
 hace y para cuándo. Se aprovecha el motor de Trámites. *Por decidir:* cómo se numeran hoy.
 
-**Encuestas** no va como módulo aparte: se hace una sola vez, con las materias que no se abrieron (sección 4, paso 5), y la usan después
-Atención, Cursos y Acreditación.
+**Encuestas** no va como módulo aparte. La primera ya está: la de las materias con costo (sección 4, paso 5). Pregunta solo eso; si Atención,
+Cursos o Acreditación necesitan otras preguntas, se hace a partir de ella.
 
 **Ya se puede, sin programar nada:** la seguridad de los talleres. Extintores, botiquín, regaderas y equipo de protección se programan hoy en
 Mantenimiento → Rutinas, con su encargado y su fecha.
@@ -355,11 +355,18 @@ pulirlo, y desde mayo se hacen pilotos (lo dijo el 26 de diciembre de 2026).
 | 2 | Materias equivalentes (`/equivalentes`): el sistema propone las que se llaman igual en otro plan y una persona lo confirma; las que no se llaman igual se juntan a mano. Cada grupo dice qué grupos de otra carrera llevan la misma ese semestre | Hecho; falta el visto bueno |
 | 3 | Salones (`/salones`), y el horario a mano (`/horario`) sin que choquen docente, salón ni grupo: se elige materia y salón, se tocan las horas y donde no cabe dice por qué. Dos grupos pueden tomar juntos una equivalente. También se ve el de un docente y el de un salón | Hecho; falta el visto bueno |
 | 4 | Que el sistema lo arme solo (`/armar`), corregirlo a mano y publicarlo, con su hoja por grupo, docente y salón. Cada docente dice a qué horas puede y qué prefiere, y ve el suyo (`/mi-horario`) | Hecho; falta el visto bueno |
-| 5 | En la página de los alumnos, las materias que no se abrieron: una encuesta de quién las llevaría, y solicitarlas como intrasemestral | Pendiente |
+| 5 | La encuesta (`/encuesta-de-materias`): en su página, al alumno se le avisa que se van a abrir materias con costo, intrasemestrales o intersemestrales, y dice cuáles llevaría. Se ve cuántos y quiénes, y se les dice cuáles ya es seguro que se abren | Hecho; falta el visto bueno |
+| 6 | Que el alumno se apunte y pague la que se abre, y ponerle docente, salón y hora | Pendiente |
 
 El 2 y el 5 los pidió la persona el 26 de diciembre de 2026, «para un futuro o tener en cuenta». Las equivalentes van antes que los
 salones porque dicen qué grupos de distintas carreras podrían tomar juntos una clase. Una **intrasemestral** es una materia que no se
 ofertó y que el alumno solicita porque no se abrió. Qué se oferta ya se sabe: es lo que llevan los grupos abiertos.
+
+**La encuesta es para avisarles** que se van a abrir materias extraordinarias, y **esas tienen costo** (lo dijo la persona el 27 de diciembre de
+2026). Las del semestre se llaman **intrasemestrales**; las que van al final de junio, **intersemestrales**. Pidió una
+encuesta para cada una, y dejar el nombre de intersemestrales «por si algún día me autorizan inviernos»: por eso sirve también en agosto –
+diciembre. Cada una lleva su último día y su precio (de Conceptos y precios). De intrasemestrales salen las que ningún grupo lleva; de
+intersemestrales, todas las del plan. Contestar no inscribe ni cobra. Mientras no haya paso 6, se cobra copiando la lista de interesados en Adeudos, «Cobrar a varios».
 
 **Las materias a ofertar deben estar cargadas desde un principio** (lo pidió ese día). No se encontraron publicadas: falta que mande el
 Excel de cada plan, para dejarlas ya puestas, o que las suba en Materias.
@@ -416,8 +423,8 @@ ejemplo: con dos turnos, 72 y 76 %; con tres, 53, 62 y 58 %.
 sábado: falta que confirme si son así o si hay receso (las horas de los turnos que dio, 7:00, 12:00 y 17:00, cuadran con clases seguidas).
 
 **Por confirmar:** eso; hasta qué hora va cada turno (se propuso 7:00 a 12:50, 12:00 a 17:50 y 17:00 a 21:10); cuántas horas da cada
-docente; en qué laboratorio va cada práctica; y de las intrasemestrales, quién las autoriza, si se cobran, si piden un mínimo de alumnos y si
-la Universidad ya tiene un trámite para eso.
+docente; en qué laboratorio va cada práctica; y de las intrasemestrales e intersemestrales, quién las autoriza, cuánto cuestan (se puso un precio por
+materia), si piden un mínimo de alumnos, si primero se paga y si la Universidad ya tiene un trámite para eso.
 
 ## 5. Docentes
 

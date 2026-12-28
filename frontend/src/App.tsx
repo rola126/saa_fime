@@ -31,6 +31,7 @@ import Login from './pages/Login'
 import ArmarHorario from './pages/ArmarHorario'
 import Docente from './pages/Docente'
 import Docentes from './pages/Docentes'
+import EncuestaDeMaterias from './pages/EncuestaDeMaterias'
 import Equivalentes from './pages/Equivalentes'
 import EntradasYSalidas from './pages/EntradasYSalidas'
 import Equipos from './pages/Equipos'
@@ -98,6 +99,7 @@ export default function App() {
             <Route path="mi-horario" element={<MiHorario />} />
             <Route path="materias" element={<Materias />} />
             <Route path="equivalentes" element={<Equivalentes />} />
+            <Route path="encuesta-de-materias" element={<EncuestaDeMaterias />} />
             <Route path="pagos/:id?" element={<Pagos />} />
             <Route path="adeudos/:matricula?" element={<Adeudos />} />
             <Route path="solicitudes/:id?" element={<Solicitudes />} />

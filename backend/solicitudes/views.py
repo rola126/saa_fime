@@ -26,6 +26,8 @@ from constancias.models import Alumno, Documento, TipoDocumento, permisos_de
 from constancias.serializers import DocumentoSerializer, EmitirSerializer
 from constancias.services import pdf_de
 from constancias.throttles import LoginPorUsuarioThrottle
+from horarios import encuestas
+from horarios.serializers import ContestarSerializer
 from pagos import adeudos, estado_de_cuenta
 from pagos.models import Adeudo, CuentaRevisada, Ficha, Pago, TipoPersona, perfil_de
 from pagos.serializers import CarreraSerializer, ElegidosSerializer
@@ -163,6 +165,7 @@ class PortalView(APIView):
                 **PortalView._comunicacion(alumno),
                 **PortalView._mantenimiento(alumno),
                 "atencion": PortalView._atencion(alumno),
+                "encuestas": encuestas.para(alumno),
             }
         )
 
@@ -519,6 +522,17 @@ class PortalFichaView(PortalView):
         entrada = ElegidosSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         adeudos.hacer_ficha(request.user.alumno, **entrada.validated_data)
+        return self.datos(request.user)
+
+
+class PortalEncuestaView(PortalView):
+    """Dice qué materias intrasemestrales o intersemestrales llevaría."""
+
+    def post(self, request):
+        """Las de ahora reemplazan a las que hubiera marcado."""
+        entrada = ContestarSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        encuestas.contestar(request.user.alumno, **entrada.validated_data)
         return self.datos(request.user)
 
 

@@ -23,6 +23,7 @@ from .views_armado import (
     QuitarArmadoView,
     TurnoViewSet,
 )
+from .views_encuesta import EncuestaView, InteresadosView, SeAbreView
 
 router = SimpleRouter()
 router.register("materias", MateriaViewSet, basename="materia")
@@ -42,5 +43,8 @@ urlpatterns = [
     path("mio/", MiHorarioView.as_view(), name="mi-horario"),
     path("mio/hoja/", MiHojaView.as_view(), name="mi-hoja-de-horario"),
     path("equivalentes/", EquivalentesView.as_view(), name="equivalentes"),
+    path("encuesta/", EncuestaView.as_view(), name="encuesta-de-materias"),
+    path("encuesta/se-abre/", SeAbreView.as_view(), name="encuesta-se-abre"),
+    path("encuesta/alumnos/", InteresadosView.as_view(), name="encuesta-alumnos"),
     *router.urls,
 ]

@@ -26,6 +26,8 @@ const PARA_ADEUDOS = [
   { palabra: 'especial', nombre: 'Examen especial' },
   { palabra: 'reingreso', nombre: 'Reingreso' },
   { palabra: 'baja', nombre: 'Baja' },
+  { palabra: 'intrasemestral', nombre: 'Materia intrasemestral' },
+  { palabra: 'intersemestral', nombre: 'Materia intersemestral' },
 ]
 
 /**

@@ -530,6 +530,26 @@ export const GUIAS: Record<string, Guia> = {
       'Para que la tomen juntos, ponles en Horario el mismo docente, la misma hora y el mismo salón.',
     ],
   },
+  '/encuesta-de-materias': {
+    para: 'Avisar a los alumnos de las materias con costo que se van a abrir, y saber cuántos llevarían cada una.',
+    pasos: [
+      'Elige el semestre y cuáles son: «Intrasemestrales», durante el semestre, o «Intersemestrales», al terminar: las de verano se abren en enero – junio. Cada una es su propia encuesta.',
+      'Pulsa «Abrir la encuesta», pon el último día para contestar y con qué se cobra cada materia. Desde ese momento les sale en su página.',
+      'Cada alumno marca las de su plan que llevaría. Aquí salen primero las más pedidas; toca cuántos son para ver quiénes.',
+      'Cuando una sea segura, marca «Ya es seguro que se abre»: los alumnos de esa carrera lo ven, con su precio, y a quien la eligió le sale arriba en su página.',
+      'Para cobrarla, en «ver quiénes» copia la lista y pégala en Adeudos, «Cobrar a varios», cuando confirmen que sí la llevan.',
+    ],
+    saber: [
+      'Contestar no inscribe ni cobra nada, y el alumno puede cambiar lo que eligió hasta el último día.',
+      'De intrasemestrales solo salen las que no lleva ningún grupo ese semestre, ni en otra carrera si es equivalente. De intersemestrales salen todas.',
+      'Si algún día se autorizan en invierno, es lo mismo: se abre la de agosto – diciembre.',
+      'La misma materia en varias carreras se cuenta junta, si ya se dijo que es equivalente.',
+      'Si nadie ha elegido una materia y de todos modos se va a abrir, búscala por su nombre.',
+      'El precio se pone en Pagos, en «Conceptos y precios». Mientras no se elija, el alumno lee que tienen costo, sin decir cuánto.',
+      'Solo la ven los alumnos activos. A quien no tiene anotados su carrera y su plan se le pide que vaya con su secretaria.',
+      'El docente y el horario de estas materias todavía no se ponen desde aquí.',
+    ],
+  },
   '/administracion/alumnos': {
     para: 'El padrón: quién es alumno, quién egresó y quién causó baja.',
     pasos: [
@@ -620,6 +640,7 @@ export const AFUERA: (Guia & { a: string; titulo: string })[] = [
       'En «Mis trámites» pide su constancia, abre su ficha y la descarga ahí mismo cuando se valida su pago.',
       'Si están encendidos, en «Avisos y talleres» consulta avisos oficiales, fechas próximas, el material de laboratorio prestado y puede reportar fallas (con foto opcional o escaneando el QR del equipo).',
       'En «Atención» (si está encendido) envía dudas, quejas o sugerencias con folio AT-XXXX y sigue la respuesta; acoso, violencia o discriminación se canalizan a la Defensoría / Protocolo de la UAdeC.',
+      'En «Materias» (cuando la Facultad lo abre) ve cuánto cuestan las intrasemestrales o las intersemestrales, marca cuáles llevaría y se entera de cuáles ya es seguro que se abren.',
       'En «Mis datos» descarga todo lo que hay de él o pide que se corrija o se borre algo.',
       'Para una beca acude con su secretaria y lleva la convocatoria.',
     ],

@@ -1,10 +1,12 @@
 """Serializadores de materias, grupos, docentes, salones y horario."""
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from constancias.models import Empleado, PlanEstudios
-from constancias.periodos import SEMESTRE
+from constancias.periodos import SEMESTRE, semestre_de
+from pagos.models import Concepto, TipoPersona
 
 from .equivalentes import plan_en_texto
 from .horario import materias_que_da
@@ -13,6 +15,7 @@ from .models import (
     HORAS_MAXIMAS,
     Clase,
     Docencia,
+    Encuesta,
     Grupo,
     Hora,
     Materia,
@@ -410,3 +413,54 @@ class ProyeccionSerializer(PeriodoSerializer):
     """De qué plan se quiere saber."""
 
     plan = _plan()
+
+
+class CualEncuestaSerializer(PeriodoSerializer):
+    """De qué materias extraordinarias se habla."""
+
+    tipo = serializers.ChoiceField(choices=Encuesta.Tipo.choices)
+
+
+def que_cobran_a_alumnos():
+    """Los conceptos con que se puede cobrar una materia."""
+    return Concepto.objects.filter(
+        activo=True, cada_ciclo=False, para__contains=[TipoPersona.ALUMNO]
+    )
+
+
+class AbrirEncuestaSerializer(CualEncuestaSerializer):
+    """Hasta cuándo se contesta y con qué se cobra, si ya se sabe."""
+
+    hasta = serializers.DateField()
+    concepto = serializers.PrimaryKeyRelatedField(
+        queryset=que_cobran_a_alumnos(), allow_null=True, default=None
+    )
+
+    def validate(self, attrs):
+        """Una nueva no nace cerrada; la que ya está se cierra con un día pasado."""
+        hoy = timezone.localdate()
+        if attrs["periodo"] < semestre_de(hoy):
+            raise serializers.ValidationError({"periodo": "Ese semestre ya terminó."})
+        ya = Encuesta.objects.filter(periodo=attrs["periodo"], tipo=attrs["tipo"])
+        if attrs["hasta"] < hoy and not ya.exists():
+            raise serializers.ValidationError({"hasta": "Ese día ya pasó."})
+        return attrs
+
+
+class MateriaDeEncuestaSerializer(CualEncuestaSerializer):
+    """Una de sus materias."""
+
+    materia = serializers.PrimaryKeyRelatedField(queryset=Materia.objects.all())
+
+
+class SeAbreSerializer(MateriaDeEncuestaSerializer):
+    """Si ya es seguro que se abre."""
+
+    se_abre = serializers.BooleanField()
+
+
+class ContestarSerializer(serializers.Serializer):
+    """Las que llevaría un alumno; sin ninguna, se arrepintió."""
+
+    encuesta = serializers.IntegerField()
+    materias = serializers.ListField(child=serializers.IntegerField(), max_length=300)

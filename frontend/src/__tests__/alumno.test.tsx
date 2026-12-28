@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FichaDeAlumno, PaginaDeAlumno, SolicitudDeAlumno } from '../api/types'
@@ -349,5 +349,31 @@ describe('La página de los alumnos', () => {
         mensaje: '¿Cuándo sale?',
       },
     })
+  })
+
+  it('le avisa arriba de las materias con costo, y luego de la que se abre', async () => {
+    const encuesta = {
+      id: 4,
+      titulo: 'Materias intrasemestrales, enero – junio 2027',
+      hasta: '2027-02-12',
+      abierta: true,
+      precio: '800.00',
+      materias: [{ id: 1, nombre: 'Física', semestre: 1, optativa: false, se_abre: false }],
+      marcadas: [] as number[],
+    }
+    abrir([{ ...PAGINA, encuestas: [encuesta] }])
+    expect(await screen.findByText(/Se van a abrir y tienen costo/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Elegir materias' }))
+    expect(screen.getByRole('checkbox', { name: 'Física' })).toBeInTheDocument()
+    expect(screen.queryByText(/Se van a abrir y tienen costo/)).not.toBeInTheDocument()
+    cleanup()
+    const segura = [{ ...encuesta.materias[0], se_abre: true }]
+    abrir([
+      {
+        ...PAGINA,
+        encuestas: [{ ...encuesta, abierta: false, materias: segura, marcadas: [1] }],
+      },
+    ])
+    expect(await screen.findByText(/seguro que se abre lo que elegiste: Física/)).toBeVisible()
   })
 })

@@ -89,7 +89,7 @@ class MateriaViewSet(
     pagination_class = None
     lookup_value_regex = r"\d+"
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
-    en_uso = "Ya la lleva un grupo: no se puede quitar."
+    en_uso = "Ya la lleva un grupo o la eligió un alumno: no se puede quitar."
 
     def get_queryset(self):
         """En la lista, las del plan que se pide."""

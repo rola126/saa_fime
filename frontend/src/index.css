@@ -688,6 +688,10 @@ input:is([type='checkbox'], [type='radio']) {
   border-radius: var(--radio);
 }
 
+.aviso + .aviso {
+  margin-top: 0.75rem;
+}
+
 .aviso.alerta {
   border-color: var(--oro);
 }
@@ -853,6 +857,12 @@ h3 .etiqueta {
 .mes summary span {
   margin-left: 0.8rem;
   color: var(--suave);
+}
+
+/* Con el dedo se toca el renglón completo, no solo la casilla. */
+label.materia-por-elegir {
+  padding: 0.6rem 0.5rem;
+  font-weight: 400;
 }
 
 /* Un folio o código partido en dos renglones no se lee */

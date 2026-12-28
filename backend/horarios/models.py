@@ -8,7 +8,8 @@ from django.core.validators import (
 from django.db import models
 from django.db.models.functions import Upper
 
-from constancias.models import Empleado, PlanEstudios
+from constancias.models import Alumno, Empleado, PlanEstudios
+from constancias.pdf import texto_de
 from constancias.periodos import SEMESTRE
 
 HORAS_MAXIMAS = 20  # a la semana, de teoría o de práctica
@@ -255,6 +256,68 @@ class Armado(models.Model):
 
     def __str__(self):
         return f"Horario de {self.periodo}"
+
+
+class Encuesta(models.Model):
+    """Aviso de que se abrirán materias con costo, y cuáles llevaría cada alumno."""
+
+    class Tipo(models.TextChoices):
+        """Durante el semestre, o al terminar: en verano o en invierno."""
+
+        INTRASEMESTRAL = "intrasemestral", "Materias intrasemestrales"
+        INTERSEMESTRAL = "intersemestral", "Materias intersemestrales"
+
+    # Las intersemestrales son del semestre que acaba de terminar.
+    periodo = models.CharField(max_length=6, validators=[RegexValidator(SEMESTRE)])
+    tipo = models.CharField(max_length=14, choices=Tipo.choices)
+    hasta = models.DateField()  # el último día para contestar
+    # Con qué se cobra cada materia; vacío, todavía no se sabe cuánto.
+    concepto = models.ForeignKey(
+        "pagos.Concepto",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    # Ya es seguro que se abren: van con todas sus equivalentes.
+    se_abren = models.ManyToManyField(Materia, blank=True, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["periodo", "tipo"], name="encuesta_unica_por_semestre"
+            ),
+        ]
+
+    def __str__(self):
+        cuando = texto_de(self.periodo).lower()
+        if self.tipo == self.Tipo.INTERSEMESTRAL:
+            anio, mitad = self.periodo.split("-")
+            cuando = f"{'verano' if mitad == '1' else 'invierno'} {anio}"
+        return f"{self.get_tipo_display()}, {cuando}"
+
+
+class Respuesta(models.Model):
+    """Una materia que un alumno llevaría; no lo inscribe ni le cobra nada."""
+
+    encuesta = models.ForeignKey(
+        Encuesta, on_delete=models.CASCADE, related_name="respuestas"
+    )
+    alumno = models.ForeignKey(
+        Alumno, on_delete=models.PROTECT, related_name="materias_que_llevaria"
+    )
+    materia = models.ForeignKey(Materia, on_delete=models.PROTECT, related_name="+")
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["encuesta", "alumno", "materia"], name="una_vez_por_materia"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.alumno} llevaría {self.materia}"
 
 
 def tramo(numero: int) -> str:

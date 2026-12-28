@@ -10,7 +10,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Pagos**: fichas de pago, validar que se pagaron, conciliarlas con el banco y carpeta de auditoría en ZIP.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos (con pestañas y manifest para celular).
 - **Productos y compras**: solicitudes de compra, órdenes, recepciones, facturas XML/PDF y pagos a proveedores.
-- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón. Se pone a mano o lo arma el sistema.
+- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón. Se pone a mano o lo arma el sistema. Y las encuestas de las materias con costo: intrasemestrales e intersemestrales.
 - **Protección de datos**: el aviso de privacidad, quién lo leyó y lo que cada persona pide sobre sus datos.
 - **Laboratorios**: préstamos de herramienta y equipo de talleres, con bloqueo para no adeudo.
 - **Calendario y avisos**: calendario interno (incluyendo días inhábiles y vacaciones) y avisos oficiales segmentados.
@@ -780,6 +780,12 @@ cambiarlo, `arma_horarios`.
 8. **Publicarlo**: cada docente ve el suyo en **Mi horario** y baja su PDF; ahí mismo dice a qué horas puede y qué prefiere. Su cuenta es su
    número de expediente. Para que entren, al grupo «Docentes» se le da `usa_horarios`. También salen las hojas de todos, por docente, grupo
    o salón; antes de publicar dicen «borrador».
+9. **Intrasemestrales e intersemestrales** (`backend/horarios/encuestas.py`): las materias con costo que se abren aparte. Quien arma
+   los horarios abre la encuesta de un semestre (`Encuesta`: intrasemestral, o intersemestral para verano o invierno, hasta qué día y con
+   qué concepto de Pagos se cobra) y al alumno activo le sale en su página, con el precio, para marcar cuáles de su plan llevaría. De
+   intrasemestrales salen las que ningún grupo lleva, ni una equivalente; de intersemestrales, todas. Se ve cuántos y quiénes, sumando las
+   equivalentes, y se marca cuál es seguro que se abre: también lo ven ellos. Contestar no inscribe ni cobra; se cobra en Adeudos, con la
+   lista copiada de ahí. Deja de salir al terminar el semestre.
 
 Cambiar el plan no cambia los grupos ya abiertos. No se puede quitar una materia que ya lleva un grupo, ni un grupo con docentes.
 ### Protección de datos
@@ -890,6 +896,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/horarios/salones/`, `PATCH/DELETE …/{id}/` | Los salones (`nombre`, `tipo`, `lugares`, `activo`) |
 | `GET /api/horarios/horario/` | De un `periodo`, las horas de un `grupo`, un `docente` o un `salon`, y de qué hora a qué hora es cada clase (`tramos`) |
 | `POST /api/horarios/grupos/{id}/hora/`, `GET …/ocupadas/` | Poner o quitar (`va`) una hora de una `materia` en un `salon` (`dia`, `numero`), y lo que ya hay a cada hora |
+| `GET/POST /api/horarios/encuesta/`, `POST …/se-abre/`, `GET …/alumnos/` | La encuesta de un `periodo` y `tipo` (`intrasemestral` o `intersemestral`): abrirla o cambiarla (`hasta`, `concepto`), decir si una `materia` `se_abre`, y quiénes la llevarían |
 | `POST /api/horarios/grupos/{id}/asignar/`, `…/llevar/` | Quién da una `materia` (`docente`, o nada para quitarlo), y si el grupo la `lleva` |
 | `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`, `tipo`, `documento`: su código), hacer (`tipo`: `alumno`, `exalumno` o `externo`; `matricula` o, sin ella, `cliente`: su nombre; `renglones`: cada `concepto` con su `cantidad`; y, si ya está hecho, `documento`), ver e imprimir |
 | `GET /api/privacidad/aviso/` | **Pública**: el aviso de privacidad vigente |
@@ -940,6 +947,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET /api/portal/servicios/` | **Pública**: los servicios que se anuncian a externos y a exalumnos, con su precio, y la dirección de la Facultad |
 | `POST /api/portal/codigo/`, `…/contrasena/`, `…/entrar/`, `…/salir/` | **Del alumno**: `matricula` y, según el paso, `codigo` y `contrasena`. Pedir el código contesta siempre lo mismo |
 | `POST /api/portal/ficha/`, `GET /api/portal/cuenta/` | **Del alumno**: su ficha para pagar lo que debe (`adeudos`), y su estado de cuenta en PDF |
+| `POST /api/portal/encuesta/` | **Del alumno**: qué `materias` con costo llevaría, de una `encuesta` abierta |
 | `POST /api/portal/pedir/`, `GET /api/portal/documentos/{codigo}/` | **Del alumno**: pedir un documento (`tipo`, `campos`) y descargar el suyo ya liberado |
 | `GET /api/solicitudes/`, `…/{id}/`, `…/{id}/captura/` | Lo que piden los alumnos (`estado=atendidas` para lo ya atendido, `q`, `page`) y sus datos para «Nuevo documento» |
 | `POST /api/solicitudes/{id}/emitir/`, `…/rechazar/` | Hacer el documento, con lo mismo que `POST /api/documentos/`, o rechazarla con `motivo` |

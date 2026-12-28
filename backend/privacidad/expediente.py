@@ -10,6 +10,7 @@ from openpyxl.utils import get_column_letter
 from atencion.models import Caso
 from constancias.models import Alumno, Documento
 from constancias.reportes import _agregar, _encabezado
+from horarios.models import Respuesta
 from laboratorios.models import Prestamo
 from mantenimiento.models import Solicitud as Falla
 from pagos.models import Adeudo, Ficha, FotoTicket, Pago
@@ -168,6 +169,15 @@ def _hojas(alumno: Alumno) -> dict:
                 for c in Caso.objects.filter(**suyo)
                 .prefetch_related("respuestas")
                 .order_by("creado")
+            ],
+        ),
+        "Materias que llevaría": (
+            ("Fecha", "Encuesta", "Materia"),
+            [
+                (_dia(r.fecha), str(r.encuesta), str(r.materia))
+                for r in Respuesta.objects.filter(**suyo)
+                .select_related("encuesta", "materia")
+                .order_by("fecha")
             ],
         ),
         "Privacidad": (
