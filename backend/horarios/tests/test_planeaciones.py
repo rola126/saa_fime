@@ -78,6 +78,9 @@ class PlaneacionesTest(_Base):
         return r
 
     def test_es_una_por_materia_y_queda_completa_con_su_carta_y_todas_sus_horas(self):
+        # Se le quita y se le vuelve a dar el A: en la base queda después del B.
+        for docente in (None, self.ana):
+            Clase.objects.filter(grupo__nombre="A").update(docente=docente)
         [materia] = self.mio()["materias"]  # la da en dos grupos, y es una
         self.assertEqual(materia["grupos"], ["IMTC 1.º A", "IMTC 1.º B"])
         self.assertEqual((materia["planeacion"], materia["hechas"]), (None, 0))

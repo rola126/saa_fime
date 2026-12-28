@@ -36,11 +36,15 @@ CAMPOS = tuple(campo for _, campo, *_ in COLUMNAS[2:])
 
 def _las_que_da(**de) -> QuerySet[Clase]:
     """Las ya dichas por una persona o publicadas: las demás todavía pueden cambiar."""
-    return Clase.objects.filter(
-        Q(docente_automatico=False) | Q(grupo__periodo__in=horario.publicados()),
-        docente__isnull=False,
-        **de,
-    ).select_related("docente", "materia", "grupo__plan__carrera")
+    return (
+        Clase.objects.filter(
+            Q(docente_automatico=False) | Q(grupo__periodo__in=horario.publicados()),
+            docente__isnull=False,
+            **de,
+        )
+        .select_related("docente", "materia", "grupo__plan__carrera")
+        .order_by(*Clase._meta.ordering, "grupo")
+    )
 
 
 def periodos(docente: Empleado) -> list[str]:
