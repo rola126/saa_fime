@@ -242,6 +242,7 @@ export const GUIAS: Record<string, Guia> = {
     saber: [
       'Si un precio va a subir, cámbialo antes de que empiece el ciclo.',
       'Lo que ya no se cobra se apaga, no se borra.',
+      'La quinta oportunidad y el examen especial son lo mismo: deja encendido uno solo.',
     ],
   },
   '/solicitudes': {

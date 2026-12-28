@@ -20,14 +20,14 @@ const FILTROS = [
 
 /** Lo que debe un alumno: se propone hasta que tenga precio. */
 const PARA_ADEUDOS = [
-  { palabra: 'cuota', nombre: 'Cuota interna', cada_ciclo: true },
-  { palabra: 'extraordinario', nombre: 'Examen extraordinario' },
-  { palabra: 'quinta', nombre: 'Quinta oportunidad' },
-  { palabra: 'especial', nombre: 'Examen especial' },
-  { palabra: 'reingreso', nombre: 'Reingreso' },
-  { palabra: 'baja', nombre: 'Baja' },
-  { palabra: 'intrasemestral', nombre: 'Materia intrasemestral' },
-  { palabra: 'intersemestral', nombre: 'Materia intersemestral' },
+  { palabras: ['cuota'], nombre: 'Cuota interna', cada_ciclo: true },
+  { palabras: ['extraordinario'], nombre: 'Examen extraordinario' },
+  // El examen especial es la quinta oportunidad: se propone una sola vez.
+  { palabras: ['quinta', 'especial'], nombre: 'Quinta oportunidad' },
+  { palabras: ['reingreso'], nombre: 'Reingreso' },
+  { palabras: ['baja'], nombre: 'Baja' },
+  { palabras: ['intrasemestral'], nombre: 'Materia intrasemestral' },
+  { palabras: ['intersemestral'], nombre: 'Materia intersemestral' },
 ]
 
 /**
@@ -50,7 +50,9 @@ export default function Conceptos({ completo = false }: { completo?: boolean }) 
 
   const faltan = completo
     ? []
-    : PARA_ADEUDOS.filter((p) => datos && !datos.some((c) => contiene(c.nombre, p.palabra)))
+    : PARA_ADEUDOS.filter(
+        (p) => datos && !datos.some((c) => p.palabras.some((x) => contiene(c.nombre, x))),
+      )
   const claveLibre = Array.from({ length: 99 }, (_, i) => i + 1).find(
     (n) => !datos?.some((c) => c.clave === n),
   )

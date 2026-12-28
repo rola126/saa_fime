@@ -162,14 +162,14 @@ paso 2 propone sobre todo por el folio del ticket o la clave de rastreo, la matr
 | 1 | Lo que pidió al probarlo: la ficha desde la constancia, el historial de cada alumno y el corte de caja | Hecho; falta el visto bueno |
 | 1 | El recibo oficial de cada pago; fichas de alumnos, exalumnos y externos, con varios servicios y cantidades | Hecho; falta el visto bueno |
 | 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona concilia; lo solo validado, aparte | Hecho con archivos inventados; falta probarlo con uno de Banorte |
-| **Adeudos** | Lo que debe cada alumno de cada ciclo: cuota interna (se carga sola), quintas y especiales, reingresos, bajas y lo de antes; quién va al corriente, y qué ciclos ha pagado cada quien | Hecho; falta el visto bueno |
+| **Adeudos** | Lo que debe cada alumno de cada ciclo: cuota interna (se carga sola), quintas, reingresos, bajas y lo de antes; quién va al corriente, y qué ciclos ha pagado cada quien | Hecho; falta el visto bueno |
 | 3 | Depósitos sin identificar y por devolver, dentro de Conciliación | Hecho; falta el visto bueno |
 | 3 | Documentos por elaborar: lo ya pagado que falta entregar, en «Por entregar» de Fichas de pago | Hecho; falta el visto bueno |
 
 **Adeudos** (lo pidió la persona el 26 de diciembre de 2026: «eso es lo más importante», para poder arrancar enero – junio 2027; el 27
 aclaró que en enero será una prueba en paralelo, todavía no definitiva).
 Cada semestre todos los alumnos pagan su cuota interna (400 pesos, que después puede subir) para poder hacer su horario; las quintas
-oportunidades, los exámenes especiales, los reingresos y las bajas se cobran a quien le toca. La secretaria hace el cargo y el
+oportunidades (o exámenes especiales: son lo mismo, lo dijo el 28 de diciembre de 2026), los reingresos y las bajas se cobran a quien le toca. La secretaria hace el cargo y el
 alumno lo paga. Algunos deben cuotas pasadas: se cargan a mano o en Excel, y a los demás se les dice que ya no deben nada de lo
 anterior. Está en `backend/pagos/adeudos.py` y `frontend/src/pages/Adeudos.tsx`.
 

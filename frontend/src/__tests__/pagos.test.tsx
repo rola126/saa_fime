@@ -1179,6 +1179,13 @@ describe('Conceptos y precios', () => {
     })
   })
 
+  it('la quinta y el examen especial son lo mismo: con uno ya no se propone el otro', async () => {
+    abrir('/conceptos', FICHA, () => [[{ ...CONCEPTO, nombre: 'Examen especial' }]])
+    expect(await screen.findByRole('button', { name: 'Examen extraordinario' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Quinta oportunidad' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Examen especial' })).not.toBeInTheDocument()
+  })
+
   it('una constancia ya sale marcada como algo que se entrega; se puede quitar', async () => {
     const enviadas = abrir('/conceptos')
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo concepto' }))
