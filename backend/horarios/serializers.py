@@ -13,6 +13,7 @@ from .horario import materias_que_da
 from .models import (
     CLASES_AL_DIA,
     HORAS_MAXIMAS,
+    PERIODO,
     Clase,
     Docencia,
     Encuesta,
@@ -134,12 +135,14 @@ class GrupoSerializer(serializers.ModelSerializer):
     con_docente = serializers.IntegerField()
     horas = serializers.IntegerField()
     puestas = serializers.IntegerField()
+    # Intrasemestral o intersemestral; vacío, uno del semestre.
+    tipo = serializers.CharField(source="encuesta.tipo", default="")
 
     class Meta:
         model = Grupo
         fields = [
             "id", "periodo", "plan", "semestre", "nombre", "texto", "materias",
-            "con_docente", "horas", "puestas", "alumnos", "turno",
+            "con_docente", "horas", "puestas", "alumnos", "turno", "tipo",
         ]  # fmt: skip
         read_only_fields = fields
 
@@ -403,8 +406,9 @@ class PublicarSerializer(PeriodoSerializer):
 
 
 class HojasSerializer(PeriodoSerializer):
-    """De quién son las hojas; sin ``id``, de todos."""
+    """De quién son las hojas; sin ``id``, de todos. También las de vacaciones."""
 
+    periodo = serializers.RegexField(PERIODO)
     de = serializers.ChoiceField(choices=["grupo", "docente", "salon"])
     id = serializers.IntegerField(required=False)
 
@@ -431,6 +435,7 @@ class AbrirEncuestaSerializer(CualEncuestaSerializer):
 
     hasta = serializers.DateField()
     apuntarse_hasta = serializers.DateField(allow_null=True, default=None)
+    empiezan = serializers.DateField(allow_null=True, default=None)
     concepto = serializers.PrimaryKeyRelatedField(
         queryset=que_cobran_a_alumnos(), allow_null=True, default=None
     )

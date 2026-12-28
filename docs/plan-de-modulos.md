@@ -13,7 +13,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 | **1** | Antes de los pagos de enero | La **prueba de ataques** ya se hizo (`README.md`, «Seguridad»), el **cifrado de respaldos** (`RESPALDO_CLAVE_CIFRADO`) y el **sello HMAC** (`SELLO_CLAVE`) ya están implementados: falta que la persona diga quién guarda las claves y adónde va la copia | En enero hay pagos de verdad |
 | **2** | Enero – febrero de 2027 | **Adeudos y Pagos** en la prueba: corregir lo que salga y leer un archivo real de Banorte. Los depósitos sin identificar y lo pagado que falta entregar ya están | Es lo más urgente de la persona |
 | **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B): **hechos**, llegan apagados; falta probarlos con la Facultad | Responden a infraestructura y burocracia |
-| **4** | Marzo – mayo de 2027 | **Materias y horarios**, paso 7 (sección 4): ponerles docente, salón y hora a las intrasemestrales e intersemestrales. La encuesta (paso 5), que el alumno se apunte y pague (paso 6) y que el horario se arme solo (paso 4) ya están | Pilotos desde mayo, para agosto |
+| **4** | Marzo – mayo de 2027 | **Materias y horarios** (sección 4): los siete pasos ya están. Falta probarlo con las materias, los docentes y los salones de verdad | Pilotos desde mayo, para agosto |
 | **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C): **hecho**, llega apagado; falta visto bueno con datos reales | Muestra el comparativo del semestre |
 | **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5). **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
 | **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E) con Contabilidad (sección 9) | Traen ingresos y dicen en qué se gastan |
@@ -34,7 +34,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Solicitudes** (sección 6) | La página de los alumnos (pestañas para celular, manifest PWA, reportes de fallas con QR y buzón de Atención) y la de los externos | Avisar por correo; que un externo también pida ahí |
 | **Mantenimiento** (sección 3) | Fallas (incluye reportes de alumnos con foto y QR del equipo), limpieza, rutinas (TPM con hoja PDF imprimible, respetan recesos del calendario), equipo de talleres e insumos, ambos con carga desde Excel | Pruebas en uso real |
 | **Compras** (sección 10) | Pedir, autorizar, ordenar, recibir, factura y pago al proveedor | Comisiones del banco; revisar el RFC de las facturas |
-| **Materias** (sección 4) | Materias de cada plan, cuáles son la misma en otra carrera, grupos, quién da cada una, salones, y el horario: a mano o armado por el sistema, sin choques, publicado a cada docente y con sus hojas en PDF; y las intrasemestrales e intersemestrales: la encuesta, y que el alumno se apunte y pague | Paso 7: ponerles docente, salón y hora. Probarlo con las materias, los docentes y los salones de verdad |
+| **Materias** (sección 4) | Materias de cada plan, cuáles son la misma en otra carrera, grupos, quién da cada una, salones, y el horario: a mano o armado por el sistema, sin choques, publicado a cada docente y con sus hojas en PDF; y las intrasemestrales e intersemestrales: la encuesta, que el alumno se apunte y pague, y su docente, salón y hora | Probarlo con las materias, los docentes y los salones de verdad |
 | **Privacidad** (sección 11) | Aviso, peticiones de cada alumno (incluye Excel con préstamos de laboratorio, reportes de fallas y casos de Atención) y quién vio sus datos | Que lo revise la Unidad de Transparencia; plazos para borrar |
 | **Laboratorios** (sección 12) | Catálogo prestable, préstamos/devoluciones a alumnos o empleados, daño → falla automática en Mantenimiento y bloqueo para constancia de no adeudo | Pruebas en uso real (llega apagado) |
 | **Calendario y avisos** (sección 13) | Fechas internas (los inhábiles y las vacaciones descuentan días hábiles y pausan atraso de rutinas) y avisos oficiales segmentados por público, carrera y semestre | Pruebas en uso real (llega apagado) |
@@ -50,9 +50,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 
 | Módulo | Para qué | Tamaño | Qué se necesita para empezar |
 |---|---|---|---|
-| Horarios, paso 6 (sección 4) | De la materia que se va a abrir, que el alumno se apunte y pague, y que quede con su docente, su salón y su hora | Mediano | Quién las autoriza, cuánto cuestan (por materia o por hora), si piden un mínimo de alumnos y si primero se paga |
 | Docentes (sección 5) | Que cada quien suba materiales y siga sus academias (su horario ya lo ve) | Mediano | De dónde sale la asistencia |
-| Extracurriculares (sección 2) | Actividades, asistencia, horas y liberación de AE1 a AE6 | Grande | Saber si `sistema-ae` ya tiene datos reales |
 | Cursos y diplomados (sección 7) | Inscribirse, pagar, estudiar y terminar con constancia | Grande | Un primer curso de verdad para probarlo |
 | Badges (sección 8) | Insignias que cualquiera comprueba | Chico | Qué insignias y con qué criterio |
 | Contabilidad (sección 9) | Saber en qué se va cada peso, no solo que cuadre con el banco | Mediano | Qué gastos hay además de las compras |
@@ -356,7 +354,7 @@ pulirlo, y desde mayo se hacen pilotos (lo dijo el 26 de diciembre de 2026).
 | 4 | Que el sistema lo arme solo (`/armar`), corregirlo a mano y publicarlo, con su hoja por grupo, docente y salón. Cada docente dice a qué horas puede y qué prefiere, y ve el suyo (`/mi-horario`) | Hecho; falta el visto bueno |
 | 5 | La encuesta (`/encuesta-de-materias`): en su página, al alumno se le avisa que se van a abrir materias con costo, intrasemestrales o intersemestrales, y dice cuáles llevaría. Se ve cuántos y quiénes, y se les dice cuáles ya es seguro que se abren | Hecho; falta el visto bueno |
 | 6 | Que el alumno se apunte y pague: en la que ya es seguro que se abre pulsa «Apuntarme», le queda por pagar como todo lo que debe, y al validarse su pago su lugar es seguro. Se ve cuántos se apuntaron, cuántos pagaron y cómo va cada uno | Hecho; falta el visto bueno |
-| 7 | Ponerle a cada una docente, salón y hora, y que el alumno lo vea | Pendiente |
+| 7 | Ponerle a cada una docente, salón y hora: al decir que se abre nace su grupo, y se ponen donde los demás, sin que choquen. El alumno lo ve en su página y el docente en «Mi horario» | Hecho; falta el visto bueno |
 
 El 2 y el 5 los pidió la persona el 26 de diciembre de 2026, «para un futuro o tener en cuenta». Las equivalentes van antes que los
 salones porque dicen qué grupos de distintas carreras podrían tomar juntos una clase. Una **intrasemestral** es una materia que no se
@@ -373,6 +371,11 @@ camino de cobro. Mientras no contesta las dudas de abajo, se hizo así: un preci
 cuántos van; el lugar es seguro al validarse el pago; quien arma los horarios dice cuáles se abren. Se puede poner un último día para
 apuntarse. Quien debe la cuota vencida no se apunta. Quien se arrepiente se quita solo si no tiene ficha, y a quienes no pagan los quita el
 personal, de una vez. Si ya no se abre, se les quita el cobro, menos si alguien ya pagó o tiene su ficha: primero se resuelve eso en Pagos.
+
+**Su docente, salón y hora** (paso 7). Las intrasemestrales van en el semestre, así no chocan con las demás clases. Las intersemestrales van
+aparte, en «Verano» o «Invierno», y ahí no hay tope de horas a la semana, porque no se sabe cuántas semanas duran. Lo que se pone a mano se ve en
+ese momento. **Límites:** es un solo grupo por materia; no se avisa al alumno si cambia el horario, ni si dos a las que se apuntó son a
+la misma hora; y las intersemestrales se ponen a mano, el sistema no las arma.
 
 **Las materias a ofertar deben estar cargadas desde un principio** (lo pidió ese día). No se encontraron publicadas: falta que mande el
 Excel de cada plan, para dejarlas ya puestas, o que las suba en Materias.
@@ -430,7 +433,8 @@ sábado: falta que confirme si son así o si hay receso (las horas de los turnos
 
 **Por confirmar:** eso; hasta qué hora va cada turno (se propuso 7:00 a 12:50, 12:00 a 17:50 y 17:00 a 21:10); cuántas horas da cada
 docente; en qué laboratorio va cada práctica; y de las intrasemestrales e intersemestrales, quién las autoriza, cuánto cuestan (se puso un precio por
-materia), si piden un mínimo de alumnos, si se paga completo antes de empezar y si la Universidad ya tiene un trámite para eso.
+materia), si piden un mínimo de alumnos, si se paga completo antes de empezar, cuántas semanas duran y cuántas horas a la semana son las intersemestrales, si alguna
+necesita más de un grupo y si la Universidad ya tiene un trámite para eso.
 
 ## 5. Docentes
 

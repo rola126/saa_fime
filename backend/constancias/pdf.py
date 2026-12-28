@@ -116,9 +116,13 @@ def mes_anio_largo(valor: str) -> str:
 
 
 def texto_de(semestre: str) -> str:
-    """Un ciclo, como se lee: ``2027-1`` -> ``Enero – junio 2027``."""
+    """Un ciclo, como se lee: ``2027-1`` -> ``Enero – junio 2027``.
+
+    Con una V, lo que va al terminar: ``2027-1V`` -> ``Verano 2027``.
+    """
     anio, mitad = semestre.split("-")
-    return f"{'Enero – junio' if mitad == '1' else 'Agosto – diciembre'} {anio}"
+    nombres = {"1": "Enero – junio", "1V": "Verano", "2V": "Invierno"}
+    return f"{nombres.get(mitad, 'Agosto – diciembre')} {anio}"
 
 
 def _valores(doc) -> dict[str, str]:

@@ -14,7 +14,7 @@ from constancias.pdf import texto_de
 
 from . import armado, hojas, horario, proyeccion
 from .equivalentes import plan_en_texto
-from .models import CLASES_AL_DIA, Armado, Clase, Materia, Turno, tramo
+from .models import CLASES_AL_DIA, Armado, Hora, Materia, Turno, tramo
 from .serializers import (
     ArmarSerializer,
     DocenciaSerializer,
@@ -161,7 +161,12 @@ class HojasView(APIView):
             orden.sort(key=lambda x: x[0])
         publicado = Armado.objects.filter(periodo=periodo, publicado__isnull=False)
         return _pdf(
-            hojas.generar(periodo, de, orden, borrador=not publicado.exists()),
+            hojas.generar(
+                periodo,
+                de,
+                orden,
+                borrador=not (periodo.endswith("V") or publicado.exists()),
+            ),
             f"horario-{de}-{periodo}",
         )
 
@@ -244,28 +249,28 @@ class MiHorarioView(APIView):
             return Response({"id": None})
         periodos = self._publicados(yo)
         pedido = request.query_params.get("periodo")
-        periodo = pedido if pedido in periodos else next(iter(periodos), "")
+        # De entrada, un semestre: lo de vacaciones se elige.
+        primero = min(periodos, key=lambda p: p.endswith("V"), default="")
+        periodo = pedido if pedido in periodos else primero
         return Response(
             {
                 **_docencia(yo),
                 "periodos": [{"clave": p, "texto": texto_de(p)} for p in periodos],
                 "periodo": periodo,
-                "horas": horario.ver(periodo, clase__docente=yo.pk) if periodo else [],
+                "horas": self._horas(yo, periodo),
             }
         )
 
     @staticmethod
     def _publicados(yo: Empleado) -> list[str]:
-        """Los semestres publicados en que da clases, del más nuevo al más viejo."""
-        suyos = Clase.objects.filter(docente=yo, horas__isnull=False)
-        return list(
-            Armado.objects.filter(
-                publicado__isnull=False,
-                periodo__in=suyos.values("grupo__periodo"),
-            )
-            .order_by("-periodo")
-            .values_list("periodo", flat=True)
-        )
+        """En los que ya se puede ver lo que da, del más nuevo al más viejo."""
+        suyas = Hora.objects.filter(horario.a_la_vista(), clase__docente=yo)
+        periodos = suyas.order_by("-clase__grupo__periodo")
+        return list(periodos.values_list("clase__grupo__periodo", flat=True).distinct())
+
+    @staticmethod
+    def _horas(yo: Empleado, periodo: str) -> list[dict]:
+        return horario.ver(periodo, horario.a_la_vista(), clase__docente=yo.pk)
 
     @transaction.atomic
     def patch(self, request):
@@ -286,10 +291,10 @@ class MiHojaView(MiHorarioView):
     def get(self, request):
         """Solo el suyo y ya publicado."""
         yo = self._yo()
-        periodo = _validos(PeriodoSerializer, request.query_params)["periodo"]
+        periodo = request.query_params.get("periodo", "")
         if not yo or periodo not in self._publicados(yo):
             raise NotFound
-        horas = horario.ver(periodo, clase__docente=yo.pk)
+        horas = self._horas(yo, periodo)
         return _pdf(
             hojas.generar(periodo, "docente", [(yo.nombre, horas)], borrador=False),
             f"horario-{periodo}",

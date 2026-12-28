@@ -207,7 +207,7 @@ class GrupoViewSet(
             "clases__materia__horas_practica"
         )
         qs = (
-            Grupo.objects.select_related("plan__carrera", "turno")
+            Grupo.objects.select_related("plan__carrera", "turno", "encuesta")
             .annotate(
                 materias=Count("clases"),
                 con_docente=Count("clases__docente"),
@@ -242,8 +242,16 @@ class GrupoViewSet(
     @transaction.atomic
     def perform_destroy(self, instance):
         """Con sus materias, si nadie las da todavía ni tienen horas."""
+        self._que_sea_del_semestre(instance)
         instance.clases.filter(docente=None, horas=None).delete()
         super().perform_destroy(instance)
+
+    @staticmethod
+    def _que_sea_del_semestre(grupo: Grupo) -> None:
+        """El de una materia con costo se hace y se quita con su encuesta."""
+        if grupo.encuesta_id:
+            msg = "Se quita en «Intra e intersemestrales», al decir que ya no se abre."
+            raise serializers.ValidationError({"non_field_errors": [msg]})
 
     def retrieve(self, request, pk=None):
         """El grupo con sus materias, cada una con su docente o sin él."""
@@ -316,6 +324,7 @@ class GrupoViewSet(
     def llevar(self, request, pk=None):
         """Agrega o quita una materia: una optativa, o una que no se va a dar."""
         grupo = self.get_object()
+        self._que_sea_del_semestre(grupo)
         entrada = LlevarSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         materia = entrada.validated_data["materia"]

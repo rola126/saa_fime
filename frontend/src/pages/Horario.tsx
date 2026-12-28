@@ -17,7 +17,7 @@ import { useAuth } from '../auth/AuthContext'
 import ElegirSemestre from '../components/ElegirSemestre'
 import Semana from '../components/Semana'
 import { useAvisar } from '../components/administracion/contextoAvisos'
-import { DIAS } from '../utils/semana'
+import { DIAS, horasPuestas } from '../utils/semana'
 import { TIPOS_DE_SALON } from './tiposDeSalon'
 
 const DE_QUIEN = ['grupo', 'docente', 'salon'] as const
@@ -27,7 +27,7 @@ export default function Horario() {
   const [params, setParams] = useSearchParams()
   const { perfil } = useAuth()
   const arma = perfil?.es_admin || perfil?.permisos?.arma_horarios === true
-  const semestre = useSemestre()
+  const semestre = useSemestre(true)
   const periodo = params.get('periodo') || semestre.periodo
   const de = DE_QUIEN.find((quien) => params.get(quien))
   const id = de ? (params.get(de) ?? '') : ''
@@ -99,7 +99,7 @@ export default function Horario() {
             <li key={g.id}>
               <Link to={`/horario?periodo=${periodo}&grupo=${g.id}`}>{g.texto}</Link>
               <span className={`etiqueta ${g.puestas < g.horas ? 'pendiente' : 'pagado'}`}>
-                {g.puestas} de {g.horas} h puestas
+                {horasPuestas(g, g)} puestas
               </span>
             </li>
           ))}
@@ -147,6 +147,7 @@ function Armar({ grupo, horario, salones, onCambio }: ArmarProps) {
   )
   const puestas = (id: number) => horario.horas.filter((h) => h.materia === id).length
   const clases = g?.clases ?? []
+  const entre = g?.tipo === 'intersemestral'
   // De entrada, la primera a la que le faltan horas y el salón que ya usa el grupo.
   const clase =
     clases.find((c) => c.materia.id === materia) ??
@@ -189,7 +190,7 @@ function Armar({ grupo, horario, salones, onCambio }: ArmarProps) {
     if (!clase || (esta && esta.materia !== clase.materia.id)) return null
     const ocupada = ocupadas.datos?.find((o) => o.dia === dia && o.numero === numero)
     if (!esta && ocupada && !ocupada.cabe) return <small>{ocupada.que}</small>
-    if (!esta && puestas(clase.materia.id) >= clase.materia.horas) return null
+    if (!esta && !entre && puestas(clase.materia.id) >= clase.materia.horas) return null
     const pasar = esta && donde && String(esta.salon) !== donde
     const accion = !esta ? (ocupada?.que ?? 'Poner') : pasar ? 'Pasar a este salón' : 'Quitar'
     return (
@@ -223,7 +224,7 @@ function Armar({ grupo, horario, salones, onCambio }: ArmarProps) {
                   {c.materia.nombre}
                   <br />
                   <small>
-                    {puestas(c.materia.id)} de {c.materia.horas} h,{' '}
+                    {g && horasPuestas(g, { ...c.materia, puestas: puestas(c.materia.id) })},{' '}
                     {c.docente_nombre || 'sin docente'}
                   </small>
                 </span>
@@ -260,11 +261,13 @@ function Armar({ grupo, horario, salones, onCambio }: ArmarProps) {
       )}
       {g && (
         <p role="status">
-          {faltan === 0
-            ? 'Todas sus horas están puestas.'
-            : `${faltan === 1 ? 'Falta 1 hora' : `Faltan ${faltan} horas`} por poner.`}{' '}
+          {entre
+            ? 'Pon todas las que se den a la semana.'
+            : faltan === 0
+              ? 'Todas sus horas están puestas.'
+              : `${faltan === 1 ? 'Falta 1 hora' : `Faltan ${faltan} horas`} por poner.`}{' '}
           {sinSalon > 0 && `${sinSalon} sin salón. `}
-          <Link to={`/grupos/${grupo}`}>Ver el grupo</Link>
+          <Link to={`/grupos/${grupo}`}>Ver el grupo y su docente</Link>
         </p>
       )}
       <Semana horario={horario} de="grupo" celda={celda} />

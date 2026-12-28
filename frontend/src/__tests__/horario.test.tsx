@@ -50,6 +50,7 @@ const hora = (dia: number, numero: number, mas: Partial<HoraDeClase> = {}): Hora
 let horas: HoraDeClase[]
 let ocupadas: HoraOcupada[]
 let falla: string
+let tipo: string
 let pedidas: { ruta: string; metodo: string; cuerpo?: unknown }[]
 
 function abrir(ruta: string) {
@@ -63,7 +64,10 @@ function abrir(ruta: string) {
         new Response(JSON.stringify({ non_field_errors: [falla] }), { status: 400 }),
       )
     const datos = url.includes('periodos')
-      ? [{ clave: '2027-1', texto: 'Enero – junio 2027', grupos: 1 }]
+      ? [
+          { clave: '2027-1V', texto: 'Verano 2027', grupos: 1 },
+          { clave: '2027-1', texto: 'Enero – junio 2027', grupos: 1 },
+        ]
       : url.includes('salones')
         ? [AULA, VIEJO, TALLER]
         : url.includes('docentes')
@@ -76,8 +80,8 @@ function abrir(ruta: string) {
             : url.includes('horarios/horario')
               ? { tramos: TRAMOS, horas }
               : url.includes('grupos/?')
-                ? [GRUPO]
-                : GRUPO
+                ? [{ ...GRUPO, tipo }]
+                : { ...GRUPO, tipo }
     return Promise.resolve(new Response(JSON.stringify(datos)))
   })
   render(
@@ -98,6 +102,7 @@ beforeEach(() => {
   horas = [hora(1, 1)]
   ocupadas = []
   falla = ''
+  tipo = ''
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -226,4 +231,17 @@ it('agrega un salón y corrige otro', async () => {
       cuerpo: { lugares: 30, activo: false },
     }),
   )
+})
+
+it('en vacaciones se ponen más horas que en el semestre', async () => {
+  tipo = 'intersemestral'
+  horas = [hora(1, 1), hora(1, 2), hora(1, 3)] // las 3 que lleva Cálculo en el semestre
+  abrir('/horario?periodo=2027-1V&grupo=5')
+  expect(await screen.findByText(/Pon todas las que se den a la semana/)).toBeInTheDocument()
+  expect(screen.getByLabelText('Semestre')).toHaveValue('2027-1V')
+  const calculo = screen.getByRole('radio', { name: /3 h a la semana, ANA PRUEBA/ })
+  fireEvent.click(calculo)
+  expect(
+    await screen.findByRole('button', { name: 'Poner el martes de 7:50 a 8:40' }),
+  ).toBeInTheDocument()
 })

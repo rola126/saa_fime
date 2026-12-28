@@ -51,6 +51,7 @@ class EncuestaView(APIView):
                     "nombre": str(encuesta),
                     "hasta": encuesta.hasta,
                     "apuntarse_hasta": encuesta.apuntarse_hasta,
+                    "empiezan": encuesta.empiezan,
                     "concepto": encuesta.concepto_id,
                     "contestaron": encuestas.contestaron(encuesta),
                 },

@@ -360,6 +360,7 @@ describe('La página de los alumnos', () => {
       precio: '800.00',
       puede_apuntarse: true,
       apuntarse_hasta: null,
+      empiezan: null,
       materias: [
         {
           id: 1,
@@ -369,6 +370,8 @@ describe('La página de los alumnos', () => {
           se_abre: false,
           marcada: false,
           situacion: '' as const,
+          docente: '',
+          horario: [],
         },
       ],
     }

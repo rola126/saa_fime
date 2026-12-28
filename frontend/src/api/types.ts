@@ -1561,6 +1561,8 @@ export interface EncuestaDeAlumno {
   /** Ya hay precio y no se ha pasado el día. */
   puede_apuntarse: boolean
   apuntarse_hasta: string | null
+  /** El primer día de clases, si ya se sabe. */
+  empiezan: string | null
   /** Las de su plan; ya cerrada, solo las que se abren. */
   materias: {
     id: number
@@ -1571,6 +1573,9 @@ export interface EncuestaDeAlumno {
     /** Dijo que la llevaría. */
     marcada: boolean
     situacion: LugarEnMateria
+    /** Vacíos, mientras no se ponen. */
+    docente: string
+    horario: string[]
   }[]
 }
 
@@ -1582,6 +1587,7 @@ export interface EncuestaDeMaterias {
     nombre: string
     hasta: string
     apuntarse_hasta: string | null
+    empiezan: string | null
     concepto: number | null
     contestaron: number
   } | null
@@ -1597,6 +1603,8 @@ export interface MateriaDeEncuesta {
   apuntados: number
   pagados: number
   se_abre: boolean
+  /** El suyo, si ya es seguro que se abre: quién la da y cuándo. */
+  grupo: { id: number; periodo: string; docente: string; horario: string[] } | null
 }
 
 export interface Interesado {
@@ -1650,7 +1658,7 @@ export interface Equivalentes {
   juntas: Equivalente[][]
 }
 
-/** Un semestre escolar: «2027-1» es «Enero – junio 2027». */
+/** Un semestre escolar: «2027-1» es «Enero – junio 2027» y «2027-1V», «Verano 2027». */
 export interface Semestre {
   clave: string
   texto: string
@@ -1673,6 +1681,8 @@ export interface GrupoEscolar {
   alumnos: number | null
   /** Vacío: lo decide el sistema al armar el horario. */
   turno: number | null
+  /** El de una sola materia con costo; vacío, uno del semestre. */
+  tipo: '' | 'intrasemestral' | 'intersemestral'
 }
 
 export interface GrupoDetalle extends GrupoEscolar {

@@ -63,6 +63,7 @@ const GRUPO: GrupoDetalle = {
   puestas: 0,
   alumnos: null,
   turno: null,
+  tipo: '',
   clases: [
     {
       materia: MATERIA,

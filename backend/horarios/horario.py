@@ -9,12 +9,14 @@ from collections import Counter
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.text import capfirst
 from rest_framework import serializers
 
 from constancias.models import Empleado
 from constancias.periodos import semestre_de
 
 from .models import (
+    Armado,
     Clase,
     Docencia,
     Grupo,
@@ -22,6 +24,7 @@ from .models import (
     Materia,
     MateriaDeDocente,
     Salon,
+    rango,
     tramo,
 )
 
@@ -90,7 +93,9 @@ def poner(clase: Clase, salon: Salon | None, dia: int, numero: int) -> None:
     """Pone una hora de la clase; si ya estaba ahí, la pasa a ese salón."""
     _de_uno_en_uno(clase)
     otras = clase.horas.exclude(dia=dia, numero=numero).count()
-    if otras >= clase.materia.horas:
+    # En vacaciones son pocas semanas: se dan más horas en cada una.
+    entre = clase.grupo.periodo.endswith("V")
+    if not entre and otras >= clase.materia.horas:
         msg = f"{clase.materia.nombre} ya tiene sus {clase.materia.horas} horas."
         raise serializers.ValidationError({"non_field_errors": [msg]})
     _no_choca(clase, salon, dia, numero)
@@ -153,12 +158,44 @@ def repetidas(periodo: str) -> Counter:
     return de_mas
 
 
-def ver(periodo: str, **de) -> list[dict]:
+def a_la_vista() -> Q:
+    """Las horas que ya pueden ver docentes y alumnos: las publicadas.
+
+    Las de una materia con costo, en cuanto una persona las pone: se abren cuando el
+    horario del semestre ya se entregó, o en vacaciones.
+    """
+    publicados = Armado.objects.filter(publicado__isnull=False).values("periodo")
+    return Q(clase__grupo__periodo__in=publicados) | Q(
+        clase__grupo__encuesta__isnull=False, automatica=False
+    )
+
+
+def en_texto(horas) -> list[str]:
+    """Lo seguido va junto: «Lunes y miércoles, 7:00 a 8:40, Aula 3»."""
+    ratos: list[list] = []
+    for h in sorted(horas, key=lambda h: (h.dia, h.numero)):
+        if ratos and ratos[-1][:2] == [h.dia, h.salon] and ratos[-1][3] == h.numero - 1:
+            ratos[-1][3] = h.numero
+        else:
+            ratos.append([h.dia, h.salon, h.numero, h.numero])
+    dias: dict[tuple, list[str]] = {}
+    for dia, *rato in ratos:
+        dias.setdefault(tuple(rato), []).append(Hora.Dia(dia).label.lower())
+    return [
+        f"{capfirst(' y '.join(', '.join(suyos).rsplit(', ', 1)))}, "
+        f"{rango(desde, hasta)}, {salon or 'falta decir el salón'}"
+        for (salon, desde, hasta), suyos in dias.items()
+    ]
+
+
+def ver(periodo: str, *filtros: Q, **de) -> list[dict]:
     """Las horas de un grupo, un docente o un salón."""
     del_semestre = Hora.objects.filter(clase__grupo__periodo=periodo).select_related(
         "clase__grupo__plan__carrera", "clase__materia", "clase__docente", "salon"
     )
-    horas = list(del_semestre.filter(**de).order_by("dia", "numero", "clase__grupo"))
+    horas = list(
+        del_semestre.filter(*filtros, **de).order_by("dia", "numero", "clase__grupo")
+    )
     en_salon: dict[tuple, list[Grupo]] = {}
     for h in del_semestre.filter(salon__in={h.salon_id for h in horas} - {None}):
         en_salon.setdefault((h.salon_id, h.dia, h.numero), []).append(h.clase.grupo)

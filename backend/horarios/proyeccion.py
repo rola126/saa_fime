@@ -30,7 +30,10 @@ def esperados(plan: PlanEstudios, periodo: str) -> dict:
     )
     antes = dict(
         Grupo.objects.filter(
-            plan=plan, periodo=anterior(periodo), alumnos__isnull=False
+            plan=plan,
+            periodo=anterior(periodo),
+            alumnos__isnull=False,
+            encuesta=None,
         )
         .order_by()
         .values_list("semestre")

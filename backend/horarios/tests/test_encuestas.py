@@ -11,9 +11,19 @@ from django.utils import timezone
 from openpyxl import load_workbook
 from rest_framework.test import APIClient
 
-from constancias.models import Carrera, Permisos, PlanEstudios
+from constancias.models import Carrera, Empleado, Permisos, PlanEstudios
 from constancias.periodos import semestre_de, siguiente
-from horarios.models import Clase, Encuesta, Grupo, Materia, Respuesta
+from horarios import horario, proyeccion
+from horarios.models import (
+    Armado,
+    Clase,
+    Encuesta,
+    Grupo,
+    Hora,
+    Materia,
+    Respuesta,
+    Salon,
+)
 from pagos.models import Adeudo, Concepto, Ficha
 from pagos.services import confirmar_pago
 from privacidad import expediente
@@ -412,3 +422,160 @@ class ApuntarseTest(EncuestaBase):
         # Queda quien ya hizo su ficha: puede traerla en la mano.
         self.assertEqual((fila["alumnos"], fila["apuntados"]), (2, 1))
         self.assertFalse(self.bea.adeudos.filter(cancelado=None).exists())
+
+
+class GrupoConCostoTest(EncuestaBase):
+    """A la que se abre se le pone docente, salón y hora, y el alumno lo ve."""
+
+    def setUp(self):
+        super().setUp()
+        self.abrir()
+        self.docente = Empleado.objects.create(expediente="901", nombre="MARTA RUIZ")
+        self.aula = Salon.objects.create(nombre="Aula 3")
+
+    def se_abre(self, materia, si=True, tipo="intrasemestral"):
+        datos = {
+            "periodo": self.periodo, "tipo": tipo, "materia": materia.pk,
+            "se_abre": si,
+        }  # fmt: skip
+        r = self.arma.post(f"{RUTA}se-abre/", datos, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        return next(m for m in r.data["materias"] if m["nombre"] == materia.nombre)
+
+    def en_grupo(self, grupo, que, **datos):
+        ruta = f"/api/horarios/grupos/{grupo}/{que}/"
+        return self.arma.post(ruta, datos, format="json")
+
+    def da(self, grupo, materia):
+        datos = {"materia": materia.pk, "docente": self.docente.pk}
+        return self.en_grupo(grupo, "asignar", **datos)
+
+    def poner(self, grupo, materia, dia, numero, salon=None):
+        return self.en_grupo(
+            grupo, "hora", materia=materia.pk, dia=dia, numero=numero, va=True,
+            salon=salon and salon.pk,
+        )  # fmt: skip
+
+    def suya(self, alumno=None, tipo="intrasemestral"):
+        (encuesta,) = (
+            e
+            for e in self.dentro(alumno).get("/api/portal/").data["encuestas"]
+            if tipo in e["titulo"]
+        )
+        return next(m for m in encuesta["materias"] if m["nombre"] == "Física")
+
+    def test_al_decir_que_se_abre_nace_un_grupo_para_todas_sus_carreras(self):
+        self.contestar(self.dentro(), self.fisica)
+        for _ in range(2):  # aunque se marque dos veces
+            fila = self.se_abre(self.fisica)
+        grupo = Grupo.objects.get()
+        self.assertEqual(
+            (fila["grupo"]["id"], fila["grupo"]["docente"], fila["grupo"]["horario"]),
+            (grupo.pk, "", []),
+        )
+        self.assertEqual((grupo.nombre, grupo.alumnos), ("Intra F1", 1))
+        self.assertEqual((self.suya()["docente"], self.suya()["horario"]), ("", []))
+        self.da(grupo.pk, self.fisica)
+        for dia, numero in ((3, 2), (1, 1), (1, 2), (3, 1)):
+            r = self.poner(grupo.pk, self.fisica, dia, numero, self.aula)
+            # Es de 3 horas a la semana: la cuarta ya no cabe.
+            self.assertEqual(r.status_code, 400 if (dia, numero) == (3, 1) else 200)
+        self.assertEqual(r.data["non_field_errors"], ["Física ya tiene sus 3 horas."])
+        for alumno in (self.ana, self.bea):  # la equivalente es el mismo grupo
+            suya = self.suya(alumno)
+            self.assertEqual(suya["docente"], "MARTA RUIZ")
+            self.assertEqual(
+                suya["horario"],
+                ["Lunes, 7:00 a 8:40, Aula 3", "Miércoles, 7:50 a 8:40, Aula 3"],
+            )
+        fila = next(m for m in self.ver()["materias"] if m["nombre"] == "Física")
+        self.assertEqual(fila["grupo"]["horario"], suya["horario"])
+        # No cuenta como grupo del semestre al calcular cuántos vienen.
+        esperados = proyeccion.esperados(self.plan, siguiente(self.periodo))
+        self.assertNotIn(2, esperados["semestres"])
+        call_command("vaciar_documentos", "--confirmar", stdout=StringIO())
+        self.assertFalse(Encuesta.objects.exists() or Grupo.objects.exists())
+
+    def test_la_del_semestre_choca_con_lo_demas_y_la_de_vacaciones_no(self):
+        self.llevar(self.dibujo)
+        otro = Grupo.objects.get().pk
+        self.da(otro, self.dibujo)
+        self.poner(otro, self.dibujo, 1, 1, self.aula)
+        intra = self.se_abre(self.fisica)["grupo"]["id"]
+        self.da(intra, self.fisica)
+        r = self.poner(intra, self.fisica, 1, 1)
+        self.assertIn("MARTA RUIZ está con", str(r.data))
+        self.abrir(
+            "intersemestral", concepto=None, empiezan=f"{self.periodo[:4]}-06-28"
+        )
+        fila = self.se_abre(self.fisica, tipo="intersemestral")
+        inter = fila["grupo"]["id"]
+        self.assertEqual(fila["grupo"]["periodo"], f"{self.periodo}V")
+        self.da(inter, self.fisica)
+        # Son pocas semanas: en cada una se dan más horas que en el semestre.
+        for numero in range(1, 5):
+            r = self.poner(inter, self.fisica, 1, numero, self.aula)
+            self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(
+            self.suya(tipo="intersemestral")["horario"], ["Lunes, 7:00 a 10:20, Aula 3"]
+        )
+        self.assertEqual(self.suya()["horario"], [])
+        periodos = self.arma.get("/api/horarios/periodos/").data
+        self.assertIn(
+            (f"{self.periodo}V", f"Verano {self.periodo[:4]}", 1),
+            [tuple(p.values()) for p in periodos],
+        )
+
+    def test_los_dias_se_leen_de_corrido(self):
+        horas = [
+            Hora(dia=dia, numero=numero, salon=self.aula if dia < 5 else None)
+            for dia, numero in ((1, 1), (2, 1), (3, 1), (3, 3), (5, 1))
+        ]
+        self.assertEqual(
+            horario.en_texto(horas),
+            [
+                "Lunes, martes y miércoles, 7:00 a 7:50, Aula 3",
+                "Miércoles, 8:40 a 9:30, Aula 3",
+                "Viernes, 7:00 a 7:50, falta decir el salón",
+            ],
+        )
+
+    def test_si_ya_no_se_abre_se_quita_su_grupo_y_solo_desde_ahi(self):
+        grupo = self.se_abre(self.fisica)["grupo"]["id"]
+        self.poner(grupo, self.fisica, 1, 1, self.aula)
+        r = self.arma.delete(f"/api/horarios/grupos/{grupo}/")
+        self.assertIn("Intra e intersemestrales", str(r.data))
+        r = self.en_grupo(grupo, "llevar", materia=self.quimica.pk, lleva=True)
+        self.assertEqual(r.status_code, 400)
+        self.assertIsNone(self.se_abre(self.fisica, si=False)["grupo"])
+        self.assertFalse(Grupo.objects.exists() or Hora.objects.exists())
+
+    def test_el_docente_ve_la_suya_en_cuanto_se_pone_y_lo_automatico_al_publicar(self):
+        cuenta = User.objects.create_user("901", password="x")
+        Permisos.objects.create(usuario=cuenta, usa_horarios=True)
+        cliente = self.cliente(cuenta)
+        intra = self.se_abre(self.fisica)["grupo"]["id"]
+        self.da(intra, self.fisica)
+        self.poner(intra, self.fisica, 1, 1, self.aula)
+        self.abrir("intersemestral", concepto=None)
+        inter = self.se_abre(self.fisica, tipo="intersemestral")["grupo"]["id"]
+        self.da(inter, self.fisica)
+        self.poner(inter, self.fisica, 2, 1, self.aula)
+        mio = cliente.get("/api/horarios/mio/").data
+        # De entrada el semestre; el verano se elige.
+        self.assertEqual((mio["periodo"], len(mio["horas"])), (self.periodo, 1))
+        verano = f"{self.periodo}V"
+        self.assertEqual([p["clave"] for p in mio["periodos"]], [verano, self.periodo])
+        mio = cliente.get("/api/horarios/mio/", {"periodo": verano}).data
+        self.assertEqual([h["dia"] for h in mio["horas"]], [2])
+        r = cliente.get("/api/horarios/mio/hoja/", {"periodo": verano})
+        self.assertEqual((r.status_code, r.content[:5]), (200, b"%PDF-"))
+        r = self.arma.get("/api/horarios/hojas/", {"periodo": verano, "de": "docente"})
+        self.assertEqual(r.status_code, 200)
+        # Lo que puso el sistema todavía se puede mover: se ve al publicarlo.
+        Hora.objects.filter(clase__grupo=intra).update(automatica=True)
+        self.assertEqual(self.suya()["horario"], [])
+        mio = cliente.get("/api/horarios/mio/", {"periodo": self.periodo}).data
+        self.assertEqual(mio["periodo"], verano)
+        Armado.objects.create(periodo=self.periodo, publicado=timezone.now())
+        self.assertEqual(self.suya()["horario"], ["Lunes, 7:00 a 7:50, Aula 3"])

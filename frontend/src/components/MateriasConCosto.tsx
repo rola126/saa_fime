@@ -73,6 +73,7 @@ export default function MateriasConCosto({ de, cuotas, onPagar, onCambio, onSali
             ? `Tienen costo: ${pesos(de.precio)} cada una.`
             : 'Tienen costo; la Facultad te dirá cuánto.'}
         </strong>
+        {de.empiezan && ` Empiezan el ${soloDia(de.empiezan)}.`}
       </p>
       {seguras.length > 0 && (
         <>
@@ -82,7 +83,13 @@ export default function MateriasConCosto({ de, cuotas, onPagar, onCambio, onSali
               <li key={m.id}>
                 <strong>{m.nombre}</strong>
                 <span>{m.semestre}.º semestre</span>
-                {m.situacion && <span className="entero">{LUGAR[m.situacion]}</span>}
+                <span className="entero">
+                  {m.horario.length > 0
+                    ? `${m.horario.join('; ')}.`
+                    : 'Todavía no tiene día ni hora: aquí te va a salir.'}
+                  {m.docente && ` La da ${m.docente}.`}
+                </span>
+                {m.situacion && <strong className="entero">{LUGAR[m.situacion]}</strong>}
                 {(m.situacion || seApunta) && (
                   <span className="entero acciones">
                     {!m.situacion && (

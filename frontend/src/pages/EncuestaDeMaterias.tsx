@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
@@ -54,8 +55,12 @@ export default function EncuestaDeMaterias() {
   )
 
   async function decir(m: MateriaDeEncuesta, se_abre: boolean) {
-    const quita = `¿Ya no se abre ${m.nombre}? A quienes se apuntaron se les quita el cobro.`
-    if (!se_abre && m.apuntados && !window.confirm(quita)) return
+    const quita = [
+      `¿Ya no se abre ${m.nombre}?`,
+      m.apuntados && 'A quienes se apuntaron se les quita el cobro.',
+      (m.grupo?.docente || m.grupo?.horario.length) && 'También se borran su docente y su horario.',
+    ].filter(Boolean)
+    if (!se_abre && quita.length > 1 && !window.confirm(quita.join(' '))) return
     try {
       const nuevos = await api.post<Datos>(`${RUTA}se-abre/`, {
         periodo: semestre.periodo,
@@ -132,6 +137,7 @@ export default function EncuestaDeMaterias() {
             {concepto &&
               encuesta.apuntarse_hasta &&
               ` Se apuntan hasta el ${soloDia(encuesta.apuntarse_hasta)}.`}
+            {encuesta.empiezan && ` Empiezan el ${soloDia(encuesta.empiezan)}.`}
           </p>
           <ul className="derivaciones">
             {visibles.map((m) => (
@@ -167,6 +173,7 @@ export default function EncuestaDeMaterias() {
                     m.se_abre && <span className="etiqueta pagado">Se va a abrir</span>
                   )}
                 </div>
+                {m.grupo && <Cuando de={m.grupo} arma={arma} />}
               </li>
             ))}
           </ul>
@@ -212,6 +219,30 @@ export default function EncuestaDeMaterias() {
   )
 }
 
+interface CuandoProps {
+  de: NonNullable<MateriaDeEncuesta['grupo']>
+  arma: boolean
+}
+
+/** Quién la da, a qué horas y dónde; se pone en las pantallas de los demás grupos. */
+function Cuando({ de, arma }: CuandoProps) {
+  return (
+    <span className="entero">
+      {de.docente || 'Falta su docente'}. {de.horario.join('; ') || 'Faltan sus horas y su salón'}.
+      {arma && (
+        <>
+          <br />
+          <Link to={`/grupos/${de.id}`}>{de.docente ? 'Cambiar el docente' : 'Poner docente'}</Link>
+          {' · '}
+          <Link to={`/horario?periodo=${de.periodo}&grupo=${de.id}`}>
+            {de.horario.length ? 'Cambiar horas y salón' : 'Poner horas y salón'}
+          </Link>
+        </>
+      )}
+    </span>
+  )
+}
+
 interface FormProps {
   datos: Datos
   cual: { periodo: string; tipo: string }
@@ -223,6 +254,7 @@ function FormEncuesta({ datos, cual, onGuardada, onCancelar }: FormProps) {
   const ya = datos.encuesta
   const [hasta, setHasta] = useState(ya?.hasta ?? '')
   const [apuntarse, setApuntarse] = useState(ya?.apuntarse_hasta ?? '')
+  const [empiezan, setEmpiezan] = useState(ya?.empiezan ?? '')
   const [concepto, setConcepto] = useState(String(ya?.concepto ?? ''))
   const [guardando, setGuardando] = useState(false)
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
@@ -235,6 +267,7 @@ function FormEncuesta({ datos, cual, onGuardada, onCancelar }: FormProps) {
           ...cual,
           hasta,
           apuntarse_hasta: apuntarse || null,
+          empiezan: empiezan || null,
           concepto: concepto ? Number(concepto) : null,
         }),
       )
@@ -286,6 +319,13 @@ function FormEncuesta({ datos, cual, onGuardada, onCancelar }: FormProps) {
         error={errores.campos.apuntarse_hasta}
       >
         <input type="date" value={apuntarse} onChange={(e) => setApuntarse(e.target.value)} />
+      </Campo>
+      <Campo
+        etiqueta="Primer día de clases"
+        ayuda="Los alumnos lo ven. Vacío, todavía no se sabe."
+        error={errores.campos.empiezan}
+      >
+        <input type="date" value={empiezan} onChange={(e) => setEmpiezan(e.target.value)} />
       </Campo>
     </MarcoDeFormulario>
   )

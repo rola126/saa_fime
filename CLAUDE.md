@@ -101,7 +101,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   mientras tenga una falla abierta. El inventario oficial (qué hay y quién es el responsable) es de **Activo Fijo**: aquí no se duplica.
   Ellos lo llevan en un sistema de la Universidad.
 - **Sin prisa, para agosto de 2027** (pulirlo hasta mayo y entonces hacer pilotos): «Materias y horarios» (sección 4 del plan), que la
-  persona eligió antes que Extracurriculares y pidió mejorar respecto a `sistema-horarios`. Hechos los pasos 1 a 6, falta su visto bueno:
+  persona eligió antes que Extracurriculares y pidió mejorar respecto a `sistema-horarios`. Hechos los siete pasos, falta su visto bueno:
   las materias de cada plan (también desde su Excel), los grupos de una carrera, que se abren juntos y ya con sus materias y preguntan por
   las optativas, y quién da cada una, con las horas de cada docente. **Falta** que mande el Excel de materias de cada plan, porque las
   quiere cargadas desde un principio. Las **equivalentes** (`/equivalentes`): el sistema propone las que se llaman igual en otro plan y una
@@ -119,8 +119,10 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   (`/encuesta-de-materias`, `backend/horarios/encuestas.py`): es para avisarle al alumno, en su página, que se van a abrir materias con costo,
   **intrasemestrales** en el semestre e **intersemestrales** al final de junio (cada una con su encuesta; no se les llama «de verano», por si
   autorizan inviernos), y que diga cuáles llevaría; se ve cuántos y quiénes, y se les dice cuáles ya es seguro que se abren. Hecho también el 6: a esas
-  **el alumno se apunta y las paga** como lo demás que debe; al validarse su pago, su lugar es seguro. **Sigue** ponerles docente, salón y
-  hora. Falta que diga quién las autoriza, cuánto cuestan (se puso un precio por materia) y si piden un mínimo de alumnos (no se exige).
+  **el alumno se apunta y las paga** como lo demás que debe; al validarse su pago, su lugar es seguro. Y el 7: al decir que se abre
+  nace su grupo, y ahí se le ponen **docente, salón y hora**, que el alumno ve en su página; las de verano van aparte (periodo `2027-1V`), a mano y
+  sin tope de horas a la semana. Falta que diga quién las autoriza, cuánto cuestan (se puso un precio por materia), si piden un mínimo de alumnos
+  (no se exige) y cuántas semanas duran las intersemestrales.
 - **Hecho, falta su visto bueno:** «Protección de datos» (sección 11 del plan), que le van a pedir: el aviso de privacidad y quién lo leyó, lo
   que cada alumno pide sobre sus datos (verlos, corregirlos, borrarlos) con su día límite, todo lo suyo en un Excel, y en la bitácora
   quién vio los datos de alguien. **Antes de encenderlo**, la Unidad de Transparencia debe revisar el texto, que es una propuesta, y los

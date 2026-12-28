@@ -19,6 +19,7 @@ import ElegirSemestre from '../components/ElegirSemestre'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, Casilla, MarcoDeFormulario } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
+import { horasPuestas } from '../utils/semana'
 
 /** Los grupos del semestre y quién da cada materia; `/grupos/nuevo` y `/grupos/:id`. */
 export default function GruposEscolares() {
@@ -355,7 +356,7 @@ function Ficha({ id, arma, onCambio, onQuitado, onCerrar }: FichaProps) {
           </p>
           <p>
             <Link to={`/horario?periodo=${g.periodo}&grupo=${g.id}`}>Ver su horario</Link> (
-            {g.puestas} de {g.horas} h puestas)
+            {horasPuestas(g, g)} puestas)
           </p>
           <div className="edicion-campos">
             {g.clases.map((c) =>
@@ -395,8 +396,8 @@ function Ficha({ id, arma, onCambio, onQuitado, onCerrar }: FichaProps) {
               No hay a quién elegir: el administrador carga a los docentes en Personas, Empleados.
             </p>
           )}
-          {arma && <CambiarMaterias grupo={g} guardando={guardando} onLlevar={llevar} />}
-          {arma && g.con_docente + g.puestas === 0 && (
+          {arma && !g.tipo && <CambiarMaterias grupo={g} guardando={guardando} onLlevar={llevar} />}
+          {arma && !g.tipo && g.con_docente + g.puestas === 0 && (
             <div className="acciones">
               <button
                 className="btn secundario"

@@ -10,7 +10,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Pagos**: fichas de pago, validar que se pagaron, conciliarlas con el banco y carpeta de auditoría en ZIP.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos (con pestañas y manifest para celular).
 - **Productos y compras**: solicitudes de compra, órdenes, recepciones, facturas XML/PDF y pagos a proveedores.
-- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón. Se pone a mano o lo arma el sistema. Y las materias con costo, intrasemestrales e intersemestrales: la encuesta de cuáles abrir, y que el alumno se apunte y pague.
+- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón. Se pone a mano o lo arma el sistema. Y las materias con costo, intrasemestrales e intersemestrales: la encuesta de cuáles abrir, que el alumno se apunte y pague, y su docente, salón y hora.
 - **Protección de datos**: el aviso de privacidad, quién lo leyó y lo que cada persona pide sobre sus datos.
 - **Laboratorios**: préstamos de herramienta y equipo de talleres, con bloqueo para no adeudo.
 - **Calendario y avisos**: calendario interno (incluyendo días inhábiles y vacaciones) y avisos oficiales segmentados.
@@ -224,7 +224,7 @@ base, y a la aplicación solo se entra con usuario y contraseña.
 | Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio, con sus materias |
 | Fichas de pago, sus validaciones, las fotos de los tickets, los recibos oficiales, los depósitos del banco, las órdenes de compra, los clientes sin matrícula y los proveedores | Productos y servicios, con sus precios |
 | Alumnos capturados (se crean solos al emitir), sus cuentas y lo que pidieron en línea | Tipos de documento (texto, campos, prefijo de folio) y puestos y firmas |
-| Los grupos de cada semestre y quién da cada materia | Empleados |
+| Los grupos de cada semestre, quién da cada materia, los horarios y las encuestas de materias | Empleados |
 | Los folios vuelven a empezar en `00001` (se cuentan con los documentos que existen) | Usuarios y contraseñas (también el administrador) |
 
 Sin `--confirmar` solo **muestra** lo que borraría; con `--confirmar` lo borra en una sola operación (todo o nada),
@@ -794,6 +794,12 @@ cambiarlo, `arma_horarios`.
    quien debe la cuota vencida, y se quita mientras no tenga ficha. Si la materia ya no se abre se cancelan esos adeudos, y no se puede si
    alguien ya pagó o tiene su ficha. Deja de salir al terminar el semestre.
 
+   Al decir que se abre nace su `Grupo` (`Grupo.encuesta`), uno solo para todas las equivalentes, y su docente, salón y horas se ponen en
+   Grupos y Horario, como los demás. El de una intrasemestral va en el semestre y choca con todo; el de una intersemestral, en un periodo
+   aparte (`2027-1V` es verano de 2027; `2027-2V`, invierno), donde no hay tope de horas a la semana. Ese grupo se quita solo desde la
+   encuesta. Alumnos y docentes ven las horas en cuanto una persona las pone; las que puso el sistema, al publicarse
+   (`horario.a_la_vista`).
+
 Cambiar el plan no cambia los grupos ya abiertos. No se puede quitar una materia que ya lleva un grupo, ni un grupo con docentes.
 ### Protección de datos
 
@@ -892,7 +898,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/horarios/materias/`, `PATCH/DELETE …/{id}/` | Las materias de un `plan`. Cambiarlas, como todo lo de este módulo, **quien arma horarios** |
 | `GET /api/horarios/materias/machote/`, `POST …/importar/` | El Excel vacío, y subirlo lleno (multipart: `plan` y `archivo`) |
 | `GET/POST /api/horarios/equivalentes/`, `POST …/materias/{id}/separar/` | Lo que falta de revisar (`por_revisar`) y lo confirmado (`juntas`); decir cuáles `materias` son la misma y cuáles de las `otras` no; y quitar una de su conjunto |
-| `GET /api/horarios/periodos/`, `GET …/docentes/` | Los semestres (`2027-1` es enero – junio) y, de un `periodo`, lo que da cada quien |
+| `GET /api/horarios/periodos/`, `GET …/docentes/` | Los semestres (`2027-1` es enero – junio y `2027-1V`, el verano) y, de un `periodo`, lo que da cada quien |
 | `GET/POST /api/horarios/grupos/`, `GET/DELETE …/{id}/` | Los grupos de un `periodo`; uno, con sus materias; y abrir los de una carrera: `periodo`, `plan` y `semestres` (`semestre`, `nombres`, `optativas`) |
 | `PATCH /api/horarios/grupos/{id}/`, `GET …/proyeccion/` | Los `alumnos` que se esperan en un grupo y su `turno`; y cuántos se esperan en cada semestre de un `plan` según el padrón |
 | `GET/PATCH /api/horarios/docentes/{id}/` | Qué materias da un docente, sus horas máximas y a qué horas no puede o prefiere (`dia * 100 + numero`) |
@@ -903,7 +909,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/horarios/salones/`, `PATCH/DELETE …/{id}/` | Los salones (`nombre`, `tipo`, `lugares`, `activo`) |
 | `GET /api/horarios/horario/` | De un `periodo`, las horas de un `grupo`, un `docente` o un `salon`, y de qué hora a qué hora es cada clase (`tramos`) |
 | `POST /api/horarios/grupos/{id}/hora/`, `GET …/ocupadas/` | Poner o quitar (`va`) una hora de una `materia` en un `salon` (`dia`, `numero`), y lo que ya hay a cada hora |
-| `GET/POST /api/horarios/encuesta/`, `POST …/se-abre/`, `GET …/alumnos/`, `POST …/sin-pagar/` | La encuesta de un `periodo` y `tipo` (`intrasemestral` o `intersemestral`): abrirla o cambiarla (`hasta`, `apuntarse_hasta`, `concepto`), decir si una `materia` `se_abre`, quiénes la llevarían y cómo va su pago, y quitar a quienes se apuntaron y no hicieron su ficha |
+| `GET/POST /api/horarios/encuesta/`, `POST …/se-abre/`, `GET …/alumnos/`, `POST …/sin-pagar/` | La encuesta de un `periodo` y `tipo` (`intrasemestral` o `intersemestral`): abrirla o cambiarla (`hasta`, `apuntarse_hasta`, `empiezan`, `concepto`), decir si una `materia` `se_abre`, quiénes la llevarían y cómo va su pago, y quitar a quienes se apuntaron y no hicieron su ficha |
 | `POST /api/horarios/grupos/{id}/asignar/`, `…/llevar/` | Quién da una `materia` (`docente`, o nada para quitarlo), y si el grupo la `lleva` |
 | `GET/POST /api/pagos/fichas/`, `GET /api/pagos/fichas/{id}/`, `GET …/pdf/` | Fichas de pago: listar (`q`, `estado`, `tipo`, `documento`: su código), hacer (`tipo`: `alumno`, `exalumno` o `externo`; `matricula` o, sin ella, `cliente`: su nombre; `renglones`: cada `concepto` con su `cantidad`; y, si ya está hecho, `documento`), ver e imprimir |
 | `GET /api/privacidad/aviso/` | **Pública**: el aviso de privacidad vigente |

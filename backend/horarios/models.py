@@ -16,6 +16,9 @@ HORAS_MAXIMAS = 20  # a la semana, de teoría o de práctica
 # Cada hora de clase es de 50 minutos (lo dijo la persona).
 # shortcut: van seguidas desde las 7:00, sin receso; si no, se cambia aquí y en `tramo`.
 MINUTOS, ENTRADA, CLASES_AL_DIA = 50, 7 * 60, 17
+# Con V, las vacaciones que siguen: «2027-1V» es el verano de 2027. Va aparte del
+# semestre, así lo de uno no choca con lo del otro.
+PERIODO = r"^20\d{2}-[12]V?$"
 
 
 class Materia(models.Model):
@@ -86,10 +89,15 @@ class Turno(models.Model):
 class Grupo(models.Model):
     """Un grupo de un semestre; las materias que lleva son sus clases."""
 
-    periodo = models.CharField(max_length=6, validators=[RegexValidator(SEMESTRE)])
+    periodo = models.CharField(max_length=7, validators=[RegexValidator(PERIODO)])
     plan = models.ForeignKey(PlanEstudios, on_delete=models.PROTECT, related_name="+")
     semestre = models.PositiveSmallIntegerField()
-    nombre = models.CharField(max_length=20)
+    nombre = models.CharField(max_length=30)
+    # Es de una sola materia con costo, y la toman juntos los de todas sus carreras.
+    # shortcut: un grupo por materia; si se necesitan dos, hay que repartir alumnos.
+    encuesta = models.ForeignKey(
+        "Encuesta", on_delete=models.PROTECT, null=True, related_name="grupos"
+    )
     # Los que se esperan, para que quepan en el salón.
     alumnos = models.PositiveSmallIntegerField(null=True, blank=True)
     # Vacío: al armar el horario se pone en el que mejor acomode.
@@ -273,6 +281,7 @@ class Encuesta(models.Model):
     hasta = models.DateField()  # el último día para contestar
     # Para apuntarse a las que ya es seguro que se abren; vacío, todo el semestre.
     apuntarse_hasta = models.DateField(null=True, blank=True)
+    empiezan = models.DateField(null=True, blank=True)  # el primer día de clases
     # Con qué se cobra cada materia; vacío, todavía no se sabe cuánto.
     concepto = models.ForeignKey(
         "pagos.Concepto",
@@ -292,11 +301,13 @@ class Encuesta(models.Model):
         ]
 
     def __str__(self):
-        cuando = texto_de(self.periodo).lower()
-        if self.tipo == self.Tipo.INTERSEMESTRAL:
-            anio, mitad = self.periodo.split("-")
-            cuando = f"{'verano' if mitad == '1' else 'invierno'} {anio}"
-        return f"{self.get_tipo_display()}, {cuando}"
+        return f"{self.get_tipo_display()}, {texto_de(self.van_en).lower()}"
+
+    @property
+    def van_en(self) -> str:
+        """El semestre de sus clases o, en las intersemestrales, sus vacaciones."""
+        entre = self.tipo == self.Tipo.INTERSEMESTRAL
+        return f"{self.periodo}V" if entre else self.periodo
 
 
 class Respuesta(models.Model):

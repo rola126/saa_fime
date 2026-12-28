@@ -37,6 +37,7 @@ const ABIERTA: Datos = {
     nombre: 'Materias intrasemestrales, enero – junio 2027',
     hasta: comoCampo(),
     apuntarse_hasta: '2027-03-05',
+    empiezan: '2027-03-08',
     concepto: 7,
     contestaron: 2,
   },
@@ -49,6 +50,7 @@ const ABIERTA: Datos = {
       apuntados: 2,
       pagados: 1,
       se_abre: true,
+      grupo: { id: 9, periodo: '2027-1', docente: '', horario: [] },
     },
     {
       id: 2,
@@ -58,6 +60,7 @@ const ABIERTA: Datos = {
       apuntados: 0,
       pagados: 0,
       se_abre: false,
+      grupo: null,
     },
   ],
 }
@@ -69,6 +72,7 @@ const DE_ALUMNO: EncuestaDeAlumno = {
   precio: '800.00',
   puede_apuntarse: true,
   apuntarse_hasta: '2027-03-05',
+  empiezan: null,
   materias: [
     {
       id: 1,
@@ -78,6 +82,8 @@ const DE_ALUMNO: EncuestaDeAlumno = {
       se_abre: true,
       marcada: true,
       situacion: '',
+      docente: '',
+      horario: [],
     },
     {
       id: 2,
@@ -87,6 +93,8 @@ const DE_ALUMNO: EncuestaDeAlumno = {
       se_abre: false,
       marcada: false,
       situacion: '',
+      docente: '',
+      horario: [],
     },
   ],
 }
@@ -163,6 +171,9 @@ it('se abre con su último día y su precio, y las intersemestrales van aparte',
   fireEvent.change(screen.getByLabelText('Último día para apuntarse'), {
     target: { value: '2027-03-05' },
   })
+  fireEvent.change(screen.getByLabelText('Primer día de clases'), {
+    target: { value: '2027-03-08' },
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Abrirla a los alumnos' }))
   expect(await screen.findByText(/Cada materia cuesta \$800\.00/)).toBeVisible()
   expect(mandadas[0].cuerpo).toEqual({
@@ -170,6 +181,7 @@ it('se abre con su último día y su precio, y las intersemestrales van aparte',
     tipo: 'intrasemestral',
     hasta: '2027-02-12',
     apuntarse_hasta: '2027-03-05',
+    empiezan: '2027-03-08',
     concepto: 7,
   })
   fireEvent.change(screen.getByLabelText('Cuáles'), { target: { value: 'intersemestral' } })
@@ -280,4 +292,39 @@ it('con su ficha ya no se quita, y quien debe la cuota no se apunta', () => {
   verAlumno(DE_ALUMNO, ['Cuota interna, enero – junio 2027'])
   expect(screen.getByText(/primero paga lo que debes: Cuota interna/)).toBeVisible()
   expect(screen.queryByRole('button', { name: /Apuntarme/ })).not.toBeInTheDocument()
+})
+
+it('la que se abre lleva a poner su docente y sus horas, y ya puestos se leen ahí', async () => {
+  servidor(ABIERTA)
+  abrir()
+  expect(await screen.findByText(/Falta su docente\. Faltan sus horas y su salón\./)).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Poner docente' })).toHaveAttribute('href', '/grupos/9')
+  expect(screen.getByRole('link', { name: 'Poner horas y salón' })).toHaveAttribute(
+    'href',
+    '/horario?periodo=2027-1&grupo=9',
+  )
+  cleanup()
+  const horario = ['Lunes y miércoles, 7:00 a 8:40, Aula 3']
+  const grupo = { id: 9, periodo: '2027-1', docente: 'MARTA RUIZ', horario }
+  servidor({ ...ABIERTA, materias: [{ ...ABIERTA.materias[0], apuntados: 0, grupo }] })
+  const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  abrir()
+  expect(
+    await screen.findByText(/MARTA RUIZ\. Lunes y miércoles, 7:00 a 8:40, Aula 3\./),
+  ).toBeVisible()
+  fireEvent.click(screen.getByLabelText('Ya es seguro que se abre'))
+  expect(confirmar).toHaveBeenCalledWith(expect.stringContaining('su docente y su horario'))
+})
+
+it('el alumno ve cuándo empiezan, quién la da y a qué horas', () => {
+  verAlumno(DE_ALUMNO)
+  expect(screen.getByText(/Todavía no tiene día ni hora/)).toBeVisible()
+  cleanup()
+  const horario = ['Lunes, 7:00 a 8:40, Aula 3', 'Jueves, 7:00 a 7:50, falta decir el salón']
+  const materias = [{ ...DE_ALUMNO.materias[0], docente: 'MARTA RUIZ', horario }]
+  verAlumno({ ...DE_ALUMNO, empiezan: '2027-03-08', materias })
+  expect(screen.getByText(/Empiezan el 8 /)).toBeVisible()
+  expect(
+    screen.getByText(/Aula 3; Jueves, 7:00 a 7:50, falta decir el salón\. La da MARTA RUIZ\./),
+  ).toBeVisible()
 })

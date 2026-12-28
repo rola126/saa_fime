@@ -5,12 +5,15 @@ al terminar, hoy solo en verano. El alumno dice cuáles llevaría de su plan y e
 personal, cuáles es seguro que se abren; a esas el alumno se apunta. Contestar no cobra
 nada; apuntarse le deja un adeudo, que paga como los demás, y su lugar es seguro cuando
 se valida su pago.
+
+La que se abre tiene su grupo: su docente, su salón y sus horas se ponen donde los de
+todos, y así tampoco chocan con nada.
 """
 
 from collections import Counter
 
 from django.db import transaction
-from django.db.models import Count, Q, QuerySet
+from django.db.models import Count, Prefetch, Q, QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -21,8 +24,9 @@ from constancias.models import Alumno, PlanEstudios
 from constancias.periodos import semestre_de
 from pagos import adeudos
 
+from . import horario
 from .equivalentes import _como, plan_en_texto
-from .models import Clase, Encuesta, Materia, Respuesta
+from .models import Clase, Encuesta, Grupo, Hora, Materia, Respuesta
 
 ORDEN = ("pagada", "en_revision", "en_ficha", "por_pagar", "")
 
@@ -59,6 +63,18 @@ def _iguales(materia: Materia) -> QuerySet[Materia]:
     return Materia.objects.filter(equivalencia=materia.equivalencia)
 
 
+def _cursos(encuesta: Encuesta, horas: QuerySet[Hora]) -> dict:
+    """Por materia o equivalencia, su grupo: quién la da y, de esas horas, cuáles."""
+    clases = Clase.objects.filter(grupo__encuesta=encuesta).select_related(
+        "grupo", "materia", "docente"
+    )
+    suyas = Prefetch("horas", horas.select_related("salon"), to_attr="puestas")
+    return {
+        c.materia.equivalencia or c.materia_id: c
+        for c in clases.prefetch_related(suyas)
+    }
+
+
 def resultados(encuesta: Encuesta) -> list[dict]:
     """Cada materia, con cuántos la llevarían; las equivalentes cuentan como una."""
     cuantos = dict(
@@ -69,6 +85,7 @@ def resultados(encuesta: Encuesta) -> list[dict]:
         apuntados[r.materia_id] += r.situacion != ""
         pagados[r.materia_id] += r.situacion == "pagada"
     se_abren = set(encuesta.se_abren.values_list("pk", flat=True))
+    cursos = _cursos(encuesta, Hora.objects.all())
     juntas: dict = {}
     for m in _las_que_van(encuesta).select_related("plan__carrera"):
         juntas.setdefault(m.equivalencia or m.pk, []).append(m)
@@ -83,8 +100,16 @@ def resultados(encuesta: Encuesta) -> list[dict]:
             "apuntados": sum(apuntados[m.pk] for m in suyas),
             "pagados": sum(pagados[m.pk] for m in suyas),
             "se_abre": any(m.pk in se_abren for m in suyas),
+            "grupo": {
+                "id": c.grupo_id,
+                "periodo": c.grupo.periodo,
+                "docente": c.docente.nombre if c.docente else "",
+                "horario": horario.en_texto(c.puestas),
+            }
+            if (c := cursos.get(de))
+            else None,
         }
-        for suyas in juntas.values()
+        for de, suyas in juntas.items()
     ]
     return sorted(filas, key=lambda f: (-f["alumnos"], _como(f["nombre"])))
 
@@ -130,12 +155,18 @@ def _sin_ficha(respuesta: Respuesta) -> bool:
 def decir_si_se_abre(encuesta: Encuesta, materia: Materia, usuario, *, si: bool):
     """Con sus equivalentes: así lo ven los alumnos de todas esas carreras.
 
-    Si ya no se abre, a quien se apuntó y no ha pagado se le quita el cobro.
+    Con eso nace su grupo. Si ya no se abre, se quita con su docente y sus horas, y a
+    quien se apuntó y no ha pagado se le quita el cobro.
     """
+    apuntados = _apuntados(encuesta, materia)
+    clases = Clase.objects.filter(
+        grupo__encuesta=encuesta, materia__in=_iguales(materia)
+    )
     if si:
         encuesta.se_abren.add(*_iguales(materia))
+        if not clases.exists():
+            _hacer_grupo(encuesta, materia)
         return
-    apuntados = _apuntados(encuesta, materia)
     if con_ficha := sum(not _sin_ficha(r) for r in apuntados):
         msg = (
             f"Todavía no se puede. Alumnos que ya hicieron su ficha o pagaron: "
@@ -146,6 +177,25 @@ def decir_si_se_abre(encuesta: Encuesta, materia: Materia, usuario, *, si: bool)
     for r in apuntados:
         adeudos.cancelar(r.adeudo, usuario, "No se abrió la materia")
     encuesta.se_abren.remove(*_iguales(materia))
+    grupos = list(clases.values_list("grupo", flat=True))
+    Hora.objects.filter(clase__in=clases).delete()
+    clases.delete()
+    Grupo.objects.filter(pk__in=grupos).delete()
+
+
+def _hacer_grupo(encuesta: Encuesta, materia: Materia) -> None:
+    """Uno solo, del plan de esa materia, para los de todas las equivalentes."""
+    entre = encuesta.tipo == Encuesta.Tipo.INTERSEMESTRAL
+    interesados = _de_activos(encuesta).filter(materia__in=_iguales(materia))
+    grupo = Grupo.objects.create(
+        periodo=encuesta.van_en,
+        plan=materia.plan,
+        semestre=materia.semestre,
+        nombre=f"{'Inter' if entre else 'Intra'} {materia.clave}",
+        encuesta=encuesta,
+        alumnos=interesados.count() or None,
+    )
+    Clase.objects.create(grupo=grupo, materia=materia)
 
 
 @transaction.atomic
@@ -171,6 +221,17 @@ def _puede_apuntarse(encuesta: Encuesta) -> bool:
     return bool(con_precio) and (hasta is None or hasta >= timezone.localdate())
 
 
+def _como_va(curso: Clase | None) -> dict:
+    """Lo que ya se le puede decir al alumno de quién la da y cuándo."""
+    horas = curso.puestas if curso else []
+    # Al que puso el sistema se le ve con sus horas, cuando se publican.
+    ya = curso and curso.docente and (horas or not curso.docente_automatico)
+    return {
+        "docente": curso.docente.nombre if ya else "",
+        "horario": horario.en_texto(horas),
+    }
+
+
 def para(alumno: Alumno) -> list[dict]:
     """Lo que ve en su página, mientras dura el semestre.
 
@@ -188,6 +249,7 @@ def para(alumno: Alumno) -> list[dict]:
         respuestas = {
             r.materia_id: r for r in _con_su_pago(e.respuestas.filter(alumno=alumno))
         }
+        cursos = _cursos(e, Hora.objects.filter(horario.a_la_vista()))
         materias = [
             {
                 "id": m.pk,
@@ -197,6 +259,7 @@ def para(alumno: Alumno) -> list[dict]:
                 "se_abre": m.pk in se_abren,
                 "marcada": m.pk in respuestas,
                 "situacion": respuestas[m.pk].situacion if m.pk in respuestas else "",
+                **_como_va(cursos.get(m.equivalencia or m.pk)),
             }
             for m in _suyas(e, alumno)
             if abierta or m.pk in se_abren
@@ -214,6 +277,7 @@ def para(alumno: Alumno) -> list[dict]:
                 else None,
                 "puede_apuntarse": _puede_apuntarse(e),
                 "apuntarse_hasta": e.apuntarse_hasta,
+                "empiezan": e.empiezan,
                 "materias": materias,
             }
         )
