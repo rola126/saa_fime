@@ -133,10 +133,11 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   (lo dijo el 28 de diciembre de 2026): cada uno tiene los suyos y se traen los del anterior. Falta que diga cuáles hay, quién coordina y
   quiénes las forman.
   Hecha también la **asistencia** (`backend/horarios/asistencia.py`; el 28 de diciembre de 2026 pidió algo más moderno que el reloj y la lista que
-  firman, y «un checador que se enlace al sistema»): una tableta con un código que cambia (`/checador`, se dan de alta en `/checadores`), que cada
-  docente escanea con su celular ya enlazado (`/mi-asistencia`). Quien tiene `lleva_asistencia` ve qué clases no tienen registro, anota, revisa
-  justificaciones y sube el archivo del reloj de siempre (`/asistencia`). Sin huella, rostro ni ubicación. Falta que diga la tolerancia (se pusieron
-  10 minutos), si se registra la salida, quién la lleva, si la Universidad exige el reloj y su marca y modelo, para conectarlo directo.
+  firman): **será un checador físico conectado por red** que manda solo cada registro (`backend/horarios/reloj.py`, protocolo ADMS de ZKTeco en
+  `/iclock/`, se da de alta por su serie en `/checadores`). La huella o el rostro se quedan en el aparato. Quien tiene `lleva_asistencia` ve qué
+  clases no tienen registro, anota y revisa justificaciones (`/asistencia`); cada docente ve y justifica lo suyo (`/mi-asistencia`). Una tableta con
+  código que se escanea con el celular (`/checador`) quedó de repuesto, por si la quiere. **Falta probarlo con el aparato de verdad**: que diga marca y
+  modelo (debe tener ADMS y HTTPS), la tolerancia (se pusieron 10 minutos), si se registra la salida, quién la lleva y si la Universidad exige el suyo.
 - **Hecho, falta su visto bueno:** «Protección de datos» (sección 11 del plan), que le van a pedir: el aviso de privacidad y quién lo leyó, lo
   que cada alumno pide sobre sus datos (verlos, corregirlos, borrarlos) con su día límite, todo lo suyo en un Excel, y en la bitácora
   quién vio los datos de alguien. **Antes de encenderlo**, la Unidad de Transparencia debe revisar el texto, que es una propuesta, y los

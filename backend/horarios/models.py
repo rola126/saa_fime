@@ -574,11 +574,18 @@ class ClaseDelDia(models.Model):
 
 
 class Checador(models.Model):
-    """Una pantalla con el código que cambia; se abre con su enlace, sin cuenta."""
+    """El aparato de red, con su número de serie, o una pantalla con su clave.
+
+    El aparato manda solo cada registro; la pantalla muestra un código que cambia.
+    """
 
     nombre = models.CharField(max_length=80, unique=True)
-    clave = models.CharField(max_length=64, unique=True)  # solo su huella (SHA-256)
+    serie = models.CharField(max_length=20, unique=True, null=True, blank=True)
+    # Solo su huella (SHA-256).
+    clave = models.CharField(max_length=64, unique=True, null=True, blank=True)
     visto = models.DateTimeField(null=True, blank=True)
+    desconocidos = models.JSONField(default=list)  # números que no son de nadie
+    adelantado = models.BooleanField(default=False)  # mandó horas que no han llegado
 
     class Meta:
         ordering = ["nombre"]

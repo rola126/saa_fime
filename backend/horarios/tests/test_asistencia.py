@@ -595,6 +595,112 @@ class RelojTest(_ConClases):
         self.assertEqual(Registro.objects.count(), 2)
 
 
+class ChecadorDeRedTest(_ConClases):
+    """El aparato habla el protocolo ADMS de ZKTeco, sin cuenta."""
+
+    SN = "CKJF201260001"
+
+    def setUp(self):
+        super().setUp()
+        r = self.pedir("post", "checadores/", nombre="Entrada", serie=self.SN.lower())
+        self.assertEqual((r.status_code, r.data["serie"]), (201, self.SN), r.data)
+        self.assertEqual(r.data["enlace"], "")
+        self.id = r.data["id"]
+
+    def aparato(self, pedido="cdata", cuerpo=None, serie=SN, **mas):
+        ruta = f"/iclock/{pedido}?SN={serie}" + "".join(
+            f"&{k}={v}" for k, v in mas.items()
+        )
+        if cuerpo is None:
+            return APIClient().get(ruta, headers={"accept": "application/push"})
+        return APIClient().post(ruta, cuerpo, content_type="text/plain")
+
+    def manda(self, *renglones):
+        cuerpo = "".join(f"{r}\n" for r in renglones)
+        r = self.aparato(cuerpo=cuerpo, table="ATTLOG", Stamp=9999)
+        self.assertEqual(r.content.decode(), f"OK: {len(renglones)}")
+
+    def suyo(self):
+        return self.pedir("get", "checadores/").data[0]
+
+    def test_al_encender_se_le_pide_solo_la_asistencia(self):
+        r = self.aparato(options="all", pushver="2.4.1")
+        opciones = r.content.decode().split("\n")
+        self.assertEqual(r["Content-Type"], "text/plain; charset=utf-8")
+        self.assertEqual(opciones[0], f"GET OPTION FROM: {self.SN}")
+        self.assertIn("TransFlag=TransData AttLog", opciones)
+        self.assertIn("TimeZone=-6", opciones)
+        for pedido in ("getrequest", "getrequest.aspx", "ping"):
+            self.assertEqual(self.aparato(pedido).content, b"OK")
+        self.assertTrue(self.suyo()["conectado"])
+
+    def test_cada_registro_cuenta_y_repetirlo_no_lo_duplica(self):
+        renglones = ("1\t2027-02-08 06:58:03\t0\t1\t0\t0", "1\t2027-02-08 17:20:00")
+        with self.a(LUNES):
+            self.manda(*renglones)
+            self.manda(*renglones)
+            clases = self.dia(LUNES)["clases"]
+        self.assertEqual([c["estado"] for c in clases], ["a_tiempo", "tarde"])
+        self.assertEqual(clases[0]["registro"]["origen_texto"], "Reloj checador")
+        self.assertEqual(Registro.objects.count(), 2)
+        self.assertEqual(Registro.objects.first().checador_id, self.id)
+
+    def test_lo_que_no_se_entiende_no_detiene_lo_demas(self):
+        with self.a(LUNES):
+            self.manda(
+                *("", "basura", "1\tayer", "99\t2027-02-08 07:00:00"),
+                *("1\t2027-02-10 07:00:00", "0001\t2027-02-08 07:00:00"),
+            )
+            suyo = self.suyo()
+            self.assertEqual((suyo["desconocidos"], suyo["adelantado"]), (["99"], True))
+            Empleado.objects.create(expediente="099", nombre="CATA PRUEBA")
+            self.manda("99\t2027-02-08 07:00:00")
+            suyo = self.suyo()
+        self.assertEqual((suyo["desconocidos"], suyo["adelantado"]), ([], False))
+        self.assertEqual(Registro.objects.count(), 2)
+
+    def test_las_huellas_y_los_rostros_no_se_reciben(self):
+        for tabla in ("OPERLOG", "BIODATA", "ATTPHOTO"):
+            r = self.aparato(cuerpo="FP PIN=1\tTMP=abc", table=tabla)
+            self.assertEqual(r.content, b"OK")
+        self.assertEqual(self.aparato("devicecmd", cuerpo="ID=1").content, b"OK")
+        self.assertFalse(Registro.objects.exists())
+
+    def test_solo_el_que_se_dio_de_alta(self):
+        renglon = "1\t2027-02-08 07:00:00\n"
+        self.pedir("post", "checadores/", nombre="Tableta")
+        for serie in ("OTRO12345", "", "None"):
+            r = self.aparato(cuerpo=renglon, serie=serie, table="ATTLOG")
+            self.assertEqual(r.status_code, 404)
+        self.assertEqual(self.aparato("registry").status_code, 404)
+        EstadoModulo.objects.filter(clave="horarios").update(activo=False)
+        r = self.aparato(cuerpo=renglon, table="ATTLOG")
+        self.assertEqual(r.status_code, 404)
+        self.assertFalse(Registro.objects.exists())
+
+    def test_la_serie_no_se_repite_y_no_tiene_enlace(self):
+        for serie in (self.SN, "con espacio", "corta"):
+            r = self.pedir("post", "checadores/", nombre="Otro", serie=serie)
+            self.assertEqual((r.status_code, list(r.data)), (400, ["serie"]))
+        r = self.pedir("post", f"checadores/{self.id}/enlace/")
+        self.assertEqual(r.status_code, 404)
+
+    def test_avisa_si_deja_de_responder(self):
+        self.assertEqual(self.dia(LUNES)["callados"], [])  # todavía no se conecta
+        with self.a(LUNES, 7):
+            self.aparato("getrequest")
+            self.assertEqual(self.dia(LUNES)["callados"], [])
+        with self.a(LUNES, 8):
+            (callado,) = self.dia(LUNES)["callados"]
+        self.assertEqual(callado["nombre"], "Entrada")
+
+    def test_el_celular_se_ofrece_solo_si_hay_pantalla(self):
+        ver = lambda: self.pedir("get", "mio/asistencia/", self.cuenta).data  # noqa: E731
+        self.assertFalse(ver()["con_celular"])
+        self.pedir("post", "checadores/", nombre="Tableta", serie="")
+        self.assertTrue(ver()["con_celular"])
+
+
 class RapidezTest(_ConClases):
     def test_muchos_dias_no_hacen_muchas_consultas(self):
         with self.a(LUNES + timedelta(days=60)):

@@ -48,6 +48,7 @@ const PEDIDA: Justificacion = {
 }
 const MIA: Mia = {
   id: 7,
+  con_celular: true,
   celular: false,
   es_este: false,
   periodo: '2027-1',
@@ -68,6 +69,7 @@ beforeEach(() => {
       fecha: '2027-02-08',
       hay_curso: true,
       inhabil: false,
+      callados: [],
       clases: [CLASE, TARDE],
       por_revisar: [PEDIDA],
     },
@@ -157,6 +159,7 @@ it('sin días de clase dice qué falta', async () => {
     fecha: '2027-02-08',
     hay_curso: false,
     inhabil: false,
+    callados: [],
     clases: [],
     por_revisar: [],
   }
@@ -231,12 +234,56 @@ it('la pantalla cambia de código, y sin conexión no deja uno viejo', async () 
   expect(screen.getByText(/^Sin conexión/)).toBeInTheDocument()
 })
 
-it('el enlace de un checador se da al agregarlo', async () => {
+it('sin tabletas no se le pide enlazar su celular', async () => {
+  respuestas['/horarios/mio/asistencia/'] = { ...MIA, con_celular: false }
+  await abrir(<MiAsistencia />)
+  expect(screen.getByText(/^Regístrate en el checador al llegar/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Usar este celular' })).not.toBeInTheDocument()
+})
+
+it('avisa si un checador dejó de responder', async () => {
+  respuestas['/horarios/asistencia/?fecha=2027-02-08'] = {
+    ...(respuestas['/horarios/asistencia/?fecha=2027-02-08'] as object),
+    callados: [{ nombre: 'Entrada', visto: '2027-02-08T08:10:00' }],
+  }
+  await abrir(<Asistencia />)
+  expect(screen.getByText(/^El checador «Entrada» no responde desde/)).toBeInTheDocument()
+})
+
+it('el checador físico se agrega con su serie, y dice qué hay que corregir', async () => {
+  const c = { id: 1, nombre: 'Entrada', serie: 'CKJF201260001', visto: null, enlace: '' }
+  respuestas['/horarios/checadores/'] = [
+    { ...c, conectado: false, desconocidos: [], adelantado: false },
+    {
+      ...{ ...c, id: 2, nombre: 'Taller', serie: 'CKJF201260002' },
+      ...{ visto: '2027-02-08T08:10:00', conectado: false },
+      ...{ desconocidos: ['99', '120'], adelantado: true },
+    },
+  ]
+  mandar.mockResolvedValue(c as never)
+  await abrir(<Checadores />)
+  escribir('Dónde va a estar', 'Entrada')
+  escribir(/^Número de serie/, ' CKJF201260001 ')
+  await pulsar('Agregar checador')
+  expect(mandar).toHaveBeenCalledWith('/horarios/checadores/', {
+    nombre: 'Entrada',
+    serie: 'CKJF201260001',
+  })
+  expect(screen.getByText('Todavía no se conecta')).toBeInTheDocument()
+  expect(screen.getByText('No responde')).toBeInTheDocument()
+  expect(screen.getByText(/^Serie CKJF201260002. Última vez: 8 feb 2027/)).toBeInTheDocument()
+  expect(screen.getByText(/no son el expediente de nadie: 99, 120\./)).toBeInTheDocument()
+  expect(screen.getByText(/^Su hora está adelantada/)).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Abrirlo aquí' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Otro enlace/ })).not.toBeInTheDocument()
+})
+
+it('el enlace de una tableta se da al agregarla', async () => {
   mandar.mockResolvedValue({ id: 1, nombre: 'Entrada', visto: null, enlace: 'llave' } as never)
   await abrir(<Checadores />)
   escribir('Dónde va a estar', 'Entrada')
   await pulsar('Agregar checador')
-  expect(mandar).toHaveBeenCalledWith('/horarios/checadores/', { nombre: 'Entrada' })
+  expect(mandar).toHaveBeenCalledWith('/horarios/checadores/', { nombre: 'Entrada', serie: '' })
   expect(screen.getByRole('link', { name: 'Abrirlo aquí' })).toHaveAttribute(
     'href',
     `${window.location.origin}/checador#llave`,

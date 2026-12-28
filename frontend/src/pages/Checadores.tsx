@@ -6,31 +6,43 @@ import { useDatos } from '../api/useDatos'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { conHora } from '../utils/fecha'
 
-interface Pantalla {
+interface Checador {
   id: number
   nombre: string
+  /** La del aparato; una tableta no tiene. */
+  serie: string | null
   visto: string | null
-  /** Solo viene al hacerlo. */
+  /** El de una tableta; solo viene al hacerlo. */
   enlace: string
+  conectado: boolean
+  desconocidos: string[]
+  adelantado: boolean
 }
 
 const CADA_MINUTO = 60_000
 
-/** Las tabletas o computadoras que muestran el código; cada una se abre con su enlace. */
+function comoVa(c: Checador) {
+  if (!c.visto) return c.serie ? 'Todavía no se conecta' : 'Sin abrir'
+  return c.conectado ? 'Conectado' : 'No responde'
+}
+
+/** Los aparatos de red, que se dan de alta por su serie, y las tabletas, que se abren con un enlace. */
 export default function Checadores() {
   const avisar = useAvisar()
   const [nombre, setNombre] = useState('')
-  const [nuevo, setNuevo] = useState<Pantalla | null>(null)
-  const { datos, error, recargar } = useDatos<Pantalla[]>(
+  const [serie, setSerie] = useState('')
+  const [nuevo, setNuevo] = useState<Checador | null>(null)
+  const { datos, error, recargar } = useDatos<Checador[]>(
     '/horarios/checadores/',
     'No se pudieron cargar los checadores.',
     CADA_MINUTO,
   )
   const enlace = nuevo ? `${window.location.origin}/checador#${nuevo.enlace}` : ''
 
-  async function hacer(accion: Promise<Pantalla | void>) {
+  async function hacer(accion: Promise<Checador | void>) {
     try {
-      setNuevo((await accion) ?? null)
+      const hecho = await accion
+      setNuevo(hecho?.enlace ? hecho : null)
       recargar()
       return true
     } catch (e) {
@@ -41,15 +53,19 @@ export default function Checadores() {
 
   async function agregar(e: FormEvent) {
     e.preventDefault()
-    if (await hacer(api.post<Pantalla>('/horarios/checadores/', { nombre }))) setNombre('')
+    const datos = { nombre, serie: serie.trim() }
+    if (await hacer(api.post<Checador>('/horarios/checadores/', datos))) {
+      setNombre('')
+      setSerie('')
+    }
   }
 
   return (
     <>
       <h1>Checadores</h1>
       <p className="ayuda">
-        Sirve cualquier tableta o computadora con internet. Muestra un código que cambia cada pocos
-        segundos y los docentes lo escanean con su celular al llegar.
+        El checador se conecta a la red y manda solo cada registro. Agrégalo con su número de serie,
+        que viene en su etiqueta o en su menú, «Información del sistema».
       </p>
       {error && <p className="error">{error}</p>}
       <form className="herramientas" onSubmit={(e) => void agregar(e)}>
@@ -61,6 +77,15 @@ export default function Checadores() {
             required
             placeholder="Entrada principal"
             onChange={(e) => setNombre(e.target.value)}
+          />
+        </label>
+        <label>
+          Número de serie (vacío si es una tableta)
+          <input
+            value={serie}
+            maxLength={20}
+            autoCapitalize="characters"
+            onChange={(e) => setSerie(e.target.value)}
           />
         </label>
         <button className="btn">Agregar checador</button>
@@ -97,20 +122,38 @@ export default function Checadores() {
         {datos?.map((c) => (
           <li key={c.id}>
             <strong>{c.nombre}</strong>
-            <span>{c.visto ? `Encendido: ${conHora(c.visto)}` : 'Sin abrir todavía'}</span>
+            <span className={c.visto && !c.conectado ? 'falta' : undefined}>{comoVa(c)}</span>
+            <span className="entero">
+              {c.serie ? `Serie ${c.serie}` : 'Tableta'}
+              {c.visto && `. Última vez: ${conHora(c.visto)}`}
+            </span>
+            {c.adelantado && (
+              <span className="entero falta">
+                Su hora está adelantada: revísala en el aparato. Lo que mandó con hora futura no se
+                guardó.
+              </span>
+            )}
+            {c.desconocidos.length > 0 && (
+              <span className="entero falta">
+                Estos números no son el expediente de nadie: {c.desconocidos.join(', ')}. Corrígelos
+                en Personas, Empleados, y apaga y prende el checador para que los mande otra vez.
+              </span>
+            )}
             <span className="entero chips">
-              <button
-                className="como-enlace"
-                aria-label={`Otro enlace para ${c.nombre}`}
-                onClick={() => {
-                  if (
-                    window.confirm(`La pantalla que ya está abierta en «${c.nombre}» se apagará.`)
-                  )
-                    void hacer(api.post<Pantalla>(`/horarios/checadores/${c.id}/enlace/`, {}))
-                }}
-              >
-                Otro enlace
-              </button>
+              {!c.serie && (
+                <button
+                  className="como-enlace"
+                  aria-label={`Otro enlace para ${c.nombre}`}
+                  onClick={() => {
+                    if (
+                      window.confirm(`La pantalla que ya está abierta en «${c.nombre}» se apagará.`)
+                    )
+                      void hacer(api.post<Checador>(`/horarios/checadores/${c.id}/enlace/`, {}))
+                  }}
+                >
+                  Otro enlace
+                </button>
+              )}
               <button
                 className="como-enlace"
                 aria-label={`Quitar ${c.nombre}`}
@@ -126,6 +169,28 @@ export default function Checadores() {
         ))}
       </ul>
       {datos?.length === 0 && <p className="vacio">Todavía no hay ninguno.</p>}
+      <details open={datos?.some((c) => c.serie && !c.visto)}>
+        <summary>Cómo conectar un checador</summary>
+        <ol>
+          <li>
+            En su menú, pon «Tipo de dispositivo» en asistencia. Hazlo primero: al cambiarlo se
+            borra lo que tenga.
+          </li>
+          <li>Conéctalo a la red, por cable o por wifi.</li>
+          <li>
+            En «Red» busca «Configuración del servidor en la nube», que a veces se llama «ADMS».
+            Enciende «Nombre de dominio» y «HTTPS», y deja apagado el proxy.
+          </li>
+          <li>
+            Ahí mismo escribe la dirección <code>{window.location.origin}</code> y el puerto{' '}
+            <code>{window.location.port || 443}</code>. En un minuto aquí debe decir «Conectado».
+          </li>
+          <li>
+            Da de alta a cada persona con su número de expediente, y su huella, su rostro o su
+            tarjeta. Eso se queda en el aparato: aquí no se recibe.
+          </li>
+        </ol>
+      </details>
     </>
   )
 }

@@ -1,12 +1,15 @@
-"""Lee el archivo que se baja del reloj checador, sin importar la marca.
+"""Los registros del reloj checador: su archivo, o los que manda solo por red.
 
-No se sabe de antemano qué columnas trae: en cada renglón se busca la fecha y la hora, y
-el número de cada quien es la columna que más coincide con los expedientes.
+El archivo puede ser de cualquier marca y no se sabe qué columnas trae: en cada renglón
+se busca la fecha y la hora, y el número de cada quien es la columna que más coincide
+con los expedientes.
+
+El aparato de red los manda con el protocolo ADMS (PUSH) de ZKTeco.
 """
 
 import re
 from collections import defaultdict
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -16,12 +19,14 @@ from constancias.models import Empleado
 from constancias.padron import _texto
 from pagos.banco import ArchivoInvalidoError, _tablas
 
-from .models import Registro
+from .models import Checador, Registro
 
 _AMD = re.compile(r"\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b")
 _DMA = re.compile(r"\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})\b")
 _HORA = re.compile(r"\b(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([ap])\.?\s*m\b)?", re.I)
 _DIAS_DE_EXCEL = {0, *range(40000, 80000)}  # solo la hora, o de 2009 a 2119
+ADELANTO = timedelta(minutes=5)  # lo que puede ir adelantada la hora del aparato
+CALLADO = timedelta(minutes=15)  # pregunta cada 30 segundos: ya no está conectado
 
 
 class RelojInvalidoError(Exception):
@@ -80,7 +85,7 @@ def _renglones(filas: list[list]) -> list[tuple[dict[int, str], list[datetime]]]
     return salida
 
 
-def _columna(renglones: list, de: dict[str, Empleado]) -> int | None:
+def _columna(renglones: list, de: dict[str, int]) -> int | None:
     """La del número: donde salen más empleados distintos."""
     quienes = defaultdict(set)
     for celdas, _ in renglones:
@@ -88,6 +93,34 @@ def _columna(renglones: list, de: dict[str, Empleado]) -> int | None:
             if numero in de:
                 quienes[columna].add(numero)
     return max(quienes, key=lambda c: (len(quienes[c]), -c), default=None)
+
+
+def _guardar(momentos: set[tuple[int, datetime]], checador=None) -> int:
+    """Agrega los que faltaban y dice cuántos fueron."""
+    with transaction.atomic():
+        antes = Registro.objects.count()
+        Registro.objects.bulk_create(
+            (
+                Registro(
+                    empleado_id=pk,
+                    momento=momento,
+                    origen=Registro.Origen.RELOJ,
+                    checador=checador,
+                )
+                for pk, momento in sorted(momentos)
+            ),
+            ignore_conflicts=True,
+            batch_size=2000,
+        )
+        return Registro.objects.count() - antes
+
+
+def _de_quien_es() -> dict[str, int]:
+    """El empleado de cada número."""
+    return {
+        _numero(expediente): pk
+        for pk, expediente in Empleado.objects.values_list("pk", "expediente")
+    }
 
 
 def cargar(contenido: bytes) -> dict:
@@ -108,13 +141,13 @@ def cargar(contenido: bytes) -> dict:
             "guárdalo como .xlsx."
         )
         raise RelojInvalidoError(msg)
-    de = {_numero(e.expediente): e for e in Empleado.objects.all()}
+    de = _de_quien_es()
     columna = _columna(renglones, de)
     momentos, desconocidos = set(), defaultdict(int)
     for celdas, horas in renglones:
         numero = celdas.get(columna, "")
         if numero in de:
-            momentos |= {(de[numero].pk, timezone.make_aware(h)) for h in horas}
+            momentos |= {(de[numero], timezone.make_aware(h)) for h in horas}
         elif numero:
             desconocidos[numero] += 1
     # Con pocos, lo más seguro es que esa columna no sea la del número.
@@ -127,19 +160,74 @@ def cargar(contenido: bytes) -> dict:
     if max(momento for _, momento in momentos) > timezone.now():
         msg = "Trae fechas que todavía no llegan: revisa que el día vaya antes del mes."
         raise RelojInvalidoError(msg)
-    with transaction.atomic():
-        antes = Registro.objects.count()
-        Registro.objects.bulk_create(
-            (
-                Registro(empleado_id=pk, momento=m, origen=Registro.Origen.RELOJ)
-                for pk, m in sorted(momentos)
-            ),
-            ignore_conflicts=True,
-            batch_size=2000,
-        )
-        nuevos = Registro.objects.count() - antes
+    nuevos = _guardar(momentos)
     return {
         "nuevos": nuevos,
         "ya_estaban": len(momentos) - nuevos,
         "desconocidos": sorted(desconocidos)[:20],
     }
+
+
+# --- El que se conecta por red -----------------------------------------------
+def opciones(checador: Checador) -> str:
+    """Lo que se le contesta al encender: qué manda, cada cuánto y con qué hora."""
+    horas = timezone.localtime().utcoffset() // timedelta(hours=1)
+    return "\n".join(
+        [
+            f"GET OPTION FROM: {checador.serie}",
+            "ATTLOGStamp=None",  # todos: los repetidos no se guardan dos veces
+            "OPERLOGStamp=9999",
+            "ATTPHOTOStamp=None",
+            "ErrorDelay=60",
+            "Delay=30",
+            "TransTimes=00:00;14:05",
+            "TransInterval=1",
+            "TransFlag=TransData AttLog",  # sin huellas, rostros ni fotos
+            f"TimeZone={horas}",
+            "Realtime=1",
+            "Encrypt=None",
+        ]
+    )
+
+
+def recibir(checador: Checador, texto: str) -> int:
+    """Guarda lo que mandó: en cada renglón, número y hora separados por tabulador.
+
+    Lo que no se entiende o no es de nadie se deja pasar: si se rechazara, el aparato lo
+    mandaría una y otra vez y no llegaría lo demás.
+    """
+    de, tope = _de_quien_es(), timezone.now() + ADELANTO
+    renglones = texto.splitlines()
+    momentos, desconocidos, adelantado = set(), set(checador.desconocidos), False
+    for renglon in renglones:
+        numero, hora, *_ = [*renglon.split("\t"), ""]
+        numero = _numero(numero)
+        try:
+            momento = timezone.make_aware(
+                datetime.strptime(hora.strip(), "%Y-%m-%d %H:%M:%S")
+            )
+        except ValueError:
+            continue
+        if numero not in de:
+            if numero.isalnum() and len(numero) <= 20:
+                desconocidos.add(numero)
+        elif momento > tope:
+            adelantado = True
+        else:
+            momentos.add((de[numero], momento))
+    _guardar(momentos, checador)
+    checador.desconocidos = sorted(desconocidos)[:50]
+    checador.adelantado = adelantado
+    checador.save(update_fields=["desconocidos", "adelantado"])
+    return len(renglones)
+
+
+def sin_dueno(checador: Checador) -> list[str]:
+    """Los números que mandó y que todavía no son de ningún empleado."""
+    de = _de_quien_es() if checador.desconocidos else {}
+    return [n for n in checador.desconocidos if n not in de]
+
+
+def conectado(checador: Checador) -> bool:
+    """Si respondió hace poco."""
+    return bool(checador.visto and checador.visto > timezone.now() - CALLADO)

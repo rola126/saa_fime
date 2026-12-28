@@ -15,7 +15,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 | **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B): **hechos**, llegan apagados; falta probarlos con la Facultad | Responden a infraestructura y burocracia |
 | **4** | Marzo – mayo de 2027 | **Materias y horarios** (sección 4): los siete pasos ya están. Falta probarlo con las materias, los docentes y los salones de verdad | Pilotos desde mayo, para agosto |
 | **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C): **hecho**, llega apagado; falta visto bueno con datos reales | Muestra el comparativo del semestre |
-| **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5): los cuatro pasos ya están; falta poner una tableta de checador y probarlo unas semanas junto con el reloj y la lista de siempre. **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
+| **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5): los cuatro pasos ya están; falta comprar el checador de red, conectarlo y probarlo unas semanas junto con la lista de siempre. **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
 | **Ya** | Enero – mayo de 2027 | **Evidencias de PTC** (sección 19): **hecho**, llega apagado; falta visto bueno | El estímulo de la UAdeC suele abrir en enero, Perfil Deseable en marzo y SNII en abril |
 | **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E). **Contabilidad** (sección 9): **hecho**, llega apagado; falta visto bueno | Traen ingresos y dicen en qué se gastan |
 | **8** | Después | **Acreditación** (propuesta F) y **Badges** (sección 8). **Oficios y minutas** (propuesta H, sección 17) y **Reservas** (propuesta G, sección 18): **hechos**, llegan apagados; falta visto bueno | Aprovechan todo lo anterior |
@@ -54,7 +54,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 
 | Módulo | Para qué | Tamaño | Qué se necesita para empezar |
 |---|---|---|---|
-| Reloj checador conectado directo (sección 5) | Que mande solo sus registros, sin subir su archivo | Chico | Su marca y modelo, y si tiene red |
+| Probar el checador de red con el aparato de verdad (sección 5) | Ya está hecho del lado del sistema; falta conectarlo | Chico | El aparato, y el sistema en una dirección de internet con HTTPS |
 | Cursos y diplomados (sección 7) | Inscribirse, pagar, estudiar y terminar con constancia | Grande | Un primer curso de verdad para probarlo |
 | Badges (sección 8) | Insignias que cualquiera comprueba | Chico | Qué insignias y con qué criterio |
 
@@ -122,7 +122,7 @@ Nada de esto detiene el trabajo, pero destraba lo que viene. De lo más útil a 
 8. Quién guarda la **clave del respaldo** cifrado, y en dónde va la copia.
 9. Que la **Unidad de Transparencia** revise el aviso de privacidad y los plazos.
 10. Cuántas **semanas de clase** tiene el semestre, hasta cuándo se piden las planeaciones, y qué **academias** hay, con quién coordina y quiénes forman cada una.
-11. **Asistencia**: cuántos minutos de tolerancia, quién la lleva y acepta justificaciones, si la Universidad exige el reloj, y la marca y el modelo del que hay.
+11. **Asistencia**: cuántos minutos de tolerancia, quién la lleva y acepta justificaciones, si la Universidad exige el suyo, y la marca y el modelo del que se va a poner.
 
 En cada sección, «Por confirmar» trae las demás.
 
@@ -472,17 +472,21 @@ WhatsApp con el mensaje listo. A los PTC, haber ido les cuenta solo como evidenc
 la pantalla pide no escribir preguntas de exámenes. No aparta el salón: eso es de Reservas.
 
 **La asistencia.** Hoy sale del reloj checador y de una lista que firman, y la persona quiere algo más moderno, con un checador enlazado al sistema
-(lo dijo el 28 de diciembre de 2026). Quedó así: una tableta o computadora de las que ya hay muestra un código que cambia cada 15 segundos; el
-docente lo escanea al llegar con la cámara de su celular, y ve su hora y sus clases del día. El sistema ya sabe el horario, así que dice solo qué
-clases no tienen registro y cuáles empezaron tarde. No se guarda huella, rostro ni ubicación.
+(lo dijo el 28 de diciembre de 2026): **«un checador físico que se va a conectar por red para darnos la información»**. El aparato manda solo cada
+registro y, como el sistema ya sabe el horario, dice qué clases no tienen registro y cuáles empezaron tarde.
+
+- **Qué pedir al comprarlo:** de asistencia (no solo de control de acceso), con **ADMS** (servidor en la nube), **HTTPS** y red por cable o wifi. Es el
+  protocolo de ZKTeco, el que más se vende en México. Conviene probarlo antes de pagar varios. Hikvision y otras marcas usan otro: habría que hacerlo.
+- La huella o el rostro se quedan en el aparato; aquí solo llega quién y a qué hora. Aun así, la Facultad los estaría guardando: lo debe ver la
+  Unidad de Transparencia antes de usarlo. Con tarjeta no hace falta.
+- Una tableta que muestra un código, y que el docente escanea con su celular, quedó como repuesto. Si no se quiere, se quita.
 
 - Un registro basta para las clases seguidas; con más de una hora libre en medio, se registra otra vez. La salida no se revisa.
-- A quien no trae celular lo anota quien lleva la asistencia («Sí la dio»), en vez de la lista que se firma.
-- Para el tiempo en que convivan, se sube el archivo del reloj de siempre y se junta con lo demás.
+- A quien no reconoció el checador lo anota quien lleva la asistencia («Sí la dio»), en vez de la lista que se firma.
+- Si convive con otro reloj sin red, se sube su archivo y se junta con lo demás.
 - El docente justifica desde su celular (comisión, permiso, la repuso…) y una persona lo acepta o dice por qué no. Nadie revisa lo suyo.
 - Cambiar el horario a medio semestre no cambia la asistencia de antes. Los inhábiles y vacaciones del calendario no cuentan.
-- Límite conocido: alguien podría mandarle a otro la foto del código en esos segundos, o prestar su celular. Si eso preocupa, se puede pedir la
-  ubicación o poner el reloj de huella conectado.
+- Límite conocido: el protocolo solo reconoce al aparato por su número de serie, así que ese número no se comparte.
 
 Las reglas de tolerancia y retardos de la UAdeC no se encontraron publicadas: se propusieron 10 minutos y se cambian en «Días de clase». El sistema
 no descuenta ni sanciona nada; solo dice qué hay registrado.
@@ -490,7 +494,7 @@ no descuenta ni sanciona nada; solo dice qué hay registrado.
 **Por confirmar:** cuántas semanas de clase tiene el semestre (se pusieron 16 y se cambia al pedirlas); hasta cuándo se piden; si alguien tiene que
 aprobarlas; si la UAdeC tiene su propio formato de carta descriptiva; qué academias hay, con quién
 coordina y quiénes forman cada una. De la asistencia: cuántos minutos de tolerancia y si se llega a contar como falta; si hay que registrar también la
-salida; quién la lleva y acepta las justificaciones; si la Universidad exige el reloj; su marca, su modelo y un archivo de los que saca; y si después se
+salida; quién la lleva y acepta las justificaciones; si la Universidad exige el suyo; la marca y el modelo del que se va a poner; y si después se
 usa también para el personal administrativo.
 
 ## 6. Portal de los alumnos

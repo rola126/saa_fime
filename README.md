@@ -10,7 +10,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Pagos**: fichas de pago, validar que se pagaron, conciliarlas con el banco y carpeta de auditoría en ZIP.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos (con pestañas y manifest para celular).
 - **Productos y compras**: solicitudes de compra, órdenes, recepciones, facturas XML/PDF y pagos a proveedores.
-- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón. Se pone a mano o lo arma el sistema. Y las materias con costo, intrasemestrales e intersemestrales: la encuesta de cuáles abrir, que el alumno se apunte y pague, y su docente, salón y hora. Y la carta descriptiva y la planeación, hora por hora, que cada docente escribe de sus materias. Y las academias: convocar, saber quién va, pasar lista y sacar la minuta. Y la asistencia de los docentes, con un checador que es una tableta o computadora con un código que cambia y que ellos escanean con su celular.
+- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón. Se pone a mano o lo arma el sistema. Y las materias con costo, intrasemestrales e intersemestrales: la encuesta de cuáles abrir, que el alumno se apunte y pague, y su docente, salón y hora. Y la carta descriptiva y la planeación, hora por hora, que cada docente escribe de sus materias. Y las academias: convocar, saber quién va, pasar lista y sacar la minuta. Y la asistencia de los docentes, con un checador de red que manda solo cada registro.
 - **Protección de datos**: el aviso de privacidad, quién lo leyó y lo que cada persona pide sobre sus datos.
 - **Laboratorios**: préstamos de herramienta y equipo de talleres, con bloqueo para no adeudo.
 - **Calendario y avisos**: calendario interno (incluyendo días inhábiles y vacaciones) y avisos oficiales segmentados.
@@ -820,18 +820,26 @@ cambiarlo, `arma_horarios`.
    Haber ido cuenta en Evidencias de PTC, con su hoja (`academias.constancia`).
 12. **Asistencia de los docentes** (`backend/horarios/asistencia.py`): la lleva quien tiene `lleva_asistencia`. Se cuenta desde que dice los días de
    clase del periodo y la tolerancia (`DiasDeClase`; 10 minutos si no se cambia). Las faltas no se guardan: se comparan las clases que tocaban con
-   los registros (`Registro`), que entran por el checador, por el archivo del reloj o porque los anota una persona.
+   los registros (`Registro`), que manda solo el checador de red, o entran por una tableta, por el archivo de otro reloj o porque los anota una persona.
    - **Un registro al llegar** vale para las clases seguidas, hasta con una hora libre en medio; con un hueco mayor se registra otra vez. Cuenta
      desde dos horas antes. Pasada la tolerancia es tarde; si la clase ya terminó, sin registro. La salida no se revisa.
    - **Lo que pasó no se mueve:** cada día que termina se guarda qué clases tocaban (`ClaseDelDia`), así que cambiar el horario o el docente no
      cambia lo de antes. Lo hace `python manage.py tomar_asistencia`, que el contenedor corre cada hora. Los días inhábiles y las vacaciones de
      «Calendario y avisos» no cuentan, aunque se agreguen después; con ese módulo apagado, sí cuentan.
-   - **El checador** (`/checador`) es cualquier tableta o computadora con internet. Se abre una vez con su enlace, sin cuenta: la clave queda en una
+   - **El checador de red** (`/checadores`, `ChecadorDeRedView` y `backend/horarios/reloj.py`) habla el protocolo ADMS (PUSH) de ZKTeco, el de
+     muchos aparatos que se venden en México. Se da de alta por su número de serie y él llama al sistema (`/iclock/…`), así que no hay que abrir
+     nada en la red de la Facultad ni instalar un programa. Manda cada registro en el momento; sin red los guarda y los manda después, y repetirlos
+     no duplica. Se le pide solo la asistencia: si manda huellas, rostros o fotos, no se leen ni se guardan. Su número de cada quien es el
+     expediente; los que no son de nadie y la hora adelantada se avisan en `/checadores`, y si deja de responder 15 minutos, en `/asistencia`.
+     **Solo por HTTPS** y con nombre de dominio: Caddy manda el HTTP a HTTPS y un aparato que no lo tenga no se conecta. **Límite:** el protocolo
+     solo identifica al aparato por su serie; quien la lea podría mandar registros falsos, que no estarían en la memoria del aparato.
+     **No se ha probado con uno de verdad**, solo con lo que dice el protocolo.
+   - **Una tableta de repuesto** (`/checador`) es cualquier tableta o computadora con internet. Se abre una vez con su enlace, sin cuenta: la clave queda en una
      cookie `HttpOnly` y en la base solo su huella. Muestra un QR firmado que cambia cada 15 segundos y sirve 45. El docente enlaza **un** celular
      con su sesión (`/mi-asistencia`), también con una cookie `HttpOnly`; esa cookie solo sirve para registrarse, y deja de servir si enlaza otro
      o se cierra su cuenta. No usa huella, rostro ni ubicación. **Límite:** quien reciba una foto del código en esos segundos podría registrarse sin
      estar ahí, y alguien puede prestar su celular.
-   - **El reloj de siempre** (`backend/horarios/reloj.py`): se sube su archivo, en Excel o en texto, de cualquier marca. Busca en cada renglón la
+   - **Un reloj sin red** (`backend/horarios/reloj.py`): se sube su archivo, en Excel o en texto, de cualquier marca. Busca en cada renglón la
      fecha (día antes que mes, o año primero) y la hora, y toma como número la columna que más coincide con los expedientes. Repetirlo no duplica.
    - **Justificaciones** (`Justificacion`): las pide el docente o se las pone quien lleva la asistencia. Nadie anota ni justifica lo suyo, salvo el
      administrador. No se piden datos de salud.
@@ -948,7 +956,8 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/horarios/checar/codigo/`, `POST /api/horarios/checar/` | **Sin sesión**, con la cookie del aparato: el código que muestra la pantalla (la primera vez, con la `clave` de su enlace), y registrar la llegada con el `codigo` escaneado |
 | `GET/POST /api/horarios/asistencia/`, `DELETE …/registros/{id}/`, `GET …/docentes/`, `GET …/pendientes/` | Solo `lleva_asistencia`: la de una `fecha`, anotar que sí se dio una clase y quitar lo anotado; y cómo va cada docente (`desde`, `hasta`; con `excel`, el archivo, hasta dos meses) |
 | `GET/POST /api/horarios/asistencia/dias/`, `POST …/reloj/`, `POST /api/horarios/justificaciones/`, `POST …/{id}/resolver/` | Los días de clase y la tolerancia; subir el `archivo` del reloj; y poner o revisar (`acepta`, `respuesta`) una justificación |
-| `GET/POST /api/horarios/checadores/`, `DELETE …/{id}/`, `POST …/{id}/enlace/` | Las pantallas; su enlace solo se dice al hacerlo o al pedir otro |
+| `GET/POST /api/horarios/checadores/`, `DELETE …/{id}/`, `POST …/{id}/enlace/` | Los aparatos de red (con `serie`) y las tabletas; el enlace de estas solo se dice al hacerlo o al pedir otro |
+| `GET/POST /iclock/cdata`, `GET /iclock/getrequest`, `/iclock/devicecmd`, `/iclock/ping` | **Sin sesión**, para el checador de red (protocolo ADMS): se identifica con `SN`, su número de serie ya dado de alta. Solo se guarda `table=ATTLOG` |
 | `GET /api/horarios/mio/reuniones/` | Las reuniones de academia de hoy en adelante de quien pregunta, con lo que contestó |
 | `GET/POST/PATCH/DELETE /api/horarios/academias/`, `POST …/traer/`, `POST …/{id}/reuniones/` | De un `periodo`, las academias que puede ver, con su gente y sus reuniones; armarlas o traer las del semestre anterior (`arma_horarios`) y convocar (quien la coordina, o `arma_horarios`) |
 | `PATCH /api/horarios/reuniones/{id}/`, `POST …/cancelar/`, `POST …/contestar/`, `POST …/lista/`, `GET …/minuta/` | Cambiarla o cancelarla; decir si `va`; pasar lista (`fueron` y `acuerdos`), que hace la minuta; y su PDF |

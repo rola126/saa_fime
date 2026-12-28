@@ -9,7 +9,7 @@ from constancias.pdf import texto_de
 from constancias.periodos import SEMESTRE, semestre_de
 from pagos.models import Concepto
 
-from . import planeaciones
+from . import planeaciones, reloj
 from .equivalentes import plan_en_texto
 from .horario import materias_que_da
 from .models import (
@@ -664,14 +664,41 @@ class PasarListaSerializer(serializers.Serializer):
 
 
 class ChecadorSerializer(serializers.ModelSerializer):
-    """Una pantalla; el enlace solo se dice al hacerlo."""
+    """El aparato, con su serie, o una pantalla: su enlace solo se dice al hacerlo."""
 
+    serie = serializers.RegexField(
+        r"^[A-Za-z0-9]{6,20}$",
+        default=None,
+        allow_blank=True,
+        error_messages={"invalid": "Son solo letras y números, como en su etiqueta."},
+    )
     enlace = serializers.CharField(read_only=True, default="")
+    conectado = serializers.SerializerMethodField()
+    desconocidos = serializers.SerializerMethodField()
 
     class Meta:
         model = Checador
-        fields = ["id", "nombre", "visto", "enlace"]
-        read_only_fields = ["visto"]
+        fields = [
+            *("id", "nombre", "serie", "visto", "enlace"),
+            *("conectado", "desconocidos", "adelantado"),
+        ]
+        read_only_fields = ["visto", "adelantado"]
+
+    def validate_serie(self, valor: str | None) -> str | None:
+        """Como la manda el aparato, y sin repetir; vacía es una pantalla."""
+        valor = (valor or "").upper()
+        if valor and Checador.objects.filter(serie=valor).exists():
+            msg = "Ese número de serie ya está agregado."
+            raise serializers.ValidationError(msg)
+        return valor or None
+
+    def get_conectado(self, checador: Checador) -> bool:
+        """Si respondió hace poco."""
+        return reloj.conectado(checador)
+
+    def get_desconocidos(self, checador: Checador) -> list[str]:
+        """Los números que mandó y no son de nadie."""
+        return reloj.sin_dueno(checador)
 
 
 class ChecarSerializer(serializers.Serializer):

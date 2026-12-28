@@ -63,18 +63,22 @@ export default function MiAsistencia() {
       )}
       {datos?.id && (
         <>
-          <h2>Tu celular</h2>
-          {datos.es_este ? (
+          <p>
+            Regístrate en el checador al llegar. Una vez basta para las clases seguidas; si vuelves
+            más tarde, hazlo otra vez.
+          </p>
+          {datos.con_celular && <h2>Tu celular</h2>}
+          {!datos.con_celular ? null : datos.es_este ? (
             <p>
-              Este es. Al llegar, escanea con su cámara el código del checador. Una vez basta para
-              las clases seguidas; si vuelves más tarde, escanéalo otra vez.
+              Este es. Donde el checador sea una tableta, escanea con su cámara el código que
+              muestra.
             </p>
           ) : (
             <>
               <p>
                 {datos.celular
                   ? 'Ya tienes otro enlazado. Solo puede ser uno.'
-                  : 'Para registrarte al llegar, abre esta página en tu celular y enlázalo. Es una sola vez.'}
+                  : 'Donde el checador sea una tableta, te registras con tu celular. Abre ahí esta página y enlázalo: es una sola vez.'}
               </p>
               <button className="btn secundario" onClick={enlazar}>
                 Usar este celular

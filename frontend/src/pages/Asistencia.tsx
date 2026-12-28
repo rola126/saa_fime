@@ -11,13 +11,15 @@ import FormJustificacion from '../components/FormJustificacion'
 import { useAvisar } from '../components/administracion/contextoAvisos'
 import { Campo, MarcoDeFormulario } from '../components/administracion/Formulario'
 import { enDias } from '../utils/asistencia'
-import { comoCampo, soloDia } from '../utils/fecha'
+import { comoCampo, conHora, soloDia } from '../utils/fecha'
 import { contiene } from '../utils/texto'
 
 interface Dia {
   fecha: string
   hay_curso: boolean
   inhabil: boolean
+  /** Los checadores de red que dejaron de responder. */
+  callados: { nombre: string; visto: string }[]
   clases: ClaseConAsistencia[]
   por_revisar: Justificacion[]
 }
@@ -102,6 +104,12 @@ function PorDia() {
   return (
     <>
       {error && <p className="error">{error}</p>}
+      {datos?.callados.map((c) => (
+        <p key={c.nombre} className="error">
+          El checador «{c.nombre}» no responde desde {conHora(c.visto)} Revisa que esté prendido y
+          con red: lo que falte llega solo cuando vuelva.
+        </p>
+      ))}
       {datos && datos.por_revisar.length > 0 && (
         <PorRevisar
           pendientes={datos.por_revisar}

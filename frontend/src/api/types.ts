@@ -3029,6 +3029,8 @@ export interface Justificacion {
 export interface MiAsistencia {
   /** `null` si la cuenta no es de un docente; entonces no viene lo demás. */
   id: number | null
+  /** Si algún checador es una tableta, que se escanea con el celular. */
+  con_celular: boolean
   /** Ya tiene un celular enlazado, y si es con el que está viendo esto. */
   celular: boolean
   es_este: boolean

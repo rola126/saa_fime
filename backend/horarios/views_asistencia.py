@@ -1,4 +1,4 @@
-"""API de la asistencia: el checador, los celulares y lo que lleva una persona."""
+"""API de la asistencia: los checadores, los celulares y lo que lleva una persona."""
 
 from datetime import date, timedelta
 
@@ -130,6 +130,44 @@ class ChecarView(_SinCuenta):
         return _recordar(Response(datos), CELULAR, clave)
 
 
+class ChecadorDeRedView(_SinCuenta):
+    """Lo que habla el checador físico: el protocolo ADMS (PUSH) de ZKTeco.
+
+    shortcut: se identifica con su número de serie, que es lo único que manda; quien lo
+    lea en su etiqueta podría hacerse pasar por él. Si el modelo permite poner una
+    clave, pedirla también.
+    """
+
+    def perform_content_negotiation(self, request, force=False):
+        """Siempre se contesta en texto, diga lo que diga que acepta."""
+        return super().perform_content_negotiation(request, force=True)
+
+    def initial(self, request, *args, **kwargs):
+        """Solo los que ya se dieron de alta; los demás no existen."""
+        super().initial(request, *args, **kwargs)
+        serie = request.query_params.get("SN", "").upper()
+        self.checador = Checador.objects.filter(serie=serie).first()
+        if not self.checador:
+            raise NotFound
+        Checador.objects.filter(pk=self.checador.pk).update(visto=timezone.now())
+
+    def _texto(self, texto: str) -> HttpResponse:
+        return HttpResponse(texto, content_type="text/plain; charset=utf-8")
+
+    def get(self, request, pedido):
+        """Al encender pregunta qué manda; después, si hay algo que hacer (nunca)."""
+        return self._texto(reloj.opciones(self.checador) if pedido == "cdata" else "OK")
+
+    def post(self, request, pedido):
+        """Guarda los registros; de lo demás (huellas, rostros, fotos) no lee nada."""
+        if pedido != "cdata" or request.query_params.get("table") != "ATTLOG":
+            return self._texto("OK")
+        recibidos = reloj.recibir(
+            self.checador, request.body.decode("utf-8", errors="replace")
+        )
+        return self._texto(f"OK: {recibidos}")
+
+
 # --- El docente ----------------------------------------------------------------
 class MiAsistenciaView(APIView):
     """La de quien pregunta."""
@@ -153,6 +191,7 @@ class MiAsistenciaView(APIView):
         return Response(
             {
                 "id": yo.pk,
+                "con_celular": Checador.objects.filter(serie=None).exists(),
                 "celular": hasattr(yo, "celular"),
                 "es_este": este is not None and este.empleado == yo,
                 "periodo": curso.periodo if curso else "",
@@ -227,6 +266,11 @@ class AsistenciaView(APIView):
                 "fecha": fecha,
                 "hay_curso": curso is not None,
                 "inhabil": es_inhabil(fecha),
+                "callados": [
+                    {"nombre": c.nombre, "visto": c.visto}
+                    for c in Checador.objects.exclude(serie=None).exclude(visto=None)
+                    if not reloj.conectado(c)
+                ],
                 "clases": asistencia.de_rango(fecha, fecha),
                 "por_revisar": JustificacionSerializer(
                     Justificacion.objects.filter(
@@ -372,7 +416,7 @@ class ChecadorViewSet(
     mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
 ):
-    """Las pantallas que muestran el código."""
+    """Los aparatos de red y las pantallas que muestran el código."""
 
     permission_classes = [LlevaAsistencia]
     serializer_class = ChecadorSerializer
@@ -381,7 +425,10 @@ class ChecadorViewSet(
     lookup_value_regex = r"\d+"
 
     def perform_create(self, serializer):
-        """La clave se dice una sola vez: va en el enlace que abre la pantalla."""
+        """La clave de una pantalla se dice una sola vez: va en su enlace."""
+        if serializer.validated_data["serie"]:
+            serializer.save()
+            return
         clave, huella = asistencia.nueva_clave()
         serializer.save(clave=huella)
         serializer.instance.enlace = clave
@@ -389,7 +436,7 @@ class ChecadorViewSet(
     @action(detail=True, methods=["post"])
     def enlace(self, request, pk=None):
         """Otro enlace; el anterior deja de servir."""
-        checador = self.get_object()
+        checador = get_object_or_404(self.get_queryset(), pk=pk, serie=None)
         checador.enlace, checador.clave = asistencia.nueva_clave()
         checador.save(update_fields=["clave"])
         return Response(self.get_serializer(checador).data)
