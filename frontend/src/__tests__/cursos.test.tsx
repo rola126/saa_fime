@@ -522,4 +522,444 @@ describe('Cursos y diplomados (LMS ligero)', () => {
     expect(screen.getByText('CUR-0001')).toBeTruthy()
     expect(screen.getByText('Ver insignia Open Badges 3.0')).toBeTruthy()
   })
+
+  it('permite editar lección inline con vista previa Markdown en gestión', async () => {
+    const cursoDetalle: CursoAdmin = {
+      id: 10,
+      clave: 'python-base',
+      titulo: 'Python Base',
+      tipo: 'curso',
+      tipo_texto: 'Curso',
+      modalidad: 'en_linea',
+      modalidad_texto: 'En línea',
+      descripcion: '',
+      objetivos: '',
+      instructor_nombre: 'Ing. Ana Ruiz',
+      instructor_usuario: null,
+      duracion_horas: 20,
+      fecha_inicio: null,
+      fecha_fin: null,
+      cupo: 25,
+      inscritos: 1,
+      concepto: null,
+      concepto_nombre: '',
+      concepto_externo: null,
+      concepto_externo_nombre: '',
+      es_gratuito: true,
+      precio: null,
+      precio_alumno: null,
+      precio_externo: null,
+      insignia: null,
+      insignia_nombre: '',
+      requiere_proyecto: false,
+      instrucciones_proyecto: '',
+      requiere_asistencia: false,
+      asistencia_minima_pct: 80,
+      publicado: true,
+      activo: true,
+      modulos_total: 1,
+      evaluaciones_total: 0,
+      puede_editar: true,
+      creado: '2026-12-28T10:00:00Z',
+      actualizado: '2026-12-28T10:00:00Z',
+      modulos: [
+        {
+          id: 1,
+          curso: 10,
+          titulo: 'Unidad 1',
+          descripcion: '',
+          orden: 1,
+          lecciones: [
+            {
+              id: 50,
+              modulo: 1,
+              titulo: 'Intro Markdown',
+              contenido: 'Texto **fuerte** de ejemplo.',
+              video_url: '',
+              enlace_url: '',
+              archivo_nombre: '',
+              con_pdf: false,
+              duracion_min: 15,
+              orden: 1,
+              obligatoria: true,
+            },
+          ],
+        },
+      ],
+      evaluaciones: [],
+    }
+
+    vi.spyOn(api, 'get').mockImplementation(async (ruta) => {
+      if (ruta === '/cursos/catalogo/') return [cursoDetalle]
+      if (ruta === '/cursos/opciones/') return OPCIONES
+      if (ruta === '/cursos/catalogo/10/') return cursoDetalle
+      if (ruta === '/cursos/catalogo/10/estadisticas/') {
+        return {
+          total_inscritos: 1,
+          activas: 1,
+          pendientes_pago: 0,
+          fichas_vencidas: 0,
+          completadas: 0,
+          canceladas: 0,
+          tasa_completado_pct: 0,
+          promedio_calificacion: null,
+          avance_promedio_pct: 50,
+          entregas_por_revisar: 0,
+          badges_emitidas: 0,
+        }
+      }
+      if (ruta === '/cursos/catalogo/10/avisos/') return []
+      if (ruta === '/cursos/catalogo/10/mensajes/') return []
+      if (ruta === '/cursos/catalogo/10/sesiones/') return []
+      return null
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/gestion-cursos?curso=10']}>
+        <GestionCursos />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Estadísticas del curso')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar lección' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Vista previa' }))
+    expect(screen.getByText('fuerte').tagName).toBe('STRONG')
+  })
+
+  it('muestra Mis cursos, avisos, sesiones, retroalimentación de examen y foro en el aula', async () => {
+    const yo: AulaYo = {
+      perfil: { tipo: 'externo', nombre: 'Luis', correo: 'l@externo.mx', matricula: '' },
+      inscripciones: [
+        {
+          id: 9,
+          folio: 'CUR-0009',
+          curso_clave: 'py-completo',
+          curso_titulo: 'Python Completo',
+          curso_tipo: 'Curso',
+          modalidad: 'En línea',
+          estado: 'activa',
+          pago_cubierto: true,
+          ficha_codigo: null,
+          porcentaje: 60,
+          codigo_constancia: null,
+          badge_codigo: null,
+        },
+      ],
+    }
+    const pub: CursoPublico = {
+      id: 3,
+      clave: 'py-completo',
+      titulo: 'Python Completo',
+      tipo: 'curso',
+      tipo_texto: 'Curso',
+      modalidad: 'en_linea',
+      modalidad_texto: 'En línea',
+      descripcion: '',
+      objetivos: '',
+      instructor_nombre: 'Ing. Ruiz',
+      duracion_horas: 20,
+      fecha_inicio: '2027-01-10',
+      fecha_fin: '2027-02-10',
+      cupo: null,
+      inscritos: 1,
+      cupo_disponible: null,
+      es_gratuito: true,
+      precio: null,
+      requiere_proyecto: false,
+      requiere_asistencia: false,
+      asistencia_minima_pct: 80,
+      insignia_nombre: '',
+      temario: [],
+    }
+    const detalle: AulaCursoDetalle = {
+      inscripcion: {
+        id: 9,
+        folio: 'CUR-0009',
+        estado: 'activa',
+        pago_cubierto: true,
+        ficha_referencia: null,
+        ficha_codigo: null,
+        ficha_monto: null,
+        asistencia_pct: 100,
+        calificacion_final: 100,
+        codigo_constancia: null,
+        badge_codigo: null,
+        completada_en: null,
+      },
+      curso: {
+        id: 3,
+        clave: 'py-completo',
+        titulo: 'Python Completo',
+        tipo_texto: 'Curso',
+        modalidad_texto: 'En línea',
+        descripcion: '',
+        objetivos: '',
+        instructor_nombre: 'Ing. Ruiz',
+        duracion_horas: 20,
+        requiere_proyecto: false,
+        instrucciones_proyecto: '',
+        requiere_asistencia: false,
+        asistencia_minima_pct: 80,
+        insignia_nombre: '',
+      },
+      progreso: {
+        pago_cubierto: true,
+        lecciones_completadas: 0,
+        lecciones_totales: 0,
+        porcentaje_lecciones: 100,
+        evaluaciones_aprobadas: 1,
+        evaluaciones_totales: 1,
+        calificacion_promedio: 100,
+        proyecto_requerido: false,
+        proyecto_estado: null,
+        proyecto_ok: true,
+        asistencia_requerida: false,
+        asistencia_minima_pct: 80,
+        asistencia_pct: 100,
+        asistencia_ok: true,
+        requisitos_cumplidos: false,
+        lecciones_completadas_ids: [],
+      },
+      modulos: [],
+      evaluaciones: [
+        {
+          id: 7,
+          titulo: 'Quiz Final',
+          instrucciones: '',
+          calificacion_minima: 70,
+          intentos_maximos: 2,
+          intentos_usados: 1,
+          intentos_restantes: 1,
+          mejor_calificacion: 100,
+          aprobada: true,
+          intentos: [
+            {
+              id: 1,
+              aciertos: 1,
+              total: 1,
+              calificacion: 100,
+              aprobado: true,
+              enviado_en: '2026-12-28T10:00:00Z',
+            },
+          ],
+          ultimo_detalle: [
+            {
+              pregunta: 70,
+              correcta: true,
+              explicacion: 'def define funciones en Python.',
+            },
+          ],
+          preguntas: [
+            { id: 70, enunciado: '¿Palabra para función?', opciones: ['fn', 'def'], orden: 1 },
+          ],
+        },
+      ],
+      avisos: [
+        {
+          id: 1,
+          curso: 3,
+          titulo: 'Aviso de inicio',
+          mensaje: 'Bienvenidos al curso.',
+          fijado: true,
+          creado_por_nombre: 'Ing. Ruiz',
+          creado: '2026-12-28T09:00:00Z',
+        },
+      ],
+      mensajes: [
+        {
+          id: 11,
+          curso: 3,
+          leccion: null,
+          leccion_titulo: '',
+          autor_nombre: 'Luis',
+          es_instructor: false,
+          es_mio: true,
+          texto: 'Gracias por el curso.',
+          creado: '2026-12-28T09:30:00Z',
+        },
+      ],
+      sesiones: [
+        {
+          id: 2,
+          titulo: 'Sesión en vivo',
+          fecha: '2027-01-12',
+          hora_inicio: '10:00:00',
+          hora_fin: '11:00:00',
+          lugar_o_enlace: 'https://zoom.us/j/123456',
+          orden: 1,
+          presente: true,
+        },
+      ],
+      entrega: null,
+    }
+
+    vi.spyOn(api, 'publico').mockImplementation(async (ruta) => {
+      if (ruta === '/cursos/aula/yo/') return yo
+      if (ruta.startsWith('/cursos/publico/catalogo/py-completo/')) return pub
+      if (ruta.startsWith('/cursos/publico/catalogo/')) return [pub]
+      if (ruta.startsWith('/cursos/aula/cursos/py-completo/')) return detalle
+      throw new Error(`ruta inesperada: ${ruta}`)
+    })
+
+    // Estante Mis cursos en catálogo
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/cursos']}>
+        <CursosPublico />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('Mis cursos')).toBeTruthy()
+    expect(screen.getByText('60% completado · Folio CUR-0009')).toBeTruthy()
+    unmount()
+
+    // Aula con avisos, examen con explicación/historial, sesiones y foro
+    render(
+      <MemoryRouter initialEntries={['/cursos/py-completo']}>
+        <Routes>
+          <Route path="/cursos/:clave" element={<CursosPublico />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Aviso de inicio')).toBeTruthy()
+    expect(screen.getByText('✓ Correcta')).toBeTruthy()
+    expect(screen.getByText('def define funciones en Python.')).toBeTruthy()
+    expect(screen.getByText('Historial de intentos')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Sesiones y asistencia/i }))
+    expect(screen.getByText('✓ Asistió')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Sesión en Zoom' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Dudas del curso/i }))
+    expect(screen.getByText('Gracias por el curso.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Borrar' })).toBeTruthy()
+  })
+
+  it('soporta inscripción masiva, filtro de origen, nota de entrega y paginación', async () => {
+    const cursoBasico: CursoAdmin = {
+      id: 1,
+      clave: 'py-lote',
+      titulo: 'Python Lote',
+      tipo: 'curso',
+      tipo_texto: 'Curso',
+      modalidad: 'en_linea',
+      modalidad_texto: 'En línea',
+      descripcion: '',
+      objetivos: '',
+      instructor_nombre: '',
+      instructor_usuario: null,
+      duracion_horas: 10,
+      fecha_inicio: null,
+      fecha_fin: null,
+      cupo: null,
+      inscritos: 1,
+      concepto: null,
+      concepto_nombre: '',
+      concepto_externo: null,
+      concepto_externo_nombre: '',
+      es_gratuito: true,
+      precio: null,
+      precio_alumno: null,
+      precio_externo: null,
+      insignia: null,
+      insignia_nombre: '',
+      requiere_proyecto: true,
+      instrucciones_proyecto: '',
+      requiere_asistencia: false,
+      asistencia_minima_pct: 80,
+      publicado: true,
+      activo: true,
+      modulos_total: 0,
+      evaluaciones_total: 0,
+      creado: '2026-12-28T10:00:00Z',
+      actualizado: '2026-12-28T10:00:00Z',
+    }
+
+    vi.spyOn(api, 'get').mockImplementation(async (ruta) => {
+      if (ruta === '/cursos/resumen/') return RESUMEN
+      if (ruta === '/cursos/catalogo/') return [cursoBasico]
+      if (ruta.startsWith('/cursos/inscripciones/')) {
+        return {
+          count: 30,
+          next: '/api/cursos/inscripciones/?page=2',
+          previous: null,
+          results: [
+            {
+              id: 21,
+              folio: 'CUR-0021',
+              codigo: 'COD21',
+              codigo_formateado: 'COD2-1',
+              curso: 1,
+              curso_clave: 'py-lote',
+              curso_titulo: 'Python Lote',
+              curso_tipo_texto: 'Curso',
+              curso_tiene_insignia: false,
+              puede_editar: true,
+              participante_nombre: 'ANA LÓPEZ',
+              participante_correo: 'ana@uadec.edu.mx',
+              tipo_participante: 'alumno',
+              matricula: '25001122',
+              estado: 'activa',
+              estado_texto: 'Activa',
+              pago_cubierto: true,
+              ficha_referencia: '',
+              ficha_codigo: '',
+              asistencia_pct: 85,
+              calificacion_final: null,
+              badge_codigo: '',
+              inscrita_en: '2026-12-28T10:00:00Z',
+              completada_en: null,
+              cancelada_en: null,
+              motivo_cancelacion: '',
+              progreso: {
+                pago_cubierto: true,
+                lecciones_completadas: 0,
+                lecciones_totales: 0,
+                porcentaje_lecciones: 100,
+                evaluaciones_aprobadas: 0,
+                evaluaciones_totales: 0,
+                calificacion_promedio: null,
+                proyecto_requerido: true,
+                proyecto_estado: 'enviada',
+                proyecto_ok: false,
+                asistencia_requerida: false,
+                asistencia_minima_pct: 80,
+                asistencia_pct: 85,
+                asistencia_ok: true,
+                requisitos_cumplidos: false,
+                lecciones_completadas_ids: [],
+              },
+              entrega: {
+                id: 5,
+                url_entrega: 'https://github.com/ejemplo/proyecto',
+                archivo_nombre: '',
+                con_pdf: false,
+                nota: 'Adjunto enlace al repositorio final.',
+                estado: 'enviada',
+                estado_texto: 'En revisión',
+                retroalimentacion: '',
+                enviada_en: '2026-12-28T11:00:00Z',
+                revisada_en: null,
+              },
+            },
+          ],
+        }
+      }
+      return null
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/inscripciones-cursos']}>
+        <InscripcionesCursos />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Página 1 · 30 registro(s) en total')).toBeTruthy()
+    expect(screen.getByLabelText('Origen')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Inscripción masiva' }))
+    expect(screen.getByRole('button', { name: 'Inscribir lote' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar proyecto' }))
+    expect(screen.getByText('Adjunto enlace al repositorio final.')).toBeTruthy()
+  })
 })

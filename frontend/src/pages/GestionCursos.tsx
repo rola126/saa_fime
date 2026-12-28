@@ -5,13 +5,17 @@ import { ApiError, api } from '../api/client'
 import type {
   CursoAdmin,
   EvaluacionAdmin,
+  LeccionAdmin,
   ModalidadCurso,
   ModuloCursoAdmin,
   OpcionesCursos,
+  PreguntaAdmin,
   TipoCurso,
 } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Campo } from '../components/administracion/Formulario'
+import PanelCursoGestion from '../components/cursos/PanelCursoGestion'
+import MarkdownSeguro from '../components/MarkdownSeguro'
 import { manejaCursos } from '../modulos'
 
 const CURSO_VACIO = {
@@ -36,6 +40,34 @@ const CURSO_VACIO = {
   asistencia_minima_pct: '80',
 }
 
+const LECCION_VACIA = {
+  titulo: '',
+  contenido: '',
+  video_url: '',
+  enlace_url: '',
+  duracion_min: '15',
+  orden: '1',
+  obligatoria: true,
+}
+
+const EVAL_VACIA = {
+  titulo: '',
+  modulo: '',
+  instrucciones: '',
+  calificacion_minima: '70',
+  intentos_maximos: '3',
+  orden: '1',
+  activa: true,
+}
+
+const PREGUNTA_VACIA = {
+  enunciado: '',
+  opcionesTexto: '',
+  correcta: '0',
+  explicacion: '',
+  orden: '1',
+}
+
 function descargarBlob(blob: Blob, nombre: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -53,7 +85,7 @@ function etiquetaCosto(c: CursoAdmin): string {
   return `Al: ${al ? `$${al}` : 'Gratis'} / Ext: ${ex ? `$${ex}` : 'Gratis'}`
 }
 
-/** Gestión del catálogo de cursos, módulos, lecciones y evaluaciones. */
+/** Gestión del catálogo de cursos, módulos, lecciones, evaluaciones y operación. */
 export default function GestionCursos() {
   const { perfil } = useAuth()
   const [params] = useSearchParams()
@@ -79,30 +111,17 @@ export default function GestionCursos() {
   } | null>(null)
 
   const [formModulo, setFormModulo] = useState({ titulo: '', descripcion: '', orden: '1' })
+  const [editandoModuloId, setEditandoModuloId] = useState<number | null>(null)
   const [moduloParaLeccion, setModuloParaLeccion] = useState<number | null>(null)
-  const [formLeccion, setFormLeccion] = useState({
-    titulo: '',
-    contenido: '',
-    video_url: '',
-    enlace_url: '',
-    duracion_min: '15',
-    orden: '1',
-    obligatoria: true,
-  })
-  const [formEval, setFormEval] = useState({
-    titulo: '',
-    instrucciones: '',
-    calificacion_minima: '70',
-    intentos_maximos: '3',
-    orden: '1',
-  })
+  const [editandoLeccionId, setEditandoLeccionId] = useState<number | null>(null)
+  const [formLeccion, setFormLeccion] = useState(LECCION_VACIA)
+  const [vistaPreviaMd, setVistaPreviaMd] = useState(false)
+
+  const [formEval, setFormEval] = useState(EVAL_VACIA)
+  const [editandoEvalId, setEditandoEvalId] = useState<number | null>(null)
   const [evalParaPregunta, setEvalParaPregunta] = useState<number | null>(null)
-  const [formPregunta, setFormPregunta] = useState({
-    enunciado: '',
-    opcionesTexto: '',
-    correcta: '0',
-    orden: '1',
-  })
+  const [editandoPreguntaId, setEditandoPreguntaId] = useState<number | null>(null)
+  const [formPregunta, setFormPregunta] = useState(PREGUNTA_VACIA)
 
   const [cargando, setCargando] = useState(true)
   const [aviso, setAviso] = useState('')
@@ -268,33 +287,53 @@ export default function GestionCursos() {
     }
   }
 
-  const agregarModulo = async (e: FormEvent) => {
+  const guardarModulo = async (e: FormEvent) => {
     e.preventDefault()
     if (!detalle) return
     setError('')
     try {
-      await api.post(`/cursos/catalogo/${detalle.id}/modulos/`, {
+      const cuerpo = {
         titulo: formModulo.titulo.trim(),
         descripcion: formModulo.descripcion.trim(),
         orden: Number(formModulo.orden) || 1,
-      })
+      }
+      if (editandoModuloId) {
+        await api.patch(`/cursos/modulos/${editandoModuloId}/`, cuerpo)
+        setEditandoModuloId(null)
+        setAviso('Módulo actualizado.')
+      } else {
+        await api.post(`/cursos/catalogo/${detalle.id}/modulos/`, cuerpo)
+        setAviso('Módulo agregado.')
+      }
       setFormModulo({
         titulo: '',
         descripcion: '',
         orden: String((detalle.modulos?.length ?? 0) + 2),
       })
-      setAviso('Módulo agregado.')
       await cargarDetalle(detalle.id)
       await cargarCursos()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo agregar el módulo.')
+      setError(err instanceof ApiError ? err.message : 'No se pudo guardar el módulo.')
     }
+  }
+
+  const editarModulo = (mod: ModuloCursoAdmin) => {
+    setEditandoModuloId(mod.id)
+    setFormModulo({
+      titulo: mod.titulo,
+      descripcion: mod.descripcion,
+      orden: String(mod.orden),
+    })
   }
 
   const borrarModulo = async (mod: ModuloCursoAdmin) => {
     if (!detalle) return
     try {
       await api.delete(`/cursos/modulos/${mod.id}/`)
+      if (editandoModuloId === mod.id) {
+        setEditandoModuloId(null)
+        setFormModulo({ titulo: '', descripcion: '', orden: '1' })
+      }
       await cargarDetalle(detalle.id)
       await cargarCursos()
     } catch (err) {
@@ -302,39 +341,54 @@ export default function GestionCursos() {
     }
   }
 
-  const agregarLeccion = async (e: FormEvent, moduloId: number) => {
+  const guardarLeccion = async (e: FormEvent, moduloId: number) => {
     e.preventDefault()
     if (!detalle) return
     setError('')
+    const cuerpo = {
+      titulo: formLeccion.titulo.trim(),
+      contenido: formLeccion.contenido.trim(),
+      video_url: formLeccion.video_url.trim(),
+      enlace_url: formLeccion.enlace_url.trim(),
+      duracion_min: Number(formLeccion.duracion_min) || 15,
+      orden: Number(formLeccion.orden) || 1,
+      obligatoria: formLeccion.obligatoria,
+    }
     try {
-      await api.post(`/cursos/modulos/${moduloId}/lecciones/`, {
-        titulo: formLeccion.titulo.trim(),
-        contenido: formLeccion.contenido.trim(),
-        video_url: formLeccion.video_url.trim(),
-        enlace_url: formLeccion.enlace_url.trim(),
-        duracion_min: Number(formLeccion.duracion_min) || 15,
-        orden: Number(formLeccion.orden) || 1,
-        obligatoria: formLeccion.obligatoria,
-      })
-      setFormLeccion({
-        titulo: '',
-        contenido: '',
-        video_url: '',
-        enlace_url: '',
-        duracion_min: '15',
-        orden: '1',
-        obligatoria: true,
-      })
+      if (editandoLeccionId) {
+        await api.patch(`/cursos/lecciones/${editandoLeccionId}/`, cuerpo)
+        setAviso('Lección actualizada.')
+      } else {
+        await api.post(`/cursos/modulos/${moduloId}/lecciones/`, cuerpo)
+        setAviso('Lección agregada.')
+      }
+      setFormLeccion(LECCION_VACIA)
       setModuloParaLeccion(null)
-      setAviso('Lección agregada.')
+      setEditandoLeccionId(null)
+      setVistaPreviaMd(false)
       await cargarDetalle(detalle.id)
     } catch (err) {
       setError(
         err instanceof ApiError
           ? (Object.values(err.campos())[0] ?? err.message)
-          : 'No se pudo agregar la lección.',
+          : 'No se pudo guardar la lección.',
       )
     }
+  }
+
+  const editarLeccion = (lec: LeccionAdmin) => {
+    setModuloParaLeccion(lec.modulo)
+    setEditandoLeccionId(lec.id)
+    setVistaPreviaMd(false)
+    setFormLeccion({
+      titulo: lec.titulo,
+      contenido: lec.contenido,
+      video_url: lec.video_url,
+      enlace_url: lec.enlace_url,
+      duracion_min: String(lec.duracion_min),
+      orden: String(lec.orden),
+      obligatoria: lec.obligatoria,
+    })
   }
 
   const subirPdfLeccion = async (leccionId: number, archivo: File | null) => {
@@ -377,43 +431,68 @@ export default function GestionCursos() {
     if (!detalle) return
     try {
       await api.delete(`/cursos/lecciones/${leccionId}/`)
+      if (editandoLeccionId === leccionId) {
+        setEditandoLeccionId(null)
+        setModuloParaLeccion(null)
+        setFormLeccion(LECCION_VACIA)
+      }
       await cargarDetalle(detalle.id)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo eliminar la lección.')
     }
   }
 
-  const agregarEvaluacion = async (e: FormEvent) => {
+  const guardarEvaluacion = async (e: FormEvent) => {
     e.preventDefault()
     if (!detalle) return
     setError('')
+    const cuerpo = {
+      titulo: formEval.titulo.trim(),
+      modulo: formEval.modulo ? Number(formEval.modulo) : null,
+      instrucciones: formEval.instrucciones.trim(),
+      calificacion_minima: Number(formEval.calificacion_minima) || 70,
+      intentos_maximos: Number(formEval.intentos_maximos) || 3,
+      orden: Number(formEval.orden) || 1,
+      activa: formEval.activa,
+    }
     try {
-      await api.post(`/cursos/catalogo/${detalle.id}/evaluaciones/`, {
-        titulo: formEval.titulo.trim(),
-        instrucciones: formEval.instrucciones.trim(),
-        calificacion_minima: Number(formEval.calificacion_minima) || 70,
-        intentos_maximos: Number(formEval.intentos_maximos) || 3,
-        orden: Number(formEval.orden) || 1,
-      })
-      setFormEval({
-        titulo: '',
-        instrucciones: '',
-        calificacion_minima: '70',
-        intentos_maximos: '3',
-        orden: '1',
-      })
-      setAviso('Evaluación creada.')
+      if (editandoEvalId) {
+        await api.patch(`/cursos/evaluaciones/${editandoEvalId}/`, cuerpo)
+        setEditandoEvalId(null)
+        setAviso('Evaluación actualizada.')
+      } else {
+        await api.post(`/cursos/catalogo/${detalle.id}/evaluaciones/`, cuerpo)
+        setAviso('Evaluación creada.')
+      }
+      setFormEval(EVAL_VACIA)
       await cargarDetalle(detalle.id)
       await cargarCursos()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo crear la evaluación.')
+      setError(err instanceof ApiError ? err.message : 'No se pudo guardar la evaluación.')
     }
+  }
+
+  const editarEvaluacion = (ev: EvaluacionAdmin) => {
+    setEditandoEvalId(ev.id)
+    setFormEval({
+      titulo: ev.titulo,
+      modulo: ev.modulo ? String(ev.modulo) : '',
+      instrucciones: ev.instrucciones,
+      calificacion_minima: String(ev.calificacion_minima),
+      intentos_maximos: String(ev.intentos_maximos),
+      orden: String(ev.orden),
+      activa: ev.activa,
+    })
   }
 
   const borrarEvaluacion = async (ev: EvaluacionAdmin) => {
     if (!detalle) return
     try {
       await api.delete(`/cursos/evaluaciones/${ev.id}/`)
+      if (editandoEvalId === ev.id) {
+        setEditandoEvalId(null)
+        setFormEval(EVAL_VACIA)
+      }
       await cargarDetalle(detalle.id)
       await cargarCursos()
     } catch (err) {
@@ -421,7 +500,7 @@ export default function GestionCursos() {
     }
   }
 
-  const agregarPregunta = async (e: FormEvent, evalId: number) => {
+  const guardarPregunta = async (e: FormEvent, evalId: number) => {
     e.preventDefault()
     if (!detalle) return
     setError('')
@@ -429,16 +508,24 @@ export default function GestionCursos() {
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean)
+    const cuerpo = {
+      enunciado: formPregunta.enunciado.trim(),
+      opciones: opcionesLista,
+      correcta: Number(formPregunta.correcta) || 0,
+      explicacion: formPregunta.explicacion.trim(),
+      orden: Number(formPregunta.orden) || 1,
+    }
     try {
-      await api.post(`/cursos/evaluaciones/${evalId}/preguntas/`, {
-        enunciado: formPregunta.enunciado.trim(),
-        opciones: opcionesLista,
-        correcta: Number(formPregunta.correcta) || 0,
-        orden: Number(formPregunta.orden) || 1,
-      })
-      setFormPregunta({ enunciado: '', opcionesTexto: '', correcta: '0', orden: '1' })
+      if (editandoPreguntaId) {
+        await api.patch(`/cursos/preguntas/${editandoPreguntaId}/`, cuerpo)
+        setAviso('Pregunta actualizada.')
+      } else {
+        await api.post(`/cursos/evaluaciones/${evalId}/preguntas/`, cuerpo)
+        setAviso('Pregunta agregada.')
+      }
+      setFormPregunta(PREGUNTA_VACIA)
       setEvalParaPregunta(null)
-      setAviso('Pregunta agregada.')
+      setEditandoPreguntaId(null)
       await cargarDetalle(detalle.id)
     } catch (err) {
       setError(
@@ -449,10 +536,27 @@ export default function GestionCursos() {
     }
   }
 
+  const editarPregunta = (p: PreguntaAdmin) => {
+    setEvalParaPregunta(p.evaluacion)
+    setEditandoPreguntaId(p.id)
+    setFormPregunta({
+      enunciado: p.enunciado,
+      opcionesTexto: p.opciones.join('\n'),
+      correcta: String(p.correcta),
+      explicacion: p.explicacion ?? '',
+      orden: String(p.orden),
+    })
+  }
+
   const borrarPregunta = async (preguntaId: number) => {
     if (!detalle) return
     try {
       await api.delete(`/cursos/preguntas/${preguntaId}/`)
+      if (editandoPreguntaId === preguntaId) {
+        setEditandoPreguntaId(null)
+        setEvalParaPregunta(null)
+        setFormPregunta(PREGUNTA_VACIA)
+      }
       await cargarDetalle(detalle.id)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo borrar la pregunta.')
@@ -870,15 +974,30 @@ export default function GestionCursos() {
                 }}
               >
                 <div className="encabezado-seccion">
-                  <strong>
-                    {mod.orden}. {mod.titulo}
-                  </strong>
+                  <div>
+                    <strong>
+                      {mod.orden}. {mod.titulo}
+                    </strong>
+                    {mod.descripcion && <div className="ayuda">{mod.descripcion}</div>}
+                  </div>
                   {puedeEditarDetalle && (
-                    <div style={{ display: 'flex', gap: '0.4rem' }}>
+                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                       <button
                         className="btn secundario"
                         type="button"
-                        onClick={() => setModuloParaLeccion(mod.id)}
+                        onClick={() => editarModulo(mod)}
+                      >
+                        Editar módulo
+                      </button>
+                      <button
+                        className="btn secundario"
+                        type="button"
+                        onClick={() => {
+                          setEditandoLeccionId(null)
+                          setFormLeccion(LECCION_VACIA)
+                          setVistaPreviaMd(false)
+                          setModuloParaLeccion(mod.id)
+                        }}
                       >
                         Agregar lección
                       </button>
@@ -904,10 +1023,18 @@ export default function GestionCursos() {
                     <div className="encabezado-seccion">
                       <span>
                         {lec.orden}. {lec.titulo} ({lec.duracion_min} min)
+                        {lec.obligatoria ? '' : ' · Opcional'}
                         {lec.con_pdf ? ` · PDF: ${lec.archivo_nombre}` : ''}
                       </span>
                       {puedeEditarDetalle && (
                         <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          <button
+                            className="btn secundario"
+                            type="button"
+                            onClick={() => editarLeccion(lec)}
+                          >
+                            Editar lección
+                          </button>
                           {lec.con_pdf && (
                             <>
                               <button
@@ -951,28 +1078,93 @@ export default function GestionCursos() {
                 ))}
                 {puedeEditarDetalle && moduloParaLeccion === mod.id && (
                   <form
-                    onSubmit={(e) => void agregarLeccion(e, mod.id)}
+                    onSubmit={(e) => void guardarLeccion(e, mod.id)}
                     style={{ marginTop: '0.5rem' }}
                   >
-                    <Campo etiqueta="Título de la lección">
-                      <input
-                        value={formLeccion.titulo}
-                        onChange={(e) => setFormLeccion({ ...formLeccion, titulo: e.target.value })}
-                        required
-                      />
-                    </Campo>
-                    <Campo
-                      etiqueta="Contenido o guía"
-                      ayuda="Soporta Markdown básico: #, **negrita**, *cursiva*, bloques ```código```, listas y enlaces [texto](https://...)."
+                    <h4>{editandoLeccionId ? 'Editar lección' : 'Nueva lección'}</h4>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                        gap: '0.5rem',
+                      }}
                     >
-                      <textarea
-                        rows={4}
-                        value={formLeccion.contenido}
-                        onChange={(e) =>
-                          setFormLeccion({ ...formLeccion, contenido: e.target.value })
-                        }
-                      />
-                    </Campo>
+                      <Campo etiqueta="Título de la lección">
+                        <input
+                          value={formLeccion.titulo}
+                          onChange={(e) =>
+                            setFormLeccion({ ...formLeccion, titulo: e.target.value })
+                          }
+                          required
+                        />
+                      </Campo>
+                      <Campo etiqueta="Duración (min)">
+                        <input
+                          type="number"
+                          min={1}
+                          value={formLeccion.duracion_min}
+                          onChange={(e) =>
+                            setFormLeccion({ ...formLeccion, duracion_min: e.target.value })
+                          }
+                        />
+                      </Campo>
+                      <Campo etiqueta="Orden">
+                        <input
+                          type="number"
+                          min={1}
+                          value={formLeccion.orden}
+                          onChange={(e) =>
+                            setFormLeccion({ ...formLeccion, orden: e.target.value })
+                          }
+                        />
+                      </Campo>
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginTop: '0.4rem',
+                      }}
+                    >
+                      <span className="ayuda">
+                        Contenido en Markdown (#, **negrita**, *cursiva*, ```código```, listas,
+                        enlaces https://).
+                      </span>
+                      <button
+                        className="btn secundario"
+                        type="button"
+                        onClick={() => setVistaPreviaMd((v) => !v)}
+                      >
+                        {vistaPreviaMd ? 'Editar texto' : 'Vista previa'}
+                      </button>
+                    </div>
+                    {vistaPreviaMd ? (
+                      <div
+                        style={{
+                          padding: '0.75rem',
+                          border: '2px solid var(--borde)',
+                          background: '#fff',
+                          margin: '0.4rem 0 0.75rem',
+                        }}
+                      >
+                        {formLeccion.contenido.trim() ? (
+                          <MarkdownSeguro texto={formLeccion.contenido} />
+                        ) : (
+                          <p className="vacio">Sin contenido para previsualizar.</p>
+                        )}
+                      </div>
+                    ) : (
+                      <Campo etiqueta="Contenido o guía">
+                        <textarea
+                          rows={4}
+                          value={formLeccion.contenido}
+                          onChange={(e) =>
+                            setFormLeccion({ ...formLeccion, contenido: e.target.value })
+                          }
+                        />
+                      </Campo>
+                    )}
                     <Campo etiqueta="Enlace de video/clase (https://...)">
                       <input
                         value={formLeccion.video_url}
@@ -989,14 +1181,29 @@ export default function GestionCursos() {
                         }
                       />
                     </Campo>
+                    <label style={{ display: 'block', marginBottom: '0.5rem' }}>
+                      <input
+                        type="checkbox"
+                        checked={formLeccion.obligatoria}
+                        onChange={(e) =>
+                          setFormLeccion({ ...formLeccion, obligatoria: e.target.checked })
+                        }
+                      />{' '}
+                      Lección obligatoria para acreditar
+                    </label>
                     <div style={{ display: 'flex', gap: '0.5rem' }}>
                       <button className="btn" type="submit">
-                        Guardar lección
+                        {editandoLeccionId ? 'Actualizar lección' : 'Guardar lección'}
                       </button>
                       <button
                         className="btn secundario"
                         type="button"
-                        onClick={() => setModuloParaLeccion(null)}
+                        onClick={() => {
+                          setModuloParaLeccion(null)
+                          setEditandoLeccionId(null)
+                          setVistaPreviaMd(false)
+                          setFormLeccion(LECCION_VACIA)
+                        }}
                       >
                         Cancelar
                       </button>
@@ -1008,14 +1215,20 @@ export default function GestionCursos() {
           )}
 
           {puedeEditarDetalle && (
-            <form onSubmit={agregarModulo} style={{ marginTop: '1rem' }}>
-              <h4>Agregar módulo</h4>
+            <form onSubmit={guardarModulo} style={{ marginTop: '1rem' }}>
+              <h4>{editandoModuloId ? 'Editar módulo' : 'Agregar módulo'}</h4>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'end' }}>
                 <Campo etiqueta="Título">
                   <input
                     value={formModulo.titulo}
                     onChange={(e) => setFormModulo({ ...formModulo, titulo: e.target.value })}
                     required
+                  />
+                </Campo>
+                <Campo etiqueta="Descripción (opcional)">
+                  <input
+                    value={formModulo.descripcion}
+                    onChange={(e) => setFormModulo({ ...formModulo, descripcion: e.target.value })}
                   />
                 </Campo>
                 <Campo etiqueta="Orden">
@@ -1027,8 +1240,20 @@ export default function GestionCursos() {
                   />
                 </Campo>
                 <button className="btn" type="submit">
-                  Agregar módulo
+                  {editandoModuloId ? 'Guardar módulo' : 'Agregar módulo'}
                 </button>
+                {editandoModuloId && (
+                  <button
+                    className="btn secundario"
+                    type="button"
+                    onClick={() => {
+                      setEditandoModuloId(null)
+                      setFormModulo({ titulo: '', descripcion: '', orden: '1' })
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                )}
               </div>
             </form>
           )}
@@ -1047,15 +1272,30 @@ export default function GestionCursos() {
                 }}
               >
                 <div className="encabezado-seccion">
-                  <strong>
-                    {ev.titulo} (mín. {ev.calificacion_minima}% · {ev.intentos_maximos} intentos)
-                  </strong>
+                  <div>
+                    <strong>
+                      {ev.titulo} (mín. {ev.calificacion_minima}% · {ev.intentos_maximos} intentos)
+                    </strong>{' '}
+                    {!ev.activa && <span className="etiqueta cancelado">Inactiva</span>}
+                    {ev.instrucciones && <div className="ayuda">{ev.instrucciones}</div>}
+                  </div>
                   {puedeEditarDetalle && (
-                    <div style={{ display: 'flex', gap: '0.4rem' }}>
+                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                       <button
                         className="btn secundario"
                         type="button"
-                        onClick={() => setEvalParaPregunta(ev.id)}
+                        onClick={() => editarEvaluacion(ev)}
+                      >
+                        Editar evaluación
+                      </button>
+                      <button
+                        className="btn secundario"
+                        type="button"
+                        onClick={() => {
+                          setEditandoPreguntaId(null)
+                          setFormPregunta(PREGUNTA_VACIA)
+                          setEvalParaPregunta(ev.id)
+                        }}
                       >
                         Agregar pregunta
                       </button>
@@ -1073,24 +1313,34 @@ export default function GestionCursos() {
                   <div key={p.id} style={{ margin: '0.4rem 0' }}>
                     <span>
                       {p.orden}. {p.enunciado} ({p.opciones.length} opciones, correcta: índice{' '}
-                      {p.correcta})
+                      {p.correcta}){p.explicacion ? ' · Con explicación' : ''}
                     </span>{' '}
                     {puedeEditarDetalle && (
-                      <button
-                        className="btn secundario"
-                        type="button"
-                        onClick={() => void borrarPregunta(p.id)}
-                      >
-                        Quitar
-                      </button>
+                      <>
+                        <button
+                          className="btn secundario"
+                          type="button"
+                          onClick={() => editarPregunta(p)}
+                        >
+                          Editar
+                        </button>{' '}
+                        <button
+                          className="btn secundario"
+                          type="button"
+                          onClick={() => void borrarPregunta(p.id)}
+                        >
+                          Quitar
+                        </button>
+                      </>
                     )}
                   </div>
                 ))}
                 {puedeEditarDetalle && evalParaPregunta === ev.id && (
                   <form
-                    onSubmit={(e) => void agregarPregunta(e, ev.id)}
+                    onSubmit={(e) => void guardarPregunta(e, ev.id)}
                     style={{ marginTop: '0.5rem' }}
                   >
+                    <h4>{editandoPreguntaId ? 'Editar pregunta' : 'Nueva pregunta'}</h4>
                     <Campo etiqueta="Pregunta">
                       <input
                         value={formPregunta.enunciado}
@@ -1110,26 +1360,54 @@ export default function GestionCursos() {
                         required
                       />
                     </Campo>
-                    <Campo etiqueta="Índice de la opción correcta (0 = primera)">
-                      <input
-                        type="number"
-                        min={0}
-                        max={5}
-                        value={formPregunta.correcta}
+                    <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                      <Campo etiqueta="Índice de la opción correcta (0 = primera)">
+                        <input
+                          type="number"
+                          min={0}
+                          max={5}
+                          value={formPregunta.correcta}
+                          onChange={(e) =>
+                            setFormPregunta({ ...formPregunta, correcta: e.target.value })
+                          }
+                          required
+                        />
+                      </Campo>
+                      <Campo etiqueta="Orden">
+                        <input
+                          type="number"
+                          min={1}
+                          value={formPregunta.orden}
+                          onChange={(e) =>
+                            setFormPregunta({ ...formPregunta, orden: e.target.value })
+                          }
+                        />
+                      </Campo>
+                    </div>
+                    <Campo
+                      etiqueta="Explicación al concluir o aprobar (opcional)"
+                      ayuda="Solo se revela al participante cuando aprueba o agota sus intentos."
+                    >
+                      <textarea
+                        rows={2}
+                        value={formPregunta.explicacion}
                         onChange={(e) =>
-                          setFormPregunta({ ...formPregunta, correcta: e.target.value })
+                          setFormPregunta({ ...formPregunta, explicacion: e.target.value })
                         }
-                        required
                       />
                     </Campo>
                     <div style={{ display: 'flex', gap: '0.5rem' }}>
                       <button className="btn" type="submit">
-                        Guardar pregunta
+                        {editandoPreguntaId ? 'Actualizar pregunta' : 'Guardar pregunta'}
                       </button>
                       <button
                         className="btn secundario"
                         type="button"
-                        onClick={() => setEvalParaPregunta(null)}
+                        onClick={() => {
+                          setEvalParaPregunta(null)
+                          setEditandoPreguntaId(null)
+                          setFormPregunta(PREGUNTA_VACIA)
+                        }}
                       >
                         Cancelar
                       </button>
@@ -1141,15 +1419,34 @@ export default function GestionCursos() {
           )}
 
           {puedeEditarDetalle && (
-            <form onSubmit={agregarEvaluacion} style={{ marginTop: '1rem' }}>
-              <h4>Agregar evaluación</h4>
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'end' }}>
+            <form onSubmit={guardarEvaluacion} style={{ marginTop: '1rem' }}>
+              <h4>{editandoEvalId ? 'Editar evaluación' : 'Agregar evaluación'}</h4>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                  gap: '0.5rem',
+                }}
+              >
                 <Campo etiqueta="Título">
                   <input
                     value={formEval.titulo}
                     onChange={(e) => setFormEval({ ...formEval, titulo: e.target.value })}
                     required
                   />
+                </Campo>
+                <Campo etiqueta="Módulo asociado (opcional)">
+                  <select
+                    value={formEval.modulo}
+                    onChange={(e) => setFormEval({ ...formEval, modulo: e.target.value })}
+                  >
+                    <option value="">Evaluación general</option>
+                    {(detalle.modulos ?? []).map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.orden}. {m.titulo}
+                      </option>
+                    ))}
+                  </select>
                 </Campo>
                 <Campo etiqueta="Mínimo %">
                   <input
@@ -1171,12 +1468,57 @@ export default function GestionCursos() {
                     onChange={(e) => setFormEval({ ...formEval, intentos_maximos: e.target.value })}
                   />
                 </Campo>
+                <Campo etiqueta="Orden">
+                  <input
+                    type="number"
+                    min={1}
+                    value={formEval.orden}
+                    onChange={(e) => setFormEval({ ...formEval, orden: e.target.value })}
+                  />
+                </Campo>
+              </div>
+              <Campo etiqueta="Instrucciones (opcional)">
+                <textarea
+                  rows={2}
+                  value={formEval.instrucciones}
+                  onChange={(e) => setFormEval({ ...formEval, instrucciones: e.target.value })}
+                />
+              </Campo>
+              <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={formEval.activa}
+                    onChange={(e) => setFormEval({ ...formEval, activa: e.target.checked })}
+                  />{' '}
+                  Evaluación activa
+                </label>
                 <button className="btn" type="submit">
-                  Crear evaluación
+                  {editandoEvalId ? 'Guardar evaluación' : 'Crear evaluación'}
                 </button>
+                {editandoEvalId && (
+                  <button
+                    className="btn secundario"
+                    type="button"
+                    onClick={() => {
+                      setEditandoEvalId(null)
+                      setFormEval(EVAL_VACIA)
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                )}
               </div>
             </form>
           )}
+
+          <PanelCursoGestion
+            curso={detalle}
+            puedeEditar={puedeEditarDetalle}
+            onAviso={setAviso}
+            onError={setError}
+            onRecargar={() => cargarDetalle(detalle.id)}
+          />
         </section>
       )}
     </>

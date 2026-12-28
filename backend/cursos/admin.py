@@ -3,7 +3,9 @@
 from django.contrib import admin
 
 from .models import (
+    AsistenciaSesion,
     AvanceLeccion,
+    AvisoCurso,
     CodigoRecuperacionCurso,
     CuentaExterna,
     Curso,
@@ -12,8 +14,10 @@ from .models import (
     InscripcionCurso,
     IntentoEvaluacion,
     Leccion,
+    MensajeCurso,
     ModuloCurso,
     Pregunta,
+    SesionCurso,
 )
 
 
@@ -36,3 +40,7 @@ admin.site.register(InscripcionCurso)
 admin.site.register(AvanceLeccion)
 admin.site.register(IntentoEvaluacion)
 admin.site.register(EntregaCurso)
+admin.site.register(AvisoCurso)
+admin.site.register(MensajeCurso)
+admin.site.register(SesionCurso)
+admin.site.register(AsistenciaSesion)

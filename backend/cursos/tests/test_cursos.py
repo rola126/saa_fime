@@ -16,7 +16,9 @@ from acceso.models import EstadoModulo
 from badges.models import Credencial, Insignia
 from constancias.models import Alumno, Permisos
 from cursos.models import (
+    AsistenciaSesion,
     AvanceLeccion,
+    AvisoCurso,
     CodigoRecuperacionCurso,
     CuentaExterna,
     Curso,
@@ -25,7 +27,9 @@ from cursos.models import (
     InscripcionCurso,
     IntentoEvaluacion,
     Leccion,
+    MensajeCurso,
     ModuloCurso,
+    SesionCurso,
 )
 from pagos.models import Concepto, Ficha, Pago, Tercero
 from solicitudes.acceso import guardar_contrasena
@@ -466,16 +470,6 @@ class CursosTest(TestCase):
         self.assertEqual(cierre.status_code, 200)
         self.assertEqual(cierre.data["estado_inscripcion"], "completada")
         self.assertEqual(Credencial.objects.count(), 1)
-
-        # vaciar_documentos limpia inscripciones/cuentas externas y conserva catálogo
-        call_command("vaciar_documentos", "--confirmar")
-        self.assertEqual(AvanceLeccion.objects.count(), 0)
-        self.assertEqual(IntentoEvaluacion.objects.count(), 0)
-        self.assertEqual(EntregaCurso.objects.count(), 0)
-        self.assertEqual(InscripcionCurso.objects.count(), 0)
-        self.assertEqual(CuentaExterna.objects.count(), 0)
-        self.assertEqual(Tercero.objects.count(), 0)
-        self.assertEqual(Curso.objects.count(), 1)
 
     @override_settings(
         DOMINIO_ALUMNOS="alumnos.fime.test",
@@ -1152,3 +1146,454 @@ class CursosTest(TestCase):
             ).status_code,
             400,
         )
+
+    def test_edicion_contenido_inline_y_permiso_por_curso(self):
+        _encender("cursos")
+        inst1 = User.objects.create_user("inst_ed1", password="x")
+        Permisos.objects.create(usuario=inst1, usa_cursos=True)
+        ajeno = User.objects.create_user("ajeno_ed", password="x")
+        Permisos.objects.create(usuario=ajeno, usa_cursos=True)
+
+        curso_id, mod_id, lec_id, ev_id, preg_id = self._crear_curso_completo(
+            con_costo=False, con_badge=False
+        )
+        staff = _jwt(self.gestor)
+        staff.patch(
+            f"/api/cursos/catalogo/{curso_id}/",
+            {"instructor_usuario": inst1.id},
+            format="json",
+        )
+
+        c_inst = _jwt(inst1)
+        c_ajeno = _jwt(ajeno)
+
+        # Instructor asignado sí puede editar módulo, lección, evaluación y pregunta
+        self.assertEqual(
+            c_inst.patch(
+                f"/api/cursos/modulos/{mod_id}/",
+                {"titulo": "Módulo Editado", "descripcion": "Actualizado"},
+                format="json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            c_inst.patch(
+                f"/api/cursos/lecciones/{lec_id}/",
+                {"titulo": "Lección Editada", "obligatoria": False},
+                format="json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            c_inst.patch(
+                f"/api/cursos/evaluaciones/{ev_id}/",
+                {"titulo": "Eval Editada", "modulo": mod_id},
+                format="json",
+            ).status_code,
+            200,
+        )
+        r_preg = c_inst.patch(
+            f"/api/cursos/preguntas/{preg_id}/",
+            {"explicacion": "En Python se usa la palabra reservada def."},
+            format="json",
+        )
+        self.assertEqual(r_preg.status_code, 200)
+        self.assertIn("def", r_preg.data["explicacion"])
+
+        # Usuario ajeno con solo usa_cursos recibe 403 en todos
+        self.assertEqual(
+            c_ajeno.patch(
+                f"/api/cursos/modulos/{mod_id}/", {"titulo": "Mal"}, format="json"
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            c_ajeno.patch(
+                f"/api/cursos/lecciones/{lec_id}/", {"titulo": "Mal"}, format="json"
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            c_ajeno.patch(
+                f"/api/cursos/evaluaciones/{ev_id}/", {"titulo": "Mal"}, format="json"
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            c_ajeno.patch(
+                f"/api/cursos/preguntas/{preg_id}/",
+                {"explicacion": "Mal"},
+                format="json",
+            ).status_code,
+            403,
+        )
+
+    def test_retroalimentacion_examen_historial_y_duplicado_explicacion(self):
+        _encender("cursos", "solicitudes")
+        curso_id, _, _, ev_id, preg_id = self._crear_curso_completo(
+            con_costo=False, con_badge=False
+        )
+        staff = _jwt(self.gestor)
+        staff.patch(
+            f"/api/cursos/preguntas/{preg_id}/",
+            {"explicacion": "La palabra clave correcta es def."},
+            format="json",
+        )
+
+        # Duplicar curso copia también la explicación
+        dup = staff.post(
+            f"/api/cursos/catalogo/{curso_id}/duplicar/",
+            {"clave": "python-exp-copia"},
+            format="json",
+        )
+        self.assertEqual(dup.status_code, 201)
+        ev_copia = Evaluacion.objects.get(curso_id=dup.data["id"])
+        self.assertEqual(
+            ev_copia.preguntas.first().explicacion,
+            "La palabra clave correcta es def.",
+        )
+
+        al_cli = APIClient()
+        al_cli.post(
+            "/api/portal/entrar/",
+            {"matricula": "25001122", "contrasena": "ClaveAlumno123"},
+            format="json",
+        )
+        al_cli.post(
+            "/api/cursos/aula/inscribirse/",
+            {"curso_clave": "python-jr-2027"},
+            format="json",
+        )
+
+        # Antes de intentar: ni correcta ni explicacion se filtran
+        aula0 = al_cli.get("/api/cursos/aula/cursos/python-jr-2027/")
+        preg0 = aula0.data["evaluaciones"][0]["preguntas"][0]
+        self.assertNotIn("correcta", preg0)
+        self.assertNotIn("explicacion", preg0)
+
+        # Intento 1 reprobado con intentos restantes -> NO revela explicacion
+        it1 = al_cli.post(
+            f"/api/cursos/aula/evaluaciones/{ev_id}/intentar/",
+            {"respuestas": {str(preg_id): 0}},
+            format="json",
+        )
+        self.assertEqual(it1.status_code, 200)
+        self.assertFalse(it1.data["intento"]["aprobado"])
+        self.assertFalse(it1.data["intento"]["detalles"][0]["correcta"])
+        self.assertEqual(it1.data["intento"]["detalles"][0]["explicacion"], "")
+
+        aula1 = al_cli.get("/api/cursos/aula/cursos/python-jr-2027/")
+        self.assertEqual(len(aula1.data["evaluaciones"][0]["intentos"]), 1)
+        self.assertEqual(
+            aula1.data["evaluaciones"][0]["ultimo_detalle"][0]["explicacion"], ""
+        )
+
+        # Intento 2 aprobado -> sí revela explicación y persiste en el aula
+        it2 = al_cli.post(
+            f"/api/cursos/aula/evaluaciones/{ev_id}/intentar/",
+            {"respuestas": {str(preg_id): 1}},
+            format="json",
+        )
+        self.assertEqual(it2.status_code, 200)
+        self.assertTrue(it2.data["intento"]["aprobado"])
+        self.assertEqual(
+            it2.data["intento"]["detalles"][0]["explicacion"],
+            "La palabra clave correcta es def.",
+        )
+
+        aula2 = al_cli.get("/api/cursos/aula/cursos/python-jr-2027/")
+        self.assertEqual(len(aula2.data["evaluaciones"][0]["intentos"]), 2)
+        self.assertEqual(
+            aula2.data["evaluaciones"][0]["ultimo_detalle"][0]["explicacion"],
+            "La palabra clave correcta es def.",
+        )
+
+    def test_avisos_foro_aislamiento_pago_y_vaciar_documentos(self):
+        _encender("cursos", "pagos", "solicitudes")
+        curso_id, _, lec_id, _, _ = self._crear_curso_completo(
+            con_costo=True, con_badge=False
+        )
+        staff = _jwt(self.gestor)
+
+        # Staff publica aviso y sesión
+        av = staff.post(
+            f"/api/cursos/catalogo/{curso_id}/avisos/",
+            {"titulo": "Bienvenida", "mensaje": "Iniciamos el lunes.", "fijado": True},
+            format="json",
+        )
+        self.assertEqual(av.status_code, 201)
+        ses = staff.post(
+            f"/api/cursos/catalogo/{curso_id}/sesiones/",
+            {
+                "titulo": "Sesión 1",
+                "fecha": "2027-01-15",
+                "lugar_o_enlace": "Lab 3",
+            },
+            format="json",
+        )
+        self.assertEqual(ses.status_code, 201)
+
+        # Enlace inseguro javascript: se rechaza en sesiones
+        self.assertEqual(
+            staff.post(
+                f"/api/cursos/catalogo/{curso_id}/sesiones/",
+                {
+                    "titulo": "Mala",
+                    "fecha": "2027-01-16",
+                    "lugar_o_enlace": "javascript:alert(1)",
+                },
+                format="json",
+            ).status_code,
+            400,
+        )
+
+        # Externo sin pago NO ve avisos/mensajes/sesiones ni publica dudas
+        ext = APIClient()
+        ext.post(
+            "/api/cursos/publico/registro/",
+            {
+                "nombre": "Luis Foro",
+                "correo": "luis@externo.mx",
+                "contrasena": "ClaveSegura2027",
+            },
+            format="json",
+        )
+        ins_res = ext.post(
+            "/api/cursos/aula/inscribirse/",
+            {"curso_clave": "diplomado-py-pago"},
+            format="json",
+        )
+        bloq = ext.get("/api/cursos/aula/cursos/diplomado-py-pago/")
+        self.assertEqual(bloq.data["avisos"], [])
+        self.assertEqual(bloq.data["mensajes"], [])
+        self.assertEqual(bloq.data["sesiones"], [])
+        self.assertEqual(
+            ext.post(
+                "/api/cursos/aula/cursos/diplomado-py-pago/mensajes/",
+                {"texto": "Duda bloqueada"},
+                format="json",
+            ).status_code,
+            403,
+        )
+
+        # Validar pago -> desbloquea avisos/sesiones, duda y borrado propio
+        ficha = Ficha.objects.get(referencia=ins_res.data["ficha_referencia"])
+        Pago.objects.create(
+            ficha=ficha,
+            monto=ficha.monto,
+            fecha="2026-12-28",
+            confirmado_por=self.caja,
+        )
+        abierto = ext.get("/api/cursos/aula/cursos/diplomado-py-pago/")
+        self.assertEqual(len(abierto.data["avisos"]), 1)
+        self.assertEqual(len(abierto.data["sesiones"]), 1)
+
+        m_ext = ext.post(
+            "/api/cursos/aula/cursos/diplomado-py-pago/mensajes/",
+            {"leccion": lec_id, "texto": "¿Cuándo se entrega?"},
+            format="json",
+        )
+        self.assertEqual(m_ext.status_code, 201)
+        m_staff = staff.post(
+            f"/api/cursos/catalogo/{curso_id}/mensajes/",
+            {"leccion": lec_id, "texto": "El próximo viernes."},
+            format="json",
+        )
+        self.assertEqual(m_staff.status_code, 201)
+        self.assertTrue(m_staff.data["es_instructor"])
+
+        # Externo NO puede borrar respuesta del instructor, pero sí su propio mensaje
+        self.assertEqual(
+            ext.delete(f"/api/cursos/aula/mensajes/{m_staff.data['id']}/").status_code,
+            404,
+        )
+        self.assertEqual(
+            ext.delete(f"/api/cursos/aula/mensajes/{m_ext.data['id']}/").status_code,
+            204,
+        )
+
+    def test_sesiones_pase_lista_recalcula_asistencia_y_cierra_curso(self):
+        _encender("cursos", "solicitudes", "badges")
+        staff = _jwt(self.gestor)
+        r = staff.post(
+            "/api/cursos/catalogo/",
+            {
+                "clave": "taller-asist",
+                "titulo": "Taller Presencial",
+                "tipo": "taller",
+                "modalidad": "presencial",
+                "duracion_horas": 8,
+                "requiere_asistencia": True,
+                "asistencia_minima_pct": 80,
+                "insignia": self.insignia.id,
+            },
+            format="json",
+        )
+        curso_id = r.data["id"]
+        staff.post(
+            f"/api/cursos/catalogo/{curso_id}/publicar/",
+            {"publicado": True},
+            format="json",
+        )
+        s1 = staff.post(
+            f"/api/cursos/catalogo/{curso_id}/sesiones/",
+            {"titulo": "Día 1", "fecha": "2027-02-01", "orden": 1},
+            format="json",
+        ).data["id"]
+        s2 = staff.post(
+            f"/api/cursos/catalogo/{curso_id}/sesiones/",
+            {"titulo": "Día 2", "fecha": "2027-02-02", "orden": 2},
+            format="json",
+        ).data["id"]
+
+        ins = staff.post(
+            "/api/cursos/inscripciones/",
+            {"curso": curso_id, "matricula": "25001122"},
+            format="json",
+        ).data["id"]
+
+        # GET lista antes de pasar asistencia -> presente=False
+        get_antes = staff.get(f"/api/cursos/sesiones/{s1}/lista/")
+        self.assertEqual(get_antes.status_code, 200)
+        self.assertEqual(len(get_antes.data["participantes"]), 1)
+        self.assertFalse(get_antes.data["participantes"][0]["presente"])
+
+        # Sesión 1: asiste (50 %) — también manda ID falso 999999 que se ignora
+        lista1 = staff.post(
+            f"/api/cursos/sesiones/{s1}/lista/",
+            {"presentes": [ins, 999999]},
+            format="json",
+        )
+        self.assertEqual(lista1.status_code, 200)
+        self.assertEqual(lista1.data["presentes"], 1)
+        get_despues = staff.get(f"/api/cursos/sesiones/{s1}/lista/")
+        self.assertEqual(get_despues.status_code, 200)
+        self.assertTrue(get_despues.data["participantes"][0]["presente"])
+        obj = InscripcionCurso.objects.get(pk=ins)
+        self.assertEqual(obj.asistencia_pct, 50)
+        self.assertEqual(obj.estado, InscripcionCurso.EstadoInscripcion.ACTIVA)
+
+        # Sesión 2: asiste (100 %) -> cierra automáticamente y emite badge
+        lista2 = staff.post(
+            f"/api/cursos/sesiones/{s2}/lista/",
+            {"presentes": [ins]},
+            format="json",
+        )
+        self.assertEqual(lista2.status_code, 200)
+        obj.refresh_from_db()
+        self.assertEqual(obj.asistencia_pct, 100)
+        self.assertEqual(obj.estado, InscripcionCurso.EstadoInscripcion.COMPLETADA)
+        self.assertIsNotNone(obj.credencial_badge_id)
+
+    def test_inscribir_masivo_estadisticas_y_excel_filtrado(self):
+        _encender("cursos", "solicitudes")
+        Alumno.objects.create(
+            matricula="25009988",
+            nombre="MARIO RUIZ",
+            carrera="Ingeniería en Sistemas Computacionales",
+        )
+        curso_id, _, _, _, _ = self._crear_curso_completo(
+            con_costo=False, con_badge=False, cupo=2
+        )
+        staff = _jwt(self.gestor)
+
+        # Lote con 2 válidos, 1 repetido y 1 inexistente
+        res = staff.post(
+            "/api/cursos/inscripciones/inscribir-masivo/",
+            {
+                "curso": curso_id,
+                "matriculas": "25001122\n25009988, 25001122; 99999999",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data["inscritos"], 2)
+        self.assertEqual(len(res.data["errores"]), 1)
+        self.assertEqual(res.data["errores"][0]["matricula"], "99999999")
+
+        # Segundo lote detecta ya_inscritos y respeta cupo=2
+        Alumno.objects.create(
+            matricula="25007766",
+            nombre="ELENA GÓMEZ",
+            carrera="Ingeniería Mecatrónica",
+        )
+        res2 = staff.post(
+            "/api/cursos/inscripciones/inscribir-masivo/",
+            {"curso": curso_id, "matriculas": "25001122 25007766"},
+            format="json",
+        )
+        self.assertEqual(res2.data["ya_inscritos"], 1)
+        self.assertEqual(res2.data["inscritos"], 0)
+        self.assertEqual(len(res2.data["errores"]), 1)
+
+        # Estadísticas del curso
+        stats = staff.get(f"/api/cursos/catalogo/{curso_id}/estadisticas/")
+        self.assertEqual(stats.status_code, 200)
+        self.assertEqual(stats.data["total_inscritos"], 2)
+        self.assertEqual(stats.data["activas"], 2)
+        self.assertEqual(stats.data["tasa_completado_pct"], 0)
+
+        # Excel filtrado por q y con columnas Avance % y Proyecto
+        from openpyxl import load_workbook
+
+        xls = staff.get("/api/cursos/inscripciones/excel/?tipo=alumno&q=25009988")
+        self.assertEqual(xls.status_code, 200)
+        libro = load_workbook(BytesIO(xls.content))
+        hoja = libro.active
+        encabezados = [celda.value for celda in hoja[1]]
+        self.assertIn("Avance %", encabezados)
+        self.assertIn("Proyecto", encabezados)
+        self.assertEqual(hoja.max_row, 2)
+
+
+class VaciarCursosTest(TestCase):
+    """Verifica ``vaciar_documentos`` en un caso aislado del ``setUpTestData``."""
+
+    def test_vaciar_documentos_limpia_operacion_y_conserva_catalogo(self):
+        admin = User.objects.create_user("admin_vac", password="x", is_staff=True)
+        tercero = Tercero.objects.create(nombre="Externo Vac", correo="v@ex.mx")
+        cuenta = CuentaExterna.objects.create(
+            tercero=tercero,
+            correo="v@ex.mx",
+            nombre="Externo Vac",
+            contrasena="x",
+        )
+        curso = Curso.objects.create(
+            clave="curso-vac",
+            titulo="Curso Vac",
+            creado_por=admin,
+            publicado=True,
+        )
+        modulo = ModuloCurso.objects.create(curso=curso, titulo="M1", orden=1)
+        leccion = Leccion.objects.create(modulo=modulo, titulo="L1", orden=1)
+        ev = Evaluacion.objects.create(curso=curso, titulo="E1")
+        ins = InscripcionCurso.objects.create(curso=curso, cuenta_externa=cuenta)
+        AvanceLeccion.objects.create(inscripcion=ins, leccion=leccion)
+        IntentoEvaluacion.objects.create(
+            inscripcion=ins, evaluacion=ev, aciertos=1, total=1, aprobado=True
+        )
+        EntregaCurso.objects.create(inscripcion=ins, url_entrega="https://ejemplo.mx")
+        AvisoCurso.objects.create(
+            curso=curso, titulo="Aviso", mensaje="Hola", creado_por=admin
+        )
+        MensajeCurso.objects.create(curso=curso, autor_externo=cuenta, texto="Duda")
+        sesion = SesionCurso.objects.create(
+            curso=curso, titulo="S1", fecha="2027-01-10"
+        )
+        AsistenciaSesion.objects.create(sesion=sesion, inscripcion=ins, presente=True)
+
+        call_command("vaciar_documentos", "--confirmar")
+
+        self.assertEqual(AsistenciaSesion.objects.count(), 0)
+        self.assertEqual(SesionCurso.objects.count(), 0)
+        self.assertEqual(MensajeCurso.objects.count(), 0)
+        self.assertEqual(AvisoCurso.objects.count(), 0)
+        self.assertEqual(AvanceLeccion.objects.count(), 0)
+        self.assertEqual(IntentoEvaluacion.objects.count(), 0)
+        self.assertEqual(EntregaCurso.objects.count(), 0)
+        self.assertEqual(InscripcionCurso.objects.count(), 0)
+        self.assertEqual(CuentaExterna.objects.count(), 0)
+        self.assertEqual(Tercero.objects.count(), 0)
+        self.assertEqual(Curso.objects.count(), 1)
+        self.assertEqual(ModuloCurso.objects.count(), 1)
+        self.assertEqual(Leccion.objects.count(), 1)

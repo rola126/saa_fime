@@ -1,5 +1,7 @@
 """Vistas del módulo Cursos y diplomados (personal, público y aula LMS)."""
 
+import re
+
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Prefetch, Q
@@ -25,21 +27,27 @@ from pagos.models import Concepto
 from . import acceso, services
 from .excel import exportar_inscripciones_excel
 from .models import (
+    AsistenciaSesion,
     AvanceLeccion,
+    AvisoCurso,
     Curso,
     EntregaCurso,
     Evaluacion,
     InscripcionCurso,
     IntentoEvaluacion,
     Leccion,
+    MensajeCurso,
     ModuloCurso,
     Pregunta,
+    SesionCurso,
 )
 from .pdf import constancia_curso_pdf
 from .permissions import PuedeManejarCursos, PuedeUsarCursos, puede_editar_curso
 from .serializers import (
     AsistenciaSerializer,
+    AvisoCursoSerializer,
     CambiarContrasenaSerializer,
+    CrearMensajeAulaSerializer,
     CursoDetalleAdminSerializer,
     CursoPublicoSerializer,
     CursoResumenSerializer,
@@ -49,16 +57,20 @@ from .serializers import (
     EvaluacionAdminSerializer,
     InscribirCursoAdminSerializer,
     InscribirCursoAulaSerializer,
+    InscribirMasivoSerializer,
     InscripcionAdminSerializer,
     IntentarEvaluacionSerializer,
     LeccionAdminSerializer,
+    MensajeCursoSerializer,
     ModuloAdminSerializer,
+    PasarListaSesionSerializer,
     PreguntaAdminSerializer,
     PreguntaAlumnoSerializer,
     RecuperarCodigoSerializer,
     RegistroExternoSerializer,
     RestablecerContrasenaSerializer,
     RevisarEntregaSerializer,
+    SesionCursoSerializer,
 )
 
 
@@ -203,14 +215,88 @@ class CursoViewSet(viewsets.ModelViewSet):
         return CursoResumenSerializer
 
     def get_permissions(self):
-        """Lectura y edición de contenido del curso asignado con ``usa_cursos``."""
-        if self.action in ("list", "retrieve", "modulos", "evaluaciones"):
+        """Lectura y gestión del contenido del curso asignado con ``usa_cursos``."""
+        if self.action in (
+            "list",
+            "retrieve",
+            "modulos",
+            "evaluaciones",
+            "estadisticas",
+            "avisos",
+            "mensajes",
+            "sesiones",
+        ):
             return [PuedeUsarCursos()]
         return [PuedeManejarCursos()]
 
     def perform_create(self, serializer):
         """Registra al usuario creador."""
         serializer.save(creado_por=self.request.user)
+
+    @action(detail=True, methods=["get"], url_path="estadisticas")
+    def estadisticas(self, request, pk=None):
+        """Devuelve indicadores de desempeño e inscripción de este curso."""
+        curso = self.get_object()
+        return Response(services.estadisticas_curso(curso))
+
+    @action(detail=True, methods=["get", "post"], url_path="avisos")
+    def avisos(self, request, pk=None):
+        """Lista o publica avisos internos para participantes del curso."""
+        curso = self.get_object()
+        if request.method == "GET":
+            qs = AvisoCurso.objects.filter(curso=curso).select_related("creado_por")
+            return Response(AvisoCursoSerializer(qs, many=True).data)
+        if not puede_editar_curso(request.user, curso):
+            raise PermissionDenied("No puedes publicar avisos en este curso.")
+        ser = AvisoCursoSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        aviso = ser.save(curso=curso, creado_por=request.user)
+        return Response(
+            AvisoCursoSerializer(aviso).data, status=status.HTTP_201_CREATED
+        )
+
+    @action(detail=True, methods=["get", "post"], url_path="mensajes")
+    def mensajes(self, request, pk=None):
+        """Lista dudas del curso o publica una respuesta como instructor."""
+        curso = self.get_object()
+        if request.method == "GET":
+            qs = MensajeCurso.objects.filter(curso=curso).select_related(
+                "leccion", "autor_usuario", "autor_alumno", "autor_externo"
+            )
+            leccion_id = request.query_params.get("leccion", "").strip()
+            if leccion_id.isdigit():
+                qs = qs.filter(leccion_id=int(leccion_id))
+            return Response(
+                MensajeCursoSerializer(qs, many=True, context={"request": request}).data
+            )
+        if not puede_editar_curso(request.user, curso):
+            raise PermissionDenied("No puedes responder mensajes en este curso.")
+        ser = MensajeCursoSerializer(data=request.data, context={"request": request})
+        ser.is_valid(raise_exception=True)
+        leccion = ser.validated_data.get("leccion")
+        if leccion is not None and leccion.modulo.curso_id != curso.id:
+            raise ValidationError({"leccion": "La lección no pertenece a este curso."})
+        msg = ser.save(curso=curso, autor_usuario=request.user)
+        return Response(
+            MensajeCursoSerializer(msg, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=True, methods=["get", "post"], url_path="sesiones")
+    def sesiones(self, request, pk=None):
+        """Lista o programa sesiones del curso para pase de lista."""
+        curso = self.get_object()
+        if request.method == "GET":
+            qs = SesionCurso.objects.filter(curso=curso).prefetch_related("asistencias")
+            return Response(SesionCursoSerializer(qs, many=True).data)
+        if not puede_editar_curso(request.user, curso):
+            raise PermissionDenied("No puedes programar sesiones en este curso.")
+        ser = SesionCursoSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        sesion = ser.save(curso=curso)
+        return Response(
+            SesionCursoSerializer(sesion).data, status=status.HTTP_201_CREATED
+        )
 
     @action(detail=True, methods=["post"], url_path="publicar")
     def publicar(self, request, pk=None):
@@ -445,6 +531,159 @@ class PreguntaViewSet(
         instance.delete()
 
 
+class AvisoCursoViewSet(
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Edición y borrado de avisos internos del curso."""
+
+    serializer_class = AvisoCursoSerializer
+    permission_classes = [PuedeUsarCursos]
+    queryset = AvisoCurso.objects.select_related("curso", "creado_por")
+
+    def perform_update(self, serializer):
+        """Solo administrador, ``maneja_cursos`` o instructor del curso."""
+        if not puede_editar_curso(self.request.user, serializer.instance.curso):
+            raise PermissionDenied("No puedes editar este aviso.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        """Solo administrador, ``maneja_cursos`` o instructor del curso."""
+        if not puede_editar_curso(self.request.user, instance.curso):
+            raise PermissionDenied("No puedes eliminar este aviso.")
+        instance.delete()
+
+
+class MensajeCursoViewSet(
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Moderación y borrado de mensajes del foro por personal autorizado."""
+
+    serializer_class = MensajeCursoSerializer
+    permission_classes = [PuedeUsarCursos]
+    queryset = MensajeCurso.objects.select_related("curso")
+
+    def perform_destroy(self, instance):
+        """Solo administrador, ``maneja_cursos`` o instructor del curso."""
+        if not puede_editar_curso(self.request.user, instance.curso):
+            raise PermissionDenied("No puedes eliminar este mensaje.")
+        instance.delete()
+
+
+class SesionCursoViewSet(
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Edición, borrado y pase de lista de sesiones programadas."""
+
+    serializer_class = SesionCursoSerializer
+    permission_classes = [PuedeUsarCursos]
+    queryset = SesionCurso.objects.select_related("curso").prefetch_related(
+        "asistencias"
+    )
+
+    def perform_update(self, serializer):
+        """Solo administrador, ``maneja_cursos`` o instructor del curso."""
+        if not puede_editar_curso(self.request.user, serializer.instance.curso):
+            raise PermissionDenied("No puedes editar esta sesión.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        """Elimina la sesión y recalcula asistencia del curso."""
+        if not puede_editar_curso(self.request.user, instance.curso):
+            raise PermissionDenied("No puedes eliminar esta sesión.")
+        curso = instance.curso
+        instance.delete()
+        services.recalcular_asistencia_curso(
+            curso, usuario=self.request.user, base_url=_base_url(self.request)
+        )
+
+    @action(detail=True, methods=["get", "post"], url_path="lista")
+    def lista(self, request, pk=None):
+        """Consulta participantes activos o guarda pase de lista sin paginar a 25."""
+        sesion = self.get_object()
+        if request.method == "GET":
+            presentes_ids = set(
+                AsistenciaSesion.objects.filter(
+                    sesion=sesion, presente=True
+                ).values_list("inscripcion_id", flat=True)
+            )
+            inscripciones = (
+                InscripcionCurso.objects.filter(
+                    curso=sesion.curso,
+                    estado__in=(
+                        InscripcionCurso.EstadoInscripcion.ACTIVA,
+                        InscripcionCurso.EstadoInscripcion.COMPLETADA,
+                    ),
+                )
+                .select_related("alumno", "cuenta_externa")
+                .order_by("id")
+            )
+            return Response(
+                {
+                    "sesion": sesion.id,
+                    "participantes": [
+                        {
+                            "id": ins.id,
+                            "folio": ins.folio,
+                            "participante_nombre": ins.participante_nombre,
+                            "asistencia_pct": ins.asistencia_pct,
+                            "presente": ins.id in presentes_ids,
+                        }
+                        for ins in inscripciones
+                    ],
+                }
+            )
+        if not puede_editar_curso(request.user, sesion.curso):
+            raise PermissionDenied("No puedes pasar lista en este curso.")
+        ser = PasarListaSesionSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        resumen = services.registrar_asistencia_sesion(
+            sesion,
+            presentes_ids=ser.validated_data["presentes"],
+            usuario=request.user,
+            base_url=_base_url(request),
+        )
+        return Response(resumen)
+
+
+def _filtrar_inscripciones(qs, params):
+    """Filtros compartidos entre el listado de inscripciones y la descarga Excel."""
+    curso = params.get("curso", "").strip()
+    estado = params.get("estado", "").strip()
+    tipo = params.get("tipo", "").strip()
+    con_entrega = params.get("entrega", "").strip()
+    q = params.get("q", "").strip()
+    if curso.isdigit():
+        qs = qs.filter(curso_id=int(curso))
+    if estado:
+        qs = qs.filter(estado=estado)
+    if tipo == "alumno":
+        qs = qs.filter(alumno__isnull=False)
+    elif tipo == "externo":
+        qs = qs.filter(cuenta_externa__isnull=False)
+    if con_entrega == "por_revisar":
+        qs = qs.filter(entrega__estado=EntregaCurso.EstadoEntrega.ENVIADA)
+    elif con_entrega == "con_entrega":
+        qs = qs.filter(entrega__isnull=False)
+    if q:
+        limpio = normalizar_codigo(q)
+        filtro = (
+            busca_nombre("alumno__nombre", q)
+            | busca_nombre("cuenta_externa__nombre", q)
+            | busca_nombre("curso__titulo", q)
+            | Q(alumno__matricula__icontains=q)
+            | Q(codigo__icontains=limpio if limpio else q)
+        )
+        qs = qs.filter(filtro)
+    return qs
+
+
 class InscripcionCursoViewSet(
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
@@ -471,35 +710,7 @@ class InscripcionCursoViewSet(
 
     def get_queryset(self):
         """Permite filtrar por curso, estado, origen y búsqueda libre."""
-        qs = _qs_inscripciones()
-        curso = self.request.query_params.get("curso", "").strip()
-        estado = self.request.query_params.get("estado", "").strip()
-        tipo = self.request.query_params.get("tipo", "").strip()
-        con_entrega = self.request.query_params.get("entrega", "").strip()
-        q = self.request.query_params.get("q", "").strip()
-        if curso.isdigit():
-            qs = qs.filter(curso_id=int(curso))
-        if estado:
-            qs = qs.filter(estado=estado)
-        if tipo == "alumno":
-            qs = qs.filter(alumno__isnull=False)
-        elif tipo == "externo":
-            qs = qs.filter(cuenta_externa__isnull=False)
-        if con_entrega == "por_revisar":
-            qs = qs.filter(entrega__estado=EntregaCurso.EstadoEntrega.ENVIADA)
-        elif con_entrega == "con_entrega":
-            qs = qs.filter(entrega__isnull=False)
-        if q:
-            limpio = normalizar_codigo(q)
-            filtro = (
-                busca_nombre("alumno__nombre", q)
-                | busca_nombre("cuenta_externa__nombre", q)
-                | busca_nombre("curso__titulo", q)
-                | Q(alumno__matricula__icontains=q)
-                | Q(codigo__icontains=limpio if limpio else q)
-            )
-            qs = qs.filter(filtro)
-        return qs
+        return _filtrar_inscripciones(_qs_inscripciones(), self.request.query_params)
 
     def list(self, request, *args, **kwargs):
         """Sincroniza pagos pendientes de la página antes de responder."""
@@ -532,6 +743,19 @@ class InscripcionCursoViewSet(
             InscripcionAdminSerializer(ins, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
         )
+
+    @action(detail=False, methods=["post"], url_path="inscribir-masivo")
+    def inscribir_masivo(self, request):
+        """Inscribe en lote a múltiples alumnos por lista de matrículas."""
+        ser = InscribirMasivoSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        matriculas = re.split(r"[\s,;]+", ser.validated_data["matriculas"])
+        resumen = services.inscribir_masivo(
+            curso=ser.validated_data["curso"],
+            matriculas=matriculas,
+            usuario=request.user,
+        )
+        return Response(resumen)
 
     @action(detail=False, methods=["post"], url_path="liberar-vencidas")
     def liberar_vencidas(self, request):
@@ -682,13 +906,7 @@ class InscripcionExcelView(APIView):
 
     def get(self, request):
         """Exporta el listado filtrado a ``.xlsx``."""
-        qs = _qs_inscripciones()
-        curso = request.query_params.get("curso", "").strip()
-        estado = request.query_params.get("estado", "").strip()
-        if curso.isdigit():
-            qs = qs.filter(curso_id=int(curso))
-        if estado:
-            qs = qs.filter(estado=estado)
+        qs = _filtrar_inscripciones(_qs_inscripciones(), request.query_params)
         return exportar_inscripciones_excel(qs)
 
 
@@ -1145,6 +1363,9 @@ class AulaCursoDetalleView(_AulaBaseView):
             "progreso": progreso,
             "modulos": [],
             "evaluaciones": [],
+            "avisos": [],
+            "mensajes": [],
+            "sesiones": [],
             "entrega": None,
         }
 
@@ -1201,23 +1422,79 @@ class AulaCursoDetalleView(_AulaBaseView):
             )
             mejor = max((float(i.calificacion) for i in intentos), default=None)
             aprobada = any(i.aprobado for i in intentos)
+            restantes = max(0, ev.intentos_maximos - len(intentos))
+            revelar = aprobada or restantes == 0
+            ultimo_detalle = (
+                services.detalle_ultimo_intento(
+                    ev, intentos[0], revelar_explicacion=revelar
+                )
+                if intentos
+                else []
+            )
             eval_items.append(
                 {
                     "id": ev.id,
+                    "modulo": ev.modulo_id,
                     "titulo": ev.titulo,
                     "instrucciones": ev.instrucciones,
                     "calificacion_minima": ev.calificacion_minima,
                     "intentos_maximos": ev.intentos_maximos,
                     "intentos_usados": len(intentos),
-                    "intentos_restantes": max(0, ev.intentos_maximos - len(intentos)),
+                    "intentos_restantes": restantes,
                     "mejor_calificacion": mejor,
                     "aprobada": aprobada,
+                    "intentos": [
+                        {
+                            "id": i.id,
+                            "aciertos": i.aciertos,
+                            "total": i.total,
+                            "calificacion": float(i.calificacion),
+                            "aprobado": i.aprobado,
+                            "enviado_en": i.enviado_en,
+                        }
+                        for i in intentos
+                    ],
+                    "ultimo_detalle": ultimo_detalle,
                     "preguntas": PreguntaAlumnoSerializer(
                         ev.preguntas.all(), many=True
                     ).data,
                 }
             )
         respuesta["evaluaciones"] = eval_items
+
+        avisos = AvisoCurso.objects.filter(curso=curso).select_related("creado_por")[
+            :20
+        ]
+        respuesta["avisos"] = AvisoCursoSerializer(avisos, many=True).data
+
+        alumno, externa = acceso.participante_de(request.user)
+        mensajes = MensajeCurso.objects.filter(curso=curso).select_related(
+            "leccion", "autor_usuario", "autor_alumno", "autor_externo"
+        )[:100]
+        respuesta["mensajes"] = MensajeCursoSerializer(
+            mensajes,
+            many=True,
+            context={"alumno": alumno, "externa": externa},
+        ).data
+
+        asist_map = {
+            a.sesion_id: a.presente
+            for a in AsistenciaSesion.objects.filter(inscripcion=ins)
+        }
+        sesiones = SesionCurso.objects.filter(curso=curso)
+        respuesta["sesiones"] = [
+            {
+                "id": s.id,
+                "titulo": s.titulo,
+                "fecha": s.fecha,
+                "hora_inicio": s.hora_inicio,
+                "hora_fin": s.hora_fin,
+                "lugar_o_enlace": s.lugar_o_enlace,
+                "orden": s.orden,
+                "presente": asist_map.get(s.id),
+            }
+            for s in sesiones
+        ]
 
         entrega = EntregaCurso.objects.sin_pdf().filter(inscripcion=ins).first()
         if entrega is not None:
@@ -1338,3 +1615,59 @@ class AulaConstanciaPdfView(_AulaBaseView):
             )
         url = f"{_base_url(request)}/constancia-curso/{ins.codigo}"
         return _respuesta_pdf(constancia_curso_pdf(ins, url), f"{ins.folio}.pdf")
+
+
+class AulaMensajesCursoView(_AulaBaseView):
+    """Publicación de dudas en el foro del curso o en una lección."""
+
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "cursos_mensaje"
+
+    def post(self, request, clave: str):
+        """Permite preguntar solo a participantes inscritos con pago cubierto."""
+        ins = self._inscripcion_de(request, curso__clave=clave)
+        if ins.estado == InscripcionCurso.EstadoInscripcion.CANCELADA:
+            raise NotFound("Tu inscripción en este curso está cancelada.")
+        services.sincronizar_pago(ins)
+        if not ins.pago_cubierto:
+            raise PermissionDenied("Cubre primero el pago del curso.")
+        ser = CrearMensajeAulaSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        leccion = None
+        leccion_id = ser.validated_data.get("leccion")
+        if leccion_id is not None:
+            leccion = get_object_or_404(
+                Leccion.objects.sin_pdf().select_related("modulo"),
+                pk=leccion_id,
+                modulo__curso=ins.curso,
+            )
+        alumno, externa = acceso.participante_de(request.user)
+        msg = MensajeCurso.objects.create(
+            curso=ins.curso,
+            leccion=leccion,
+            autor_alumno=alumno,
+            autor_externo=externa,
+            texto=ser.validated_data["texto"],
+        )
+        return Response(
+            MensajeCursoSerializer(
+                msg, context={"alumno": alumno, "externa": externa}
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AulaMensajeBorrarView(_AulaBaseView):
+    """Permite al participante eliminar únicamente sus propios mensajes."""
+
+    def delete(self, request, pk: int):
+        """Rechaza borrar mensajes ajenos o respuestas de instructores."""
+        alumno, externa = acceso.participante_de(request.user)
+        filtro = {"pk": pk}
+        if alumno is not None:
+            filtro["autor_alumno"] = alumno
+        else:
+            filtro["autor_externo"] = externa
+        msg = get_object_or_404(MensajeCurso, **filtro)
+        msg.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
