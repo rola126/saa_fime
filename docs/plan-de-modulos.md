@@ -1,7 +1,7 @@
 # Plan de los módulos
 
 **Aquí se ve dónde continuar.** Arriba, el plan completo: lo que hay, lo que falta, lo que se propone y en qué orden. Abajo, el detalle
-de cada módulo. Se actualiza al terminar cada trabajo. Última vez: 27 de diciembre de 2026.
+de cada módulo. Se actualiza al terminar cada trabajo. Última vez: 28 de diciembre de 2026.
 
 Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos, así que ninguno detiene el despliegue
 ([plan-de-despliegue.md](plan-de-despliegue.md)). Todo está en `develop`; nada pasa a producción hasta que la persona lo diga.
@@ -10,7 +10,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 
 | Orden | Cuándo | Qué | Por qué ahí |
 |---|---|---|---|
-| **1** | Antes de los pagos de enero | La **prueba de ataques** ya se hizo (`README.md`, «Seguridad»), el **cifrado de respaldos** (`RESPALDO_CLAVE_CIFRADO`) y el **sello HMAC** (`SELLO_CLAVE`) ya están implementados: falta que la persona diga quién guarda las claves y adónde va la copia | En enero hay pagos de verdad |
+| **1** | Antes de los pagos de enero | La **prueba de ataques** ya se hizo (`README.md`, «Seguridad»), el **cifrado de respaldos** (`RESPALDO_CLAVE_CIFRADO`) y el **sello HMAC** (`SELLO_CLAVE`) ya están implementados: falta que la persona diga quién guarda las claves y adónde va la copia. Falta repetir la prueba con lo que se agregó después: Evidencias, el checador, Badges y Cursos | En enero hay pagos de verdad |
 | **2** | Enero – febrero de 2027 | **Adeudos y Pagos** en la prueba: corregir lo que salga y leer un archivo real de Banorte. Los depósitos sin identificar y lo pagado que falta entregar ya están | Es lo más urgente de la persona |
 | **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B): **hechos**, llegan apagados; falta probarlos con la Facultad | Responden a infraestructura y burocracia |
 | **4** | Marzo – mayo de 2027 | **Materias y horarios** (sección 4): los siete pasos ya están. Falta probarlo con las materias, los docentes y los salones de verdad | Pilotos desde mayo, para agosto |
@@ -35,7 +35,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Solicitudes** (sección 6) | La página de los alumnos (pestañas para celular, manifest PWA, reportes de fallas con QR y buzón de Atención) y la de los externos | Avisar por correo; que un externo también pida ahí |
 | **Mantenimiento** (sección 3) | Fallas (incluye reportes de alumnos con foto y QR del equipo), limpieza, rutinas (TPM con hoja PDF imprimible, respetan recesos del calendario), equipo de talleres e insumos, ambos con carga desde Excel | Pruebas en uso real |
 | **Compras** (sección 10) | Pedir, autorizar, ordenar, recibir, factura y pago al proveedor | Revisar el RFC de las facturas |
-| **Materias** (sección 4) | Materias de cada plan, cuáles son la misma en otra carrera, grupos, quién da cada una, salones, y el horario: a mano o armado por el sistema, sin choques, publicado a cada docente y con sus hojas en PDF; las intrasemestrales e intersemestrales: la encuesta, que el alumno se apunte y pague, y su docente, salón y hora; y la carta descriptiva y la planeación por hora de cada docente (sección 5) | Probarlo con las materias, los docentes y los salones de verdad |
+| **Materias** (sección 4) | Materias de cada plan, cuáles son la misma en otra carrera, grupos, quién da cada una, salones, y el horario: a mano o armado por el sistema, sin choques, publicado a cada docente y con sus hojas en PDF; las intrasemestrales e intersemestrales: la encuesta, que el alumno se apunte y pague, y su docente, salón y hora; y de los docentes (sección 5), la carta descriptiva y la planeación por hora, las academias con sus reuniones y la asistencia con checador de red | Probarlo con las materias, los docentes, los salones y el checador de verdad |
 | **Privacidad** (sección 11) | Aviso, peticiones de cada alumno (incluye Excel con préstamos de laboratorio, reportes de fallas y casos de Atención) y quién vio sus datos | Que lo revise la Unidad de Transparencia; plazos para borrar |
 | **Laboratorios** (sección 12) | Catálogo prestable, préstamos/devoluciones a alumnos o empleados, daño → falla automática en Mantenimiento y bloqueo para constancia de no adeudo | Pruebas en uso real (llega apagado) |
 | **Calendario y avisos** (sección 13) | Fechas internas (los inhábiles y las vacaciones descuentan días hábiles y pausan atraso de rutinas) y avisos oficiales segmentados por público, carrera y semestre | Pruebas en uso real (llega apagado) |

@@ -234,7 +234,9 @@ base, y a la aplicación solo se entra con usuario y contraseña.
 | Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio, con sus materias |
 | Fichas de pago, sus validaciones, las fotos de los tickets, los recibos oficiales, los depósitos del banco, las órdenes de compra, los clientes sin matrícula y los proveedores | Productos y servicios, con sus precios |
 | Alumnos capturados (se crean solos al emitir), sus cuentas y lo que pidieron en línea | Tipos de documento (texto, campos, prefijo de folio) y puestos y firmas |
-| Los grupos de cada semestre, quién da cada materia, los horarios, las encuestas de materias, las planeaciones de los docentes y las reuniones de academia, la asistencia de los docentes | Empleados |
+| Los grupos de cada semestre, quién da cada materia, los horarios, las encuestas de materias, las planeaciones de los docentes, las reuniones de academia y la asistencia de los docentes | Empleados |
+| Los préstamos de laboratorio, los casos de atención, los oficios, las minutas, las reservas, las evidencias de PTC, los gastos y los cierres contables | El material de los laboratorios, el calendario y los avisos, los registros de capacitación, las series de oficios, los espacios y recursos, los rubros y los centros de costo |
+| Las actividades extracurriculares con sus inscripciones y liberaciones, las inscripciones a cursos con lo que cada quien hizo, las cuentas de externos y las insignias dadas | Las áreas de extracurriculares, los cursos y el catálogo de insignias |
 | Los folios vuelven a empezar en `00001` (se cuentan con los documentos que existen) | Usuarios y contraseñas (también el administrador) |
 
 Sin `--confirmar` solo **muestra** lo que borraría; con `--confirmar` lo borra en una sola operación (todo o nada),
@@ -1070,6 +1072,20 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/gestion/alumnos/clasificar/` | **Solo admin**: `{"ids": [...], "estado": "egresado"\|"baja"\|"por_clasificar"}` (máx. 500); nunca toca a los activos |
 | `POST /api/gestion/alumnos/padron-vista-previa/` | **Solo admin**: sube el archivo (`multipart`, campo `archivo`) y devuelve qué cambiaría; no guarda nada. 400 `{"archivo": [...]}` si no sirve |
 | `POST /api/gestion/alumnos/padron-importar/` | **Solo admin**: `archivo`, `al_irse` (`despues`, `semestre`, `egresados`, `bajas`), `confirmar_bajas` y `reactivar` (matrículas de inactivos que reaparecen y que sí vuelven a activo; el campo se repite, por omisión ninguna). La vista previa devuelve `reaparecidos` (todos, con su estado) para elegir. 201 con el registro de la carga; 409 con `requiere_confirmar_bajas` si desactivaría a demasiados |
+| `/api/laboratorios/`: `material/`, `prestamos/` (`…/devolver/`, `…/resolver/`) | Material prestable y sus préstamos |
+| `/api/comunicacion/`: `eventos/`, `avisos/`, `portada/` | Calendario y avisos; `portada/`, lo que se ve en Inicio |
+| `/api/capacitacion/registros/` (`…/constancia/`, `…/excel/`) | Cursos y certificaciones del personal |
+| `/api/atencion/`: `casos/` (`…/atender/`, `…/responder/`, `…/cerrar/`), `mis-casos/` | Dudas, quejas y sugerencias; `mis-casos/`, con la sesión del alumno |
+| `/api/tablero/`: `resumen/`, `informe.pdf` | Resumen para la dirección |
+| `/api/extracurriculares/`: `areas/`, `actividades/`, `liberar/`, `liberaciones/`, `avance/`, `rezago/`, `portal/` | Extracurriculares; `portal/`, con la sesión del alumno |
+| `/api/oficios/`: `series/`, `oficios/`, `minutas/`, `acuerdos/` | Oficios, minutas y acuerdos, con sus PDF |
+| `/api/reservas/`: `recursos/`, `reservas/`, `disponibilidad/` | Espacios y recursos que se apartan |
+| `/api/evidencias/`: `mio/`, `todos/`, `ptc/`, `carpeta/{convocatoria}/` | Evidencias de PTC: lo propio, cómo van todos y la carpeta en ZIP |
+| `/api/contabilidad/`: `rubros/`, `centros/`, `clasificacion/`, `gastos/`, `cierres/`, `estado/` | Contabilidad, con su estado en PDF y Excel |
+| `/api/badges/`: `insignias/`, `credenciales/` (`…/masivo/`, `…/revocar/`) | Catálogo de insignias y las que se han dado |
+| `/api/badges/publico/…`, `GET /.well-known/did.json` | **Pública**: comprobar una insignia, su imagen y su PDF, y la llave de quien la firma |
+| `/api/cursos/`: `catalogo/`, `modulos/`, `lecciones/`, `evaluaciones/`, `preguntas/`, `inscripciones/` | Cursos, su contenido y sus inscritos |
+| `/api/cursos/publico/…`, `/api/cursos/aula/…` | **Pública**: la oferta, abrir una cuenta de fuera y comprobar una constancia; y el aula, con la sesión del alumno o de la persona de fuera |
 | `GET /api/padron/` | Si ya hay un padrón cargado y de qué ciclo (`cargado`, `ciclo`, `fecha`) |
 | `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración; el alumno con su `estado`, `semestre`, `situacion` y `recientes`: sus documentos vigentes de los últimos 30 días, para avisar antes de repetir uno; lo que `debe` y si su `cuenta_revisada` ya está; nunca el correo) |
 | `GET /salud/` | **Pública**: estado de la aplicación y la base de datos (la usa Docker) |
@@ -1094,6 +1110,10 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `FRONTEND_DIST` | Carpeta del frontend compilado; si se define, Django lo sirve junto con la API (así corre la imagen de Docker) |
 | `UNIDAD`, `LEMA`, `FIRMANTE_NOMBRE`, `FIRMANTE_CARGO`, `INSTITUCION`, `DEPENDENCIA`, `CIUDAD`, `PIE_DIRECCION` | Textos del PDF (por defecto: UAdeC, FIME Unidad Norte, Monclova). `FIRMANTE_*` solo se usan al crear la base |
 | `LOGO_PATH`, `LOGO_FACULTAD_PATH` | Logos del membrete (por defecto `backend/assets/logo_uadec.png` y `logo_fime.png`) |
+| `SELLO_CLAVE` | Sella cada documento emitido con HMAC-SHA256 (opcional). Si se cambia o se pierde, los que ya se sellaron salen como alterados |
+| `RESPALDO_CLAVE_CIFRADO`, `RESPALDO_CIFRAR` | Clave para cifrar los respaldos, y `1` para cifrarlos siempre (ver [Respaldos](#respaldos)). Sin la clave no se puede restaurar una copia cifrada |
+| `BADGES_LLAVE_PRIVADA` | Llave con la que se firman las insignias; la genera `python manage.py generar_llave_badges`. Sin ella sale de `DJANGO_SECRET_KEY`: defínela antes de dar la primera |
+| `BADGES_EMISOR_NOMBRE`, `BADGES_EMISOR_CORREO`, `BADGES_BASE_URL` | Quién da las insignias, su correo (opcional) y la dirección donde se comprueban (por defecto, la dependencia y `DOMINIO`) |
 | `VERIFY_BASE_URL` | URL del portal de verificación que lleva el QR (p. ej. `https://tramites.fimemonclova.edu.mx/verificar`); el código se agrega al final. En Docker se arma sola con `DOMINIO` |
 | `FIME_SYNC_URL`, `FIME_SYNC_SECRET` | Endpoint receptor en la web de la FIME y secreto HMAC |
 | `CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE` | Cuenta que sale en la ficha de pago (Banorte). Sin las tres, o con la CLABE mal escrita, la ficha no se imprime |
@@ -1182,7 +1202,8 @@ lo que no le tocaba. Se corrigió:
 - Unas veinte peticiones con datos imposibles daban un error del servidor. La API ya solo acepta objetos JSON con texto que se pueda guardar
   (`ObjetoJSONParser`), y archivos solo donde se suben.
 
-Falta repetirla sobre el servidor de verdad cuando se instale: ahí también se prueban Caddy, el cortafuegos y el certificado.
+Falta repetirla sobre el servidor de verdad cuando se instale: ahí también se prueban Caddy, el cortafuegos y el certificado. Y falta
+hacerla con lo que se agregó después: Evidencias, la asistencia con su checador, Badges y Cursos, que además abre cuentas a gente de fuera.
 
 **Defensas que trae:**
 
@@ -1231,8 +1252,8 @@ antivirus y el «Acceso controlado a carpetas» de Windows, y no navegar ni leer
 
 **Límites conocidos:**
 
-- El sello de integridad es un SHA-256 sin llave: detecta cambios accidentales, pero quien pueda escribir en la
-  base podría recalcularlo. Mejora recomendada: HMAC con una llave guardada fuera de la base.
+- Sin `SELLO_CLAVE`, el sello de integridad es un SHA-256 sin llave: detecta cambios accidentales, pero quien pueda
+  escribir en la base podría recalcularlo. Con ella se agrega un HMAC, solo a lo que se emita desde entonces.
 - Los límites de intentos se cuentan por proceso (con 2 *workers*, casi el doble) y se reinician al reiniciar.
 - La bitácora no se edita desde el sistema, pero quien entre directo a la base de datos sí podría.
 - La clave de la app de códigos se guarda en la base sin cifrar: quien se lleve un respaldo la tiene (la contraseña
@@ -1245,7 +1266,7 @@ antivirus y el «Acceso controlado a carpetas» de Windows, y no navegar ni leer
 python -m venv $env:TEMP\seguridad; & $env:TEMP\seguridad\Scripts\pip install semgrep bandit pip-audit
 $env:PYTHONUTF8 = "1"
 & $env:TEMP\seguridad\Scripts\semgrep scan --metrics=off --config p/python --config p/django --config p/security-audit --config p/owasp-top-ten --config p/secrets --config p/react --config p/typescript --config p/dockerfile backend frontend/src Dockerfile docker
-& $env:TEMP\seguridad\Scripts\bandit -r backend -x backend/.venv,backend/constancias/tests,backend/mantenimiento/tests,backend/acceso/tests,backend/pagos/tests,backend/horarios/tests,backend/privacidad/tests
+& $env:TEMP\seguridad\Scripts\bandit -r backend -x */.venv/*,*/tests/*
 & $env:TEMP\seguridad\Scripts\pip-audit -r backend/requirements.txt --no-deps --disable-pip
 cd frontend; npm audit
 ```

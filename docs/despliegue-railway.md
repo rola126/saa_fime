@@ -53,7 +53,8 @@ En el servicio del repositorio, pestaña **Variables**:
 
 Nada más es obligatorio. En Railway el sistema ya sabe, sin que lo configures, que está detrás de su proxy (cuenta 1
 proxy, lee la IP del visitante de `X-Real-IP`, acepta las comprobaciones de salud y usa HTTPS). Opcionales: los textos
-del PDF y el correo (ver `.env.example`) y, al final, `DJANGO_HSTS_SECONDS=31536000`.
+del PDF, el correo, el sello de los documentos (`SELLO_CLAVE`) y la llave de las insignias
+(`BADGES_LLAVE_PRIVADA`) (ver `.env.example`) y, al final, `DJANGO_HSTS_SECONDS=31536000`.
 
 Al guardar, Railway vuelve a desplegar. En **Deployments → View logs** debe verse que corren las migraciones y que
 gunicorn escucha. El servicio queda «Active» cuando la ruta `/salud/` responde.

@@ -174,11 +174,11 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   estímulo no se leyeron completos (sección 19 del plan).
 - **Badges (`backend/badges/`, `/badges`, `/catalogo-badges`, `/insignia/:codigo`, llega apagado, 28 de diciembre de 2026):** Open Badges 3.0 con catálogo inicial limpio, firma Ed25519 (`/.well-known/did.json`, `BADGES_LLAVE_PRIVADA` opcional derivada de `SECRET_KEY` si falta), JSON-LD (`eddsa-jcs-2022`) + VC-JWT (`EdDSA`), PNG horneado (`iTXt: openbadgecredential`), emblema FIME automático, emisión individual/masiva, revocación `1EdTechRevocationList`, botón «Agregar a LinkedIn», PDF con QR, verificador público de PNG/JWT y pestaña en `/alumnos` (`vaciar_documentos` borra `Credencial`, conserva `Insignia`).
 - **Cursos y diplomados (`backend/cursos/`, `/gestion-cursos`, `/inscripciones-cursos`, `/cursos`, `/constancia-curso/:codigo`, llega apagado, 28 de diciembre de 2026):** LMS ligero con catálogo inicial limpio, acceso dual (alumnos de `/alumnos` y `CuentaExterna` respaldada por `pagos.Tercero`, sin acceso a `/api/portal/`), fichas automáticas en `pagos` que desbloquean contenido al validarse, módulos/lecciones con PDF (máx. 5 MB) y URLs externas seguras, exámenes autocalificados sin filtrar respuestas, entrega y revisión de proyectos, asistencia opcional, constancias PDF con QR (`CUR-XXXX`) y emisión automática de Open Badges 3.0 (`vaciar_documentos` borra inscripciones/avances/intentos/entregas/cuentas externas y conserva el catálogo).
-- **Revisión de esos cinco módulos nuevos (27 de diciembre de 2026):** la persona pidió «mejorar los módulos». Se probaron con datos difíciles y con
+- **Revisión de Laboratorios, Calendario y avisos, Capacitación, Atención y Tablero (27 de diciembre de 2026):** la persona pidió «mejorar los módulos». Se probaron con datos difíciles y con
   1,200 alumnos: se corrigió lo que fallaba (el Tablero no cuadraba con el corte de caja y tardaba, solo se podían prestar los primeros
   25 materiales, un caso se podía cerrar sin contestar) y ya se puede devolver material en partes. Cada regla lleva su prueba.
 - **Pendiente:** probar en Windows, en Railway y en un VPS real; repetir ahí la prueba de ataques (la hecha con `DEBUG` apagado, el
-  27 de diciembre de 2026, está en `README.md`, «Seguridad»); definir `SELLO_CLAVE`, `RESPALDO_CLAVE_CIFRADO` y `BADGES_LLAVE_PRIVADA` en producción y custodiarlas.
+  27 de diciembre de 2026, está en `README.md`, «Seguridad») y hacerla con lo que se agregó después: Evidencias, el checador, Badges y Cursos; definir `SELLO_CLAVE`, `RESPALDO_CLAVE_CIFRADO` y `BADGES_LLAVE_PRIVADA` en producción y custodiarlas.
 
 ## Lo que pidió la persona
 

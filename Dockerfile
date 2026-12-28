@@ -1,7 +1,7 @@
 # Sistema de constancias FIME: una sola imagen (API Django + frontend React).
 # Construir:  docker compose up -d --build   (ver README, «Instalación en el servidor»)
 
-ARG NODE_IMAGE=node:22-slim
+ARG NODE_IMAGE=node:24-slim
 ARG PYTHON_IMAGE=python:3.13-slim
 
 # --- 1) Compila el frontend -------------------------------------------------
