@@ -169,6 +169,7 @@ export interface Perfil {
     coordina_extracurriculares?: boolean
     libera_extracurriculares?: boolean
     maneja_oficios?: boolean
+    maneja_reservas?: boolean
   }
 }
 
@@ -188,6 +189,7 @@ export interface Permisos {
   usa_tablero: boolean
   usa_extracurriculares: boolean
   usa_oficios: boolean
+  usa_reservas: boolean
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -237,6 +239,8 @@ export interface Permisos {
   libera_extracurriculares: boolean
   /** Emitir oficios, acuses, series, minutas y acuerdos. */
   maneja_oficios: boolean
+  /** Administrar catálogo, autorizar, entregar, recibir devoluciones y Excel. */
+  maneja_reservas: boolean
   /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
   quitados?: Interruptor[]
   documentos_quitados?: number[]
@@ -2125,6 +2129,12 @@ export interface TableroResumen {
       acuerdos_abiertos: number
       acuerdos_vencidos: number
     }
+    reservas?: {
+      reservas_periodo: number
+      pendientes: number
+      en_uso: number
+      retrasadas: number
+    }
   }
 }
 
@@ -2533,4 +2543,105 @@ export interface OpcionesOficios {
   series: SerieOficio[]
   puestos: { id: number; cargo: string; nombre: string }[]
   personas: { id: number; username: string; nombre: string }[]
+}
+
+export type TipoRecurso = 'espacio' | 'equipo'
+export type EstadoReserva =
+  'pendiente' | 'aprobada' | 'en_uso' | 'devuelta' | 'rechazada' | 'cancelada'
+
+export interface RecursoReserva {
+  id: number
+  nombre: string
+  tipo: TipoRecurso
+  ubicacion: string
+  capacidad: number | null
+  salon: number | null
+  salon_nombre: string | null
+  equipo: number | null
+  equipo_nombre: string | null
+  requiere_autorizacion: boolean
+  responsable: number | null
+  responsable_nombre: string
+  notas: string
+  activo: boolean
+  en_uso_ahora: {
+    id: number
+    folio: string
+    quien: string
+    fecha: string
+    hora_fin: string
+    retrasada: boolean
+  } | null
+}
+
+export interface Reserva {
+  id: number
+  folio: string
+  recurso: number
+  recurso_nombre: string
+  recurso_tipo: TipoRecurso
+  recurso_ubicacion: string
+  fecha: string
+  hora_inicio: string
+  hora_fin: string
+  motivo: string
+  solicitante: number
+  solicitante_username: string
+  solicitante_nombre: string
+  quien: string
+  area: string
+  asistentes: number | null
+  estado: EstadoReserva
+  estado_texto: string
+  retrasada: boolean
+  notas: string
+  autorizada_por: number | null
+  autorizada_por_nombre: string
+  autorizada_en: string | null
+  motivo_rechazo: string
+  entregada_por: number | null
+  entregada_por_nombre: string
+  entregada_en: string | null
+  devuelta_a: number | null
+  devuelta_a_nombre: string
+  devuelta_en: string | null
+  nota_devolucion: string
+  creada: string
+  actualizada: string
+}
+
+export interface BloqueOcupado {
+  tipo: 'clase' | 'reserva'
+  id?: number
+  folio?: string
+  inicio: string
+  fin: string
+  estado?: EstadoReserva
+  estado_texto?: string
+  detalle: string
+  docente?: string
+  quien?: string
+}
+
+export interface DisponibilidadRecurso {
+  recurso: number
+  recurso_nombre: string
+  fecha: string
+  es_inhabil: boolean
+  ocupados: BloqueOcupado[]
+}
+
+export interface ResumenReservas {
+  recursos_activos: number
+  pendientes: number
+  hoy_aprobadas: number
+  en_uso: number
+  retrasadas: number
+  mis_activas: number
+}
+
+export interface OpcionesReservas {
+  salones: { id: number; nombre: string; tipo: string; lugares: number | null }[]
+  equipos: { id: number; nombre: string; lugar: string; numero: string }[]
+  usuarios: { id: number; username: string; nombre: string }[]
 }

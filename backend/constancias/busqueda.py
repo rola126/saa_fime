@@ -266,6 +266,33 @@ def _buscar_oficios(q: str) -> list[dict]:
     return resultados
 
 
+def _buscar_reservas(q: str) -> list[dict]:
+    from reservas.models import Reserva
+
+    filtro = (
+        busca_nombre("motivo", q)
+        | busca_nombre("recurso__nombre", q)
+        | busca_nombre("solicitante_nombre", q)
+        | busca_nombre("area", q)
+    )
+    if (num := _numero_de_folio(q, "RES")) is not None:
+        filtro |= Q(pk=num)
+    reservas = (
+        Reserva.objects.select_related("recurso", "solicitante")
+        .filter(filtro)
+        .order_by("-fecha", "-hora_inicio", "-id")[:_MAX_GRUPO]
+    )
+    return [
+        {
+            "grupo": "Reservas",
+            "titulo": f"{r.folio} · {r.recurso.nombre}",
+            "detalle": f"{r.fecha} · {r.motivo} · {r.get_estado_display()}",
+            "ruta": f"/reservas?reserva={r.id}",
+        }
+        for r in reservas
+    ]
+
+
 class BuscarView(APIView):
     """Buscador universal: solo consulta módulos encendidos y permitidos."""
 
@@ -302,6 +329,8 @@ class BuscarView(APIView):
             resultados.extend(_buscar_extracurriculares(q))
         if "oficios" in activos:
             resultados.extend(_buscar_oficios(q))
+        if "reservas" in activos:
+            resultados.extend(_buscar_reservas(q))
         return Response({"resultados": resultados})
 
 

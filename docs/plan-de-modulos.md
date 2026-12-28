@@ -17,7 +17,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 | **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C): **hecho**, llega apagado; falta visto bueno con datos reales | Muestra el comparativo del semestre |
 | **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5). **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
 | **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E) con Contabilidad (sección 9) | Traen ingresos y dicen en qué se gastan |
-| **8** | Después | **Acreditación**, **Reservas**, **Oficios y acuerdos** (propuestas F, G y H) y **Badges** (sección 8) | Aprovechan todo lo anterior |
+| **8** | Después | **Acreditación** (propuesta F) y **Badges** (sección 8). **Oficios y minutas** (propuesta H, sección 17) y **Reservas** (propuesta G, sección 18): **hechos**, llegan apagados; falta visto bueno | Aprovechan todo lo anterior |
 
 Las fechas de la 2 y la 4 salen de lo que dijo la persona; las demás son propuesta. Ella decide en cada paso con cuál se sigue.
 
@@ -43,6 +43,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Tablero** (sección 16) | BI consolidado de los módulos encendidos con comparativo contra periodo previo e informe ejecutivo en PDF | Pruebas en uso real (llega apagado) |
 | **Extracurriculares** (sección 2) | 6 áreas oficiales (tope 40 h c/u), acumulación combinada AE1–AE6 (avisa sin bloquear si el área ya se cubrió), máx. 2 liberaciones/semestre, constancias PDF, avance y rezago en Excel y portal del alumno | Pruebas en uso real (llega apagado) |
 | **Oficios y minutas** (sección 17) | 4 series precargadas (`FIME/DIR`, `FIME/SA`, `FIME/SADM`, `FIME/REC`), folio consecutivo anual automático, PDF membretado, acuses PDF, minutas con firmas y acuerdos | Pruebas en uso real (llega apagado) |
+| **Reservas** (sección 18) | Apartado de espacios y préstamo de recursos (4 iniciales), validación contra clases de Horarios y días inhábiles, autorización/entrega/devolución, comprobante PDF y Excel | Pruebas en uso real (llega apagado) |
 
 ## Lo que falta y ya se acordó
 
@@ -57,8 +58,8 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 
 ## Lo que se propone
 
-Las propuestas **A, B, C y H ya se implementaron** (27 de diciembre de 2026) con permisos apagados y falta el visto bueno de la Facultad.
-Las propuestas **D a G siguen pendientes**: ninguna se hace hasta que la persona la elija.
+Las propuestas **A, B, C, G y H ya se implementaron** (27 de diciembre de 2026) con permisos apagados y falta el visto bueno de la Facultad.
+Las propuestas **D a F siguen pendientes**: ninguna se hace hasta que la persona la elija.
 
 **A. Reportar con QR — *Hecho*** (dentro de Mantenimiento). Cada equipo tiene su cartel QR imprimible (`/api/mantenimiento/equipos/<id>/qr/`)
 que lleva al alumno con sesión iniciada a `/alumnos?reportar_equipo=<id>`, prellena el formulario, acepta foto opcional (limpia EXIF) y
@@ -85,9 +86,7 @@ salen de los demás módulos: que juntar la carpeta no sea empezar de cero cada 
 [ajustando sus criterios a los del SEAES](https://educacionsuperior.sep.gob.mx/sites/default/files/2025-03/32_SEAES_Sausi_Garavito_Armonizacion_26_03_2025.pdf),
 el sistema nacional de evaluación. *Por decidir:* qué carreras están acreditadas, cuándo toca renovar y quién arma la carpeta hoy.
 
-**G. Reservas y préstamos** (mediano; en Dolibarr, *Recursos*). Apartar un laboratorio, el auditorio o un proyector sin que se empalme con una
-clase, y saber quién tiene lo que se prestó. Necesita los salones del horario (sección 4, paso 3). *Por decidir:* qué se presta y quién
-lo autoriza.
+**G. Reservas y préstamos — *Hecho*** (sección 18, módulo apagado `reservas`). Apartar auditorio, salas, laboratorios o equipo evitando empalmes con las clases del horario y días inhábiles, con autorización, entrega/devolución, comprobante PDF y Excel.
 
 **H. Oficios y minutas — *Hecho*** (sección 17, módulo apagado `oficios`). El número consecutivo anual de cada oficio por serie, su PDF membretado, acuses PDF y minutas de juntas con seguimiento de acuerdos por responsable.
 
@@ -658,6 +657,19 @@ y borrar, y si pide un documento de seguridad del sistema.
 - **Permisos:** `usa_oficios` (consultar oficios, minutas, acuerdos, resumen y descargar PDF) y `maneja_oficios` (administrar series, capturar, editar, cambiar estado, cancelar, subir/quitar acuse y descargar Excel).
 
 **Por confirmar:** si la Facultad requiere series adicionales por departamento o carrera, quién firma cada serie y el formato exacto del encabezado institucional de los oficios.
+
+## 18. Reservas de espacios y recursos
+
+**Hecho (27 de diciembre de 2026), falta su visto bueno** (módulo «Reservas», apagado; `backend/reservas/`, `/reservas`, `/espacios-recursos`).
+
+- **Catálogo de espacios y recursos**: siembra 4 iniciales (`Auditorio FIME`, `Sala de juntas Dirección`, `Proyector portátil 1`, `Equipo de sonido portátil`), permite vincular un espacio a un `horarios.Salon` (hereda capacidad si está vacía) o a un `mantenimiento.Equipo`, indica si requiere autorización y muestra en vivo quién lo tiene en uso actualmente.
+- **Validación contra Horarios y Calendario**: consulta las clases puestas a mano (y las automáticas si el semestre ya está publicado) del periodo escolar correspondiente (o verano `AAAA-1V` en julio) y bloquea cualquier empalme; respeta días inhábiles y vacaciones de `comunicacion`.
+- **Ciclo de reserva y control de entregas**: bloqueo atómico del recurso (`select_for_update`), estados `pendiente`, `aprobada`, `en_uso`, `devuelta`, `rechazada` y `cancelada` (motivo obligatorio en rechazo/cancelación), detección automática de devoluciones retrasadas y auto-aprobación cuando quien captura administra o el recurso no requiere autorización.
+- **Comprobante PDF y Excel**: folio `RES-XXXX`, comprobante membretado en PDF con firmas y exportación a Excel sin caché (`Cache-Control: private, no-store`).
+- **Integraciones**: bitácora legible (`reserva-*`, `reserva-recurso-*`), buscador universal (`RES-`), indicador en Inicio, sección en el Tablero de la dirección (y su PDF) y limpieza en `vaciar_documentos` (conservando el catálogo `Recurso`).
+- **Permisos:** `usa_reservas` (consultar disponibilidad y catálogo, apartar espacios/recursos y editar o cancelar sus propias reservas) y `maneja_reservas` (administrar catálogo, autorizar/rechazar, entregar, recibir devoluciones y descargar Excel).
+
+**Por confirmar:** qué salones/laboratorios se reservan con autorización, quién autoriza cada uno y si se requiere horario límite para entregas/devoluciones de equipo portátil.
 
 ## Cuándo está terminado un módulo
 

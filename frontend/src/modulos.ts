@@ -29,6 +29,7 @@ export const coordinaAE = (p: Perfil) =>
   Boolean(p.permisos?.libera_extracurriculares)
 export const liberaAE = (p: Perfil) => p.es_admin || Boolean(p.permisos?.libera_extracurriculares)
 export const manejaOficios = (p: Perfil) => p.es_admin || Boolean(p.permisos?.maneja_oficios)
+export const manejaReservas = (p: Perfil) => p.es_admin || Boolean(p.permisos?.maneja_reservas)
 /** Ve los horarios de todos; un docente, solo el suyo. */
 const veHorarios = (p: Perfil) => p.es_admin || p.permisos?.ve_horarios
 const configura = (p: Perfil) => p.es_admin || p.permisos?.configura
@@ -168,6 +169,14 @@ const AREAS: Area[] = [
     ],
   },
   {
+    clave: 'reservas',
+    nombre: 'Reservas',
+    enlaces: [
+      { a: '/reservas', texto: 'Reservas' },
+      { a: '/espacios-recursos', texto: 'Espacios y recursos' },
+    ],
+  },
+  {
     clave: 'personas',
     nombre: 'Personas',
     base: true,
@@ -223,6 +232,7 @@ export const NINGUNO: Permisos = {
   usa_tablero: false,
   usa_extracurriculares: false,
   usa_oficios: false,
+  usa_reservas: false,
   todos_los_documentos: false,
   documentos: [],
   puede_cancelar: false,
@@ -249,6 +259,7 @@ export const NINGUNO: Permisos = {
   coordina_extracurriculares: false,
   libera_extracurriculares: false,
   maneja_oficios: false,
+  maneja_reservas: false,
   quitados: [],
   documentos_quitados: [],
 }

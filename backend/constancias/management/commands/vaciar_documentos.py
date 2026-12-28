@@ -45,6 +45,7 @@ from pagos.models import (
     ReciboOficial,
     Tercero,
 )
+from reservas.models import Reserva
 from solicitudes.models import Cuenta, Solicitud
 
 # De los que dependen a los que protegen: así ningún borrado choca con PROTECT.
@@ -80,6 +81,7 @@ BORRAR = (
     (Acuerdo, "acuerdos de minutas"),
     (Minuta, "minutas de juntas"),
     (Oficio, "oficios"),
+    (Reserva, "reservas de espacios y recursos"),
     (Alumno, "alumnos"),
     (Armado, "horarios armados"),
     (Hora, "horas de clase"),

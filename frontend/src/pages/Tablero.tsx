@@ -382,6 +382,29 @@ export default function Tablero() {
           </div>
         </section>
       )}
+      {sec?.reservas && (
+        <section>
+          <h2>Reservas de espacios y recursos</h2>
+          <div className="cifras">
+            <div className="cifra">
+              <strong>{sec.reservas.reservas_periodo}</strong>
+              <span>reservas en el periodo</span>
+            </div>
+            <div className={sec.reservas.pendientes > 0 ? 'cifra alerta' : 'cifra'}>
+              <strong>{sec.reservas.pendientes}</strong>
+              <span>pendientes de autorizar</span>
+            </div>
+            <div className="cifra">
+              <strong>{sec.reservas.en_uso}</strong>
+              <span>en uso hoy</span>
+            </div>
+            <div className={sec.reservas.retrasadas > 0 ? 'cifra alerta' : 'cifra'}>
+              <strong>{sec.reservas.retrasadas}</strong>
+              <span>devoluciones retrasadas</span>
+            </div>
+          </div>
+        </section>
+      )}
     </>
   )
 }

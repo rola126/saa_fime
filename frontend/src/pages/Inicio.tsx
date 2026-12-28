@@ -20,6 +20,7 @@ import type {
   ResumenLaboratorios,
   ResumenOficios,
   ResumenReporte,
+  ResumenReservas,
   Rutina,
   SolicitudEnLinea,
 } from '../api/types'
@@ -27,7 +28,7 @@ import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import { Tendencia } from '../components/administracion/Graficas'
 import { Interruptor } from '../components/Circuito'
-import { atiendeMantenimiento, coordinaAE, manejaCompras, usa } from '../modulos'
+import { atiendeMantenimiento, coordinaAE, manejaCompras, manejaReservas, usa } from '../modulos'
 import { diasDesde, haceCuanto, hoyEnTexto, soloDia } from '../utils/fecha'
 
 const CADA_MINUTO = 60_000
@@ -210,6 +211,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const reservas = useDatos<ResumenReservas>(
+    usa(perfil, 'reservas') ? '/reservas/resumen/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const respaldo = respaldos.datos?.results[0]?.fecha
   const sinRespaldo = respaldo ? diasDesde(respaldo) : 0
   const error = [
@@ -232,6 +238,7 @@ export default function Inicio() {
     atencion,
     ae,
     oficios,
+    reservas,
   ].find((d) => d.error)?.error
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
 
@@ -512,6 +519,30 @@ export default function Inicio() {
                   : `${oficios.datos.oficios_anio} oficios en ${oficios.datos.anio}`
             }
             atencion={oficios.datos.acuerdos_vencidos > 0}
+          />
+        )}
+        {reservas.datos && (
+          <Ramal
+            a="/reservas"
+            valor={
+              perfil && manejaReservas(perfil)
+                ? reservas.datos.pendientes + reservas.datos.retrasadas
+                : reservas.datos.mis_activas
+            }
+            texto={
+              perfil && manejaReservas(perfil) ? 'Reservas por atender' : 'Mis reservas activas'
+            }
+            nota={
+              reservas.datos.retrasadas > 0
+                ? `${reservas.datos.retrasadas} devolución(es) retrasada(s)`
+                : reservas.datos.en_uso > 0
+                  ? `${reservas.datos.en_uso} en uso ahora`
+                  : `${reservas.datos.hoy_aprobadas} aprobada(s) hoy`
+            }
+            atencion={
+              reservas.datos.retrasadas > 0 ||
+              Boolean(perfil && manejaReservas(perfil) && reservas.datos.pendientes > 0)
+            }
           />
         )}
       </ul>

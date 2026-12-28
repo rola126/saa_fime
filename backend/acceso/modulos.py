@@ -304,6 +304,26 @@ MODULOS = (
             ),
         ),
     ),
+    Modulo(
+        clave="reservas",
+        nombre="Reservas",
+        descripcion=(
+            "Apartado de espacios y préstamo de recursos sin empalmes con clases."
+        ),
+        rutas=("/api/reservas",),
+        permisos=(
+            (
+                "usa_reservas",
+                "Entrar: ver disponibilidad, apartar espacios/recursos y seguir sus "
+                "reservas",
+            ),
+            (
+                "maneja_reservas",
+                "Administrar: catálogo, autorizar, entregar, recibir devoluciones y "
+                "Excel",
+            ),
+        ),
+    ),
 )
 
 

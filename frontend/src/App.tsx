@@ -61,6 +61,8 @@ import Extracurriculares from './pages/Extracurriculares'
 import Acuerdos from './pages/Acuerdos'
 import Minutas from './pages/Minutas'
 import Oficios from './pages/Oficios'
+import EspaciosRecursos from './pages/EspaciosRecursos'
+import Reservas from './pages/Reservas'
 import Tablero from './pages/Tablero'
 import Verificar from './pages/Verificar'
 
@@ -98,6 +100,8 @@ export default function App() {
             <Route path="oficios" element={<Oficios />} />
             <Route path="minutas" element={<Minutas />} />
             <Route path="acuerdos" element={<Acuerdos />} />
+            <Route path="reservas" element={<Reservas />} />
+            <Route path="espacios-recursos" element={<EspaciosRecursos />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="rutinas/:id?" element={<Rutinas />} />
             <Route path="equipos/:id?" element={<Equipos />} />

@@ -628,6 +628,25 @@ export const GUIAS: Record<string, Guia> = {
       'Quien gestiona Oficios y minutas puede descargar el seguimiento completo en Excel.',
     ],
   },
+  '/reservas': {
+    para: 'Apartar espacios (auditorio, salas, aulas) y recursos (proyectores, sonido) evitando empalmes con las clases del horario.',
+    pasos: [
+      '«Nueva reserva» muestra en vivo las clases y reservas ocupadas de ese espacio y fecha antes de guardar.',
+      'Usa los filtros para ver reservas activas, pendientes de autorizar, en uso, retrasadas o solo las tuyas.',
+      'Abre cualquier folio para descargar el comprobante PDF; quien administra puede aprobar, rechazar con motivo, entregar o recibir la devolución.',
+    ],
+    saber: [
+      'Si el espacio está ligado a un salón de Horarios, el sistema bloquea automáticamente cualquier empalme con clases.',
+      'Las fechas marcadas como inhábiles o vacaciones en Calendario liberan los salones de clases.',
+    ],
+  },
+  '/espacios-recursos': {
+    para: 'Catálogo de espacios físicos y equipo reservable, mostrando quién los tiene en uso actualmente.',
+    pasos: [
+      'Filtra por espacios o equipos para consultar ubicación, capacidad, si requiere autorización y si está en uso.',
+      'Quien administra Reservas agrega o edita recursos y los vincula a un salón de Horarios o a un equipo de Mantenimiento.',
+    ],
+  },
   '/administracion/alumnos': {
     para: 'El padrón: quién es alumno, quién egresó y quién causó baja.',
     pasos: [
@@ -833,6 +852,11 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
     hace: 'Emite oficios con folio anual y PDF membretado, archiva acuses, levanta minutas y da seguimiento a los acuerdos. Los responsables actualizan sus propios acuerdos.',
     permisos:
       'Oficios y minutas: entrar (consultar y avanzar acuerdos propios) y gestionar (emitir y administrar).',
+  },
+  {
+    quien: 'Encargado de espacios y recursos (Reservas)',
+    hace: 'Administra el catálogo de espacios y equipos (vinculándolos con salones de Horarios), autoriza o rechaza apartados y registra entregas y devoluciones.',
+    permisos: 'Reservas: entrar (apartar y ver disponibilidad) y administrar.',
   },
   {
     quien: 'Dirección',

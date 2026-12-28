@@ -219,6 +219,19 @@ def generar_informe(datos: dict) -> bytes:
                 ),
             ]
         )
+    if res := sec.get("reservas"):
+        contenido.append(Paragraph("Reservas de espacios y recursos", SUBTITULO))
+        contenido += _tabla(
+            [
+                ("Reservas en el periodo", str(res["reservas_periodo"]), "—"),
+                ("Pendientes de autorizar (hoy)", str(res["pendientes"]), "—"),
+                (
+                    "En uso / retrasadas (hoy)",
+                    str(res["en_uso"]),
+                    f"{res['retrasadas']} retrasada(s)",
+                ),
+            ]
+        )
     if not sec:
         contenido.append(
             Paragraph("No hay módulos operativos encendidos en este momento.", TEXTO)

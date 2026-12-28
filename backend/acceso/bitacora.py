@@ -222,6 +222,17 @@ ACCIONES = {
     ("acuerdo-detail", "PATCH"): "Actualizó un acuerdo de minuta",
     ("acuerdo-detail", "DELETE"): "Borró un acuerdo de minuta",
     ("acuerdo-excel", "GET"): "Descargó el Excel de acuerdos",
+    ("reserva-recurso-list", "POST"): "Agregó un espacio o recurso reservable",
+    ("reserva-recurso-detail", "PATCH"): "Cambió un espacio o recurso reservable",
+    ("reserva-list", "POST"): "Creó una reserva de espacio o recurso",
+    ("reserva-detail", "PATCH"): "Cambió una reserva de espacio o recurso",
+    ("reserva-aprobar", "POST"): "Autorizó una reserva",
+    ("reserva-rechazar", "POST"): "Rechazó una reserva",
+    ("reserva-entregar", "POST"): "Registró la entrega o inicio de uso",
+    ("reserva-devolver", "POST"): "Registró la devolución de una reserva",
+    ("reserva-cancelar", "POST"): "Canceló una reserva",
+    ("reserva-pdf", "GET"): "Descargó el comprobante PDF de una reserva",
+    ("reserva-excel", "GET"): "Descargó el Excel de reservas",
     ("admin:login", "POST"): "Entró al panel avanzado",
 }
 # No cambian nada, o ya se anotan aparte (la entrada, varios pagos, las hojas).
@@ -266,6 +277,8 @@ LECTURAS = {
     "oficio-excel",
     "minuta-pdf",
     "acuerdo-excel",
+    "reserva-pdf",
+    "reserva-excel",
 }
 # Abren los datos de una persona: queda quién los vio.
 # shortcut: las listas y las búsquedas también traen nombres y no se anotan; hacerlo si

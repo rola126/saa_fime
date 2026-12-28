@@ -252,6 +252,20 @@ def _oficios(desde: date, hasta: date):
     }
 
 
+def _reservas(desde: date, hasta: date):
+    from reservas.models import Reserva
+
+    en_uso_qs = list(Reserva.objects.filter(estado=Reserva.Estado.EN_USO))
+    return {
+        "reservas_periodo": Reserva.objects.filter(fecha__range=(desde, hasta))
+        .exclude(estado__in=(Reserva.Estado.RECHAZADA, Reserva.Estado.CANCELADA))
+        .count(),
+        "pendientes": Reserva.objects.filter(estado=Reserva.Estado.PENDIENTE).count(),
+        "en_uso": len(en_uso_qs),
+        "retrasadas": sum(1 for r in en_uso_qs if r.retrasada),
+    }
+
+
 def resumen_ejecutivo(desde: date, hasta: date) -> dict:
     """Reúne indicadores de módulos encendidos y los compara con el periodo previo."""
     dias = (hasta - desde).days + 1
@@ -279,6 +293,8 @@ def resumen_ejecutivo(desde: date, hasta: date) -> dict:
         )
     if "oficios" in activos:
         secciones["oficios"] = _oficios(desde, hasta)
+    if "reservas" in activos:
+        secciones["reservas"] = _reservas(desde, hasta)
     return {
         "desde": str(desde),
         "hasta": str(hasta),

@@ -524,6 +524,9 @@ class PermisosBase(models.Model):
     # Oficios y minutas: consultar y actualizar sus acuerdos; gestionar todo.
     usa_oficios = models.BooleanField(default=False)
     maneja_oficios = models.BooleanField(default=False)
+    # Reservas: ver disponibilidad y apartar; catálogo, autorizar, entregar y Excel.
+    usa_reservas = models.BooleanField(default=False)
+    maneja_reservas = models.BooleanField(default=False)
 
     class Meta:
         abstract = True

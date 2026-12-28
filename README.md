@@ -19,6 +19,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Tablero**: indicadores ejecutivos consolidados con comparativo vs. periodo previo e informe en PDF.
 - **Extracurriculares**: actividades en las 6 áreas oficiales (tope 40 h c/u), acumulación combinada AE1–AE6 (aviso sin bloqueo al cubrir área), hasta 2 liberaciones por semestre, constancias PDF, avance/rezago en Excel y portal del alumno.
 - **Oficios y minutas**: folio consecutivo anual por serie con PDF membretado y acuses PDF, minutas con firmas y seguimiento de acuerdos.
+- **Reservas de espacios y recursos**: apartado de salones/auditorio y préstamo de equipo evitando empalmes con clases del horario, con entrega, devolución, comprobante PDF y Excel.
 
 **Personas** (padrón de estudiantes y empleados) y **Configuración** (módulos, usuarios, grupos de permisos y bitácora) son
 la base y no se apagan.
@@ -50,6 +51,7 @@ backend/    API REST (Django + Django REST Framework + JWT)
   tablero/         BI consolidado de módulos encendidos e informe ejecutivo en PDF
   extracurriculares/ Actividades AE1-AE6, 6 áreas con tope 40 h, asistencia y liberación
   oficios/         Consecutivo anual de oficios (PDF y acuses), minutas y acuerdos
+  reservas/        Apartado de espacios y recursos sin empalmes con clases (PDF y Excel)
   acceso/          Entrada en dos pasos, bitácora y módulos
 frontend/   SPA responsiva (React + TypeScript + Vite)
 Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker

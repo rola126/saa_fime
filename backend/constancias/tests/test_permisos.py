@@ -118,6 +118,8 @@ class PermisosTest(TestCase):
                 "libera_extracurriculares": False,
                 "usa_oficios": False,
                 "maneja_oficios": False,
+                "usa_reservas": False,
+                "maneja_reservas": False,
                 "quitados": [],
                 "documentos_quitados": [],
             },

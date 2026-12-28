@@ -120,6 +120,7 @@ INSTALLED_APPS = [
     "tablero",
     "extracurriculares",
     "oficios",
+    "reservas",
     "acceso",
 ]
 
