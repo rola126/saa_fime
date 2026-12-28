@@ -188,6 +188,24 @@ def generar_informe(datos: dict) -> bytes:
                 ),
             ]
         )
+    if ae := sec.get("extracurriculares"):
+        contenido.append(Paragraph("Actividades extracurriculares", SUBTITULO))
+        contenido += _tabla(
+            [
+                (
+                    "Actividades aprobadas / pendientes",
+                    str(ae["actividades_aprobadas"]),
+                    f"{ae['actividades_pendientes']} pendiente(s)",
+                ),
+                ("Inscripciones en el periodo", str(ae["inscripciones_periodo"]), "—"),
+                ("Horas acreditadas", f"{ae['horas_periodo']} h", "—"),
+                (
+                    "Liberaciones AE",
+                    str(ae["liberaciones_periodo"]),
+                    str(ae["liberaciones_anterior"]),
+                ),
+            ]
+        )
     if not sec:
         contenido.append(
             Paragraph("No hay módulos operativos encendidos en este momento.", TEXTO)

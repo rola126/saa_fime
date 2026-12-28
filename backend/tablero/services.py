@@ -200,6 +200,41 @@ def _capacitacion(desde: date, hasta: date):
     }
 
 
+def _extracurriculares(desde: date, hasta: date, ant_desde: date, ant_hasta: date):
+    from extracurriculares.models import (
+        ActividadAE,
+        AsistenciaAE,
+        InscripcionAE,
+        LiberacionAE,
+    )
+
+    horas_periodo = AsistenciaAE.objects.filter(
+        asistio=True,
+        inscripcion__estado=InscripcionAE.Estado.ACTIVA,
+        inscripcion__actividad__estado=ActividadAE.Estado.APROBADA,
+        registrada_en__date__range=(desde, hasta),
+    ).aggregate(total=Sum("horas_acreditadas", default=Decimal(0)))["total"]
+    return {
+        "actividades_aprobadas": ActividadAE.objects.filter(
+            estado=ActividadAE.Estado.APROBADA
+        ).count(),
+        "actividades_pendientes": ActividadAE.objects.filter(
+            estado=ActividadAE.Estado.PENDIENTE
+        ).count(),
+        "inscripciones_periodo": InscripcionAE.objects.filter(
+            estado=InscripcionAE.Estado.ACTIVA,
+            inscrita_en__date__range=(desde, hasta),
+        ).count(),
+        "horas_periodo": round(float(horas_periodo), 2),
+        "liberaciones_periodo": LiberacionAE.objects.filter(
+            liberada_en__date__range=(desde, hasta)
+        ).count(),
+        "liberaciones_anterior": LiberacionAE.objects.filter(
+            liberada_en__date__range=(ant_desde, ant_hasta)
+        ).count(),
+    }
+
+
 def resumen_ejecutivo(desde: date, hasta: date) -> dict:
     """Reúne indicadores de módulos encendidos y los compara con el periodo previo."""
     dias = (hasta - desde).days + 1
@@ -221,6 +256,10 @@ def resumen_ejecutivo(desde: date, hasta: date) -> dict:
         secciones["atencion"] = _atencion(desde, hasta)
     if "capacitacion" in activos:
         secciones["capacitacion"] = _capacitacion(desde, hasta)
+    if "extracurriculares" in activos:
+        secciones["extracurriculares"] = _extracurriculares(
+            desde, hasta, ant_desde, ant_hasta
+        )
     return {
         "desde": str(desde),
         "hasta": str(hasta),

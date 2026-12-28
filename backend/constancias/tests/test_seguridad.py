@@ -194,6 +194,7 @@ class DominioDeAlumnosTest(TestCase):
             "/api/portal/", "/api/pagos/avisos/ABCD/", "/api/verificar/ABCD/",
             "/api/privacidad/aviso/", "/api/privacidad/mis-datos/excel/",
             "/api/atencion/mis-casos/",
+            "/api/extracurriculares/portal/inscribirse/",
         ):  # fmt: skip
             with self.subTest(ruta):
                 self.assertEqual(self.abrir(ruta)["Content-Type"], "application/json")

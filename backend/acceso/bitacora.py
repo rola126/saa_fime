@@ -180,6 +180,28 @@ ACCIONES = {
     ("atencion-caso-responder", "POST"): "Respondió un caso de atención",
     ("atencion-caso-cerrar", "POST"): "Cerró un caso de atención",
     ("tablero-informe", "GET"): "Descargó el informe ejecutivo en PDF",
+    ("ae-area-list", "POST"): "Agregó un área extracurricular",
+    ("ae-area-detail", "PATCH"): "Cambió un área extracurricular",
+    ("ae-actividad-list", "POST"): "Propuso una actividad extracurricular",
+    ("ae-actividad-detail", "PATCH"): "Cambió una actividad extracurricular",
+    ("ae-actividad-aprobar", "POST"): "Aprobó una actividad extracurricular",
+    ("ae-actividad-rechazar", "POST"): "Rechazó una actividad extracurricular",
+    ("ae-actividad-cancelar", "POST"): "Canceló una actividad extracurricular",
+    ("ae-actividad-programa", "POST"): "Subió el programa PDF de una actividad",
+    ("ae-actividad-programa", "DELETE"): "Quitó el programa PDF de una actividad",
+    ("ae-actividad-sesiones", "POST"): "Agregó una sesión extracurricular",
+    ("ae-actividad-sesion-detalle", "PATCH"): "Cambió una sesión extracurricular",
+    ("ae-actividad-sesion-detalle", "DELETE"): "Borró una sesión extracurricular",
+    ("ae-actividad-inscribir", "POST"): "Inscribió a un alumno en una actividad AE",
+    (
+        "ae-actividad-cancelar-inscripcion",
+        "POST",
+    ): "Canceló una inscripción extracurricular",
+    ("ae-actividad-asistencia", "POST"): "Guardó asistencia extracurricular",
+    ("ae-liberar", "POST"): "Liberó materias extracurriculares AE",
+    ("ae-liberacion-pdf", "GET"): "Descargó constancia de liberación AE",
+    ("ae-avance-excel", "GET"): "Descargó el Excel de avance AE",
+    ("ae-rezago-excel", "GET"): "Descargó el Excel de rezago AE",
     ("admin:login", "POST"): "Entró al panel avanzado",
 }
 # No cambian nada, o ya se anotan aparte (la entrada, varios pagos, las hojas).
@@ -203,6 +225,10 @@ SIN_ANOTAR = {
     "atencion-mis-casos",
     "atencion-responder-mio",
     "portal-reportar-falla",
+    "ae-portal-inscribirse",
+    "ae-portal-cancelar",
+    "ae-portal-constancia",
+    "ae-portal-programa",
 }
 # Sacan muchos datos de una vez.
 LECTURAS = {
@@ -213,6 +239,9 @@ LECTURAS = {
     "pagos-auditoria",
     "capacitacion-excel",
     "tablero-informe",
+    "ae-avance-excel",
+    "ae-rezago-excel",
+    "ae-liberacion-pdf",
 }
 # Abren los datos de una persona: queda quién los vio.
 # shortcut: las listas y las búsquedas también traen nombres y no se anotan; hacerlo si

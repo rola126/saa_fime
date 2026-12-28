@@ -328,6 +328,37 @@ export default function Tablero() {
           </div>
         </section>
       )}
+      {sec?.extracurriculares && (
+        <section>
+          <h2>Actividades extracurriculares</h2>
+          <div className="cifras">
+            <div className="cifra">
+              <strong>{sec.extracurriculares.actividades_aprobadas}</strong>
+              <span>actividades aprobadas</span>
+            </div>
+            <div className="cifra">
+              <strong>{sec.extracurriculares.actividades_pendientes}</strong>
+              <span>pendientes de aprobar</span>
+            </div>
+            <div className="cifra">
+              <strong>{sec.extracurriculares.inscripciones_periodo}</strong>
+              <span>inscripciones del periodo</span>
+            </div>
+            <div className="cifra">
+              <strong>{sec.extracurriculares.horas_periodo} h</strong>
+              <span>horas acreditadas</span>
+            </div>
+            <div className="cifra">
+              <strong>{sec.extracurriculares.liberaciones_periodo}</strong>
+              <span>liberaciones AE</span>
+              <Comparativo
+                actual={sec.extracurriculares.liberaciones_periodo}
+                previo={sec.extracurriculares.liberaciones_anterior}
+              />
+            </div>
+          </div>
+        </section>
+      )}
     </>
   )
 }

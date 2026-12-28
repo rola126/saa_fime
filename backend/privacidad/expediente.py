@@ -10,6 +10,7 @@ from openpyxl.utils import get_column_letter
 from atencion.models import Caso
 from constancias.models import Alumno, Documento
 from constancias.reportes import _agregar, _encabezado
+from extracurriculares.models import InscripcionAE, LiberacionAE
 from horarios.models import Respuesta
 from laboratorios.models import Prestamo
 from mantenimiento.models import Solicitud as Falla
@@ -30,6 +31,11 @@ def _hilo(caso: Caso) -> str:
         f"{_dia(r.creado)}, {'alumno' if r.de_alumno else 'Facultad'}: {r.mensaje}"
         for r in caso.respuestas.all()
     )
+
+
+def _estado_inscripcion_ae(insc: InscripcionAE) -> str:
+    horas = sum(float(a.horas_acreditadas) for a in insc.asistencias.all() if a.asistio)
+    return f"{insc.get_estado_display()} ({horas:.2f} h)"
 
 
 def _hojas(alumno: Alumno) -> dict:
@@ -181,6 +187,46 @@ def _hojas(alumno: Alumno) -> dict:
                 for r in Respuesta.objects.filter(**suyo)
                 .select_related("encuesta", "materia", "adeudo__concepto")
                 .order_by("fecha")
+            ],
+        ),
+        "Extracurriculares": (
+            (
+                "Tipo",
+                "Fecha",
+                "Actividad o folio",
+                "Área o nivel",
+                "Periodo",
+                "Estado o horas",
+                "Detalle o aviso",
+            ),
+            [
+                *(
+                    (
+                        "Inscripción",
+                        _dia(i.inscrita_en),
+                        i.actividad.nombre,
+                        i.actividad.area.nombre,
+                        i.actividad.periodo,
+                        _estado_inscripcion_ae(i),
+                        i.aviso_emitido,
+                    )
+                    for i in InscripcionAE.objects.filter(**suyo)
+                    .select_related("actividad", "actividad__area")
+                    .prefetch_related("asistencias")
+                    .order_by("inscrita_en")
+                ),
+                *(
+                    (
+                        "Liberación",
+                        _dia(lib.liberada_en),
+                        lib.folio,
+                        lib.clave,
+                        lib.periodo,
+                        f"{float(lib.horas_acumuladas):.2f} h válidas",
+                        lib.observaciones,
+                    )
+                    for lib in LiberacionAE.objects.filter(**suyo).order_by("nivel")
+                ),
             ],
         ),
         "Privacidad": (

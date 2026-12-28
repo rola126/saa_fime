@@ -15,7 +15,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 | **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B): **hechos**, llegan apagados; falta probarlos con la Facultad | Responden a infraestructura y burocracia |
 | **4** | Marzo – mayo de 2027 | **Materias y horarios**, paso 7 (sección 4): ponerles docente, salón y hora a las intrasemestrales e intersemestrales. La encuesta (paso 5), que el alumno se apunte y pague (paso 6) y que el horario se arme solo (paso 4) ya están | Pilotos desde mayo, para agosto |
 | **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C): **hecho**, llega apagado; falta visto bueno con datos reales | Muestra el comparativo del semestre |
-| **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5) y **Extracurriculares** (sección 2) | Docentes sale del horario ya publicado |
+| **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5). **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
 | **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E) con Contabilidad (sección 9) | Traen ingresos y dicen en qué se gastan |
 | **8** | Después | **Acreditación**, **Reservas**, **Oficios y acuerdos** (propuestas F, G y H) y **Badges** (sección 8) | Aprovechan todo lo anterior |
 
@@ -41,6 +41,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Capacitación** (sección 14) | Cursos, certificaciones, PRODEP/SNI y seguridad del personal, constancias PDF, alertas a 60 días y Excel para acreditaciones | Pruebas en uso real (llega apagado) |
 | **Atención** (sección 15) | Buzón de dudas, quejas y sugerencias con folio `AT-XXXX`, SLA de 5 días hábiles, hilo de respuestas y canalización de denuncias de acoso/violencia a la UAdeC | Pruebas en uso real (llega apagado) |
 | **Tablero** (sección 16) | BI consolidado de los módulos encendidos con comparativo contra periodo previo e informe ejecutivo en PDF | Pruebas en uso real (llega apagado) |
+| **Extracurriculares** (sección 2) | 6 áreas oficiales (tope 40 h c/u), acumulación combinada AE1–AE6 (avisa sin bloquear si el área ya se cubrió), máx. 2 liberaciones/semestre, constancias PDF, avance y rezago en Excel y portal del alumno | Pruebas en uso real (llega apagado) |
 
 ## Lo que falta y ya se acordó
 
@@ -298,16 +299,14 @@ a quien confirma los pagos.
 
 ## 2. Extracurriculares
 
-**Primera versión:** actividades con aprobación y programa en PDF, inscritos, sesiones, asistencia, liberación y reportes.
+**Hecho (27 de diciembre de 2026), falta su visto bueno** (módulo «Extracurriculares», apagado; `backend/extracurriculares/`, `/extracurriculares`, `/liberacion-ae`, `/reportes-ae` y pestaña «Extracurriculares» en `/alumnos`).
 
-- Son 6 materias, AE1 a AE6, de 40 horas cada una. Las horas salen de la asistencia a las sesiones.
-- La liberación es masiva, respeta el orden de los niveles y permite una por semestre.
-- **Reporte avanzado:** avance por carrera, rezago (más de 15 días sin actividad) e historial por periodo, en PDF y Excel.
-
-**Notas técnicas:** es PHP con MySQL, así que se traducen las reglas y no el código. Leer `CONTEXTO_PROYECTO.md`,
-`database/schema.sql`, `src/Services/ProgresoService.php` y los controladores `Reportes` y `Liberacion`.
-
-**Por confirmar:** si ya se usa con datos reales que haya que traer, y si alguien más aprueba además del coordinador.
+- **6 áreas oficiales precargadas** (editables en tope y estado, conservadas al vaciar documentos): Salud y Deporte, Arte y Cultura, Medio Ambiente y Sustentabilidad, Responsabilidad Social y Derechos Humanos, Actividades Académicas de Formación e Investigación y Desarrollo (40 h de tope cada una).
+- **Conteo combinado con tope por área**: las horas válidas se acumulan entre las 6 áreas; cada **40 h válidas** acreditan el siguiente nivel secuencial **AE1 → AE6** (máx. 240 h). Si se superan las 40 h de un área, el excedente **se pierde** y no se suma a otro nivel.
+- **Aviso sin bloqueo**: si un alumno ya cubrió las 40 h de un área (o las 240 h totales), el sistema le avisa claramente que las horas adicionales no se contabilizarán, **pero le permite inscribirse**.
+- **Liberación AE1–AE6**: secuencial, individual o masiva, con **máximo 2 liberaciones por semestre** (`YYYY-1` o `YYYY-2`) y constancia en PDF (`AE-XXXX`).
+- **Aprobación y permisos**: `usa_extracurriculares` (proponer actividades pendientes, gestionar sesiones/inscripciones/asistencia en las suyas), `coordina_extracurriculares` (aprobar/rechazar/cancelar, áreas, avance y rezago en Excel) y `libera_extracurriculares` (también aprueba actividades y libera AE1–AE6). Administrador recibe los tres.
+- **Integraciones**: buscador universal, expediente 360°, Excel ARCO (`privacidad/expediente.py`), Tablero ejecutivo e informe PDF, `DominioAlumnosMiddleware` y limpieza en `vaciar_documentos`. Se arranca en limpio sin migrar datos previos.
 
 ## 3. Mantenimiento: equipo, preventivo e insumos
 

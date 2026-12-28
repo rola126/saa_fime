@@ -144,7 +144,8 @@ class DominioAlumnosMiddleware:
     TAMBIEN = re.compile(
         r"/verificar(/|$)"
         r"|/api/(portal|pagos/avisos|verificar"
-        r"|privacidad/(aviso|mis-datos)|atencion/mis-casos)/"
+        r"|privacidad/(aviso|mis-datos)|atencion/mis-casos"
+        r"|extracurriculares/portal)/"
         r"|/assets/"
         r"|/(favicon\.png|icons\.svg|manifest\.webmanifest)$"
     )

@@ -517,6 +517,10 @@ class PermisosBase(models.Model):
     atiende_atencion = models.BooleanField(default=False)
     # Tablero de la dirección: indicadores consolidados e informe ejecutivo PDF.
     usa_tablero = models.BooleanField(default=False)
+    # Extracurriculares: proponer y pasar lista; coordinar/aprobar; liberar AE1-AE6.
+    usa_extracurriculares = models.BooleanField(default=False)
+    coordina_extracurriculares = models.BooleanField(default=False)
+    libera_extracurriculares = models.BooleanField(default=False)
 
     class Meta:
         abstract = True

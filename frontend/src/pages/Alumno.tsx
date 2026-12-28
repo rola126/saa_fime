@@ -31,6 +31,7 @@ import CampoDinamico from '../components/CampoDinamico'
 import { Circuito, CircuitoCorto } from '../components/Circuito'
 import type { Contacto } from '../components/Circuito'
 import Encabezado from '../components/Encabezado'
+import ExtracurricularesAlumno from '../components/ExtracurricularesAlumno'
 import ListaDeServicios from '../components/ListaDeServicios'
 import MateriasConCosto from '../components/MateriasConCosto'
 import QueSePaga from '../components/QueSePaga'
@@ -308,7 +309,8 @@ const YA_NO: Partial<Record<EstadoAlumno, string>> = {
   baja: 'Estás de baja',
 }
 
-type PestanaAlumno = 'pagar' | 'tramites' | 'materias' | 'avisos' | 'atencion' | 'datos'
+type PestanaAlumno =
+  'pagar' | 'tramites' | 'materias' | 'extracurriculares' | 'avisos' | 'atencion' | 'datos'
 
 const ESTADO_PRESTAMO_ALUMNO: Record<string, string> = {
   prestado: 'En préstamo',
@@ -338,6 +340,7 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
   const conAtencion = datos.atencion !== null && datos.atencion !== undefined
   const casos = datos.atencion?.casos ?? []
   const encuestas = datos.encuestas ?? []
+  const conAE = Boolean(datos.extracurriculares)
   const eligio = (e: EncuestaDeAlumno) => e.materias.some((m) => m.marcada)
   const seAbre = (e: EncuestaDeAlumno) =>
     e.materias.filter((m) => m.se_abre && m.marcada && !m.situacion).map((m) => m.nombre)
@@ -351,6 +354,7 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
         : 'Mis trámites',
     },
     ...(encuestas.length ? [{ id: 'materias' as const, etiqueta: 'Materias' }] : []),
+    ...(conAE ? [{ id: 'extracurriculares' as const, etiqueta: 'Extracurriculares' }] : []),
     ...(conExtra ? [{ id: 'avisos' as const, etiqueta: 'Avisos y talleres' }] : []),
     ...(conAtencion
       ? [
@@ -559,6 +563,13 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
             </section>
           )}
         </div>
+      )}
+      {actual === 'extracurriculares' && datos.extracurriculares && (
+        <ExtracurricularesAlumno
+          datos={datos.extracurriculares}
+          onCambio={onCambio}
+          onSalir={onSalir}
+        />
       )}
       {actual === 'atencion' && conAtencion && (
         <div role="tabpanel" aria-label="Atención">

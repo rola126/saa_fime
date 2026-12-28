@@ -166,6 +166,8 @@ export interface Perfil {
     maneja_capacitacion?: boolean
     atiende_atencion?: boolean
     usa_tablero?: boolean
+    coordina_extracurriculares?: boolean
+    libera_extracurriculares?: boolean
   }
 }
 
@@ -183,6 +185,7 @@ export interface Permisos {
   usa_capacitacion: boolean
   usa_atencion: boolean
   usa_tablero: boolean
+  usa_extracurriculares: boolean
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -226,6 +229,10 @@ export interface Permisos {
   maneja_capacitacion: boolean
   /** Asignar, responder y cerrar casos de atención a alumnos. */
   atiende_atencion: boolean
+  /** Aprobar o rechazar actividades AE, áreas, avance y rezago. */
+  coordina_extracurriculares: boolean
+  /** También aprueba actividades, libera AE1-AE6 y emite constancias. */
+  libera_extracurriculares: boolean
   /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
   quitados?: Interruptor[]
   documentos_quitados?: number[]
@@ -1530,6 +1537,10 @@ export interface PaginaDeAlumno {
   } | null
   /** Las intrasemestrales y las intersemestrales, si hay algo que decirle. */
   encuestas?: EncuestaDeAlumno[]
+  /** Actividades extracurriculares y progreso AE1-AE6 cuando el módulo está encendido. */
+  extracurriculares?: PortalExtracurriculares | null
+  /** Aviso devuelto al inscribirse en un área ya cubierta o por cubrirse. */
+  aviso_ae?: string
 }
 
 /** Cómo va su lugar en una materia con costo; vacío, no se ha apuntado. */
@@ -2086,5 +2097,309 @@ export interface TableroResumen {
       vencidas: number
       por_vencer: number
     }
+    extracurriculares?: {
+      actividades_aprobadas: number
+      actividades_pendientes: number
+      inscripciones_periodo: number
+      horas_periodo: number
+      liberaciones_periodo: number
+      liberaciones_anterior: number
+    }
   }
+}
+
+export type ModalidadAE = 'presencial' | 'virtual' | 'hibrida'
+export type EstadoActividadAE = 'pendiente' | 'aprobada' | 'rechazada' | 'cancelada'
+
+export interface AreaAE {
+  id: number
+  clave: string
+  nombre: string
+  descripcion: string
+  tope_horas: number
+  orden: number
+  activa: boolean
+}
+
+export interface SesionAE {
+  id: number
+  actividad: number
+  titulo: string
+  fecha: string
+  hora_inicio: string | null
+  hora_fin: string | null
+  horas_valor: string
+  ubicacion: string
+  orden: number
+}
+
+export interface InscripcionAE {
+  id: number
+  alumno_id: number
+  matricula: string
+  alumno_nombre: string
+  carrera: string
+  estado: 'activa' | 'cancelada'
+  aviso_emitido: string
+  horas_acreditadas: number
+  sesiones_asistidas: number
+  inscrita_en: string
+  cancelada_en: string | null
+}
+
+export interface ActividadAE {
+  id: number
+  area: number
+  area_clave: string
+  area_nombre: string
+  nombre: string
+  descripcion: string
+  periodo: string
+  horas_valor: string
+  modalidad: ModalidadAE
+  ubicacion: string
+  link_virtual: string
+  fecha_inicio: string
+  fecha_fin: string
+  fecha_limite_inscripcion: string | null
+  cupo_maximo: number | null
+  requisitos: string
+  costo: string
+  carreras: number[]
+  carreras_info: { id: number; nombre: string; siglas: string }[]
+  encargados: number[]
+  encargados_info: { id: number; username: string; nombre: string }[]
+  con_programa: boolean
+  programa_nombre: string
+  estado: EstadoActividadAE
+  motivo_rechazo: string
+  inscritos_activos: number
+  creada_por: number | null
+  creada_por_nombre: string
+  revisada_por: number | null
+  revisada_por_nombre: string
+  revisada_en: string | null
+  puede_editar: boolean
+  puede_operar: boolean
+  creada: string
+  actualizada: string
+}
+
+export interface ActividadAEDetalle extends ActividadAE {
+  sesiones: SesionAE[]
+  inscripciones: InscripcionAE[]
+}
+
+export interface AsistenciaRegistroAE {
+  inscripcion: number
+  matricula: string
+  alumno_nombre: string
+  carrera: string
+  asistio: boolean
+  horas_acreditadas: number
+  observacion: string
+}
+
+export interface ProgresoAreaAE {
+  area_id: number
+  clave: string
+  nombre: string
+  orden: number
+  tope_horas: number
+  horas_asistidas: number
+  horas_validas: number
+  horas_perdidas: number
+  horas_restantes: number
+  cubierta: boolean
+}
+
+export interface LiberacionResumenAE {
+  id: number
+  folio: string
+  nivel: number
+  clave: string
+  periodo: string
+  horas_acumuladas: number
+  liberada_en: string
+}
+
+export interface ProgresoAE {
+  periodo: string
+  horas_por_ae: number
+  total_niveles: number
+  max_horas_total: number
+  max_liberaciones_por_semestre: number
+  horas_asistidas_totales: number
+  horas_validas_totales: number
+  horas_perdidas_totales: number
+  niveles_acreditables: number
+  niveles_liberados: number
+  liberadas_en_periodo: number
+  cupo_semestre_restante: number
+  pendientes_por_liberar: number
+  liberables_ahora: number
+  siguiente_nivel: number | null
+  siguiente_clave: string
+  horas_para_siguiente: number
+  areas: ProgresoAreaAE[]
+  liberadas: LiberacionResumenAE[]
+}
+
+export interface CandidatoLiberacionAE {
+  alumno_id: number
+  matricula: string
+  nombre: string
+  carrera: string
+  semestre: number | null
+  horas_validas_totales: number
+  horas_perdidas_totales: number
+  niveles_liberados: number
+  liberadas_en_periodo: number
+  cupo_semestre_restante: number
+  liberables_ahora: number
+  siguiente_clave: string
+  siguientes_claves: string[]
+  areas: ProgresoAreaAE[]
+}
+
+export interface CandidatosRespuestaAE {
+  periodo: string
+  max_por_semestre: number
+  total: number
+  candidatos: CandidatoLiberacionAE[]
+}
+
+export interface LiberacionAE {
+  id: number
+  folio: string
+  clave: string
+  nivel: number
+  periodo: string
+  alumno: number
+  matricula: string
+  alumno_nombre: string
+  carrera: string
+  horas_acumuladas: number
+  desglose_areas: ProgresoAreaAE[]
+  liberada_por_nombre: string
+  liberada_en: string
+  observaciones: string
+}
+
+export interface AvanceAE {
+  periodo: string
+  total_alumnos: number
+  resumen_por_carrera: {
+    carrera: string
+    alumnos: number
+    con_horas: number
+    horas_validas: number
+    horas_perdidas: number
+    promedio_horas: number
+    liberaciones: number
+    completos: number
+    listos_liberar: number
+  }[]
+  resumen_por_area: {
+    area_id: number
+    clave: string
+    nombre: string
+    tope_horas: number
+    horas_validas: number
+    horas_perdidas: number
+    alumnos_cubiertos: number
+  }[]
+  alumnos: {
+    alumno_id: number
+    matricula: string
+    nombre: string
+    carrera: string
+    semestre: number | null
+    estado: EstadoAlumno
+    horas_validas_totales: number
+    horas_perdidas_totales: number
+    niveles_liberados: number
+    liberables_ahora: number
+    areas: ProgresoAreaAE[]
+  }[]
+}
+
+export interface RezagoAE {
+  periodo: string
+  dias_umbral: number
+  total: number
+  por_carrera: { carrera: string; total: number }[]
+  alumnos: {
+    alumno_id: number
+    matricula: string
+    nombre: string
+    carrera: string
+    semestre: number | null
+    horas_validas_totales: number
+    niveles_liberados: number
+    ultima_actividad: string | null
+    dias_inactivo: number | null
+    motivo: string
+  }[]
+}
+
+export interface ResumenAE {
+  periodo: string
+  actividades_pendientes: number
+  actividades_aprobadas: number
+  inscripciones_activas: number
+  liberaciones_periodo: number
+  candidatos_liberacion: number
+  en_rezago: number
+  areas: {
+    id: number
+    clave: string
+    nombre: string
+    tope_horas: number
+    activa: boolean
+    actividades_aprobadas: number
+  }[]
+}
+
+export interface PortalExtracurriculares {
+  progreso: ProgresoAE
+  inscripciones: {
+    id: number
+    actividad_id: number
+    actividad_nombre: string
+    area_nombre: string
+    periodo: string
+    modalidad: ModalidadAE
+    fecha_inicio: string
+    fecha_fin: string
+    horas_valor: number
+    horas_acreditadas: number
+    sesiones_asistidas: number
+    sesiones_totales: number
+    puede_cancelar: boolean
+    aviso_emitido: string
+  }[]
+  disponibles: {
+    id: number
+    area_id: number
+    area_nombre: string
+    nombre: string
+    descripcion: string
+    periodo: string
+    horas_valor: number
+    modalidad: ModalidadAE
+    ubicacion: string
+    link_virtual: string
+    fecha_inicio: string
+    fecha_fin: string
+    fecha_limite_inscripcion: string | null
+    cupo_maximo: number | null
+    cupo_disponible: number | null
+    requisitos: string
+    costo: string
+    con_programa: boolean
+    inscrito: boolean
+    inscripcion_abierta: boolean
+    aviso_tope: string
+  }[]
 }

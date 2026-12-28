@@ -85,6 +85,24 @@ export interface ExpedienteDatos {
     estado: string
     creado: string
   }[]
+  extracurriculares?: {
+    progreso: {
+      horas_validas_totales: number
+      horas_perdidas_totales: number
+      niveles_liberados: number
+      total_niveles: number
+      liberadas: { id: number; folio: string; clave: string; periodo: string }[]
+    }
+    inscripciones: {
+      id: number
+      actividad_id: number
+      actividad_nombre: string
+      area_nombre: string
+      periodo: string
+      estado: string
+      horas_acreditadas: number
+    }[]
+  }
 }
 
 const SITUACION_SOL: Record<string, string> = {
@@ -109,7 +127,14 @@ const ESTADO_ATENCION: Record<string, string> = {
   cerrada: 'Cerrada',
 }
 
-type Pestana = 'resumen' | 'pagos' | 'documentos' | 'solicitudes' | 'laboratorios' | 'atencion'
+type Pestana =
+  | 'resumen'
+  | 'pagos'
+  | 'documentos'
+  | 'solicitudes'
+  | 'laboratorios'
+  | 'atencion'
+  | 'extracurriculares'
 
 /** Vista 360° de un alumno: reúne solo la información de los módulos permitidos. */
 export default function Expediente() {
@@ -139,6 +164,14 @@ export default function Expediente() {
       : []),
     ...(datos.atencion
       ? [{ id: 'atencion' as const, etiqueta: `Atención (${datos.atencion.length})` }]
+      : []),
+    ...(datos.extracurriculares
+      ? [
+          {
+            id: 'extracurriculares' as const,
+            etiqueta: `Extracurriculares (${datos.extracurriculares.progreso.niveles_liberados}/6)`,
+          },
+        ]
       : []),
   ]
   const emite = usa(perfil, 'tramites') && perfil?.permisos?.emite !== false
@@ -260,6 +293,17 @@ export default function Expediente() {
               <div className="cifra">
                 <strong>{datos.atencion.filter((c) => c.estado !== 'cerrada').length}</strong>
                 <span>casos de atención abiertos</span>
+              </div>
+            )}
+            {datos.extracurriculares && (
+              <div className="cifra">
+                <strong>
+                  {datos.extracurriculares.progreso.niveles_liberados}/
+                  {datos.extracurriculares.progreso.total_niveles}
+                </strong>
+                <span>
+                  AE liberadas ({datos.extracurriculares.progreso.horas_validas_totales} h válidas)
+                </span>
               </div>
             )}
           </div>
@@ -444,6 +488,52 @@ export default function Expediente() {
                   </Link>
                   <span>{conHora(c.creado)}</span>
                   <span className="entero">{ESTADO_ATENCION[c.estado] ?? c.estado}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {pestana === 'extracurriculares' && datos.extracurriculares && (
+        <div role="tabpanel" aria-label="Extracurriculares">
+          <p className="ayuda">
+            Horas válidas:{' '}
+            <strong>{datos.extracurriculares.progreso.horas_validas_totales} h</strong>
+            {datos.extracurriculares.progreso.horas_perdidas_totales > 0
+              ? ` · No contadas por tope: ${datos.extracurriculares.progreso.horas_perdidas_totales} h`
+              : ''}
+            {' · '}Liberadas: {datos.extracurriculares.progreso.niveles_liberados}/
+            {datos.extracurriculares.progreso.total_niveles}
+          </p>
+          {datos.extracurriculares.progreso.liberadas.length > 0 && (
+            <>
+              <h2>Liberaciones AE</h2>
+              <ul className="derivaciones">
+                {datos.extracurriculares.progreso.liberadas.map((lib) => (
+                  <li key={lib.id}>
+                    <strong>
+                      {lib.clave} ({lib.folio})
+                    </strong>
+                    <span>Periodo {lib.periodo}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <h2>Inscripciones</h2>
+          {datos.extracurriculares.inscripciones.length === 0 ? (
+            <p className="vacio">Sin inscripciones extracurriculares.</p>
+          ) : (
+            <ul className="derivaciones">
+              {datos.extracurriculares.inscripciones.map((i) => (
+                <li key={i.id}>
+                  <Link to={`/extracurriculares?actividad=${i.actividad_id}`}>
+                    {i.actividad_nombre}
+                  </Link>
+                  <span>
+                    {i.area_nombre} · {i.periodo} · {i.horas_acreditadas} h
+                  </span>
                 </li>
               ))}
             </ul>

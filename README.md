@@ -17,12 +17,13 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Capacitación**: cursos, certificaciones, PRODEP/SNI y constancias PDF del personal.
 - **Atención**: dudas, quejas y sugerencias con folio `AT-XXXX` y seguimiento (acoso y violencia se canalizan a la UAdeC).
 - **Tablero**: indicadores ejecutivos consolidados con comparativo vs. periodo previo e informe en PDF.
+- **Extracurriculares**: actividades en las 6 áreas oficiales (tope 40 h c/u), acumulación combinada AE1–AE6 (aviso sin bloqueo al cubrir área), hasta 2 liberaciones por semestre, constancias PDF, avance/rezago en Excel y portal del alumno.
 
 **Personas** (padrón de estudiantes y empleados) y **Configuración** (módulos, usuarios, grupos de permisos y bitácora) son
 la base y no se apagan.
 
 **Inicio** junta lo pendiente de los módulos de cada quien: documentos sin pagar, fallas abiertas, solicitudes en línea,
-fichas por pagar, compras por autorizar, lista de arranque, préstamos vencidos, capacitaciones por vencer, casos de atención y avisos vigentes.
+fichas por pagar, compras por autorizar, lista de arranque, préstamos vencidos, capacitaciones por vencer, casos de atención, actividades extracurriculares por aprobar y avisos vigentes.
 El buscador universal (`Ctrl+K`) y el expediente 360° del alumno (`/expediente/<matrícula>`) solo muestran módulos encendidos y permitidos.
 
 **Manual** (`/manual`, arriba a la derecha) dice qué hace cada sección y cómo se usa. A cada quien le salen solo las suyas; al
@@ -46,6 +47,7 @@ backend/    API REST (Django + Django REST Framework + JWT)
   capacitacion/    Cursos, certificaciones, PRODEP/SNI y constancias PDF del personal
   atencion/        Dudas, quejas y sugerencias con folio AT-XXXX y plazo de respuesta
   tablero/         BI consolidado de módulos encendidos e informe ejecutivo en PDF
+  extracurriculares/ Actividades AE1-AE6, 6 áreas con tope 40 h, asistencia y liberación
   acceso/          Entrada en dos pasos, bitácora y módulos
 frontend/   SPA responsiva (React + TypeScript + Vite)
 Dockerfile, railway.json   Despliegue en Railway (con Postgres); docker-compose.yml, docker/: VPS propio con Docker

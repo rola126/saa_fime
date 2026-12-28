@@ -557,6 +557,39 @@ export const GUIAS: Record<string, Guia> = {
       'El docente y el horario de estas materias todavía no se ponen desde aquí.',
     ],
   },
+  '/extracurriculares': {
+    para: 'Actividades extracurriculares de las 6 áreas oficiales (40 h por área), con aprobación, programa PDF, sesiones, inscritos y pase de lista.',
+    pasos: [
+      '«Proponer actividad» crea una propuesta pendiente de aprobación con área, periodo (YYYY-1 o YYYY-2), valor de 1 a 40 h, modalidad, fechas, cupo y carreras.',
+      'El administrador, secretario académico o coordinador aprueba, rechaza (con motivo) o cancela la actividad, y ajusta topes desde «Áreas y topes».',
+      'Quien creó la actividad, un encargado o coordinación sube el programa en PDF (máx. 10 MB), agrega sesiones, inscribe alumnos y pasa lista.',
+    ],
+    saber: [
+      'Las horas válidas se acumulan entre todas las áreas; cada 40 h válidas acreditan el siguiente nivel AE1 a AE6 (máximo 240 h).',
+      'Cada área tiene un tope de 40 h. Si un alumno ya cubrió un área, puede inscribirse, pero el sistema le avisa que las horas adicionales se pierden.',
+      'Solo cuentan las asistencias marcadas en actividades aprobadas e inscripciones activas.',
+    ],
+  },
+  '/liberacion-ae': {
+    para: 'Liberar materias AE1 a AE6 (individual o masivamente) y descargar las constancias en PDF.',
+    pasos: [
+      'Elige el periodo (ej. 2027-1) y revisa la lista de alumnos con horas válidas suficientes.',
+      'Quien tiene permiso de liberar marca uno o varios alumnos, elige 1 o 2 materias AE si les alcanzan las horas y pulsa «Liberar seleccionadas».',
+      'En el historial inferior descarga la constancia PDF de cada liberación (folio AE-XXXX).',
+    ],
+    saber: [
+      'La liberación es secuencial (AE1, luego AE2, hasta AE6) y permite máximo 2 liberaciones por semestre por alumno.',
+      'El excedente de horas en un área cubierta no se suma para liberar el siguiente nivel.',
+    ],
+  },
+  '/reportes-ae': {
+    para: 'Avance por área y por carrera, y alumnos activos en rezago de actividades extracurriculares.',
+    pasos: [
+      'En «Avance» revisa totales de horas válidas, perdidas, alumnos cubiertos por área y promedio por carrera.',
+      'En «Rezago» consulta alumnos activos con más de 15 días sin actividad o sin horas acreditadas.',
+      'Usa «Descargar Excel» para exportar cualquiera de los dos reportes.',
+    ],
+  },
   '/administracion/alumnos': {
     para: 'El padrón: quién es alumno, quién egresó y quién causó baja.',
     pasos: [
@@ -648,6 +681,7 @@ export const AFUERA: (Guia & { a: string; titulo: string })[] = [
       'Si están encendidos, en «Avisos y talleres» consulta avisos oficiales, fechas próximas, el material de laboratorio prestado y puede reportar fallas (con foto opcional o escaneando el QR del equipo).',
       'En «Atención» (si está encendido) envía dudas, quejas o sugerencias con folio AT-XXXX y sigue la respuesta; acoso, violencia o discriminación se canalizan a la Defensoría / Protocolo de la UAdeC.',
       'En «Materias» (cuando la Facultad lo abre) ve cuánto cuestan las intrasemestrales o las intersemestrales y marca cuáles llevaría. En las que ya es seguro que se abren pulsa «Apuntarme»: le queda en «Por pagar», y su lugar es seguro cuando se valida su pago.',
+      'En «Extracurriculares» (si está encendido) ve su avance en las 6 áreas (tope 40 h c/u), sus constancias AE y se inscribe a actividades aprobadas; si un área ya se cubrió, se le avisa sin bloquearlo.',
       'En «Mis datos» descarga todo lo que hay de él o pide que se corrija o se borre algo.',
       'Para una beca acude con su secretaria y lleva la convocatoria.',
     ],
@@ -750,6 +784,11 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
     quien: 'Atención a alumnos',
     hace: 'Asigna, responde y cierra dudas, quejas y sugerencias con folio AT-XXXX y vigila que no se venzan.',
     permisos: 'Atención: entrar y atender.',
+  },
+  {
+    quien: 'Coordinación y encargados de Extracurriculares',
+    hace: 'Encargados proponen actividades y pasan lista; coordinación o secretario académico aprueban actividades, gestionan áreas y ven avance/rezago; quien libera acredita AE1–AE6 (máx. 2 por semestre) y descarga constancias.',
+    permisos: 'Extracurriculares: entrar, coordinar y/o liberar.',
   },
   {
     quien: 'Dirección',

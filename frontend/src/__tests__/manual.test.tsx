@@ -20,6 +20,7 @@ const MODULOS = [
   'capacitacion',
   'atencion',
   'tablero',
+  'extracurriculares',
 ]
 const JEFE = { username: 'jefe', es_admin: true, modulos: MODULOS } as unknown as Perfil
 const CAJA = {

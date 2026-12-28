@@ -14,6 +14,7 @@ import type {
   PortadaComunicacion,
   Requisicion,
   ResumenAlumnos,
+  ResumenAE,
   ResumenAtencion,
   ResumenCapacitacion,
   ResumenLaboratorios,
@@ -25,7 +26,7 @@ import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import { Tendencia } from '../components/administracion/Graficas'
 import { Interruptor } from '../components/Circuito'
-import { atiendeMantenimiento, manejaCompras, usa } from '../modulos'
+import { atiendeMantenimiento, coordinaAE, manejaCompras, usa } from '../modulos'
 import { diasDesde, haceCuanto, hoyEnTexto, soloDia } from '../utils/fecha'
 
 const CADA_MINUTO = 60_000
@@ -198,6 +199,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const ae = useDatos<ResumenAE>(
+    usa(perfil, 'extracurriculares') ? '/extracurriculares/resumen/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const respaldo = respaldos.datos?.results[0]?.fecha
   const sinRespaldo = respaldo ? diasDesde(respaldo) : 0
   const error = [
@@ -218,6 +224,7 @@ export default function Inicio() {
     cap,
     agenda,
     atencion,
+    ae,
   ].find((d) => d.error)?.error
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
 
@@ -464,6 +471,25 @@ export default function Inicio() {
                   : 'Ninguno abierto'
             }
             atencion={atencion.datos.vencidos > 0}
+          />
+        )}
+        {ae.datos && (
+          <Ramal
+            a="/extracurriculares"
+            valor={
+              perfil && coordinaAE(perfil)
+                ? ae.datos.actividades_pendientes
+                : ae.datos.actividades_aprobadas
+            }
+            texto={
+              perfil && coordinaAE(perfil) ? 'AE por aprobar' : 'Actividades extracurriculares'
+            }
+            nota={
+              ae.datos.candidatos_liberacion > 0
+                ? `${ae.datos.candidatos_liberacion} listo(s) para liberar`
+                : `${ae.datos.inscripciones_activas} inscripción(es) activa(s)`
+            }
+            atencion={Boolean(perfil && coordinaAE(perfil) && ae.datos.actividades_pendientes > 0)}
           />
         )}
       </ul>

@@ -71,6 +71,7 @@ urlpatterns = [
     path("capacitacion/", include("capacitacion.urls")),
     path("atencion/", include("atencion.urls")),
     path("tablero/", include("tablero.urls")),
+    path("extracurriculares/", include("extracurriculares.urls")),
     path("", include("solicitudes.urls")),
     path("", include(router.urls)),
 ]

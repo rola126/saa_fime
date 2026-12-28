@@ -23,6 +23,11 @@ export const manejaCompras = (p: Perfil) =>
   p.es_admin || p.permisos?.maneja_compras || p.permisos?.autoriza_compras
 export const atiendeMantenimiento = (p: Perfil) => p.es_admin || p.permisos?.mantenimiento
 export const ponePrecios = (p: Perfil) => p.es_admin || p.permisos?.pone_precios
+export const coordinaAE = (p: Perfil) =>
+  p.es_admin ||
+  Boolean(p.permisos?.coordina_extracurriculares) ||
+  Boolean(p.permisos?.libera_extracurriculares)
+export const liberaAE = (p: Perfil) => p.es_admin || Boolean(p.permisos?.libera_extracurriculares)
 /** Ve los horarios de todos; un docente, solo el suyo. */
 const veHorarios = (p: Perfil) => p.es_admin || p.permisos?.ve_horarios
 const configura = (p: Perfil) => p.es_admin || p.permisos?.configura
@@ -144,6 +149,15 @@ const AREAS: Area[] = [
     enlaces: [{ a: '/tablero', texto: 'Tablero' }],
   },
   {
+    clave: 'extracurriculares',
+    nombre: 'Extracurriculares',
+    enlaces: [
+      { a: '/extracurriculares', texto: 'Actividades' },
+      { a: '/liberacion-ae', texto: 'Liberación AE', ve: coordinaAE },
+      { a: '/reportes-ae', texto: 'Avance y rezago', ve: coordinaAE },
+    ],
+  },
+  {
     clave: 'personas',
     nombre: 'Personas',
     base: true,
@@ -197,6 +211,7 @@ export const NINGUNO: Permisos = {
   usa_capacitacion: false,
   usa_atencion: false,
   usa_tablero: false,
+  usa_extracurriculares: false,
   todos_los_documentos: false,
   documentos: [],
   puede_cancelar: false,
@@ -220,6 +235,8 @@ export const NINGUNO: Permisos = {
   publica_comunicacion: false,
   maneja_capacitacion: false,
   atiende_atencion: false,
+  coordina_extracurriculares: false,
+  libera_extracurriculares: false,
   quitados: [],
   documentos_quitados: [],
 }

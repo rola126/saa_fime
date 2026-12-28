@@ -263,6 +263,28 @@ MODULOS = (
             ),
         ),
     ),
+    Modulo(
+        clave="extracurriculares",
+        nombre="Extracurriculares",
+        descripcion=(
+            "Actividades por área, topes de 40 h, asistencia y liberación AE1-AE6."
+        ),
+        rutas=("/api/extracurriculares",),
+        permisos=(
+            (
+                "usa_extracurriculares",
+                "Entrar: proponer actividades, ver catálogo y pasar lista en las suyas",
+            ),
+            (
+                "coordina_extracurriculares",
+                "Coordinar: aprobar o rechazar actividades, áreas, avance y rezago",
+            ),
+            (
+                "libera_extracurriculares",
+                "Liberar: también aprueba actividades, libera AE1-AE6 y constancias",
+            ),
+        ),
+    ),
 )
 
 

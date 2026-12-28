@@ -25,6 +25,13 @@ from constancias.models import (
     PlanEstudios,
     TipoDocumento,
 )
+from extracurriculares.models import (
+    ActividadAE,
+    AsistenciaAE,
+    InscripcionAE,
+    LiberacionAE,
+    SesionAE,
+)
 from horarios.models import Clase, Encuesta, Grupo, Respuesta
 from laboratorios.models import Prestamo
 from pagos.models import (
@@ -65,6 +72,11 @@ BORRAR = (
     (RespuestaCaso, "respuestas de atención"),
     (Caso, "casos de atención"),
     (Encuesta, "encuestas de materias"),
+    (AsistenciaAE, "asistencias de extracurriculares"),
+    (InscripcionAE, "inscripciones de extracurriculares"),
+    (SesionAE, "sesiones de extracurriculares"),
+    (ActividadAE, "actividades extracurriculares"),
+    (LiberacionAE, "liberaciones AE"),
     (Alumno, "alumnos"),
     (Clase, "materias con docente"),
     (Grupo, "grupos del semestre"),

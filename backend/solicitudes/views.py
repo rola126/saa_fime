@@ -166,6 +166,7 @@ class PortalView(APIView):
                 **PortalView._mantenimiento(alumno),
                 "atencion": PortalView._atencion(alumno),
                 "encuestas": encuestas.para(alumno),
+                "extracurriculares": PortalView._extracurriculares(alumno),
             }
         )
 
@@ -192,6 +193,14 @@ class PortalView(APIView):
             }
             for p in qs
         ]
+
+    @staticmethod
+    def _extracurriculares(alumno) -> dict | None:
+        if "extracurriculares" not in encendidos():
+            return None
+        from extracurriculares.services import para_portal
+
+        return para_portal(alumno)
 
     @staticmethod
     def _comunicacion(alumno) -> dict:

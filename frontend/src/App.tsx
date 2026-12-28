@@ -54,7 +54,10 @@ import AvisosOficiales from './pages/AvisosOficiales'
 import Calendario from './pages/Calendario'
 import Capacitacion from './pages/Capacitacion'
 import Laboratorios from './pages/Laboratorios'
+import LiberacionAE from './pages/LiberacionAE'
 import MaterialesLaboratorio from './pages/MaterialesLaboratorio'
+import ReportesAE from './pages/ReportesAE'
+import Extracurriculares from './pages/Extracurriculares'
 import Tablero from './pages/Tablero'
 import Verificar from './pages/Verificar'
 
@@ -86,6 +89,9 @@ export default function App() {
             <Route path="capacitacion" element={<Capacitacion />} />
             <Route path="atencion" element={<Atencion />} />
             <Route path="tablero" element={<Tablero />} />
+            <Route path="extracurriculares" element={<Extracurriculares />} />
+            <Route path="liberacion-ae" element={<LiberacionAE />} />
+            <Route path="reportes-ae" element={<ReportesAE />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="rutinas/:id?" element={<Rutinas />} />
             <Route path="equipos/:id?" element={<Equipos />} />

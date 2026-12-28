@@ -392,4 +392,92 @@ describe('La página de los alumnos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ir a pagarla' }))
     expect(screen.getByRole('tab', { name: /Por pagar/ })).toHaveAttribute('aria-selected', 'true')
   })
+
+  it('muestra Extracurriculares con área cubierta, avisa sin bloquear e inscribe', async () => {
+    const aviso =
+      'Ya cubriste las 40 horas de Salud y Deporte. Puedes inscribirte si gustas, pero estas horas adicionales no se contabilizarán.'
+    const ae = {
+      progreso: {
+        periodo: '2027-1',
+        horas_por_ae: 40,
+        total_niveles: 6,
+        max_horas_total: 240,
+        max_liberaciones_por_semestre: 2,
+        horas_asistidas_totales: 45,
+        horas_validas_totales: 40,
+        horas_perdidas_totales: 5,
+        niveles_acreditables: 1,
+        niveles_liberados: 0,
+        liberadas_en_periodo: 0,
+        cupo_semestre_restante: 2,
+        pendientes_por_liberar: 1,
+        liberables_ahora: 1,
+        siguiente_nivel: 1,
+        siguiente_clave: 'AE1',
+        horas_para_siguiente: 0,
+        areas: [
+          {
+            area_id: 1,
+            clave: 'salud_deporte',
+            nombre: 'Salud y Deporte',
+            orden: 1,
+            tope_horas: 40,
+            horas_asistidas: 45,
+            horas_validas: 40,
+            horas_perdidas: 5,
+            horas_restantes: 0,
+            cubierta: true,
+          },
+        ],
+        liberadas: [],
+      },
+      inscripciones: [],
+      disponibles: [
+        {
+          id: 55,
+          area_id: 1,
+          area_nombre: 'Salud y Deporte',
+          nombre: 'Torneo de futbol',
+          descripcion: '',
+          periodo: '2027-1',
+          horas_valor: 10,
+          modalidad: 'presencial' as const,
+          ubicacion: 'Cancha',
+          link_virtual: '',
+          fecha_inicio: '2027-02-01',
+          fecha_fin: '2027-02-10',
+          fecha_limite_inscripcion: null,
+          cupo_maximo: 20,
+          cupo_disponible: 5,
+          requisitos: '',
+          costo: '0.00',
+          con_programa: false,
+          inscrito: false,
+          inscripcion_abierta: true,
+          aviso_tope: aviso,
+        },
+      ],
+    }
+    const conAE = { ...PAGINA, extracurriculares: ae }
+    const trasInscribir = {
+      ...conAE,
+      aviso_ae: aviso,
+      extracurriculares: {
+        ...ae,
+        disponibles: [{ ...ae.disponibles[0], inscrito: true }],
+      },
+    }
+    const enviadas = abrir([conAE], [trasInscribir])
+    fireEvent.click(await screen.findByRole('tab', { name: 'Extracurriculares' }))
+    expect(await screen.findByText('Cubierta')).toBeInTheDocument()
+    expect(screen.getByText(/Ya cubriste las 40 horas de Salud y Deporte/)).toBeInTheDocument()
+    const boton = screen.getByRole('button', { name: 'Inscribirme a Torneo de futbol' })
+    expect(boton).not.toBeDisabled()
+    fireEvent.click(boton)
+    expect(await screen.findByRole('status')).toHaveTextContent('no se contabilizarán')
+    expect(enviadas[0]).toMatchObject({
+      ruta: '/api/extracurriculares/portal/inscribirse/',
+      cuerpo: { actividad: 55 },
+    })
+  })
 })

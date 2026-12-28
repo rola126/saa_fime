@@ -88,6 +88,8 @@ class PerfilView(APIView):
                     "maneja_capacitacion": perfil.maneja_capacitacion,
                     "atiende_atencion": perfil.atiende_atencion,
                     "usa_tablero": perfil.usa_tablero,
+                    "coordina_extracurriculares": perfil.coordina_extracurriculares,
+                    "libera_extracurriculares": perfil.libera_extracurriculares,
                 },
                 "correo_configurado": settings.CORREO_ACTIVO,
                 "correo_dominio": settings.CORREO_DOMINIO,

@@ -25,7 +25,14 @@ from .models import (
 )
 from .permissions import EsAdministrador
 
-_MODULOS_ALUMNO = ("tramites", "pagos", "solicitudes", "laboratorios", "atencion")
+_MODULOS_ALUMNO = (
+    "tramites",
+    "pagos",
+    "solicitudes",
+    "laboratorios",
+    "atencion",
+    "extracurriculares",
+)
 _MAX_GRUPO = 5
 
 
@@ -201,6 +208,27 @@ def _buscar_atencion(q: str) -> list[dict]:
     ]
 
 
+def _buscar_extracurriculares(q: str) -> list[dict]:
+    from extracurriculares.models import ActividadAE
+
+    filtro = busca_nombre("nombre", q) | busca_nombre("area__nombre", q)
+    actividades = (
+        ActividadAE.objects.sin_programa()
+        .select_related("area")
+        .filter(filtro)
+        .order_by("-fecha_inicio", "-id")[:_MAX_GRUPO]
+    )
+    return [
+        {
+            "grupo": "Extracurriculares",
+            "titulo": a.nombre,
+            "detalle": f"{a.area.nombre} · {a.periodo}",
+            "ruta": f"/extracurriculares?actividad={a.id}",
+        }
+        for a in actividades
+    ]
+
+
 class BuscarView(APIView):
     """Buscador universal: solo consulta módulos encendidos y permitidos."""
 
@@ -233,6 +261,8 @@ class BuscarView(APIView):
             resultados.extend(_buscar_mantenimiento(q, request.user, permisos))
         if "atencion" in activos:
             resultados.extend(_buscar_atencion(q))
+        if "extracurriculares" in activos:
+            resultados.extend(_buscar_extracurriculares(q))
         return Response({"resultados": resultados})
 
 
@@ -272,6 +302,8 @@ class ExpedienteAlumnoView(APIView):
             respuesta["prestamos"] = self._prestamos(alumno)
         if "atencion" in activos:
             respuesta["atencion"] = self._atencion(alumno)
+        if "extracurriculares" in activos:
+            respuesta["extracurriculares"] = self._extracurriculares(alumno)
         return Response(respuesta)
 
     @staticmethod
@@ -423,6 +455,44 @@ class ExpedienteAlumnoView(APIView):
             }
             for c in qs
         ]
+
+    @staticmethod
+    def _extracurriculares(alumno: Alumno) -> dict:
+        from extracurriculares.models import InscripcionAE
+        from extracurriculares.services import progreso_alumno
+
+        progreso = progreso_alumno(alumno)
+        inscripciones = (
+            InscripcionAE.objects.filter(alumno=alumno)
+            .select_related("actividad", "actividad__area")
+            .prefetch_related("asistencias")
+            .order_by("-inscrita_en", "-id")[:20]
+        )
+        return {
+            "progreso": progreso,
+            "inscripciones": [
+                {
+                    "id": i.id,
+                    "actividad_id": i.actividad_id,
+                    "actividad_nombre": i.actividad.nombre,
+                    "area_nombre": i.actividad.area.nombre,
+                    "periodo": i.actividad.periodo,
+                    "estado": i.estado,
+                    "horas_acreditadas": round(
+                        sum(
+                            (
+                                float(a.horas_acreditadas)
+                                for a in i.asistencias.all()
+                                if a.asistio
+                            ),
+                            0.0,
+                        ),
+                        2,
+                    ),
+                }
+                for i in inscripciones
+            ],
+        }
 
 
 class ArranqueView(APIView):
