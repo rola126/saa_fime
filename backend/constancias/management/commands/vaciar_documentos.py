@@ -29,6 +29,7 @@ from constancias.models import (
 from contabilidad.models import CierreMensual, ClasificacionOrden, GastoDirecto
 from cursos.models import (
     AvanceLeccion,
+    CodigoRecuperacionCurso,
     CuentaExterna,
     EntregaCurso,
     InscripcionCurso,
@@ -81,6 +82,7 @@ BORRAR = (
     (IntentoEvaluacion, "intentos de evaluación de cursos"),
     (EntregaCurso, "entregas de proyectos de cursos"),
     (InscripcionCurso, "inscripciones a cursos y diplomados"),
+    (CodigoRecuperacionCurso, "códigos de recuperación de cursos"),
     (CuentaExterna, "cuentas externas de cursos"),
     (FotoTicket, "fotos de tickets"),
     (GastoDirecto, "gastos directos y comisiones"),

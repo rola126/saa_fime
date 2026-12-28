@@ -50,6 +50,16 @@ urlpatterns = [
         name="curso-publico-entrar",
     ),
     path(
+        "publico/recuperar-codigo/",
+        views.RecuperarCodigoExternoView.as_view(),
+        name="curso-publico-recuperar-codigo",
+    ),
+    path(
+        "publico/restablecer/",
+        views.RestablecerExternoView.as_view(),
+        name="curso-publico-restablecer",
+    ),
+    path(
         "publico/verificar/<str:codigo>/",
         views.VerificarConstanciaPublicaView.as_view(),
         name="curso-publico-verificar",
@@ -58,9 +68,19 @@ urlpatterns = [
     path("aula/yo/", views.AulaYoView.as_view(), name="curso-aula-yo"),
     path("aula/salir/", views.AulaSalirView.as_view(), name="curso-aula-salir"),
     path(
+        "aula/cambiar-contrasena/",
+        views.AulaCambiarContrasenaView.as_view(),
+        name="curso-aula-cambiar-contrasena",
+    ),
+    path(
         "aula/inscribirse/",
         views.AulaInscribirseView.as_view(),
         name="curso-aula-inscribirse",
+    ),
+    path(
+        "aula/inscripciones/<int:pk>/regenerar-ficha/",
+        views.AulaRegenerarFichaView.as_view(),
+        name="curso-aula-regenerar-ficha",
     ),
     path(
         "aula/cursos/<slug:clave>/",

@@ -3314,8 +3314,12 @@ export interface CursoAdmin {
   inscritos: number
   concepto: number | null
   concepto_nombre: string
+  concepto_externo: number | null
+  concepto_externo_nombre: string
   es_gratuito: boolean
   precio: string | null
+  precio_alumno: string | null
+  precio_externo: string | null
   insignia: number | null
   insignia_nombre: string
   requiere_proyecto: boolean
@@ -3326,6 +3330,7 @@ export interface CursoAdmin {
   activo: boolean
   modulos_total: number
   evaluaciones_total: number
+  puede_editar?: boolean
   creado: string
   actualizado: string
   modulos?: ModuloCursoAdmin[]
@@ -3374,6 +3379,7 @@ export interface InscripcionCursoAdmin {
   curso_titulo: string
   curso_tipo_texto: string
   curso_tiene_insignia: boolean
+  puede_editar?: boolean
   participante_nombre: string
   participante_correo: string
   tipo_participante: 'alumno' | 'externo'
@@ -3383,6 +3389,8 @@ export interface InscripcionCursoAdmin {
   pago_cubierto: boolean
   ficha_referencia: string
   ficha_codigo: string
+  ficha_vencida?: boolean
+  ficha_vence?: string | null
   asistencia_pct: number
   calificacion_final: string | null
   badge_codigo: string
@@ -3413,6 +3421,8 @@ export interface CursoPublico {
   cupo_disponible: number | null
   es_gratuito: boolean
   precio: string | null
+  precio_alumno?: string | null
+  precio_externo?: string | null
   requiere_proyecto: boolean
   requiere_asistencia: boolean
   asistencia_minima_pct: number
@@ -3436,6 +3446,8 @@ export interface AulaInscripcionResumen {
   pago_cubierto: boolean
   ficha_referencia?: string | null
   ficha_codigo: string | null
+  ficha_vencida?: boolean
+  ficha_vence?: string | null
   porcentaje: number
   codigo_constancia: string | null
   badge_codigo: string | null
@@ -3461,6 +3473,8 @@ export interface PortalCursos {
     duracion_horas: number
     es_gratuito: boolean
     precio: string | null
+    precio_alumno?: string | null
+    precio_externo?: string | null
   }[]
 }
 
@@ -3473,6 +3487,8 @@ export interface AulaCursoDetalle {
     ficha_referencia: string | null
     ficha_codigo: string | null
     ficha_monto: string | null
+    ficha_vencida?: boolean
+    ficha_vence?: string | null
     asistencia_pct: number
     calificacion_final: number | null
     codigo_constancia: string | null

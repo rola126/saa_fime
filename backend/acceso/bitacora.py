@@ -307,6 +307,11 @@ ACCIONES = {
     ("curso-catalogo-detail", "PATCH"): "Editó un curso o diplomado",
     ("curso-catalogo-detail", "DELETE"): "Eliminó un curso o diplomado",
     ("curso-catalogo-publicar", "POST"): "Publicó u ocultó un curso",
+    ("curso-catalogo-duplicar", "POST"): "Duplicó un curso o diplomado",
+    (
+        "curso-catalogo-liberar-vencidas",
+        "POST",
+    ): "Liberó fichas vencidas de un curso",
     ("curso-catalogo-modulos", "POST"): "Agregó un módulo a un curso",
     ("curso-catalogo-evaluaciones", "POST"): "Agregó una evaluación a un curso",
     ("curso-modulo-detail", "PATCH"): "Editó un módulo de curso",
@@ -322,6 +327,14 @@ ACCIONES = {
     ("curso-pregunta-detail", "PATCH"): "Editó una pregunta de evaluación",
     ("curso-pregunta-detail", "DELETE"): "Eliminó una pregunta de evaluación",
     ("curso-inscripcion-list", "POST"): "Inscribió manualmente a un alumno en un curso",
+    (
+        "curso-inscripcion-liberar-vencidas",
+        "POST",
+    ): "Liberó fichas vencidas en cursos",
+    (
+        "curso-inscripcion-codigo-externo",
+        "POST",
+    ): "Generó código de recuperación para externo de cursos",
     ("curso-inscripcion-asistencia", "POST"): "Actualizó asistencia en un curso",
     ("curso-inscripcion-revisar-entrega", "POST"): "Revisó una entrega de curso",
     ("curso-inscripcion-completar", "POST"): "Concluyó manualmente un curso",
@@ -359,11 +372,15 @@ SIN_ANOTAR = {
     "badge-publico-verificar-archivo",
     "curso-publico-registro",
     "curso-publico-entrar",
+    "curso-publico-recuperar-codigo",
+    "curso-publico-restablecer",
     "curso-aula-salir",
     "curso-aula-inscribirse",
     "curso-aula-completar-leccion",
     "curso-aula-intentar-evaluacion",
     "curso-aula-entrega",
+    "curso-aula-cambiar-contrasena",
+    "curso-aula-regenerar-ficha",
 }
 # Sacan muchos datos de una vez.
 LECTURAS = {

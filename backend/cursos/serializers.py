@@ -139,8 +139,13 @@ class CursoResumenSerializer(serializers.ModelSerializer):
     )
     es_gratuito = serializers.BooleanField(read_only=True)
     precio = serializers.SerializerMethodField()
+    precio_alumno = serializers.SerializerMethodField()
+    precio_externo = serializers.SerializerMethodField()
     concepto_nombre = serializers.CharField(
         source="concepto.nombre", read_only=True, default=""
+    )
+    concepto_externo_nombre = serializers.CharField(
+        source="concepto_externo.nombre", read_only=True, default=""
     )
     insignia_nombre = serializers.CharField(
         source="insignia.nombre", read_only=True, default=""
@@ -148,6 +153,7 @@ class CursoResumenSerializer(serializers.ModelSerializer):
     inscritos = serializers.SerializerMethodField()
     modulos_total = serializers.SerializerMethodField()
     evaluaciones_total = serializers.SerializerMethodField()
+    puede_editar = serializers.SerializerMethodField()
 
     class Meta:
         model = Curso
@@ -170,8 +176,12 @@ class CursoResumenSerializer(serializers.ModelSerializer):
             "inscritos",
             "concepto",
             "concepto_nombre",
+            "concepto_externo",
+            "concepto_externo_nombre",
             "es_gratuito",
             "precio",
+            "precio_alumno",
+            "precio_externo",
             "insignia",
             "insignia_nombre",
             "requiere_proyecto",
@@ -182,14 +192,30 @@ class CursoResumenSerializer(serializers.ModelSerializer):
             "activo",
             "modulos_total",
             "evaluaciones_total",
+            "puede_editar",
             "creado",
             "actualizado",
         ]
         read_only_fields = ["creado", "actualizado"]
 
     def get_precio(self, obj) -> str | None:
-        """Devuelve precio decimal formateado o None si es gratuito."""
+        """Devuelve precio de alumno formateado o None si es gratuito."""
         return f"{obj.precio:.2f}" if obj.precio is not None else None
+
+    def get_precio_alumno(self, obj) -> str | None:
+        """Precio vigente para alumnos/exalumnos."""
+        return f"{obj.precio_alumno:.2f}" if obj.precio_alumno is not None else None
+
+    def get_precio_externo(self, obj) -> str | None:
+        """Precio vigente para externos."""
+        return f"{obj.precio_externo:.2f}" if obj.precio_externo is not None else None
+
+    def get_puede_editar(self, obj) -> bool:
+        """True si quien consulta puede editar contenido y revisar este curso."""
+        from .permissions import puede_editar_curso
+
+        req = self.context.get("request")
+        return bool(req and puede_editar_curso(req.user, obj))
 
     def get_inscritos(self, obj) -> int:
         """Cantidad de inscripciones no canceladas."""
@@ -203,13 +229,20 @@ class CursoResumenSerializer(serializers.ModelSerializer):
         """Total de evaluaciones configuradas."""
         return obj.evaluaciones.count()
 
-    def validate_concepto(self, valor: Concepto | None):
-        """Solo permite vincular conceptos activos con precio definido."""
+    def _validar_concepto_activo(self, valor: Concepto | None):
         if valor is not None and (not valor.activo or not valor.precio):
             raise serializers.ValidationError(
                 "Elige un concepto de pago activo y con precio asignado."
             )
         return valor
+
+    def validate_concepto(self, valor: Concepto | None):
+        """Solo permite vincular conceptos activos con precio definido."""
+        return self._validar_concepto_activo(valor)
+
+    def validate_concepto_externo(self, valor: Concepto | None):
+        """Solo permite vincular conceptos activos con precio definido."""
+        return self._validar_concepto_activo(valor)
 
     def validate_insignia(self, valor: Insignia | None):
         """Solo permite vincular insignias activas."""
@@ -286,10 +319,15 @@ class InscripcionAdminSerializer(serializers.ModelSerializer):
     ficha_codigo = serializers.CharField(
         source="ficha.codigo", read_only=True, default=""
     )
+    ficha_vencida = serializers.BooleanField(read_only=True)
+    ficha_vence = serializers.DateTimeField(
+        source="ficha.vence", read_only=True, default=None
+    )
     badge_codigo = serializers.CharField(
         source="credencial_badge.codigo", read_only=True, default=""
     )
     curso_tiene_insignia = serializers.SerializerMethodField()
+    puede_editar = serializers.SerializerMethodField()
     progreso = serializers.SerializerMethodField()
     entrega = serializers.SerializerMethodField()
 
@@ -305,6 +343,7 @@ class InscripcionAdminSerializer(serializers.ModelSerializer):
             "curso_titulo",
             "curso_tipo_texto",
             "curso_tiene_insignia",
+            "puede_editar",
             "participante_nombre",
             "participante_correo",
             "tipo_participante",
@@ -314,6 +353,8 @@ class InscripcionAdminSerializer(serializers.ModelSerializer):
             "pago_cubierto",
             "ficha_referencia",
             "ficha_codigo",
+            "ficha_vencida",
+            "ficha_vence",
             "asistencia_pct",
             "calificacion_final",
             "badge_codigo",
@@ -328,6 +369,13 @@ class InscripcionAdminSerializer(serializers.ModelSerializer):
     def get_curso_tiene_insignia(self, obj) -> bool:
         """Indica si el curso está ligado a una insignia activa."""
         return bool(obj.curso.insignia_id and obj.curso.insignia.activa)
+
+    def get_puede_editar(self, obj) -> bool:
+        """True si quien consulta puede revisar/calificar esta inscripción."""
+        from .permissions import puede_editar_curso
+
+        req = self.context.get("request")
+        return bool(req and puede_editar_curso(req.user, obj.curso))
 
     def get_progreso(self, obj) -> dict:
         """Avance actual de requisitos del participante."""
@@ -348,6 +396,8 @@ class CursoPublicoSerializer(serializers.ModelSerializer):
     )
     es_gratuito = serializers.BooleanField(read_only=True)
     precio = serializers.SerializerMethodField()
+    precio_alumno = serializers.SerializerMethodField()
+    precio_externo = serializers.SerializerMethodField()
     inscritos = serializers.SerializerMethodField()
     cupo_disponible = serializers.SerializerMethodField()
     insignia_nombre = serializers.CharField(
@@ -376,6 +426,8 @@ class CursoPublicoSerializer(serializers.ModelSerializer):
             "cupo_disponible",
             "es_gratuito",
             "precio",
+            "precio_alumno",
+            "precio_externo",
             "requiere_proyecto",
             "requiere_asistencia",
             "asistencia_minima_pct",
@@ -386,6 +438,14 @@ class CursoPublicoSerializer(serializers.ModelSerializer):
     def get_precio(self, obj) -> str | None:
         """Precio en texto o None si es gratuito."""
         return f"{obj.precio:.2f}" if obj.precio is not None else None
+
+    def get_precio_alumno(self, obj) -> str | None:
+        """Precio para alumnos/exalumnos."""
+        return f"{obj.precio_alumno:.2f}" if obj.precio_alumno is not None else None
+
+    def get_precio_externo(self, obj) -> str | None:
+        """Precio para participantes externos."""
+        return f"{obj.precio_externo:.2f}" if obj.precio_externo is not None else None
 
     def get_inscritos(self, obj) -> int:
         """Total de inscripciones vigentes."""
@@ -432,6 +492,34 @@ class EntrarExternoSerializer(serializers.Serializer):
 
     correo = serializers.EmailField(max_length=254)
     contrasena = serializers.CharField(max_length=128, write_only=True)
+
+
+class RecuperarCodigoSerializer(serializers.Serializer):
+    """Solicitud de código temporal de recuperación."""
+
+    correo = serializers.EmailField(max_length=254)
+
+
+class RestablecerContrasenaSerializer(serializers.Serializer):
+    """Restablecimiento de contraseña con código temporal de 8 dígitos."""
+
+    correo = serializers.EmailField(max_length=254)
+    codigo = serializers.CharField(max_length=12)
+    contrasena = serializers.CharField(max_length=128, write_only=True)
+
+
+class CambiarContrasenaSerializer(serializers.Serializer):
+    """Cambio de contraseña para un participante externo autenticado."""
+
+    contrasena_actual = serializers.CharField(max_length=128, write_only=True)
+    contrasena_nueva = serializers.CharField(max_length=128, write_only=True)
+
+
+class DuplicarCursoSerializer(serializers.Serializer):
+    """Parámetros opcionales al duplicar un curso."""
+
+    clave = serializers.SlugField(max_length=60, required=False, allow_blank=True)
+    titulo = serializers.CharField(max_length=180, required=False, allow_blank=True)
 
 
 class InscribirCursoAdminSerializer(serializers.Serializer):

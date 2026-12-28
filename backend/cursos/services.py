@@ -25,6 +25,8 @@ from .models import (
     InscripcionCurso,
     IntentoEvaluacion,
     Leccion,
+    ModuloCurso,
+    Pregunta,
     validar_url_segura,
 )
 
@@ -61,7 +63,10 @@ def sincronizar_pago(inscripcion: InscripcionCurso) -> InscripcionCurso:
         return inscripcion
     pagada = False
     if inscripcion.ficha_id is None:
-        pagada = inscripcion.curso.es_gratuito
+        concepto = inscripcion.curso.concepto_para(
+            es_externo=bool(inscripcion.cuenta_externa_id)
+        )
+        pagada = concepto is None
     else:
         pagada = Pago.objects.filter(
             ficha_id=inscripcion.ficha_id, anulado=None
@@ -70,6 +75,24 @@ def sincronizar_pago(inscripcion: InscripcionCurso) -> InscripcionCurso:
         inscripcion.estado = InscripcionCurso.EstadoInscripcion.ACTIVA
         inscripcion.save(update_fields=["estado"])
     return inscripcion
+
+
+def liberar_vencidas(*, curso: Curso | None = None) -> int:
+    """Cancela inscripciones con ficha vencida y sin aviso para liberar su cupo."""
+    ahora = timezone.now()
+    qs = InscripcionCurso.objects.filter(
+        estado=InscripcionCurso.EstadoInscripcion.PENDIENTE_PAGO,
+        ficha__isnull=False,
+        ficha__avisada__isnull=True,
+        ficha__vence__lte=ahora,
+    ).exclude(ficha__pagos__in=Pago.objects.filter(anulado=None))
+    if curso is not None:
+        qs = qs.filter(curso=curso)
+    return qs.update(
+        estado=InscripcionCurso.EstadoInscripcion.CANCELADA,
+        cancelada_en=ahora,
+        motivo_cancelacion="Ficha de pago vencida sin cubrir.",
+    )
 
 
 def cupo_ocupado(curso: Curso) -> int:
@@ -94,7 +117,7 @@ def inscribir(
     with transaction.atomic():
         curso = (
             Curso.objects.select_for_update(of=("self",))
-            .select_related("concepto")
+            .select_related("concepto", "concepto_externo")
             .get(pk=curso.pk)
         )
         if not curso.activo:
@@ -118,16 +141,20 @@ def inscribir(
             return existente
 
         if curso.cupo is not None and cupo_ocupado(curso) >= curso.cupo:
-            raise ValidationError({"curso": "Este curso ya llenó su cupo."})
+            liberar_vencidas(curso=curso)
+            if cupo_ocupado(curso) >= curso.cupo:
+                raise ValidationError({"curso": "Este curso ya llenó su cupo."})
 
+        es_externo = cuenta_externa is not None
+        concepto = curso.concepto_para(es_externo=es_externo)
         ficha = None
         estado = InscripcionCurso.EstadoInscripcion.ACTIVA
-        if not curso.es_gratuito:
+        if concepto is not None:
             tipo = perfil_de(alumno) if alumno else TipoPersona.EXTERNO
             ficha = crear_ficha(
                 usuario,
                 tipo=tipo,
-                renglones=[{"concepto": curso.concepto, "cantidad": 1}],
+                renglones=[{"concepto": concepto, "cantidad": 1}],
                 alumno=alumno,
                 cliente="" if alumno else cuenta_externa.tercero.nombre,
             )
@@ -140,6 +167,137 @@ def inscribir(
             ficha=ficha,
             estado=estado,
         )
+
+
+def regenerar_ficha(inscripcion: InscripcionCurso) -> InscripcionCurso:
+    """Genera una nueva ficha en ``pagos`` cuando la anterior venció sin aviso."""
+    with transaction.atomic():
+        inscripcion = (
+            InscripcionCurso.objects.select_for_update(of=("self",))
+            .select_related(
+                "curso",
+                "curso__concepto",
+                "curso__concepto_externo",
+                "alumno",
+                "cuenta_externa",
+                "cuenta_externa__tercero",
+                "ficha",
+            )
+            .get(pk=inscripcion.pk)
+        )
+        sincronizar_pago(inscripcion)
+        if inscripcion.estado in (
+            InscripcionCurso.EstadoInscripcion.ACTIVA,
+            InscripcionCurso.EstadoInscripcion.COMPLETADA,
+        ):
+            return inscripcion
+        if inscripcion.estado != InscripcionCurso.EstadoInscripcion.PENDIENTE_PAGO:
+            raise ValidationError("Esta inscripción no está pendiente de pago.")
+        if not inscripcion.ficha_vencida:
+            raise ValidationError(
+                "La ficha actual sigue vigente o ya tiene un aviso de pago."
+            )
+        es_externo = bool(inscripcion.cuenta_externa_id)
+        concepto = inscripcion.curso.concepto_para(es_externo=es_externo)
+        if concepto is None:
+            inscripcion.estado = InscripcionCurso.EstadoInscripcion.ACTIVA
+            inscripcion.save(update_fields=["estado"])
+            return inscripcion
+        tipo = perfil_de(inscripcion.alumno) if not es_externo else TipoPersona.EXTERNO
+        nueva = crear_ficha(
+            None,
+            tipo=tipo,
+            renglones=[{"concepto": concepto, "cantidad": 1}],
+            alumno=inscripcion.alumno,
+            cliente="" if not es_externo else inscripcion.cuenta_externa.tercero.nombre,
+        )
+        inscripcion.ficha = nueva
+        inscripcion.save(update_fields=["ficha"])
+        return inscripcion
+
+
+def duplicar_curso(
+    curso: Curso, *, usuario, clave: str = "", titulo: str = ""
+) -> Curso:
+    """Clona un curso como borrador con módulos, lecciones (y PDFs) y evaluaciones."""
+    base_clave = re.sub(r"[^a-z0-9-]+", "-", (clave or f"{curso.clave}-copia").lower())
+    base_clave = base_clave.strip("-")[:50] or "curso-copia"
+    clave_final = base_clave
+    if Curso.objects.filter(clave=clave_final).exists():
+        if clave:
+            raise ValidationError({"clave": "Ya existe un curso con esa clave."})
+        n = 2
+        while Curso.objects.filter(clave=f"{base_clave[:54]}-{n}").exists():
+            n += 1
+        clave_final = f"{base_clave[:54]}-{n}"
+
+    with transaction.atomic():
+        nuevo = Curso.objects.create(
+            clave=clave_final,
+            titulo=(titulo or f"{curso.titulo} (Copia)")[:180],
+            tipo=curso.tipo,
+            modalidad=curso.modalidad,
+            descripcion=curso.descripcion,
+            objetivos=curso.objetivos,
+            instructor_nombre=curso.instructor_nombre,
+            instructor_usuario=curso.instructor_usuario,
+            duracion_horas=curso.duracion_horas,
+            fecha_inicio=curso.fecha_inicio,
+            fecha_fin=curso.fecha_fin,
+            cupo=curso.cupo,
+            concepto=curso.concepto,
+            concepto_externo=curso.concepto_externo,
+            insignia=curso.insignia,
+            requiere_proyecto=curso.requiere_proyecto,
+            instrucciones_proyecto=curso.instrucciones_proyecto,
+            requiere_asistencia=curso.requiere_asistencia,
+            asistencia_minima_pct=curso.asistencia_minima_pct,
+            publicado=False,
+            activo=True,
+            creado_por=usuario,
+        )
+        mapa_modulos: dict[int, ModuloCurso] = {}
+        for mod in curso.modulos.all().order_by("orden", "id"):
+            nuevo_mod = ModuloCurso.objects.create(
+                curso=nuevo,
+                titulo=mod.titulo,
+                descripcion=mod.descripcion,
+                orden=mod.orden,
+            )
+            mapa_modulos[mod.id] = nuevo_mod
+            for lec in mod.lecciones.all().order_by("orden", "id"):
+                Leccion.objects.create(
+                    modulo=nuevo_mod,
+                    titulo=lec.titulo,
+                    contenido=lec.contenido,
+                    video_url=lec.video_url,
+                    enlace_url=lec.enlace_url,
+                    archivo_pdf=lec.archivo_pdf,
+                    archivo_nombre=lec.archivo_nombre,
+                    duracion_min=lec.duracion_min,
+                    orden=lec.orden,
+                    obligatoria=lec.obligatoria,
+                )
+        for ev in curso.evaluaciones.all().order_by("orden", "id"):
+            nueva_ev = Evaluacion.objects.create(
+                curso=nuevo,
+                modulo=mapa_modulos.get(ev.modulo_id) if ev.modulo_id else None,
+                titulo=ev.titulo,
+                instrucciones=ev.instrucciones,
+                calificacion_minima=ev.calificacion_minima,
+                intentos_maximos=ev.intentos_maximos,
+                activa=ev.activa,
+                orden=ev.orden,
+            )
+            for preg in ev.preguntas.all().order_by("orden", "id"):
+                Pregunta.objects.create(
+                    evaluacion=nueva_ev,
+                    enunciado=preg.enunciado,
+                    opciones=list(preg.opciones),
+                    correcta=preg.correcta,
+                    orden=preg.orden,
+                )
+        return nuevo
 
 
 def calcular_progreso(inscripcion: InscripcionCurso) -> dict:
@@ -551,7 +709,14 @@ def para_portal(alumno: Alumno) -> dict:
     inscripciones = (
         InscripcionCurso.objects.filter(alumno=alumno)
         .exclude(estado=InscripcionCurso.EstadoInscripcion.CANCELADA)
-        .select_related("curso", "curso__concepto", "ficha", "credencial_badge")
+        .select_related(
+            "curso",
+            "curso__concepto",
+            "curso__concepto_externo",
+            "ficha",
+            "credencial_badge",
+        )
+        .prefetch_related("ficha__pagos")
         .order_by("-inscrita_en", "-id")[:20]
     )
     mis_cursos = []
@@ -569,6 +734,8 @@ def para_portal(alumno: Alumno) -> dict:
                 "estado": ins.estado,
                 "pago_cubierto": ins.pago_cubierto,
                 "ficha_codigo": ins.ficha.codigo if ins.ficha_id else None,
+                "ficha_vencida": ins.ficha_vencida,
+                "ficha_vence": ins.ficha.vence if ins.ficha_id else None,
                 "porcentaje": prog["porcentaje_lecciones"],
                 "codigo_constancia": (
                     ins.codigo
@@ -581,7 +748,7 @@ def para_portal(alumno: Alumno) -> dict:
             }
         )
     disponibles = Curso.objects.filter(activo=True, publicado=True).select_related(
-        "concepto"
+        "concepto", "concepto_externo"
     )[:12]
     return {
         "inscripciones": mis_cursos,
@@ -592,8 +759,16 @@ def para_portal(alumno: Alumno) -> dict:
                 "tipo": c.get_tipo_display(),
                 "modalidad": c.get_modalidad_display(),
                 "duracion_horas": c.duracion_horas,
-                "es_gratuito": c.es_gratuito,
-                "precio": f"{c.precio:.2f}" if c.precio is not None else None,
+                "es_gratuito": c.concepto_para(es_externo=False) is None,
+                "precio": (
+                    f"{c.precio_alumno:.2f}" if c.precio_alumno is not None else None
+                ),
+                "precio_alumno": (
+                    f"{c.precio_alumno:.2f}" if c.precio_alumno is not None else None
+                ),
+                "precio_externo": (
+                    f"{c.precio_externo:.2f}" if c.precio_externo is not None else None
+                ),
             }
             for c in disponibles
         ],

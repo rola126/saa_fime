@@ -259,6 +259,7 @@ REST_FRAMEWORK = {
         "portal_codigo": "5/hour",  # correos a un mismo alumno
         "cursos_entrar": "20/min",
         "cursos_registro": "10/min",
+        "cursos_recuperar": "10/hour",
     },
     "NUM_PROXIES": NUM_PROXIES,
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],

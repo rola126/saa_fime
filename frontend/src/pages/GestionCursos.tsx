@@ -28,6 +28,7 @@ const CURSO_VACIO = {
   fecha_fin: '',
   cupo: '',
   concepto: '',
+  concepto_externo: '',
   insignia: '',
   requiere_proyecto: false,
   instrucciones_proyecto: '',
@@ -42,6 +43,14 @@ function descargarBlob(blob: Blob, nombre: string) {
   a.download = nombre
   a.click()
   URL.revokeObjectURL(url)
+}
+
+function etiquetaCosto(c: CursoAdmin): string {
+  if (c.es_gratuito) return 'Gratuito'
+  const al = c.precio_alumno
+  const ex = c.precio_externo
+  if (al === ex) return `$${al}`
+  return `Al: ${al ? `$${al}` : 'Gratis'} / Ext: ${ex ? `$${ex}` : 'Gratis'}`
 }
 
 /** Gestión del catálogo de cursos, módulos, lecciones y evaluaciones. */
@@ -63,6 +72,11 @@ export default function GestionCursos() {
   const [mostrarFormCurso, setMostrarFormCurso] = useState(false)
   const [editandoId, setEditandoId] = useState<number | null>(null)
   const [formCurso, setFormCurso] = useState(CURSO_VACIO)
+  const [duplicando, setDuplicando] = useState<{
+    curso: CursoAdmin
+    clave: string
+    titulo: string
+  } | null>(null)
 
   const [formModulo, setFormModulo] = useState({ titulo: '', descripcion: '', orden: '1' })
   const [moduloParaLeccion, setModuloParaLeccion] = useState<number | null>(null)
@@ -155,6 +169,7 @@ export default function GestionCursos() {
       fecha_fin: c.fecha_fin ?? '',
       cupo: c.cupo !== null ? String(c.cupo) : '',
       concepto: c.concepto !== null ? String(c.concepto) : '',
+      concepto_externo: c.concepto_externo !== null ? String(c.concepto_externo) : '',
       insignia: c.insignia !== null ? String(c.insignia) : '',
       requiere_proyecto: c.requiere_proyecto,
       instrucciones_proyecto: c.instrucciones_proyecto,
@@ -186,6 +201,7 @@ export default function GestionCursos() {
       fecha_fin: formCurso.fecha_fin || null,
       cupo: formCurso.cupo ? Number(formCurso.cupo) : null,
       concepto: formCurso.concepto ? Number(formCurso.concepto) : null,
+      concepto_externo: formCurso.concepto_externo ? Number(formCurso.concepto_externo) : null,
       insignia: formCurso.insignia ? Number(formCurso.insignia) : null,
       requiere_proyecto: formCurso.requiere_proyecto,
       instrucciones_proyecto: formCurso.instrucciones_proyecto.trim(),
@@ -206,6 +222,33 @@ export default function GestionCursos() {
         err instanceof ApiError
           ? (Object.values(err.campos())[0] ?? err.message)
           : 'No se pudo guardar el curso.',
+      )
+    }
+  }
+
+  const confirmarDuplicar = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!duplicando) return
+    setError('')
+    setAviso('')
+    try {
+      const copia = await api.post<CursoAdmin>(
+        `/cursos/catalogo/${duplicando.curso.id}/duplicar/`,
+        {
+          clave: duplicando.clave.trim(),
+          titulo: duplicando.titulo.trim(),
+        },
+      )
+      setDuplicando(null)
+      setAviso(`Curso duplicado como borrador: ${copia.titulo} (${copia.clave}).`)
+      await cargarCursos()
+      setSeleccionId(copia.id)
+      await cargarDetalle(copia.id)
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? (Object.values(err.campos())[0] ?? err.message)
+          : 'No se pudo duplicar el curso.',
       )
     }
   }
@@ -416,6 +459,8 @@ export default function GestionCursos() {
     }
   }
 
+  const puedeEditarDetalle = Boolean(puedeManejar || detalle?.puede_editar)
+
   return (
     <>
       <div className="encabezado-seccion">
@@ -447,6 +492,46 @@ export default function GestionCursos() {
         <p className="error" role="alert">
           {error}
         </p>
+      )}
+
+      {duplicando && puedeManejar && (
+        <form onSubmit={confirmarDuplicar} className="bloque" style={{ marginBottom: '1rem' }}>
+          <h2>Duplicar: {duplicando.curso.titulo}</h2>
+          <p className="ayuda">
+            Clona módulos, lecciones (con sus PDFs), evaluaciones y preguntas en un nuevo curso en
+            borrador, sin copiar inscripciones.
+          </p>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: '0.75rem',
+            }}
+          >
+            <Campo etiqueta="Nueva clave (slug)">
+              <input
+                value={duplicando.clave}
+                onChange={(e) => setDuplicando({ ...duplicando, clave: e.target.value })}
+                required
+              />
+            </Campo>
+            <Campo etiqueta="Nuevo título">
+              <input
+                value={duplicando.titulo}
+                onChange={(e) => setDuplicando({ ...duplicando, titulo: e.target.value })}
+                required
+              />
+            </Campo>
+          </div>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button className="btn" type="submit">
+              Crear copia
+            </button>
+            <button className="btn secundario" type="button" onClick={() => setDuplicando(null)}>
+              Cancelar
+            </button>
+          </div>
+        </form>
       )}
 
       {mostrarFormCurso && puedeManejar && (
@@ -532,12 +617,25 @@ export default function GestionCursos() {
                 onChange={(e) => setFormCurso({ ...formCurso, cupo: e.target.value })}
               />
             </Campo>
-            <Campo etiqueta="Concepto de pago (vacío = gratuito)">
+            <Campo etiqueta="Tarifa alumnos / general (vacío = gratuito)">
               <select
                 value={formCurso.concepto}
                 onChange={(e) => setFormCurso({ ...formCurso, concepto: e.target.value })}
               >
                 <option value="">Gratuito</option>
+                {opciones.conceptos.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre} (${c.precio})
+                  </option>
+                ))}
+              </select>
+            </Campo>
+            <Campo etiqueta="Tarifa externos (opcional)">
+              <select
+                value={formCurso.concepto_externo}
+                onChange={(e) => setFormCurso({ ...formCurso, concepto_externo: e.target.value })}
+              >
+                <option value="">Igual que alumnos</option>
                 {opciones.conceptos.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.nombre} (${c.precio})
@@ -681,7 +779,7 @@ export default function GestionCursos() {
                 <td data-label="Tipo / Modalidad">
                   {c.tipo_texto} · {c.modalidad_texto}
                 </td>
-                <td data-label="Costo">{c.es_gratuito ? 'Gratuito' : `$${c.precio}`}</td>
+                <td data-label="Costo">{etiquetaCosto(c)}</td>
                 <td data-label="Inscritos">
                   {c.inscritos}
                   {c.cupo !== null ? ` / ${c.cupo}` : ''}
@@ -710,6 +808,19 @@ export default function GestionCursos() {
                           Editar
                         </button>
                         <button
+                          className="btn secundario"
+                          type="button"
+                          onClick={() =>
+                            setDuplicando({
+                              curso: c,
+                              clave: `${c.clave}-copia`,
+                              titulo: `${c.titulo} (Copia)`,
+                            })
+                          }
+                        >
+                          Duplicar
+                        </button>
+                        <button
                           className="btn"
                           type="button"
                           onClick={() => void togglePublicar(c)}
@@ -735,6 +846,9 @@ export default function GestionCursos() {
                 {detalle.insignia_nombre
                   ? `Insignia vinculada: ${detalle.insignia_nombre}`
                   : 'Sin insignia vinculada'}
+                {!puedeManejar && detalle.puede_editar
+                  ? ' · Editando como instructor asignado'
+                  : ''}
               </p>
             </div>
             <button className="btn secundario" type="button" onClick={() => setSeleccionId(null)}>
@@ -750,7 +864,7 @@ export default function GestionCursos() {
               <div
                 key={mod.id}
                 style={{
-                  borderTop: '2px solid var(--linea)',
+                  borderTop: '2px solid var(--borde)',
                   paddingTop: '0.75rem',
                   marginTop: '0.75rem',
                 }}
@@ -759,7 +873,7 @@ export default function GestionCursos() {
                   <strong>
                     {mod.orden}. {mod.titulo}
                   </strong>
-                  {puedeManejar && (
+                  {puedeEditarDetalle && (
                     <div style={{ display: 'flex', gap: '0.4rem' }}>
                       <button
                         className="btn secundario"
@@ -782,7 +896,7 @@ export default function GestionCursos() {
                   <div
                     key={lec.id}
                     style={{
-                      borderLeft: '2px solid var(--linea)',
+                      borderLeft: '2px solid var(--borde)',
                       paddingLeft: '0.75rem',
                       margin: '0.5rem 0',
                     }}
@@ -792,7 +906,7 @@ export default function GestionCursos() {
                         {lec.orden}. {lec.titulo} ({lec.duracion_min} min)
                         {lec.con_pdf ? ` · PDF: ${lec.archivo_nombre}` : ''}
                       </span>
-                      {puedeManejar && (
+                      {puedeEditarDetalle && (
                         <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                           {lec.con_pdf && (
                             <>
@@ -835,7 +949,7 @@ export default function GestionCursos() {
                     </div>
                   </div>
                 ))}
-                {puedeManejar && moduloParaLeccion === mod.id && (
+                {puedeEditarDetalle && moduloParaLeccion === mod.id && (
                   <form
                     onSubmit={(e) => void agregarLeccion(e, mod.id)}
                     style={{ marginTop: '0.5rem' }}
@@ -847,9 +961,12 @@ export default function GestionCursos() {
                         required
                       />
                     </Campo>
-                    <Campo etiqueta="Contenido o guía">
+                    <Campo
+                      etiqueta="Contenido o guía"
+                      ayuda="Soporta Markdown básico: #, **negrita**, *cursiva*, bloques ```código```, listas y enlaces [texto](https://...)."
+                    >
                       <textarea
-                        rows={2}
+                        rows={4}
                         value={formLeccion.contenido}
                         onChange={(e) =>
                           setFormLeccion({ ...formLeccion, contenido: e.target.value })
@@ -890,7 +1007,7 @@ export default function GestionCursos() {
             ))
           )}
 
-          {puedeManejar && (
+          {puedeEditarDetalle && (
             <form onSubmit={agregarModulo} style={{ marginTop: '1rem' }}>
               <h4>Agregar módulo</h4>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'end' }}>
@@ -924,7 +1041,7 @@ export default function GestionCursos() {
               <div
                 key={ev.id}
                 style={{
-                  borderTop: '2px solid var(--linea)',
+                  borderTop: '2px solid var(--borde)',
                   paddingTop: '0.75rem',
                   marginTop: '0.75rem',
                 }}
@@ -933,7 +1050,7 @@ export default function GestionCursos() {
                   <strong>
                     {ev.titulo} (mín. {ev.calificacion_minima}% · {ev.intentos_maximos} intentos)
                   </strong>
-                  {puedeManejar && (
+                  {puedeEditarDetalle && (
                     <div style={{ display: 'flex', gap: '0.4rem' }}>
                       <button
                         className="btn secundario"
@@ -958,7 +1075,7 @@ export default function GestionCursos() {
                       {p.orden}. {p.enunciado} ({p.opciones.length} opciones, correcta: índice{' '}
                       {p.correcta})
                     </span>{' '}
-                    {puedeManejar && (
+                    {puedeEditarDetalle && (
                       <button
                         className="btn secundario"
                         type="button"
@@ -969,7 +1086,7 @@ export default function GestionCursos() {
                     )}
                   </div>
                 ))}
-                {puedeManejar && evalParaPregunta === ev.id && (
+                {puedeEditarDetalle && evalParaPregunta === ev.id && (
                   <form
                     onSubmit={(e) => void agregarPregunta(e, ev.id)}
                     style={{ marginTop: '0.5rem' }}
@@ -1023,7 +1140,7 @@ export default function GestionCursos() {
             ))
           )}
 
-          {puedeManejar && (
+          {puedeEditarDetalle && (
             <form onSubmit={agregarEvaluacion} style={{ marginTop: '1rem' }}>
               <h4>Agregar evaluación</h4>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'end' }}>

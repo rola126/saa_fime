@@ -39,9 +39,11 @@ from .pdf import constancia_curso_pdf
 from .permissions import PuedeManejarCursos, PuedeUsarCursos, puede_editar_curso
 from .serializers import (
     AsistenciaSerializer,
+    CambiarContrasenaSerializer,
     CursoDetalleAdminSerializer,
     CursoPublicoSerializer,
     CursoResumenSerializer,
+    DuplicarCursoSerializer,
     EntrarExternoSerializer,
     EntregaAdminSerializer,
     EvaluacionAdminSerializer,
@@ -53,7 +55,9 @@ from .serializers import (
     ModuloAdminSerializer,
     PreguntaAdminSerializer,
     PreguntaAlumnoSerializer,
+    RecuperarCodigoSerializer,
     RegistroExternoSerializer,
+    RestablecerContrasenaSerializer,
     RevisarEntregaSerializer,
 )
 
@@ -87,7 +91,7 @@ def _qs_cursos_detalle():
     ).order_by("orden", "id")
     evals_qs = Evaluacion.objects.prefetch_related("preguntas").order_by("orden", "id")
     return Curso.objects.select_related(
-        "concepto", "insignia", "instructor_usuario"
+        "concepto", "concepto_externo", "insignia", "instructor_usuario"
     ).prefetch_related(
         Prefetch("modulos", queryset=modulos_qs),
         Prefetch("evaluaciones", queryset=evals_qs),
@@ -99,6 +103,7 @@ def _qs_inscripciones():
         InscripcionCurso.objects.select_related(
             "curso",
             "curso__concepto",
+            "curso__concepto_externo",
             "curso__insignia",
             "alumno",
             "cuenta_externa",
@@ -198,8 +203,8 @@ class CursoViewSet(viewsets.ModelViewSet):
         return CursoResumenSerializer
 
     def get_permissions(self):
-        """Lectura para quien entra; escritura para administradores o maneja_cursos."""
-        if self.action in ("list", "retrieve"):
+        """Lectura y edición de contenido del curso asignado con ``usa_cursos``."""
+        if self.action in ("list", "retrieve", "modulos", "evaluaciones"):
             return [PuedeUsarCursos()]
         return [PuedeManejarCursos()]
 
@@ -211,12 +216,37 @@ class CursoViewSet(viewsets.ModelViewSet):
     def publicar(self, request, pk=None):
         """Publica u oculta un curso en el catálogo abierto."""
         curso = self.get_object()
-        if not puede_editar_curso(request.user, curso):
-            raise PermissionDenied("No puedes cambiar el estado de este curso.")
         valor = request.data.get("publicado")
         curso.publicado = bool(valor) if valor is not None else not curso.publicado
         curso.save(update_fields=["publicado"])
-        return Response(CursoDetalleAdminSerializer(curso).data)
+        return Response(
+            CursoDetalleAdminSerializer(curso, context={"request": request}).data
+        )
+
+    @action(detail=True, methods=["post"], url_path="duplicar")
+    def duplicar(self, request, pk=None):
+        """Clona un curso como borrador con módulos, lecciones (y PDFs) y exámenes."""
+        curso = self.get_object()
+        ser = DuplicarCursoSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        nuevo = services.duplicar_curso(
+            curso,
+            usuario=request.user,
+            clave=ser.validated_data.get("clave", "").strip(),
+            titulo=ser.validated_data.get("titulo", "").strip(),
+        )
+        nuevo = _qs_cursos_detalle().get(pk=nuevo.pk)
+        return Response(
+            CursoDetalleAdminSerializer(nuevo, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=True, methods=["post"], url_path="liberar-vencidas")
+    def liberar_vencidas(self, request, pk=None):
+        """Libera inscripciones de este curso cuya ficha venció sin aviso."""
+        curso = self.get_object()
+        liberadas = services.liberar_vencidas(curso=curso)
+        return Response({"liberadas": liberadas})
 
     @action(detail=True, methods=["post"], url_path="modulos")
     def modulos(self, request, pk=None):
@@ -257,7 +287,7 @@ class ModuloCursoViewSet(
     """Edición y borrado de módulos y alta de lecciones."""
 
     serializer_class = ModuloAdminSerializer
-    permission_classes = [PuedeManejarCursos]
+    permission_classes = [PuedeUsarCursos]
 
     def get_queryset(self):
         """Módulos con lecciones sin PDF."""
@@ -265,6 +295,18 @@ class ModuloCursoViewSet(
         return ModuloCurso.objects.select_related("curso").prefetch_related(
             Prefetch("lecciones", queryset=lecciones)
         )
+
+    def perform_update(self, serializer):
+        """Solo administrador, ``maneja_cursos`` o instructor del curso."""
+        if not puede_editar_curso(self.request.user, serializer.instance.curso):
+            raise PermissionDenied("No puedes editar este módulo.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        """Solo administrador, ``maneja_cursos`` o instructor del curso."""
+        if not puede_editar_curso(self.request.user, instance.curso):
+            raise PermissionDenied("No puedes eliminar este módulo.")
+        instance.delete()
 
     @action(detail=True, methods=["post"], url_path="lecciones")
     def lecciones(self, request, pk=None):
@@ -289,11 +331,23 @@ class LeccionViewSet(
     """Edición, borrado y gestión de PDF de una lección."""
 
     serializer_class = LeccionAdminSerializer
-    permission_classes = [PuedeManejarCursos]
+    permission_classes = [PuedeUsarCursos]
 
     def get_queryset(self):
         """Omite PDF binario en operaciones de metadatos."""
         return Leccion.objects.sin_pdf().select_related("modulo", "modulo__curso")
+
+    def perform_update(self, serializer):
+        """Valida permiso por curso antes de actualizar."""
+        if not puede_editar_curso(self.request.user, serializer.instance.modulo.curso):
+            raise PermissionDenied("No puedes editar esta lección.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        """Valida permiso por curso antes de borrar."""
+        if not puede_editar_curso(self.request.user, instance.modulo.curso):
+            raise PermissionDenied("No puedes eliminar esta lección.")
+        instance.delete()
 
     @action(
         detail=True,
@@ -335,13 +389,27 @@ class EvaluacionViewSet(
     """Edición, borrado y alta de preguntas en una evaluación."""
 
     serializer_class = EvaluacionAdminSerializer
-    permission_classes = [PuedeManejarCursos]
+    permission_classes = [PuedeUsarCursos]
     queryset = Evaluacion.objects.select_related("curso").prefetch_related("preguntas")
+
+    def perform_update(self, serializer):
+        """Valida permiso por curso antes de editar."""
+        if not puede_editar_curso(self.request.user, serializer.instance.curso):
+            raise PermissionDenied("No puedes editar esta evaluación.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        """Valida permiso por curso antes de eliminar."""
+        if not puede_editar_curso(self.request.user, instance.curso):
+            raise PermissionDenied("No puedes eliminar esta evaluación.")
+        instance.delete()
 
     @action(detail=True, methods=["post"], url_path="preguntas")
     def preguntas(self, request, pk=None):
         """Agrega una pregunta de opción múltiple."""
         evaluacion = self.get_object()
+        if not puede_editar_curso(request.user, evaluacion.curso):
+            raise PermissionDenied("No puedes editar esta evaluación.")
         ser = PreguntaAdminSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         pregunta = ser.save(evaluacion=evaluacion)
@@ -359,8 +427,22 @@ class PreguntaViewSet(
     """Edición y borrado de preguntas."""
 
     serializer_class = PreguntaAdminSerializer
-    permission_classes = [PuedeManejarCursos]
-    queryset = Pregunta.objects.all()
+    permission_classes = [PuedeUsarCursos]
+    queryset = Pregunta.objects.select_related("evaluacion", "evaluacion__curso")
+
+    def perform_update(self, serializer):
+        """Valida permiso por curso antes de editar."""
+        if not puede_editar_curso(
+            self.request.user, serializer.instance.evaluacion.curso
+        ):
+            raise PermissionDenied("No puedes editar esta pregunta.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        """Valida permiso por curso antes de eliminar."""
+        if not puede_editar_curso(self.request.user, instance.evaluacion.curso):
+            raise PermissionDenied("No puedes eliminar esta pregunta.")
+        instance.delete()
 
 
 class InscripcionCursoViewSet(
@@ -373,8 +455,17 @@ class InscripcionCursoViewSet(
     serializer_class = InscripcionAdminSerializer
 
     def get_permissions(self):
-        """Consulta para ``usa_cursos``; cambios para ``maneja_cursos``."""
-        if self.action in ("list", "retrieve", "excel", "constancia_pdf"):
+        """Consulta y revisión de sus cursos con ``usa_cursos``; resto global."""
+        if self.action in (
+            "list",
+            "retrieve",
+            "excel",
+            "constancia_pdf",
+            "entrega_pdf",
+            "asistencia",
+            "revisar_entrega",
+            "completar",
+        ):
             return [PuedeUsarCursos()]
         return [PuedeManejarCursos()]
 
@@ -438,13 +529,48 @@ class InscripcionCursoViewSet(
             permitir_no_publicado=True,
         )
         return Response(
-            InscripcionAdminSerializer(ins).data, status=status.HTTP_201_CREATED
+            InscripcionAdminSerializer(ins, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=False, methods=["post"], url_path="liberar-vencidas")
+    def liberar_vencidas(self, request):
+        """Libera todas las inscripciones con ficha vencida y sin aviso."""
+        curso_id = request.data.get("curso")
+        curso = (
+            get_object_or_404(Curso, pk=int(curso_id))
+            if str(curso_id or "").isdigit()
+            else None
+        )
+        liberadas = services.liberar_vencidas(curso=curso)
+        return Response({"liberadas": liberadas})
+
+    @action(detail=True, methods=["post"], url_path="codigo-externo")
+    def codigo_externo(self, request, pk=None):
+        """Genera un código de 8 dígitos vigente 24 h para un externo."""
+        ins = self.get_object()
+        if ins.cuenta_externa_id is None:
+            raise ValidationError(
+                "Esta inscripción pertenece a un alumno; su acceso se gestiona en "
+                "Solicitudes."
+            )
+        codigo, vence = acceso.generar_codigo_recuperacion(
+            ins.cuenta_externa, vigencia=acceso.VIGENCIA_VENTANILLA
+        )
+        return Response(
+            {
+                "codigo": codigo,
+                "correo": ins.cuenta_externa.correo,
+                "vence": vence,
+            }
         )
 
     @action(detail=True, methods=["post"], url_path="asistencia")
     def asistencia(self, request, pk=None):
         """Actualiza asistencia % y evalúa si completa el curso."""
         ins = self.get_object()
+        if not puede_editar_curso(request.user, ins.curso):
+            raise PermissionDenied("No puedes registrar asistencia en este curso.")
         ser = AsistenciaSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         ins.asistencia_pct = ser.validated_data["asistencia_pct"]
@@ -452,12 +578,16 @@ class InscripcionCursoViewSet(
         ins, _ = services.evaluar_cierre(
             ins, usuario_emisor=request.user, base_url=_base_url(request)
         )
-        return Response(InscripcionAdminSerializer(ins).data)
+        return Response(
+            InscripcionAdminSerializer(ins, context={"request": request}).data
+        )
 
     @action(detail=True, methods=["post"], url_path="revisar-entrega")
     def revisar_entrega(self, request, pk=None):
         """Aprueba o devuelve con observaciones la entrega de proyecto."""
         ins = self.get_object()
+        if not puede_editar_curso(request.user, ins.curso):
+            raise PermissionDenied("No puedes revisar entregas de este curso.")
         entrega = EntregaCurso.objects.filter(inscripcion=ins).first()
         if entrega is None:
             raise NotFound("Esta inscripción no tiene entrega de proyecto.")
@@ -470,7 +600,9 @@ class InscripcionCursoViewSet(
             usuario=request.user,
             base_url=_base_url(request),
         )
-        return Response(InscripcionAdminSerializer(ins).data)
+        return Response(
+            InscripcionAdminSerializer(ins, context={"request": request}).data
+        )
 
     @action(detail=True, methods=["get"], url_path="entrega-pdf")
     def entrega_pdf(self, request, pk=None):
@@ -487,13 +619,17 @@ class InscripcionCursoViewSet(
     def completar(self, request, pk=None):
         """Concluye manualmente una inscripción con pago cubierto."""
         ins = self.get_object()
+        if not puede_editar_curso(request.user, ins.curso):
+            raise PermissionDenied("No puedes concluir inscripciones de este curso.")
         ins, _ = services.evaluar_cierre(
             ins,
             usuario_emisor=request.user,
             base_url=_base_url(request),
             forzar=True,
         )
-        return Response(InscripcionAdminSerializer(ins).data)
+        return Response(
+            InscripcionAdminSerializer(ins, context={"request": request}).data
+        )
 
     @action(detail=True, methods=["post"], url_path="emitir-badge")
     def emitir_badge(self, request, pk=None):
@@ -507,7 +643,9 @@ class InscripcionCursoViewSet(
                 "Verifica que el curso tenga una insignia activa y que Badges esté "
                 "encendido."
             )
-        return Response(InscripcionAdminSerializer(ins).data)
+        return Response(
+            InscripcionAdminSerializer(ins, context={"request": request}).data
+        )
 
     @action(detail=True, methods=["post"], url_path="cancelar")
     def cancelar(self, request, pk=None):
@@ -515,7 +653,9 @@ class InscripcionCursoViewSet(
         ins = self.get_object()
         motivo = str(request.data.get("motivo", "")).strip()
         ins = services.cancelar_inscripcion(ins, motivo)
-        return Response(InscripcionAdminSerializer(ins).data)
+        return Response(
+            InscripcionAdminSerializer(ins, context={"request": request}).data
+        )
 
 
 class InscripcionConstanciaPdfView(APIView):
@@ -569,7 +709,7 @@ class CatalogoPublicoView(APIView):
         ).order_by("orden", "id")
         qs = (
             Curso.objects.filter(activo=True, publicado=True)
-            .select_related("concepto", "insignia")
+            .select_related("concepto", "concepto_externo", "insignia")
             .prefetch_related(Prefetch("modulos", queryset=modulos))
             .order_by("-creado", "titulo")
         )
@@ -605,7 +745,7 @@ class CursoPublicoDetalleView(APIView):
         ).order_by("orden", "id")
         curso = get_object_or_404(
             Curso.objects.filter(activo=True, publicado=True)
-            .select_related("concepto", "insignia")
+            .select_related("concepto", "concepto_externo", "insignia")
             .prefetch_related(Prefetch("modulos", queryset=modulos)),
             clave=clave,
         )
@@ -664,6 +804,64 @@ class EntrarExternoView(APIView):
                 {"detail": "Correo o contraseña incorrectos."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
+        acceso.iniciar_sesion_externa(request, cuenta)
+        get_token(request)
+        return Response(
+            {
+                "tipo": "externo",
+                "nombre": cuenta.nombre,
+                "correo": cuenta.correo,
+            }
+        )
+
+
+class RecuperarCodigoExternoView(APIView):
+    """Envía un código temporal de 8 dígitos al correo si existe la cuenta."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "cursos_recuperar"
+
+    def post(self, request):
+        """Respuesta neutra para no revelar si un correo está registrado."""
+        _exigir_cursos_encendido()
+        ser = RecuperarCodigoSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        acceso.mandar_codigo_recuperacion(ser.validated_data["correo"])
+        return Response(
+            {
+                "ok": True,
+                "correo_activo": settings.CORREO_ACTIVO,
+                "mensaje": (
+                    "Si el correo está registrado y el envío está activo, "
+                    "recibirás un código de 8 dígitos."
+                    if settings.CORREO_ACTIVO
+                    else "El correo automático no está activo; solicita tu código "
+                    "de 8 dígitos en la coordinación."
+                ),
+            }
+        )
+
+
+class RestablecerExternoView(APIView):
+    """Restablece la contraseña externa con código temporal e inicia sesión."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "cursos_entrar"
+
+    def post(self, request):
+        """Verifica código, actualiza contraseña, rota sello e inicia sesión."""
+        _exigir_cursos_encendido()
+        ser = RestablecerContrasenaSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        cuenta = acceso.restablecer_contrasena_externa(
+            correo=ser.validated_data["correo"],
+            codigo=ser.validated_data["codigo"],
+            nueva_contrasena=ser.validated_data["contrasena"],
+        )
         acceso.iniciar_sesion_externa(request, cuenta)
         get_token(request)
         return Response(
@@ -790,6 +988,8 @@ class AulaYoView(_AulaBaseView):
                     "pago_cubierto": ins.pago_cubierto,
                     "ficha_referencia": ins.ficha.referencia if ins.ficha_id else None,
                     "ficha_codigo": ins.ficha.codigo if ins.ficha_id else None,
+                    "ficha_vencida": ins.ficha_vencida,
+                    "ficha_vence": ins.ficha.vence if ins.ficha_id else None,
                     "porcentaje": prog["porcentaje_lecciones"],
                     "codigo_constancia": (
                         ins.codigo
@@ -811,6 +1011,49 @@ class AulaSalirView(_AulaBaseView):
         """Elimina la sesión actual."""
         acceso.cerrar_sesion_aula(request)
         return Response({"ok": True})
+
+
+class AulaCambiarContrasenaView(_AulaBaseView):
+    """Permite a un participante externo autenticado cambiar su contraseña."""
+
+    def post(self, request):
+        """Valida contraseña actual, cambia a la nueva y rota ``sello``."""
+        _, externa = acceso.participante_de(request.user)
+        if externa is None:
+            raise ValidationError(
+                "Los alumnos cambian su contraseña desde el portal /alumnos."
+            )
+        ser = CambiarContrasenaSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        acceso.cambiar_contrasena_externa(
+            externa,
+            actual=ser.validated_data["contrasena_actual"],
+            nueva=ser.validated_data["contrasena_nueva"],
+            request=request,
+        )
+        return Response({"ok": True})
+
+
+class AulaRegenerarFichaView(_AulaBaseView):
+    """Genera una nueva ficha en Pagos cuando la anterior venció sin aviso."""
+
+    def post(self, request, pk: int):
+        """Reemplaza la ficha vencida del participante autenticado."""
+        ins = self._inscripcion_de(request, pk=pk)
+        ins = services.regenerar_ficha(ins)
+        return Response(
+            {
+                "id": ins.id,
+                "folio": ins.folio,
+                "estado": ins.estado,
+                "pago_cubierto": ins.pago_cubierto,
+                "ficha_referencia": ins.ficha.referencia if ins.ficha_id else None,
+                "ficha_codigo": ins.ficha.codigo if ins.ficha_id else None,
+                "ficha_monto": f"{ins.ficha.monto:.2f}" if ins.ficha_id else None,
+                "ficha_vencida": ins.ficha_vencida,
+                "ficha_vence": ins.ficha.vence if ins.ficha_id else None,
+            }
+        )
 
 
 class AulaInscribirseView(_AulaBaseView):
@@ -837,6 +1080,8 @@ class AulaInscribirseView(_AulaBaseView):
                 "ficha_referencia": ins.ficha.referencia if ins.ficha_id else None,
                 "ficha_codigo": ins.ficha.codigo if ins.ficha_id else None,
                 "ficha_monto": f"{ins.ficha.monto:.2f}" if ins.ficha_id else None,
+                "ficha_vencida": ins.ficha_vencida,
+                "ficha_vence": ins.ficha.vence if ins.ficha_id else None,
             },
             status=status.HTTP_201_CREATED,
         )
@@ -863,6 +1108,8 @@ class AulaCursoDetalleView(_AulaBaseView):
                 "ficha_referencia": ins.ficha.referencia if ins.ficha_id else None,
                 "ficha_codigo": ins.ficha.codigo if ins.ficha_id else None,
                 "ficha_monto": f"{ins.ficha.monto:.2f}" if ins.ficha_id else None,
+                "ficha_vencida": ins.ficha_vencida,
+                "ficha_vence": ins.ficha.vence if ins.ficha_id else None,
                 "asistencia_pct": ins.asistencia_pct,
                 "calificacion_final": (
                     float(ins.calificacion_final)

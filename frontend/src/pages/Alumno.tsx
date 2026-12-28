@@ -651,19 +651,20 @@ function CursosAlumno({ cursos }: { cursos: PortalCursos }) {
                 <strong>{ins.curso_titulo}</strong>{' '}
                 <span className={claseEstado[ins.estado] ?? 'etiqueta'}>
                   {etiquetaEstado[ins.estado] ?? ins.estado}
-                </span>
+                </span>{' '}
+                {ins.ficha_vencida && <span className="etiqueta cancelado">Ficha vencida</span>}
                 <p className="ayuda">
                   {ins.folio} · {ins.curso_tipo} · {ins.modalidad} · Avance: {ins.porcentaje}%
                 </p>
               </div>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                {ins.estado === 'pendiente_pago' && ins.ficha_codigo && (
+                {ins.estado === 'pendiente_pago' && ins.ficha_codigo && !ins.ficha_vencida && (
                   <Link className="btn secundario" to={`/avisar/${ins.ficha_codigo}`}>
                     Ver ficha de pago
                   </Link>
                 )}
                 <Link className="btn" to={`/cursos/${ins.curso_clave}`}>
-                  Abrir aula
+                  {ins.ficha_vencida ? 'Generar nueva ficha' : 'Abrir aula'}
                 </Link>
                 {ins.codigo_constancia && (
                   <Link
@@ -687,15 +688,20 @@ function CursosAlumno({ cursos }: { cursos: PortalCursos }) {
         <>
           <h3>Oferta disponible</h3>
           <ul className="derivaciones">
-            {cursos.disponibles.map((c) => (
-              <li key={c.clave}>
-                <Link to={`/cursos/${c.clave}`}>{c.titulo}</Link>
-                <span>
-                  {c.tipo} · {c.modalidad} · {c.duracion_horas} h
-                </span>
-                <span className="entero">{c.es_gratuito ? 'Gratuito' : `$${c.precio}`}</span>
-              </li>
-            ))}
+            {cursos.disponibles.map((c) => {
+              const precioAl = c.precio_alumno ?? c.precio
+              return (
+                <li key={c.clave}>
+                  <Link to={`/cursos/${c.clave}`}>{c.titulo}</Link>
+                  <span>
+                    {c.tipo} · {c.modalidad} · {c.duracion_horas} h
+                  </span>
+                  <span className="entero">
+                    {c.es_gratuito || !precioAl ? 'Gratuito' : `$${precioAl}`}
+                  </span>
+                </li>
+              )
+            })}
           </ul>
         </>
       )}

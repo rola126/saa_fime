@@ -4,6 +4,7 @@ from django.contrib import admin
 
 from .models import (
     AvanceLeccion,
+    CodigoRecuperacionCurso,
     CuentaExterna,
     Curso,
     EntregaCurso,
@@ -26,6 +27,7 @@ class CursoAdmin(admin.ModelAdmin):
 
 
 admin.site.register(CuentaExterna)
+admin.site.register(CodigoRecuperacionCurso)
 admin.site.register(ModuloCurso)
 admin.site.register(Leccion)
 admin.site.register(Evaluacion)

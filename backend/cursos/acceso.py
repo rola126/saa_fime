@@ -3,8 +3,17 @@
 Las cuentas externas viven separadas del personal y NO abren ``/api/portal/``.
 """
 
+import logging
+import secrets
+from datetime import datetime, timedelta
+from threading import Thread
+
+from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
-from django.utils.crypto import constant_time_compare
+from django.core.mail import send_mail
+from django.db.models import F
+from django.utils import timezone
+from django.utils.crypto import constant_time_compare, salted_hmac
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.exceptions import ValidationError
 
@@ -12,9 +21,20 @@ from constancias.models import Alumno
 from pagos.models import Tercero
 from solicitudes.models import Cuenta
 
-from .models import CuentaExterna, _nuevo_sello
+from .models import CodigoRecuperacionCurso, CuentaExterna, _nuevo_sello
 
 SESION_EXTERNA = 2 * 60 * 60  # 2 horas en segundos
+VIGENCIA_RECUPERACION = timedelta(minutes=30)
+VIGENCIA_VENTANILLA = timedelta(hours=24)
+INTENTOS_RECUPERACION = 5
+
+log = logging.getLogger(__name__)
+
+
+def _huella_recuperacion(cuenta: CuentaExterna, codigo: str) -> str:
+    """Hash con clave del servidor para no guardar el código en texto plano."""
+    sal = f"cursos.recuperar.{cuenta.pk}"
+    return salted_hmac(sal, codigo, algorithm="sha256").hexdigest()
 
 
 def validar_contrasena_externa(contrasena: str) -> str:
@@ -62,6 +82,99 @@ def registrar_externo(
         contrasena=make_password(contrasena),
         sello=_nuevo_sello(),
     )
+
+
+def generar_codigo_recuperacion(
+    cuenta: CuentaExterna, *, vigencia: timedelta = VIGENCIA_RECUPERACION
+) -> tuple[str, datetime]:
+    """Genera un código de 8 dígitos y reemplaza cualquier código previo."""
+    codigo = f"{secrets.randbelow(10**8):08d}"
+    vence = timezone.now() + vigencia
+    CodigoRecuperacionCurso.objects.update_or_create(
+        cuenta=cuenta,
+        defaults={
+            "huella": _huella_recuperacion(cuenta, codigo),
+            "vence": vence,
+            "intentos": 0,
+        },
+    )
+    return codigo, vence
+
+
+def _enviar_correo_recuperacion(correo: str, codigo: str) -> None:
+    try:
+        minutos = int(VIGENCIA_RECUPERACION.total_seconds() // 60)
+        send_mail(
+            "Código para recuperar tu acceso a Cursos FIME",
+            f"Tu código de recuperación es {codigo}\n\n"
+            f"Dura {minutos} minutos y sirve una sola vez. "
+            "No lo compartas. Si no lo pediste, ignora este correo.",
+            None,
+            [correo],
+        )
+    except Exception:
+        log.exception("No se pudo enviar código de recuperación de cursos")
+
+
+def mandar_codigo_recuperacion(correo: str) -> None:
+    """Envía el código por correo si la cuenta existe y el correo está activo."""
+    correo_limpio = (correo or "").strip().lower()
+    cuenta = CuentaExterna.objects.filter(
+        correo__iexact=correo_limpio, activa=True
+    ).first()
+    if cuenta is None or not settings.CORREO_ACTIVO:
+        return
+    codigo, _ = generar_codigo_recuperacion(cuenta)
+    Thread(target=_enviar_correo_recuperacion, args=(cuenta.correo, codigo)).start()
+
+
+def restablecer_contrasena_externa(
+    *, correo: str, codigo: str, nueva_contrasena: str
+) -> CuentaExterna:
+    """Valida código temporal en tiempo constante, cambia clave y rota ``sello``."""
+    validar_contrasena_externa(nueva_contrasena)
+    correo_limpio = (correo or "").strip().lower()
+    codigo_limpio = (codigo or "").strip()
+    vigentes = CodigoRecuperacionCurso.objects.filter(
+        cuenta__correo__iexact=correo_limpio,
+        cuenta__activa=True,
+        vence__gt=timezone.now(),
+    )
+    if not vigentes.filter(intentos__lt=INTENTOS_RECUPERACION).update(
+        intentos=F("intentos") + 1
+    ):
+        raise ValidationError({"codigo": "El código no es válido o ya venció."})
+    registro = vigentes.select_related("cuenta").first()
+    if registro is None or not constant_time_compare(
+        registro.huella, _huella_recuperacion(registro.cuenta, codigo_limpio)
+    ):
+        raise ValidationError({"codigo": "El código no es válido o ya venció."})
+    gastado, _ = CodigoRecuperacionCurso.objects.filter(
+        pk=registro.pk, huella=registro.huella
+    ).delete()
+    if not gastado:
+        raise ValidationError({"codigo": "El código no es válido o ya venció."})
+    cuenta = registro.cuenta
+    cuenta.contrasena = make_password(nueva_contrasena)
+    cuenta.sello = _nuevo_sello()
+    cuenta.save(update_fields=["contrasena", "sello", "actualizada"])
+    return cuenta
+
+
+def cambiar_contrasena_externa(
+    cuenta: CuentaExterna, *, actual: str, nueva: str, request
+) -> CuentaExterna:
+    """Actualiza la contraseña autenticada y rota ``sello`` conservando la sesión."""
+    if not check_password(actual or "", cuenta.contrasena):
+        raise ValidationError(
+            {"contrasena_actual": "La contraseña actual no coincide."}
+        )
+    validar_contrasena_externa(nueva)
+    cuenta.contrasena = make_password(nueva)
+    cuenta.sello = _nuevo_sello()
+    cuenta.save(update_fields=["contrasena", "sello", "actualizada"])
+    request.session["sello_curso"] = cuenta.sello
+    return cuenta
 
 
 def autenticar_externo(correo: str, contrasena: str) -> CuentaExterna | None:
