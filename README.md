@@ -23,7 +23,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Evidencias de PTC**: lo que cada profesor de tiempo completo junta para Perfil Deseable (PRODEP), SNII y estímulo docente, qué le falta y su carpeta en ZIP.
 - **Contabilidad de la FIME**: rubros y centros de costo, clasificación de ingresos/compras, gastos directos y comisiones bancarias (sin efectivo, con conciliación de salidas), cierres mensuales, PDF y Excel.
 - **Badges (Open Badges 3.0)**: insignias digitales verificables con catálogo inicial limpio, firma Ed25519 (`did:web` en `/.well-known/did.json`), JSON-LD + VC-JWT, PNG horneado, verificación pública (`/insignia/:codigo`), botón «Agregar a LinkedIn», PDF con QR y lista de revocaciones. Para producción genera la llave con `python manage.py generar_llave_badges` y guárdala en `BADGES_LLAVE_PRIVADA`.
-- **Cursos y diplomados (LMS ligero)**: catálogo inicial limpio, acceso para alumnos (`/alumnos`) y externos (`/cursos`), cobro integrado con fichas de `pagos`, módulos y lecciones con PDF (máx. 5 MB) y enlaces externos de video, exámenes autocalificados, entregas de proyecto, asistencia opcional, constancias PDF con QR (`/constancia-curso/:codigo`) e insignias Open Badges 3.0.
+- **Cursos y diplomados (LMS ligero)**: catálogo inicial limpio, acceso para alumnos (`/alumnos`) y externos (`/cursos`) con recuperación y cambio de contraseña, tarifas diferenciadas alumno/externo integradas con fichas de `pagos` (regeneración y liberación automática/manual de fichas vencidas), aula enfocada lección por lección con Markdown seguro, PDF (máx. 5 MB) y enlaces externos de video, permisos por curso para instructores asignados, duplicado de cursos como borrador, exámenes autocalificados, entregas de proyecto, asistencia opcional, constancias PDF con QR (`/constancia-curso/:codigo`) e insignias Open Badges 3.0.
 
 **Personas** (padrón de estudiantes y empleados) y **Configuración** (módulos, usuarios, grupos de permisos y bitácora) son
 la base y no se apagan.
@@ -1085,7 +1085,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `/api/badges/`: `insignias/`, `credenciales/` (`…/masivo/`, `…/revocar/`) | Catálogo de insignias y las que se han dado |
 | `/api/badges/publico/…`, `GET /.well-known/did.json` | **Pública**: comprobar una insignia, su imagen y su PDF, y la llave de quien la firma |
 | `/api/cursos/`: `catalogo/`, `modulos/`, `lecciones/`, `evaluaciones/`, `preguntas/`, `inscripciones/` | Cursos, su contenido y sus inscritos |
-| `/api/cursos/publico/…`, `/api/cursos/aula/…` | **Pública**: la oferta, abrir una cuenta de fuera y comprobar una constancia; y el aula, con la sesión del alumno o de la persona de fuera |
+| `/api/cursos/publico/…`, `/api/cursos/aula/…` | **Pública**: la oferta, abrir una cuenta de fuera, recuperar su contraseña y comprobar una constancia; y el aula, con la sesión del alumno o de la persona de fuera |
 | `GET /api/padron/` | Si ya hay un padrón cargado y de qué ciclo (`cargado`, `ciclo`, `fecha`) |
 | `GET /api/tipos/`, `GET /api/carreras/`, `GET /api/alumnos/{matricula}/` | Catálogos de apoyo (tipos con sus campos; carreras con su duración; el alumno con su `estado`, `semestre`, `situacion` y `recientes`: sus documentos vigentes de los últimos 30 días, para avisar antes de repetir uno; lo que `debe` y si su `cuenta_revisada` ya está; nunca el correo) |
 | `GET /salud/` | **Pública**: estado de la aplicación y la base de datos (la usa Docker) |

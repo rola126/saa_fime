@@ -64,6 +64,24 @@ class CuentaExterna(models.Model):
         return True
 
 
+class CodigoRecuperacionCurso(models.Model):
+    """Código temporal de 8 dígitos para recuperar contraseña de una cuenta externa."""
+
+    cuenta = models.OneToOneField(
+        CuentaExterna, on_delete=models.CASCADE, related_name="codigo_recuperacion"
+    )
+    huella = models.CharField(max_length=64)
+    vence = models.DateTimeField()
+    intentos = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        verbose_name = "código de recuperación de cursos"
+        verbose_name_plural = "códigos de recuperación de cursos"
+
+    def __str__(self):
+        return f"Código para {self.cuenta.correo}"
+
+
 class Curso(models.Model):
     """Curso, taller o diplomado ofertado por la Facultad."""
 
@@ -116,7 +134,15 @@ class Curso(models.Model):
         null=True,
         blank=True,
         related_name="cursos",
-        help_text="Vacío = curso gratuito.",
+        help_text="Vacío = gratuito para alumnos (y externos si no hay otra tarifa).",
+    )
+    concepto_externo = models.ForeignKey(
+        "pagos.Concepto",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="cursos_externos",
+        help_text="Tarifa para externos; vacío usa el concepto general.",
     )
     insignia = models.ForeignKey(
         "badges.Insignia",
@@ -149,19 +175,45 @@ class Curso(models.Model):
     def __str__(self):
         return f"{self.titulo} ({self.clave})"
 
+    def concepto_para(self, *, es_externo: bool):
+        """Concepto vigente aplicable a alumno o participante externo."""
+        if es_externo and self.concepto_externo_id is not None:
+            if self.concepto_externo.activo and self.concepto_externo.precio:
+                return self.concepto_externo
+            return None
+        if (
+            self.concepto_id is not None
+            and self.concepto.activo
+            and self.concepto.precio
+        ):
+            return self.concepto
+        return None
+
     @property
     def es_gratuito(self) -> bool:
-        """Indica si el curso no tiene concepto de cobro activo."""
-        return self.concepto_id is None or not (
-            self.concepto.activo and self.concepto.precio
+        """Indica si el curso no tiene tarifa activa ni general ni para externos."""
+        return (
+            self.concepto_para(es_externo=False) is None
+            and self.concepto_para(es_externo=True) is None
         )
 
     @property
     def precio(self):
-        """Precio vigente del concepto vinculado o None si es gratuito."""
-        if self.concepto_id and self.concepto.activo and self.concepto.precio:
-            return self.concepto.precio
-        return None
+        """Precio general vigente (alumnos) o None si es gratuito."""
+        c = self.concepto_para(es_externo=False)
+        return c.precio if c else None
+
+    @property
+    def precio_alumno(self):
+        """Precio vigente para alumnos/exalumnos o None si es gratuito."""
+        c = self.concepto_para(es_externo=False)
+        return c.precio if c else None
+
+    @property
+    def precio_externo(self):
+        """Precio vigente para externos o None si es gratuito."""
+        c = self.concepto_para(es_externo=True)
+        return c.precio if c else None
 
 
 class ModuloCurso(models.Model):
@@ -412,8 +464,25 @@ class InscripcionCurso(models.Model):
         if self.estado == self.EstadoInscripcion.CANCELADA:
             return False
         if self.ficha_id is None:
-            return self.curso.es_gratuito
+            return (
+                self.curso.concepto_para(es_externo=bool(self.cuenta_externa_id))
+                is None
+            )
         return self.ficha.pago is not None
+
+    @property
+    def ficha_vencida(self) -> bool:
+        """True si la ficha no se pagó ni se avisó y ya rebasó su vencimiento."""
+        if (
+            self.estado != self.EstadoInscripcion.PENDIENTE_PAGO
+            or self.ficha_id is None
+        ):
+            return False
+        return (
+            self.ficha.pago is None
+            and self.ficha.avisada is None
+            and self.ficha.vence <= timezone.now()
+        )
 
 
 class AvanceLeccion(models.Model):

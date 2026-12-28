@@ -838,21 +838,23 @@ export const GUIAS: Record<string, Guia> = {
     ],
   },
   '/gestion-cursos': {
-    para: 'Crear y publicar cursos, talleres y diplomados con módulos, lecciones, evaluaciones autocalificadas y vínculo opcional a Pagos y Badges.',
+    para: 'Crear y publicar cursos, talleres y diplomados con módulos, lecciones en Markdown seguro, evaluaciones autocalificadas, tarifas diferenciadas y vínculo opcional a Pagos y Badges.',
     pasos: [
       'El catálogo arranca vacío hasta que des de alta tu primer curso, taller o diplomado.',
-      'Asigna título, clave única, modalidad, horas, cupo opcional, concepto de cobro (si no es gratuito) e insignia Open Badges 3.0 opcional.',
-      'Agrega módulos y lecciones con texto, enlace de video o reunión externa (https://) y PDF de apoyo opcional (máx. 5 MB).',
+      'Asigna título, clave única, modalidad, horas, cupo opcional, concepto de cobro para alumnos/exalumnos y concepto distinto opcional para externos (si no se define, se usa el primero), e insignia Open Badges 3.0 opcional.',
+      'Agrega módulos y lecciones con formato Markdown (títulos, listas, negritas, bloques de código y enlaces https://), enlace de video o reunión externa y PDF de apoyo opcional (máx. 5 MB).',
       'Crea evaluaciones de opción múltiple indicando calificación mínima y máximo de intentos; las respuestas correctas nunca se envían al participante.',
+      'Usa «Duplicar» para clonar un curso como borrador (módulos, lecciones con PDF, evaluaciones y preguntas) sin copiar inscripciones. Quien sea instructor asignado con permiso «Entrar» solo puede editar y gestionar su curso.',
       'Publica el curso para que aparezca en /cursos y en el portal de alumnos.',
     ],
   },
   '/inscripciones-cursos': {
-    para: 'Dar seguimiento a alumnos y participantes externos inscritos, revisar proyectos, registrar asistencia y emitir constancias PDF o insignias.',
+    para: 'Dar seguimiento a alumnos y participantes externos inscritos, revisar proyectos, liberar fichas vencidas, generar códigos de acceso, registrar asistencia y emitir constancias PDF o insignias.',
     pasos: [
       'Filtra por curso, estado de pago/avance, origen (alumno o externo) o entregas por revisar.',
-      'Inscribe manualmente a un alumno por matrícula cuando se requiera.',
-      'Revisa entregas de proyecto (PDF o enlace), devuelve observaciones o aprueba para cerrar automáticamente el curso si se cumplen los requisitos.',
+      'Inscribe manualmente a un alumno por matrícula o pulsa «Liberar fichas vencidas» para desocupar cupos de fichas expiradas sin pago ni aviso (también ocurre automáticamente cuando alguien intenta inscribirse a un curso lleno).',
+      'Revisa entregas de proyecto (PDF o enlace), devuelve observaciones o aprueba para cerrar automáticamente el curso si se cumplen los requisitos. Los instructores asignados solo pueden revisar, pasar asistencia y concluir sus propios cursos.',
+      'Para externos que olvidaron su contraseña, genera un «Código de acceso» de 8 dígitos (vigente 24 h) desde su inscripción.',
       'Registra el porcentaje de asistencia en cursos presenciales o híbridos, concluye inscripciones pagadas y descarga la constancia PDF con QR o el Excel.',
     ],
   },
@@ -1005,10 +1007,11 @@ export const AFUERA: (Guia & { a: string; titulo: string })[] = [
   {
     a: '/cursos',
     titulo: 'Catálogo y aula de cursos y diplomados',
-    para: 'Alumnos y personas externas consultan la oferta publicada, se inscriben, estudian y descargan constancias.',
+    para: 'Alumnos y personas externas consultan la oferta publicada, se inscriben, estudian lección por lección y descargan constancias.',
     pasos: [
-      'Los alumnos con sesión en /alumnos entran directo; las personas externas crean su cuenta con correo y contraseña.',
-      'Los cursos con costo generan una ficha en Pagos; el contenido se desbloquea en cuanto Caja valida el pago.',
+      'Los alumnos con sesión en /alumnos entran directo; las personas externas crean su cuenta con correo y contraseña, pueden recuperarla con un código de 8 dígitos («Olvidé mi contraseña», por correo o entregado por coordinación) y cambiarla dentro del aula.',
+      'Los cursos pueden mostrar tarifa diferenciada para alumnos/exalumnos y para personas externas. Los cursos con costo generan una ficha en Pagos; el contenido se desbloquea en cuanto Caja valida el pago. Si una ficha vence sin pagarse ni avisarse, puede regenerarse desde el aula.',
+      'El aula muestra barra de progreso, índice lateral por módulo, lecciones en Markdown seguro con videos y PDF de apoyo, y navegación Anterior / Siguiente.',
     ],
   },
   {
@@ -1130,10 +1133,10 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
       'Badges: entrar (consultar y descargar) y administrar (catálogo, emitir, revocar y Excel).',
   },
   {
-    quien: 'Coordinación de cursos y diplomados (LMS)',
-    hace: 'Crea y publica cursos, talleres y diplomados, arma módulos y evaluaciones, revisa entregas, registra asistencia y emite constancias PDF e insignias.',
+    quien: 'Coordinación e instructores de cursos y diplomados (LMS)',
+    hace: 'Coordinación crea, duplica y publica cursos, define tarifas diferenciadas, libera fichas vencidas y genera códigos de acceso para externos; los instructores asignados editan módulos, lecciones y evaluaciones, revisan entregas, registran asistencia y concluyen solo sus cursos.',
     permisos:
-      'Cursos: entrar (consulta y reportes) y administrar (catálogo, revisiones, inscripciones y constancias).',
+      'Cursos: entrar (consulta, reportes y edición solo de cursos donde esté asignado como instructor) y administrar (catálogo completo, publicación, duplicado, códigos externos y liberación de fichas vencidas).',
   },
   {
     quien: 'Dirección',
