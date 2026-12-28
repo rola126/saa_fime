@@ -28,6 +28,8 @@ import Inicio from './pages/Inicio'
 import Lista from './pages/Lista'
 import Insumos from './pages/Insumos'
 import Login from './pages/Login'
+import ArmarHorario from './pages/ArmarHorario'
+import Docente from './pages/Docente'
 import Docentes from './pages/Docentes'
 import Equivalentes from './pages/Equivalentes'
 import EntradasYSalidas from './pages/EntradasYSalidas'
@@ -39,6 +41,7 @@ import Rutinas from './pages/Rutinas'
 import Salones from './pages/Salones'
 import Manual from './pages/Manual'
 import Materias from './pages/Materias'
+import MiHorario from './pages/MiHorario'
 import Pagos from './pages/Pagos'
 import Privacidad from './pages/Privacidad'
 import Proveedores from './pages/Proveedores'
@@ -90,6 +93,9 @@ export default function App() {
             <Route path="horario" element={<Horario />} />
             <Route path="salones" element={<Salones />} />
             <Route path="docentes" element={<Docentes />} />
+            <Route path="docentes/:id" element={<Docente />} />
+            <Route path="armar" element={<ArmarHorario />} />
+            <Route path="mi-horario" element={<MiHorario />} />
             <Route path="materias" element={<Materias />} />
             <Route path="equivalentes" element={<Equivalentes />} />
             <Route path="pagos/:id?" element={<Pagos />} />

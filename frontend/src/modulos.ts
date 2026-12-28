@@ -23,6 +23,8 @@ export const manejaCompras = (p: Perfil) =>
   p.es_admin || p.permisos?.maneja_compras || p.permisos?.autoriza_compras
 export const atiendeMantenimiento = (p: Perfil) => p.es_admin || p.permisos?.mantenimiento
 export const ponePrecios = (p: Perfil) => p.es_admin || p.permisos?.pone_precios
+/** Ve los horarios de todos; un docente, solo el suyo. */
+const veHorarios = (p: Perfil) => p.es_admin || p.permisos?.ve_horarios
 const configura = (p: Perfil) => p.es_admin || p.permisos?.configura
 
 /** El menú: un área por módulo, con la misma clave que en `acceso/modulos.py`. */
@@ -94,12 +96,14 @@ const AREAS: Area[] = [
     clave: 'horarios',
     nombre: 'Materias',
     enlaces: [
-      { a: '/grupos', texto: 'Grupos' },
-      { a: '/horario', texto: 'Horario' },
-      { a: '/docentes', texto: 'Docentes' },
-      { a: '/salones', texto: 'Salones' },
-      { a: '/materias', texto: 'Materias' },
-      { a: '/equivalentes', texto: 'Equivalentes' },
+      { a: '/grupos', texto: 'Grupos', ve: veHorarios },
+      { a: '/horario', texto: 'Horario', ve: veHorarios },
+      { a: '/armar', texto: 'Armar el horario', ve: veHorarios },
+      { a: '/docentes', texto: 'Docentes', ve: veHorarios },
+      { a: '/salones', texto: 'Salones', ve: veHorarios },
+      { a: '/materias', texto: 'Materias', ve: veHorarios },
+      { a: '/equivalentes', texto: 'Equivalentes', ve: veHorarios },
+      { a: '/mi-horario', texto: 'Mi horario' },
     ],
   },
   {
@@ -209,6 +213,7 @@ export const NINGUNO: Permisos = {
   ve_cuentas: false,
   maneja_compras: false,
   autoriza_compras: false,
+  ve_horarios: false,
   arma_horarios: false,
   maneja_laboratorios: false,
   publica_comunicacion: false,

@@ -500,6 +500,8 @@ class PermisosBase(models.Model):
     # Aparte de hacer órdenes: quien pide no debería ser quien autoriza.
     autoriza_compras = models.BooleanField(default=False)
     # Materias, grupos y quién da cada una; verlo va con entrar.
+    # Las materias, los grupos y los horarios de todos; el suyo va con entrar.
+    ve_horarios = models.BooleanField(default=False)
     arma_horarios = models.BooleanField(default=False)
     # Laboratorios: prestar y recibir herramienta; administrar material y adeudos.
     usa_laboratorios = models.BooleanField(default=False)

@@ -27,7 +27,7 @@ class _Base(TestCase):
         Permisos.objects.create(
             usuario=cls.escolar, usa_horarios=True, arma_horarios=True
         )
-        Permisos.objects.create(usuario=cls.mira, usa_horarios=True)
+        Permisos.objects.create(usuario=cls.mira, usa_horarios=True, ve_horarios=True)
         carrera = Carrera.objects.create(nombre="Mecatrónica", siglas="IMTC")
         otra = Carrera.objects.create(nombre="Sistemas", siglas="ISC")
         cls.plan = PlanEstudios.objects.create(

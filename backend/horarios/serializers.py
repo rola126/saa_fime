@@ -11,10 +11,14 @@ from .models import (
     CLASES_AL_DIA,
     HORAS_MAXIMAS,
     Clase,
+    Docencia,
     Grupo,
     Hora,
     Materia,
+    MateriaDeDocente,
     Salon,
+    Turno,
+    tramo,
 )
 
 
@@ -38,8 +42,9 @@ class MateriaSerializer(serializers.ModelSerializer):
         model = Materia
         fields = [
             "id", "plan", "clave", "nombre", "semestre", "horas_teoria",
-            "horas_practica", "horas", "optativa",
+            "horas_practica", "horas", "optativa", "seguidas", "laboratorios",
         ]  # fmt: skip
+        extra_kwargs = {"seguidas": {"min_value": 1, "max_value": CLASES_AL_DIA}}
         validators = []  # la clave repetida se dice abajo, junto a su campo
 
     def validate_clave(self, clave) -> str:
@@ -61,6 +66,12 @@ class MateriaSerializer(serializers.ModelSerializer):
         if not self._de(attrs, "horas_teoria") + self._de(attrs, "horas_practica"):
             msg = "Pon cuántas horas a la semana son, de teoría o de práctica."
             raise serializers.ValidationError({"horas_teoria": msg})
+        horas = self._de(attrs, "horas_teoria") + self._de(attrs, "horas_practica")
+        if (seguidas := self._de(attrs, "seguidas")) and seguidas * 5 < horas:
+            msg = (
+                f"Con {seguidas} al día no caben sus {horas} horas de lunes a viernes."
+            )
+            raise serializers.ValidationError({"seguidas": msg})
         otra = Materia.objects.filter(
             plan=plan, clave=self._de(attrs, "clave")
         ).exclude(pk=self.instance.pk if self.instance else None)
@@ -78,7 +89,8 @@ class EquivalenteSerializer(MateriaSerializer):
     plan_texto = serializers.SerializerMethodField()
 
     class Meta(MateriaSerializer.Meta):
-        fields = [*MateriaSerializer.Meta.fields, "plan_texto"]
+        # Sin las dos últimas, que son para armar: serían una consulta por materia.
+        fields = [*MateriaSerializer.Meta.fields[:-2], "plan_texto"]
 
     def get_plan_texto(self, materia) -> str:
         """«IMTC, plan A34»."""
@@ -123,9 +135,18 @@ class GrupoSerializer(serializers.ModelSerializer):
         model = Grupo
         fields = [
             "id", "periodo", "plan", "semestre", "nombre", "texto", "materias",
-            "con_docente", "horas", "puestas",
+            "con_docente", "horas", "puestas", "alumnos", "turno",
         ]  # fmt: skip
         read_only_fields = fields
+
+
+class CambiarGrupoSerializer(serializers.ModelSerializer):
+    """Lo que hace falta para armar su horario."""
+
+    class Meta:
+        model = Grupo
+        fields = ["alumnos", "turno"]
+        extra_kwargs = {"alumnos": {"min_value": 1, "max_value": 1000}}
 
 
 class _PorSemestreSerializer(serializers.Serializer):
@@ -136,6 +157,10 @@ class _PorSemestreSerializer(serializers.Serializer):
         child=serializers.CharField(max_length=20), allow_empty=False, max_length=20
     )
     optativas = serializers.ListField(child=serializers.IntegerField(), default=list)
+    # Entre todos los grupos del semestre: se reparten parejos.
+    alumnos = serializers.IntegerField(
+        min_value=1, max_value=5000, allow_null=True, default=None
+    )
 
     def validate_nombres(self, nombres) -> list[str]:
         """En mayúsculas: así no hay un grupo «a» y otro «A»."""
@@ -182,12 +207,15 @@ class AbrirSerializer(serializers.Serializer):
         """Los abre todos o ninguno."""
         grupos = []
         for s in datos["semestres"]:
-            for nombre in s["nombres"]:
+            for i, nombre in enumerate(s["nombres"]):
+                # 65 en dos grupos son 33 y 32.
+                suyos = s["alumnos"] and -(-(s["alumnos"] - i) // len(s["nombres"]))
                 grupo = Grupo.objects.create(
                     periodo=datos["periodo"],
                     plan=datos["plan"],
                     semestre=s["semestre"],
                     nombre=nombre,
+                    alumnos=suyos or None,
                 )
                 Clase.objects.bulk_create(
                     Clase(grupo=grupo, materia=m) for m in s["materias"]
@@ -245,3 +273,139 @@ class HoraSerializer(DondeSerializer):
     dia = serializers.ChoiceField(choices=Hora.Dia.choices)
     numero = serializers.IntegerField(min_value=1, max_value=CLASES_AL_DIA)
     va = serializers.BooleanField()
+
+
+class TurnoSerializer(serializers.ModelSerializer):
+    """De qué clase a qué clase del día; dos turnos pueden empalmarse."""
+
+    horas = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Turno
+        fields = ["id", "nombre", "desde", "hasta", "horas"]
+        extra_kwargs = {
+            c: {"min_value": 1, "max_value": CLASES_AL_DIA} for c in ("desde", "hasta")
+        }
+
+    def get_horas(self, turno) -> str:
+        """«7:00 a 12:50»."""
+        entra, sale = tramo(turno.desde).split(" a ")[0], tramo(turno.hasta)
+        return f"{entra} a {sale.split(' a ')[1]}"
+
+    def validate_nombre(self, nombre) -> str:
+        """Uno solo con ese nombre."""
+        nombre = " ".join(nombre.split())
+        otros = Turno.objects.exclude(pk=self.instance.pk if self.instance else None)
+        if otros.filter(nombre__iexact=nombre).exists():
+            msg = "Ya hay un turno con ese nombre."
+            raise serializers.ValidationError(msg)
+        return nombre
+
+    def validate(self, attrs):
+        """Que termine después de empezar."""
+        desde = attrs.get("desde", getattr(self.instance, "desde", None))
+        if attrs.get("hasta", getattr(self.instance, "hasta", None)) < desde:
+            msg = "Tiene que terminar después de empezar."
+            raise serializers.ValidationError({"hasta": msg})
+        return attrs
+
+
+def _horas_de_la_semana():
+    """Horas escritas como ``dia * 100 + numero``."""
+    validas = [
+        d * 100 + n for d in Hora.Dia.values for n in range(1, CLASES_AL_DIA + 1)
+    ]
+    return serializers.ListField(
+        child=serializers.ChoiceField(choices=validas),
+        max_length=len(validas),
+        required=False,
+    )
+
+
+class _MateriaQueDaSerializer(serializers.Serializer):
+    """Una de las que da, y cómo la quiere."""
+
+    materia = serializers.PrimaryKeyRelatedField(queryset=Materia.objects.all())
+    prefiere = serializers.BooleanField(default=False)
+    de_a = serializers.IntegerField(
+        min_value=1, max_value=6, allow_null=True, default=None
+    )
+
+
+class DocenciaSerializer(serializers.Serializer):
+    """Lo que se anota de un docente para armar el horario."""
+
+    horas_maximas = serializers.IntegerField(
+        min_value=1, max_value=60, allow_null=True, required=False
+    )
+    no_puede = _horas_de_la_semana()
+    prefiere = _horas_de_la_semana()
+    materias = _MateriaQueDaSerializer(many=True, required=False)
+
+    def validate_materias(self, materias):
+        """Cada una una sola vez."""
+        return list({m["materia"].pk: m for m in materias}.values())
+
+    @transaction.atomic
+    def guardar(self, empleado: Empleado) -> None:
+        """Cambia solo lo que se manda."""
+        datos = self.validated_data
+        docencia, _ = Docencia.objects.get_or_create(empleado=empleado)
+        for campo in ("horas_maximas", "no_puede", "prefiere"):
+            if campo in datos:
+                valor = datos[campo]
+                valor = sorted(set(valor)) if isinstance(valor, list) else valor
+                setattr(docencia, campo, valor)
+        docencia.save()
+        if "materias" in datos:
+            docencia.materias.all().delete()
+            MateriaDeDocente.objects.bulk_create(
+                MateriaDeDocente(docencia=docencia, **m) for m in datos["materias"]
+            )
+
+
+class PropiaDocenciaSerializer(DocenciaSerializer):
+    """Lo que dice el propio docente: no qué materias da ni cuántas horas."""
+
+    horas_maximas = None
+
+    @transaction.atomic
+    def guardar(self, empleado: Empleado) -> None:
+        """Las materias siguen siendo las que ya tenía; solo cambia cómo las quiere."""
+        materias = self.validated_data.pop("materias", [])
+        super().guardar(empleado)
+        for m in materias:
+            MateriaDeDocente.objects.filter(
+                docencia__empleado=empleado, materia=m["materia"]
+            ).update(prefiere=m["prefiere"], de_a=m["de_a"])
+
+
+class PeriodoSerializer(serializers.Serializer):
+    """De qué semestre se habla."""
+
+    periodo = serializers.RegexField(SEMESTRE)
+
+
+class ArmarSerializer(PeriodoSerializer):
+    """El semestre, y si también hay clases en sábado."""
+
+    sabado = serializers.BooleanField(default=False)
+
+
+class PublicarSerializer(PeriodoSerializer):
+    """El semestre, y si los docentes ya pueden verlo."""
+
+    publicado = serializers.BooleanField()
+
+
+class HojasSerializer(PeriodoSerializer):
+    """De quién son las hojas; sin ``id``, de todos."""
+
+    de = serializers.ChoiceField(choices=["grupo", "docente", "salon"])
+    id = serializers.IntegerField(required=False)
+
+
+class ProyeccionSerializer(PeriodoSerializer):
+    """De qué plan se quiere saber."""
+
+    plan = _plan()

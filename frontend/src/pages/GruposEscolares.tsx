@@ -3,7 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
-import type { Carrera, Docente, GrupoDetalle, GrupoEscolar, Materia } from '../api/types'
+import type {
+  Carrera,
+  Docente,
+  GrupoDetalle,
+  GrupoEscolar,
+  Materia,
+  Proyeccion,
+} from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useSemestre } from '../api/useSemestre'
 import { useAuth } from '../auth/AuthContext'
@@ -124,6 +131,7 @@ function FormGrupos({ periodo, abiertos, onGuardado, onCancelar }: FormGruposPro
   const [plan, setPlan] = useState('')
   const [nombres, setNombres] = useState<Record<number, string>>({})
   const [optativas, setOptativas] = useState<number[]>([])
+  const [alumnos, setAlumnos] = useState<Record<number, string>>({})
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
   const [guardando, setGuardando] = useState(false)
   const carreras = useDatos<Carrera[]>('/carreras/', 'No se pudieron cargar las carreras.')
@@ -131,6 +139,16 @@ function FormGrupos({ periodo, abiertos, onGuardado, onCancelar }: FormGruposPro
     plan ? `/horarios/materias/?plan=${plan}` : null,
     'No se pudieron cargar las materias.',
   )
+  const proyeccion = useDatos<Proyeccion>(
+    plan ? `/horarios/proyeccion/?plan=${plan}&periodo=${periodo}` : null,
+    'No se pudo ver cuántos alumnos se esperan.',
+  )
+  const esperados = proyeccion.enCurso ? null : proyeccion.datos
+  const yaAbiertos = (s: number) =>
+    abiertos.filter((g) => String(g.plan) === plan && g.semestre === s).map((g) => g.nombre)
+  /** Lo que se escribió o, si son los primeros del semestre, lo que dice el padrón. */
+  const cuantos = (s: number) =>
+    alumnos[s] ?? String((yaAbiertos(s).length === 0 && esperados?.semestres[s]) || '')
   // Al cambiar de plan se conservan un momento las del anterior: no se muestran.
   const suyas = materias.datos?.filter((m) => String(m.plan) === plan) ?? []
   const semestres = [...new Set(suyas.map((m) => m.semestre))]
@@ -149,6 +167,7 @@ function FormGrupos({ periodo, abiertos, onGuardado, onCancelar }: FormGruposPro
         semestres: porAbrir.map((s) => ({
           semestre: s,
           nombres: separar(nombres[s]),
+          alumnos: cuantos(s) ? Number(cuantos(s)) : null,
           optativas: suyas
             .filter((m) => m.semestre === s && optativas.includes(m.id))
             .map((m) => m.id),
@@ -168,7 +187,7 @@ function FormGrupos({ periodo, abiertos, onGuardado, onCancelar }: FormGruposPro
       onSubmit={() => void guardar()}
       onCancelar={onCancelar}
       guardando={guardando}
-      general={errores.general || carreras.error || materias.error}
+      general={errores.general || carreras.error || materias.error || proyeccion.error}
     >
       <Campo etiqueta="Carrera y plan" error={errores.campos.plan}>
         <ElegirPlan
@@ -178,6 +197,7 @@ function FormGrupos({ periodo, abiertos, onGuardado, onCancelar }: FormGruposPro
             setPlan(p)
             setNombres({})
             setOptativas([])
+            setAlumnos({})
           }}
         />
       </Campo>
@@ -185,6 +205,9 @@ function FormGrupos({ periodo, abiertos, onGuardado, onCancelar }: FormGruposPro
         <p className="ayuda">
           Escribe los grupos que hay en cada semestre, separados por comas. Cada uno se abre ya con
           sus materias.
+          {esperados &&
+            esperados.sin_carrera > 0 &&
+            ` En el padrón hay ${esperados.sin_carrera} alumnos sin carrera anotada, que no se cuentan en los esperados.`}
         </p>
       )}
       {plan && materias.datos && suyas.length === 0 && (
@@ -196,9 +219,7 @@ function FormGrupos({ periodo, abiertos, onGuardado, onCancelar }: FormGruposPro
         const deEste = suyas.filter((m) => m.semestre === s)
         const aElegir = deEste.filter((m) => m.optativa)
         const fijas = deEste.length - aElegir.length
-        const ya = abiertos
-          .filter((g) => String(g.plan) === plan && g.semestre === s)
-          .map((g) => g.nombre)
+        const ya = yaAbiertos(s)
         return (
           <div key={s} className="edicion-campos">
             <Campo
@@ -214,6 +235,20 @@ function FormGrupos({ periodo, abiertos, onGuardado, onCancelar }: FormGruposPro
                 onChange={(e) => setNombres({ ...nombres, [s]: e.target.value })}
               />
             </Campo>
+            {porAbrir.includes(s) && (
+              <Campo
+                etiqueta={`Alumnos esperados en ${s}.º (opcional)`}
+                ayuda="Entre los grupos que estás abriendo: se reparten parejos, para elegir su salón."
+              >
+                <input
+                  type="number"
+                  min={1}
+                  max={5000}
+                  value={cuantos(s)}
+                  onChange={(e) => setAlumnos({ ...alumnos, [s]: e.target.value })}
+                />
+              </Campo>
+            )}
             {porAbrir.includes(s) && aElegir.length > 0 && (
               <div className="sangria" role="group" aria-label={`Optativas de ${s}.º semestre`}>
                 <strong>¿Qué optativas llevan?</strong>

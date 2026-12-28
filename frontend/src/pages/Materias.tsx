@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
-import type { CargaEmpleados, Carrera, Equivalentes, Materia } from '../api/types'
+import type { CargaEmpleados, Carrera, Equivalentes, Materia, Salon } from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useAuth } from '../auth/AuthContext'
 import CargarExcel from '../components/CargarExcel'
@@ -118,6 +118,7 @@ export default function Materias() {
                   <span className="entero">
                     {m.clave}, HT {m.horas_teoria}, HP {m.horas_practica}
                     {m.optativa && ', optativa'}
+                    {m.horas_practica > 0 && m.laboratorios.length === 0 && ', sin laboratorio'}
                   </span>
                   {tambienEn(m) && <span className="entero">También en {tambienEn(m)}</span>}
                 </li>
@@ -157,6 +158,12 @@ function FormMateria({ plan, materia, onGuardado, onCancelar }: FormMateriaProps
     horas_practica: String(materia?.horas_practica ?? '0'),
   })
   const [optativa, setOptativa] = useState(materia?.optativa ?? false)
+  const [seguidas, setSeguidas] = useState(String(materia?.seguidas ?? ''))
+  const [laboratorios, setLaboratorios] = useState(materia?.laboratorios ?? [])
+  const salones = useDatos<Salon[]>('/horarios/salones/', 'No se pudieron cargar los salones.')
+  const dePractica =
+    salones.datos?.filter((s) => (s.tipo !== 'aula' && s.activo) || laboratorios.includes(s.id)) ??
+    []
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
   const [guardando, setGuardando] = useState(false)
   const poner = (campo: keyof typeof datos, valor: string) => setDatos({ ...datos, [campo]: valor })
@@ -172,6 +179,12 @@ function FormMateria({ plan, materia, onGuardado, onCancelar }: FormMateriaProps
     }
   }
 
+  const cuerpo = {
+    ...datos,
+    optativa,
+    seguidas: seguidas ? Number(seguidas) : null,
+    laboratorios: Number(datos.horas_practica) > 0 ? laboratorios : [],
+  }
   const numero = (campo: 'semestre' | 'horas_teoria' | 'horas_practica', etiqueta: string) => (
     <Campo etiqueta={etiqueta} error={errores.campos[campo]}>
       <input
@@ -192,14 +205,14 @@ function FormMateria({ plan, materia, onGuardado, onCancelar }: FormMateriaProps
         void hacer(
           () =>
             materia
-              ? api.patch(`/horarios/materias/${materia.id}/`, { ...datos, optativa })
-              : api.post('/horarios/materias/', { ...datos, optativa, plan }),
+              ? api.patch(`/horarios/materias/${materia.id}/`, cuerpo)
+              : api.post('/horarios/materias/', { ...cuerpo, plan }),
           `Se guardó «${datos.nombre.trim()}».`,
         )
       }
       onCancelar={onCancelar}
       guardando={guardando}
-      general={errores.general}
+      general={errores.general || salones.error}
     >
       <Campo etiqueta="Clave" error={errores.campos.clave}>
         <input
@@ -221,6 +234,42 @@ function FormMateria({ plan, materia, onGuardado, onCancelar }: FormMateriaProps
       {numero('semestre', 'Semestre')}
       {numero('horas_teoria', 'Horas de teoría a la semana (HT)')}
       {numero('horas_practica', 'Horas de práctica a la semana (HP)')}
+      {Number(datos.horas_practica) > 0 && (
+        <div className="sangria" role="group" aria-label="Dónde es su práctica">
+          <strong>¿En qué salones puede ser su práctica?</strong>
+          {dePractica.map((s) => (
+            <Casilla
+              key={s.id}
+              etiqueta={s.nombre}
+              marcada={laboratorios.includes(s.id)}
+              onCambio={(si) =>
+                setLaboratorios(
+                  si ? [...laboratorios, s.id] : laboratorios.filter((l) => l !== s.id),
+                )
+              }
+            />
+          ))}
+          {salones.datos && dePractica.length === 0 && (
+            <p className="ayuda">
+              Todavía no hay laboratorios ni salas de cómputo:{' '}
+              <Link to="/salones">agrégalos en Salones</Link>.
+            </p>
+          )}
+        </div>
+      )}
+      <Campo
+        etiqueta="Lo más que puede ir seguida en un día, en horas (opcional)"
+        ayuda="Vacío, lo decide el sistema según sus horas y lo que prefiera su docente."
+        error={errores.campos.seguidas}
+      >
+        <input
+          type="number"
+          min={1}
+          max={17}
+          value={seguidas}
+          onChange={(e) => setSeguidas(e.target.value)}
+        />
+      </Campo>
       <Casilla
         etiqueta="Es optativa"
         ayuda="Al abrir un grupo se pregunta si la lleva."

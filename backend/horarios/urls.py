@@ -12,15 +12,35 @@ from .views import (
     PeriodosView,
     SalonViewSet,
 )
+from .views_armado import (
+    ArmadoView,
+    DocenciaView,
+    HojasView,
+    MiHojaView,
+    MiHorarioView,
+    ProyeccionView,
+    PublicarView,
+    QuitarArmadoView,
+    TurnoViewSet,
+)
 
 router = SimpleRouter()
 router.register("materias", MateriaViewSet, basename="materia")
 router.register("grupos", GrupoViewSet, basename="grupo-escolar")
 router.register("salones", SalonViewSet, basename="salon")
+router.register("turnos", TurnoViewSet, basename="turno")
 urlpatterns = [
     path("periodos/", PeriodosView.as_view(), name="periodos"),
     path("docentes/", DocentesView.as_view(), name="docentes"),
+    path("docentes/<int:pk>/", DocenciaView.as_view(), name="docencia"),
     path("horario/", HorarioView.as_view(), name="horario"),
+    path("hojas/", HojasView.as_view(), name="hojas-de-horario"),
+    path("proyeccion/", ProyeccionView.as_view(), name="proyeccion"),
+    path("armado/", ArmadoView.as_view(), name="armado"),
+    path("armado/quitar/", QuitarArmadoView.as_view(), name="armado-quitar"),
+    path("armado/publicar/", PublicarView.as_view(), name="armado-publicar"),
+    path("mio/", MiHorarioView.as_view(), name="mi-horario"),
+    path("mio/hoja/", MiHojaView.as_view(), name="mi-hoja-de-horario"),
     path("equivalentes/", EquivalentesView.as_view(), name="equivalentes"),
     *router.urls,
 ]

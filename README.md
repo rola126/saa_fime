@@ -10,7 +10,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Pagos**: fichas de pago, validar que se pagaron, conciliarlas con el banco y carpeta de auditoría en ZIP.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos (con pestañas y manifest para celular).
 - **Productos y compras**: solicitudes de compra, órdenes, recepciones, facturas XML/PDF y pagos a proveedores.
-- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón.
+- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón. Se pone a mano o lo arma el sistema.
 - **Protección de datos**: el aviso de privacidad, quién lo leyó y lo que cada persona pide sobre sus datos.
 - **Laboratorios**: préstamos de herramienta y equipo de talleres, con bloqueo para no adeudo.
 - **Calendario y avisos**: calendario interno (incluyendo días inhábiles y vacaciones) y avisos oficiales segmentados.
@@ -745,7 +745,8 @@ en la hoja.
 
 ### Materias y horarios
 
-Llega apagado: se enciende en Módulos. Quien entra (`usa_horarios`) lo ve; lo cambia quien tiene además `arma_horarios`.
+Llega apagado: se enciende en Módulos. Con solo entrar (`usa_horarios`), cada docente ve **lo suyo**. Ver lo de todos pide `ve_horarios`, y
+cambiarlo, `arma_horarios`.
 
 1. **Materias**: se elige un plan y se cargan desde Excel o a mano, con su clave, sus horas a la semana (HT de teoría, HP de
    práctica) y su semestre. Sirve el «Formato de plan de estudios» de la Facultad o el machote. La que ya está se actualiza por
@@ -754,7 +755,9 @@ Llega apagado: se enciende en Módulos. Quien entra (`usa_horarios`) lo ve; lo c
 2. **Grupos**: se elige la carrera y se escribe qué grupos hay en cada semestre («A, B»). Se abren todos de una vez, con sus
    materias, y donde hay optativas pregunta cuáles llevan. Después se elige quién da cada una y se guarda solo; también se le
    pueden cambiar las materias a un grupo.
-3. **Docentes**: qué da cada quien en el semestre y cuántas horas suma. Los docentes son los de Personas → Empleados.
+3. **Docentes**: qué da cada quien en el semestre y cuántas horas suma. En cada uno se anota qué materias puede dar, de cuántas horas
+   seguidas quiere cada una, lo más que puede dar a la semana y a qué horas no puede o prefiere. Los docentes son los de Personas →
+   Empleados.
 4. **Equivalentes**: la misma materia en los planes de varias carreras (`backend/horarios/equivalentes.py`). Propone las que se
    llaman igual en otro plan en curso («FISICA 2» y «Física II»), y una persona dice cuáles son la misma; lo que dijo que no, no se
    vuelve a preguntar. Las que no se llaman igual se juntan a mano. Las juntas comparten `Materia.equivalencia`, una de cada plan.
@@ -765,6 +768,15 @@ Llega apagado: se enciende en Módulos. Quien entra (`usa_horarios`) lo ve; lo c
    materia; tampoco dar una materia a quien ya está ocupado a esa hora. Dos grupos sí pueden tomar juntos una clase: la misma materia o
    una equivalente, a la misma hora, en el mismo salón y con el mismo docente (a él se le cuentan una vez). El de un docente y el de un
    salón salen de ahí. Cada clase es de 50 minutos; van seguidas desde las 7:00 (`MINUTOS`, `ENTRADA` y `tramo` en `models.py`).
+7. **Armar el horario** (`backend/horarios/armar.py`): el sistema pone docente, turno, día, hora y salón a todos los grupos del semestre con
+   CP-SAT, de OR-Tools. Nunca choca nada, y nunca pone a un docente a una hora en que no puede ni más horas de las que dijo; lo que prefiere
+   se busca, pero no obliga. Lo puesto a mano se respeta: lo del sistema va marcado (`Hora.automatica`, `Clase.docente_automatico`) y se
+   puede quitar todo de una vez. Al terminar dice qué falta y por qué, qué preferencias no se cumplieron y cuánto se usan las aulas por turno.
+   Tarda unos tres minutos y usa unos 700 MB de memoria mientras tanto: por eso va en un proceso aparte (`manage.py armar_horario 2027-2`),
+   con menos prioridad y dos hilos.
+8. **Publicarlo**: cada docente ve el suyo en **Mi horario** y baja su PDF; ahí mismo dice a qué horas puede y qué prefiere. Su cuenta es su
+   número de expediente. Para que entren, al grupo «Docentes» se le da `usa_horarios`. También salen las hojas de todos, por docente, grupo
+   o salón; antes de publicar dicen «borrador».
 
 Cambiar el plan no cambia los grupos ya abiertos. No se puede quitar una materia que ya lleva un grupo, ni un grupo con docentes.
 ### Protección de datos
@@ -866,6 +878,12 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/POST /api/horarios/equivalentes/`, `POST …/materias/{id}/separar/` | Lo que falta de revisar (`por_revisar`) y lo confirmado (`juntas`); decir cuáles `materias` son la misma y cuáles de las `otras` no; y quitar una de su conjunto |
 | `GET /api/horarios/periodos/`, `GET …/docentes/` | Los semestres (`2027-1` es enero – junio) y, de un `periodo`, lo que da cada quien |
 | `GET/POST /api/horarios/grupos/`, `GET/DELETE …/{id}/` | Los grupos de un `periodo`; uno, con sus materias; y abrir los de una carrera: `periodo`, `plan` y `semestres` (`semestre`, `nombres`, `optativas`) |
+| `PATCH /api/horarios/grupos/{id}/`, `GET …/proyeccion/` | Los `alumnos` que se esperan en un grupo y su `turno`; y cuántos se esperan en cada semestre de un `plan` según el padrón |
+| `GET/PATCH /api/horarios/docentes/{id}/` | Qué materias da un docente, sus horas máximas y a qué horas no puede o prefiere (`dia * 100 + numero`) |
+| `GET/POST /api/horarios/turnos/`, `PATCH/DELETE …/{id}/` | Los turnos (`nombre`, y `desde` y `hasta` qué clase del día) |
+| `GET/POST /api/horarios/armado/`, `POST …/quitar/`, `POST …/publicar/` | Cómo va y cómo quedó el horario de un `periodo`, y mandarlo armar (`sabado`); quitar lo que puso el sistema; publicarlo o dejar de hacerlo (`publicado`) |
+| `GET /api/horarios/hojas/` | El PDF de un `periodo`, `de` cada grupo, docente o salon (con `id`, solo uno) |
+| `GET/PATCH /api/horarios/mio/`, `GET …/mio/hoja/` | Lo del docente que pregunta: su horario publicado, sus horas y su PDF |
 | `GET/POST /api/horarios/salones/`, `PATCH/DELETE …/{id}/` | Los salones (`nombre`, `tipo`, `lugares`, `activo`) |
 | `GET /api/horarios/horario/` | De un `periodo`, las horas de un `grupo`, un `docente` o un `salon`, y de qué hora a qué hora es cada clase (`tramos`) |
 | `POST /api/horarios/grupos/{id}/hora/`, `GET …/ocupadas/` | Poner o quitar (`va`) una hora de una `materia` en un `salon` (`dia`, `numero`), y lo que ya hay a cada hora |

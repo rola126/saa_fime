@@ -39,6 +39,8 @@ const MATERIA: Materia = {
   horas_practica: 2,
   horas: 5,
   optativa: false,
+  seguidas: null,
+  laboratorios: [],
 }
 const OPTATIVA: Materia = {
   ...MATERIA,
@@ -59,6 +61,8 @@ const GRUPO: GrupoDetalle = {
   con_docente: 0,
   horas: 5,
   puestas: 0,
+  alumnos: null,
+  turno: null,
   clases: [
     {
       materia: MATERIA,
@@ -70,8 +74,13 @@ const GRUPO: GrupoDetalle = {
 }
 const CLASE = { grupo: 5, grupo_texto: 'IMTC 1.º A', materia: 'Matemáticas', horas: 5 }
 const DOCENTES = [
-  { id: 1, nombre: 'ANA PRUEBA', horas: 5, clases: [CLASE] },
-  { id: 2, nombre: 'BETO PRUEBA', horas: 0, clases: [] },
+  { id: 1, nombre: 'ANA PRUEBA', horas: 5, clases: [CLASE], anotadas: 1 },
+  { id: 2, nombre: 'BETO PRUEBA', horas: 0, clases: [], anotadas: 0 },
+]
+
+const SALONES = [
+  { id: 1, nombre: 'Aula 1', tipo: 'aula', lugares: 30, activo: true },
+  { id: 2, nombre: 'Taller', tipo: 'laboratorio', lugares: 20, activo: true },
 ]
 
 const AQUI = { ...MATERIA, plan_texto: 'IMTC, plan A34' }
@@ -85,6 +94,7 @@ const ALLA = {
 }
 const FISICA = { ...ALLA, id: 31, nombre: 'Física I' }
 let equivalentes: Datos
+let grupos: GrupoDetalle[]
 
 let pedidas: { ruta: string; metodo: string; cuerpo?: unknown }[]
 
@@ -103,6 +113,11 @@ function abrir(ruta: string) {
       return Promise.resolve(new Response(JSON.stringify([GRUPO, { ...GRUPO, id: 6 }])))
     if (url.includes('equivalentes') || url.includes('separar'))
       return Promise.resolve(new Response(JSON.stringify(equivalentes)))
+    if (url.includes('proyeccion'))
+      return Promise.resolve(
+        new Response(JSON.stringify({ semestres: { 1: 65 }, sin_carrera: 12 })),
+      )
+    if (url.includes('salones')) return Promise.resolve(new Response(JSON.stringify(SALONES)))
     const datos = url.includes('periodos')
       ? SEMESTRES
       : url.includes('docentes')
@@ -114,7 +129,7 @@ function abrir(ruta: string) {
             : url.includes('materias')
               ? [MATERIA, OPTATIVA]
               : url.includes('periodo=')
-                ? [GRUPO]
+                ? grupos
                 : GRUPO
     return Promise.resolve(new Response(JSON.stringify(datos)))
   })
@@ -136,6 +151,7 @@ const enviado = () => pedidas.find((p) => p.cuerpo)
 beforeEach(() => {
   perfil = permisos(true)
   equivalentes = { por_revisar: [], juntas: [] }
+  grupos = [GRUPO]
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -174,13 +190,27 @@ it('abre los grupos de una carrera y pregunta por las optativas', async () => {
   expect(panel.getByText('Escribe qué grupos hay en algún semestre.')).toBeInTheDocument()
   fireEvent.change(grupos, { target: { value: 'B, C,' } })
   fireEvent.click(panel.getByLabelText('Robótica (3 h)'))
+  // ya hay un grupo A: los del padrón no son todos de los nuevos
+  const esperados = panel.getByLabelText('Alumnos esperados en 1.º (opcional)')
+  expect(esperados).toHaveValue(null)
+  fireEvent.change(esperados, { target: { value: '40' } })
   fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
   await screen.findByText('Se abrieron 2 grupos.')
   expect(enviado()?.cuerpo).toEqual({
     plan: '7',
     periodo: '2026-2',
-    semestres: [{ semestre: 1, nombres: ['B', 'C'], optativas: [4] }],
+    semestres: [{ semestre: 1, nombres: ['B', 'C'], alumnos: 40, optativas: [4] }],
   })
+})
+
+it('al abrir los primeros grupos propone cuántos alumnos se esperan según el padrón', async () => {
+  grupos = []
+  abrir('/grupos/nuevo')
+  await screen.findByRole('option', { name: 'IMTC, plan A34' })
+  fireEvent.change(screen.getByLabelText('Carrera y plan'), { target: { value: '7' } })
+  fireEvent.change(await screen.findByLabelText('1.º semestre'), { target: { value: 'A, B' } })
+  expect(await screen.findByLabelText('Alumnos esperados en 1.º (opcional)')).toHaveValue(65)
+  expect(screen.getByText(/12 alumnos sin carrera anotada/)).toBeInTheDocument()
 })
 
 it('después se le puede agregar una optativa al grupo', async () => {
@@ -210,8 +240,12 @@ it('quien solo entra lo ve sin poder cambiarlo', async () => {
 it('cada docente sale con lo que da y sus horas; quien no da nada, no sale', async () => {
   abrir('/docentes')
   const fila = (await screen.findByText('ANA PRUEBA')).closest('li') as HTMLElement
-  expect(fila).toHaveTextContent('ANA PRUEBA5 hMatemáticas, IMTC 1.º A (5 h)')
+  expect(fila).toHaveTextContent('ANA PRUEBASu horario 5 hMatemáticas, IMTC 1.º A (5 h)')
   expect(screen.queryByText('BETO PRUEBA')).not.toBeInTheDocument()
+  // al buscarlo sí sale, para poder anotar qué puede dar
+  fireEvent.change(screen.getByLabelText('Buscar docentes'), { target: { value: 'beto' } })
+  expect(screen.getByRole('link', { name: 'BETO PRUEBA' })).toHaveAttribute('href', '/docentes/2')
+  expect(screen.getByText('Falta anotar qué materias puede dar')).toBeInTheDocument()
 })
 
 it('las materias salen por semestre y el Excel mal dice en qué fila', async () => {
@@ -226,6 +260,21 @@ it('las materias salen por semestre y el Excel mal dice en qué fila', async () 
   expect(await screen.findByText('Fila 3: falta el nombre.')).toBeInTheDocument()
   const formulario = enviado()?.cuerpo as FormData
   expect(formulario.get('plan')).toBe('7')
+})
+
+it('en cada materia se dice en qué laboratorio es su práctica y cuánto puede ir seguida', async () => {
+  abrir('/materias')
+  await screen.findByRole('option', { name: 'IMTC, plan A34' })
+  fireEvent.change(screen.getByLabelText('Carrera y plan'), { target: { value: '7' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Matemáticas' }))
+  const panel = within(screen.getByRole('dialog'))
+  fireEvent.click(await panel.findByLabelText('Taller'))
+  expect(panel.queryByLabelText('Aula 1')).toBeNull()
+  fireEvent.change(panel.getByLabelText(/Lo más que puede ir seguida/), { target: { value: '3' } })
+  fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
+  await waitFor(() =>
+    expect(enviado()?.cuerpo).toMatchObject({ seguidas: 3, laboratorios: [2], optativa: false }),
+  )
 })
 
 it('dice qué grupos de otra carrera llevan la misma materia', async () => {

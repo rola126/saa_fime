@@ -35,6 +35,10 @@ class Materia(models.Model):
     equivalencia = models.UUIDField(null=True, db_index=True)
     # Una persona ya vio las que se llaman igual en otro plan y dijo si son la misma.
     revisada = models.BooleanField(default=False)
+    # Dónde puede ser su práctica; vacío, en cualquier aula, como la teoría.
+    laboratorios = models.ManyToManyField("Salon", blank=True, related_name="+")
+    # Lo más que puede ir seguida; vacío, según sus horas (``lo_mas_seguidas``).
+    seguidas = models.PositiveSmallIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ["semestre", "clave"]
@@ -55,6 +59,28 @@ class Materia(models.Model):
         """Las que se dan a la semana."""
         return self.horas_teoria + self.horas_practica
 
+    @property
+    def lo_mas_seguidas(self) -> int:
+        """Las que pueden ir juntas un día: 2 o 3, o más si es de muchas horas."""
+        return self.seguidas or max(2, -(-self.horas // 2))
+
+
+class Turno(models.Model):
+    """De qué clase a qué clase del día va un turno; pueden encimarse un rato."""
+
+    nombre = models.CharField(max_length=30)
+    desde = models.PositiveSmallIntegerField()
+    hasta = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["desde", "hasta"]
+        constraints = [
+            models.UniqueConstraint(Upper("nombre"), name="turno_una_sola_vez"),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
 
 class Grupo(models.Model):
     """Un grupo de un semestre; las materias que lleva son sus clases."""
@@ -63,6 +89,12 @@ class Grupo(models.Model):
     plan = models.ForeignKey(PlanEstudios, on_delete=models.PROTECT, related_name="+")
     semestre = models.PositiveSmallIntegerField()
     nombre = models.CharField(max_length=20)
+    # Los que se esperan, para que quepan en el salón.
+    alumnos = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Vacío: al armar el horario se pone en el que mejor acomode.
+    turno = models.ForeignKey(
+        Turno, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
 
     class Meta:
         ordering = ["plan__carrera__nombre", "plan__clave", "semestre", "nombre"]
@@ -92,6 +124,8 @@ class Clase(models.Model):
         null=True,
         blank=True,
     )
+    # Lo eligió el sistema: al volver a armar puede cambiarlo.
+    docente_automatico = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["materia__optativa", "materia__semestre", "materia__clave"]
@@ -152,6 +186,8 @@ class Hora(models.Model):
     salon = models.ForeignKey(
         Salon, on_delete=models.PROTECT, related_name="horas", null=True, blank=True
     )
+    # La puso el sistema: al volver a armar puede moverla. Lo hecho a mano se respeta.
+    automatica = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["dia", "numero"]
@@ -163,6 +199,63 @@ class Hora(models.Model):
 
     def __str__(self):
         return f"{self.clase}, {self.get_dia_display()} de {tramo(self.numero)}"
+
+
+class Docencia(models.Model):
+    """Lo que hace falta de un docente para armar el horario.
+
+    Cada hora de la semana se guarda como ``dia * 100 + numero``: 103 es el lunes, la
+    tercera clase del día.
+    """
+
+    empleado = models.OneToOneField(
+        Empleado, on_delete=models.CASCADE, related_name="docencia"
+    )
+    horas_maximas = models.PositiveSmallIntegerField(null=True, blank=True)
+    no_puede = models.JSONField(default=list, blank=True)
+    prefiere = models.JSONField(default=list, blank=True)  # se busca, no se obliga
+
+    def __str__(self):
+        return f"Docencia de {self.empleado}"
+
+
+class MateriaDeDocente(models.Model):
+    """Una materia que puede dar un docente; también da sus equivalentes."""
+
+    docencia = models.ForeignKey(
+        Docencia, on_delete=models.CASCADE, related_name="materias"
+    )
+    materia = models.ForeignKey(Materia, on_delete=models.CASCADE, related_name="+")
+    prefiere = models.BooleanField(default=False)
+    # De cuántas horas seguidas la quiere; vacío, como mejor acomode. No se obliga.
+    de_a = models.PositiveSmallIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["materia__nombre", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["docencia", "materia"], name="materia_una_vez_por_docente"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.docencia.empleado} da {self.materia}"
+
+
+class Armado(models.Model):
+    """Cómo va el horario de un semestre: si se está armando y si ya se publicó."""
+
+    periodo = models.CharField(
+        max_length=6, unique=True, validators=[RegexValidator(SEMESTRE)]
+    )
+    sabado = models.BooleanField(default=False)
+    empezo = models.DateTimeField(null=True, blank=True)
+    termino = models.DateTimeField(null=True, blank=True)
+    resultado = models.JSONField(default=dict, blank=True)
+    publicado = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Horario de {self.periodo}"
 
 
 def tramo(numero: int) -> str:

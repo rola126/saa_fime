@@ -102,6 +102,7 @@ class PermisosTest(TestCase):
                 "ve_cuentas": False,
                 "maneja_compras": False,
                 "autoriza_compras": False,
+                "ve_horarios": False,
                 "arma_horarios": False,
                 "usa_laboratorios": False,
                 "maneja_laboratorios": False,

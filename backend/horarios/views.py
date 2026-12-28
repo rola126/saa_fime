@@ -18,10 +18,20 @@ from constancias.pdf import texto_de
 from constancias.periodos import semestre_de, siguiente
 
 from . import equivalentes, horario, materias
-from .models import CLASES_AL_DIA, Clase, Grupo, Hora, Materia, Salon, tramo
+from .models import (
+    CLASES_AL_DIA,
+    Clase,
+    Grupo,
+    Hora,
+    Materia,
+    MateriaDeDocente,
+    Salon,
+    tramo,
+)
 from .serializers import (
     AbrirSerializer,
     AsignarSerializer,
+    CambiarGrupoSerializer,
     CargaSerializer,
     DondeSerializer,
     EquivalenteSerializer,
@@ -35,14 +45,18 @@ from .serializers import (
 
 
 class ArmaHorarios(IsAuthenticated):
-    """Todos los del módulo lo ven; lo cambia quien arma los horarios."""
+    """Lo de todos: lo ve quien tiene permiso y lo cambia quien arma los horarios.
 
-    message = "No tienes permiso para cambiar materias, grupos ni horarios."
+    Con solo entrar al módulo, un docente ve lo suyo (``MiHorarioView``).
+    """
+
+    message = "No tienes permiso para esto en Materias y horarios."
 
     def has_permission(self, request, view) -> bool:
         """Lo deciden los permisos del usuario."""
         return super().has_permission(request, view) and (
-            request.method in SAFE_METHODS or permisos_de(request.user).arma_horarios
+            (permisos := permisos_de(request.user)).arma_horarios
+            or (request.method in SAFE_METHODS and permisos.ve_horarios)
         )
 
 
@@ -80,9 +94,10 @@ class MateriaViewSet(
     def get_queryset(self):
         """En la lista, las del plan que se pide."""
         plan = self.request.query_params.get("plan", "")
+        materias = Materia.objects.prefetch_related("laboratorios")
         if self.action != "list":
-            return Materia.objects.all()
-        return Materia.objects.filter(plan=int(plan) if plan.isdecimal() else None)
+            return materias
+        return materias.filter(plan=int(plan) if plan.isdecimal() else None)
 
     @action(detail=False)
     def machote(self, request):
@@ -192,7 +207,7 @@ class GrupoViewSet(
             "clases__materia__horas_practica"
         )
         qs = (
-            Grupo.objects.select_related("plan__carrera")
+            Grupo.objects.select_related("plan__carrera", "turno")
             .annotate(
                 materias=Count("clases"),
                 con_docente=Count("clases__docente"),
@@ -204,6 +219,15 @@ class GrupoViewSet(
         if self.action != "list":
             return qs
         return qs.filter(periodo=self.request.query_params.get("periodo", ""))
+
+    def partial_update(self, request, pk=None):
+        """Cuántos alumnos se esperan y en qué turno va."""
+        entrada = CambiarGrupoSerializer(
+            Grupo.objects.get(pk=self.get_object().pk), data=request.data, partial=True
+        )
+        entrada.is_valid(raise_exception=True)
+        entrada.save()
+        return self.retrieve(request, pk)
 
     def create(self, request):
         """Abre los grupos de una carrera; devuelve cuáles fueron."""
@@ -224,7 +248,9 @@ class GrupoViewSet(
     def retrieve(self, request, pk=None):
         """El grupo con sus materias, cada una con su docente o sin él."""
         grupo = self.get_object()
-        clases = grupo.clases.select_related("materia", "docente")
+        clases = grupo.clases.select_related("materia", "docente").prefetch_related(
+            "materia__laboratorios"
+        )
         tambien = equivalentes.tambien(grupo)
         return Response(
             {
@@ -330,11 +356,17 @@ class DocentesView(APIView):
                     "horas": c.materia.horas,
                 }
             )
+        anotadas = dict(
+            MateriaDeDocente.objects.order_by()
+            .values_list("docencia__empleado")
+            .annotate(Count("pk"))
+        )
         return Response(
             [
                 {
                     "id": e.pk,
                     "nombre": e.nombre,
+                    "anotadas": anotadas.get(e.pk, 0),
                     "horas": sum(c["horas"] for c in suyas.get(e.pk, []))
                     - repetidas[e.pk],
                     "clases": suyas.get(e.pk, []),

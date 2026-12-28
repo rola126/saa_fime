@@ -14,7 +14,8 @@ export default function Docentes() {
     semestre.periodo && `/horarios/docentes/?periodo=${semestre.periodo}`,
     'No se pudieron cargar los docentes.',
   )
-  const dan = (datos ?? []).filter((d) => d.clases.length > 0)
+  // Al buscar salen todos, para poder anotar a quien todavía no da nada.
+  const dan = (datos ?? []).filter((d) => busqueda || d.clases.length + d.anotadas > 0)
   const visibles = dan.filter((d) =>
     contiene(`${d.nombre} ${d.clases.map((c) => c.materia).join(' ')}`, busqueda),
   )
@@ -22,8 +23,9 @@ export default function Docentes() {
     <>
       <h1>Docentes</h1>
       <p className="ayuda">
-        Qué da cada docente y cuántas horas suma a la semana. Se le ponen materias desde{' '}
-        <Link to="/grupos">Grupos</Link>.
+        Qué da cada docente y cuántas horas suma a la semana. Toca su nombre para anotar qué
+        materias puede dar y a qué horas; con eso el sistema{' '}
+        <Link to="/armar">arma el horario</Link>. Busca por su nombre a quien no salga aquí.
       </p>
       <div className="herramientas">
         <ElegirSemestre de={semestre} />
@@ -39,8 +41,16 @@ export default function Docentes() {
       <ul className="derivaciones">
         {visibles.map((d) => (
           <li key={d.id}>
-            <Link to={`/horario?periodo=${semestre.periodo}&docente=${d.id}`}>{d.nombre}</Link>
-            <span>{d.horas} h</span>
+            <Link to={`/docentes/${d.id}`}>{d.nombre}</Link>
+            <span>
+              {d.clases.length > 0 && (
+                <Link to={`/horario?periodo=${semestre.periodo}&docente=${d.id}`}>Su horario</Link>
+              )}{' '}
+              {d.horas} h
+            </span>
+            {d.anotadas === 0 && (
+              <span className="entero">Falta anotar qué materias puede dar</span>
+            )}
             {d.clases.map((c) => (
               <span key={`${c.grupo} ${c.materia}`} className="entero">
                 {c.materia}, <Link to={`/grupos/${c.grupo}`}>{c.grupo_texto}</Link> ({c.horas} h)

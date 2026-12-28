@@ -159,6 +159,7 @@ export interface Perfil {
     ve_cuentas?: boolean
     maneja_compras?: boolean
     autoriza_compras?: boolean
+    ve_horarios?: boolean
     arma_horarios?: boolean
     maneja_laboratorios?: boolean
     publica_comunicacion?: boolean
@@ -214,6 +215,8 @@ export interface Permisos {
   /** Autorizar órdenes de compra, y cancelar las ya autorizadas. */
   autoriza_compras: boolean
   /** Materias, grupos y quién da cada una; verlo va con entrar. */
+  /** Ver las materias, los grupos y los horarios de todos. */
+  ve_horarios: boolean
   arma_horarios: boolean
   /** Administrar catálogo de material y resolver adeudos de laboratorio. */
   maneja_laboratorios: boolean
@@ -1545,10 +1548,14 @@ export interface Materia {
   /** A la semana, de teoría y de práctica. */
   horas: number
   optativa: boolean
+  /** Lo más que puede ir de corrido un día; vacío, lo decide el sistema por sus horas. */
+  seguidas: number | null
+  /** Los salones donde se da su práctica. */
+  laboratorios: number[]
 }
 
 /** Una materia junto a las de otros planes. */
-export interface Equivalente extends Materia {
+export interface Equivalente extends Omit<Materia, 'seguidas' | 'laboratorios'> {
   plan_texto: string
 }
 
@@ -1585,6 +1592,10 @@ export interface GrupoEscolar {
   /** Las que lleva a la semana y las que ya tienen día y hora. */
   horas: number
   puestas: number
+  /** Los que se esperan. */
+  alumnos: number | null
+  /** Vacío: lo decide el sistema al armar el horario. */
+  turno: number | null
 }
 
 export interface GrupoDetalle extends GrupoEscolar {
@@ -1615,6 +1626,7 @@ export interface HoraDeClase {
   grupo_texto: string
   materia: number
   materia_nombre: string
+  docente: number | null
   docente_nombre: string
   salon: number | null
   salon_nombre: string
@@ -1642,6 +1654,95 @@ export interface Docente {
   /** A la semana, en el semestre que se pide. */
   horas: number
   clases: { grupo: number; grupo_texto: string; materia: string; horas: number }[]
+  /** Cuántas materias se le anotaron de las que da. */
+  anotadas: number
+}
+
+export interface Turno {
+  id: number
+  nombre: string
+  /** De qué clase del día a cuál. */
+  desde: number
+  hasta: number
+  /** «7:00 a 12:50». */
+  horas: string
+}
+
+/** Una de las que da un docente y cómo la quiere. */
+export interface MateriaQueDa {
+  materia: number
+  nombre: string
+  de: string
+  prefiere: boolean
+  /** De cuántas horas seguidas; vacío, como mejor acomode. */
+  de_a: number | null
+}
+
+/** Lo que hace falta de un docente; cada hora de la semana es `dia * 100 + numero`. */
+export interface Docencia {
+  id: number
+  nombre: string
+  horas_maximas: number | null
+  no_puede: number[]
+  prefiere: number[]
+  materias: MateriaQueDa[]
+  tramos: string[]
+}
+
+export interface DocenciaConOpciones extends Docencia {
+  opciones: { materia: number; nombre: string; de: string; ids: number[] }[]
+}
+
+/** Sin `id`, la cuenta no es de un empleado. */
+export interface MiHorario extends Omit<Docencia, 'id'> {
+  id: number | null
+  periodos: { clave: string; texto: string }[]
+  periodo: string
+  horas: HoraDeClase[]
+}
+
+interface DeUnaMateria {
+  grupo: number
+  grupo_texto: string
+  materia: string
+  por: string
+}
+
+/** Cómo quedó el horario que armó el sistema. */
+export interface ResultadoArmado {
+  error?: string
+  horas: number
+  puestas: number
+  faltan: (DeUnaMateria & { horas: number })[]
+  sin_docente: DeUnaMateria[]
+  preferidas: number
+  no_preferidas: { docente: string; horas: number }[]
+  /** Por turno, cuántos grupos y qué porcentaje de las horas de aula se usa. */
+  uso: { turno: string; grupos: number; aulas: number }[]
+  no_caben: {
+    grupo: number
+    grupo_texto: string
+    salon: string
+    alumnos: number
+    lugares: number
+  }[]
+}
+
+export interface Armado {
+  sabado: boolean
+  armandose: boolean
+  termino: string | null
+  publicado: string | null
+  /** Las horas de clase del día: «7:00 a 7:50». */
+  tramos: string[]
+  resultado: ResultadoArmado | null
+  por_revisar: { que: string; texto: string; quienes: string[] }[]
+}
+
+/** Cuántos alumnos se esperan en cada semestre de un plan. */
+export interface Proyeccion {
+  semestres: Partial<Record<string, number>>
+  sin_carrera: number
 }
 
 export interface MaterialLab {

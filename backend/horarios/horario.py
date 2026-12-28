@@ -12,7 +12,7 @@ from rest_framework import serializers
 
 from constancias.models import Empleado
 
-from .models import Clase, Grupo, Hora, Salon, tramo
+from .models import Clase, Docencia, Grupo, Hora, Salon, tramo
 
 
 def _de_uno_en_uno(clase: Clase) -> None:
@@ -58,6 +58,12 @@ def ocupadas(clase: Clase, salon: Salon | None) -> dict[tuple, tuple[bool, str]]
             que = f"{h.clase.docente.nombre} está con {h.clase.grupo}"
         if not cabe or (h.dia, h.numero) not in hay:  # lo que choca se dice primero
             hay[h.dia, h.numero] = cabe, que
+    suya = Docencia.objects.filter(empleado=clase.docente_id).select_related("empleado")
+    for docencia in suya:
+        for hora in docencia.no_puede:
+            if hay.get(divmod(hora, 100), (True, ""))[0]:
+                que = f"{docencia.empleado.nombre} no puede"
+                hay[divmod(hora, 100)] = False, que
     return hay
 
 
@@ -77,18 +83,28 @@ def poner(clase: Clase, salon: Salon | None, dia: int, numero: int) -> None:
         msg = f"{clase.materia.nombre} ya tiene sus {clase.materia.horas} horas."
         raise serializers.ValidationError({"non_field_errors": [msg]})
     _no_choca(clase, salon, dia, numero)
-    clase.horas.update_or_create(dia=dia, numero=numero, defaults={"salon": salon})
+    clase.horas.update_or_create(
+        dia=dia, numero=numero, defaults={"salon": salon, "automatica": False}
+    )
 
 
 @transaction.atomic
 def asignar(clase: Clase, docente: Empleado | None) -> None:
     """Pone o quita a quien la da, si está libre a las horas que ya tiene la clase."""
     _de_uno_en_uno(clase)
-    clase.docente = docente
+    clase.docente, clase.docente_automatico = docente, False
     if docente:
         for h in clase.horas.select_related("salon"):
             _no_choca(clase, h.salon, h.dia, h.numero)
-    clase.save(update_fields=["docente"])
+    clase.save(update_fields=["docente", "docente_automatico"])
+
+
+def quitar_lo_automatico(periodo: str) -> None:
+    """Quita lo que puso el sistema al armar; lo hecho a mano se queda."""
+    Hora.objects.filter(clase__grupo__periodo=periodo, automatica=True).delete()
+    Clase.objects.filter(grupo__periodo=periodo, docente_automatico=True).update(
+        docente=None, docente_automatico=False
+    )
 
 
 def repetidas(periodo: str) -> Counter:
@@ -122,6 +138,7 @@ def ver(periodo: str, **de) -> list[dict]:
             "grupo_texto": str(h.clase.grupo),
             "materia": h.clase.materia_id,
             "materia_nombre": h.clase.materia.nombre,
+            "docente": h.clase.docente_id,
             "docente_nombre": h.clase.docente.nombre if h.clase.docente else "",
             "salon": h.salon_id,
             "salon_nombre": h.salon.nombre if h.salon else "",

@@ -11,11 +11,13 @@ import { Campo, Casilla, MarcoDeFormulario } from '../components/administracion/
 import { contiene, sinAcentos } from '../utils/texto'
 
 const RUTA = '/horarios/equivalentes/'
-const detalle = (m: Materia) => `${m.clave}, ${m.semestre}.º semestre, ${m.horas} h`
+const detalle = (m: Pick<Materia, 'clave' | 'semestre' | 'horas'>) =>
+  `${m.clave}, ${m.semestre}.º semestre, ${m.horas} h`
 /** Su plan y, si no se escribe igual que las demás, su nombre. */
 const deQuePlan = (m: Equivalente, nombre: string) =>
   sinAcentos(m.nombre) === sinAcentos(nombre) ? m.plan_texto : `${m.plan_texto}: ${m.nombre}`
-const conOtrasHoras = (materias: Materia[]) => new Set(materias.map((m) => m.horas)).size > 1
+const conOtrasHoras = (materias: Pick<Materia, 'horas'>[]) =>
+  new Set(materias.map((m) => m.horas)).size > 1
 
 /** La misma materia en varios planes: el sistema las propone y una persona lo confirma. */
 export default function Equivalentes() {

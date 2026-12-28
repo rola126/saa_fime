@@ -408,11 +408,13 @@ export const GUIAS: Record<string, Guia> = {
     pasos: [
       '«Abrir grupos»: elige la carrera y escribe qué grupos hay en cada semestre, separados por comas.',
       'Se abren ya con sus materias. Si hay optativas, pregunta cuáles llevan.',
-      'Abre un grupo y elige quién da cada materia: se guarda solo.',
-      'Con «Ver su horario» le pones días, horas y salón.',
+      'Revisa cuántos alumnos se esperan en cada semestre: lo propone el padrón y tú lo corriges. Se reparten entre sus grupos.',
+      'Para que el sistema ponga docentes, horas y salones, ve a «Armar el horario».',
+      'También puedes hacerlo a mano: abre un grupo y elige quién da cada materia, y con «Ver su horario» le pones días, horas y salón. Se guarda solo.',
     ],
     saber: [
       'No deja darle una materia a un docente que a esa hora ya está con otro grupo.',
+      'Los alumnos que en el padrón no tienen carrera anotada no se cuentan en los esperados: el sistema dice cuántos son.',
       'Para quitar un grupo o una de sus materias, primero déjala sin docente y sin horas.',
     ],
   },
@@ -432,6 +434,42 @@ export const GUIAS: Record<string, Guia> = {
       'Se pueden poner las horas sin salón y elegirlo después.',
     ],
   },
+  '/armar': {
+    para: 'El sistema arma el horario de todo el semestre: quién da cada materia, qué día, a qué hora y en qué salón.',
+    pasos: [
+      'En «Turnos» di de qué hora a qué hora va cada uno. Pueden empalmarse.',
+      'En «Grupos» di cuántos alumnos se esperan y, si quieres, en qué turno va. Si no, el sistema los reparte parejos.',
+      '«Antes de armarlo» dice qué falta: materias que nadie da, docentes que no han dicho a qué horas pueden o prácticas sin laboratorio. Toca cada una para corregirla.',
+      'Pulsa «Armar el horario». Tarda unos tres minutos y puedes seguir en otra pantalla.',
+      '«Cómo quedó» dice qué horas no se pudieron poner y por qué, y cuánto se usan las aulas en cada turno.',
+      'Corrige lo que quieras en Horario. Si vuelves a armarlo, lo que pusiste a mano se queda.',
+      'Pulsa «Publicarlo a los docentes»: cada uno ve el suyo con su cuenta. También puedes imprimir las hojas de todos.',
+    ],
+    saber: [
+      'Nunca choca un grupo, un docente ni un salón, y a nadie se le ponen horas en que no puede ni más de las que dijo.',
+      'Lo que prefieren los docentes se busca, pero no es seguro. Al terminar dice a quién no se le pudo cumplir.',
+      'Cada materia puede ir en ratos de una, dos, tres o más horas seguidas: manda el límite de la materia, luego lo que quiere su docente, y si nadie dice nada decide el sistema.',
+      'Los grupos cambian de salón para que las aulas grandes sean de los grupos grandes. Las prácticas van en su laboratorio y de corrido.',
+      'Para saber si conviene tener tres turnos, ármalo con dos y luego con tres, y compara cuánto se usan las aulas.',
+      'Si dos grupos van a tomar juntos una clase, júntalos a mano en Horario antes de armarlo: el sistema no los junta solo.',
+      'Para que cada docente vea el suyo, en Configuración, Grupos, dale al grupo «Docentes» el permiso de entrar a Materias y horarios. Con ese solo ve lo suyo.',
+      'Publicado ya no se puede volver a armar, para no cambiarle el horario a nadie sin querer. Primero deja de publicarlo.',
+    ],
+  },
+  '/mi-horario': {
+    para: 'Tu horario de clases, y lo que dices para que te lo armen.',
+    pasos: [
+      'Cuando se publica, tu horario sale aquí. Con «Mi horario en PDF» lo imprimes.',
+      'En «A qué horas puedes» marca las horas en que no puedes y las que prefieres.',
+      'En cada materia que das, di si es de las que prefieres y si la quieres de una hora cada vez o de varias seguidas.',
+      'Pulsa «Guardar».',
+    ],
+    saber: [
+      'A las horas en que no puedes no se te pone nada. Lo que prefieres se busca, pero no es seguro.',
+      'Se toma en cuenta la próxima vez que se arme el horario: lo que ya se publicó no cambia.',
+      'Qué materias das lo anota quien arma los horarios.',
+    ],
+  },
   '/salones': {
     para: 'Las aulas, los laboratorios y las salas de cómputo donde se dan las clases.',
     pasos: [
@@ -443,9 +481,18 @@ export const GUIAS: Record<string, Guia> = {
     ],
   },
   '/docentes': {
-    para: 'Qué da cada docente en el semestre y cuántas horas suma.',
-    pasos: ['Elige el semestre y busca por nombre.', 'Toca su nombre para ver su horario.'],
-    saber: ['Los docentes salen de Personas, Empleados.'],
+    para: 'Qué da cada docente, cuántas horas suma y a qué horas puede.',
+    pasos: [
+      'Elige el semestre y busca por nombre. Al buscar salen todos los empleados, también quienes todavía no dan nada.',
+      'Toca su nombre y anota qué materias puede dar, cómo quiere cada una (de una hora o de varias seguidas) y lo más que puede dar a la semana.',
+      'Elige «No puede» o «Prefiere» y toca las horas. Con el día o la hora marcas todo el renglón.',
+      'Pulsa «Guardar». Con «Su horario» ves el del semestre.',
+    ],
+    saber: [
+      'Los docentes salen de Personas, Empleados.',
+      'Cada docente también puede decir sus horas en «Mi horario», con su cuenta.',
+      'Si da una materia, también puede dar las equivalentes de otros planes.',
+    ],
   },
   '/materias': {
     para: 'Las materias de cada plan de estudios.',
@@ -453,6 +500,7 @@ export const GUIAS: Record<string, Guia> = {
       'Elige la carrera y el plan.',
       'Cárgalas desde Excel, con el formato de la Facultad o el machote, o una por una con «Agregar materia».',
       'Marca las optativas.',
+      'Si lleva horas de práctica, di en qué laboratorios puede ser. Si no conviene que vaya tan seguida, pon cuántas horas al día como máximo.',
       'Si una materia se llama igual en otro plan, sale un aviso: ábrelo y di si es la misma.',
     ],
     saber: ['Cambiar el plan no cambia los grupos que ya se abrieron.'],

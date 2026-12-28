@@ -40,6 +40,7 @@ const hora = (dia: number, numero: number, mas: Partial<HoraDeClase> = {}): Hora
   grupo_texto: 'IMTC 1.º A',
   materia: 3,
   materia_nombre: 'Cálculo',
+  docente: 1,
   docente_nombre: 'ANA PRUEBA',
   salon: 1,
   salon_nombre: 'Aula 1',
