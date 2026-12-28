@@ -21,8 +21,8 @@ export function Turnos({ turnos, tramos, onCambio }: TurnosProps) {
         Turnos: {turnos.map((t) => `${t.nombre}, ${t.horas}`).join('; ') || 'ninguno'}
       </summary>
       <p className="ayuda">
-        Pueden empalmarse: las últimas horas de uno con las primeras del otro. Sin turnos, las
-        clases van a cualquier hora del día.
+        Son las horas ideales: si hace falta, un grupo entra hasta dos clases antes o sale hasta dos
+        después. Pueden empalmarse. Sin turnos, las clases van a cualquier hora del día.
       </p>
       <ul className="derivaciones">
         {turnos.map((t) => (

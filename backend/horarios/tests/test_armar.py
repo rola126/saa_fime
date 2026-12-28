@@ -3,8 +3,10 @@
 import uuid
 from collections import Counter
 from datetime import timedelta
+from importlib import import_module
 from unittest import mock
 
+from django.apps import apps
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.utils import timezone
@@ -27,6 +29,7 @@ from horarios.models import (
 
 from .test_horarios import PERIODO, RUTA, _Base
 
+M6 = import_module("horarios.migrations.0006_horas_ideales_de_los_turnos")
 TODAS = [d * 100 + n for d in range(1, 7) for n in range(1, 18)]
 
 
@@ -42,14 +45,12 @@ class _Armar(_Base):
         )
         self.fisica.laboratorios.add(self.taller)
 
-    def da(self, docente, *materias, prefiere_la=False, de_a=None, **datos):
+    def da(self, docente, *materias, de_a=None, **datos):
         docencia, _ = Docencia.objects.update_or_create(
             empleado=docente, defaults=datos
         )
         for m in materias:
-            MateriaDeDocente.objects.create(
-                docencia=docencia, materia=m, prefiere=prefiere_la, de_a=de_a
-            )
+            MateriaDeDocente.objects.create(docencia=docencia, materia=m, de_a=de_a)
         return docencia
 
     def armar(self, **datos):
@@ -112,7 +113,6 @@ class ArmarTest(_Armar):
     def test_lo_puesto_a_mano_se_respeta_y_se_puede_volver_a_armar(self):
         grupo = self.abierto("A")
         self.da(self.ana, self.calculo, self.fisica)
-        self.da(self.beto, self.calculo, prefiere_la=True)
         a_mano = {"materia": self.calculo.pk, "dia": 3, "numero": 9, "salon": None}
         self.assertEqual(
             self.poner(f"grupos/{grupo}/hora/", va=True, **a_mano).status_code, 200
@@ -126,7 +126,7 @@ class ArmarTest(_Armar):
             fija = Hora.objects.get(automatica=False)
             self.assertEqual((fija.dia, fija.numero), (3, 9))
             clases = dict(Clase.objects.values_list("materia__nombre", "docente"))
-            self.assertEqual(clases, {"Cálculo": self.beto.pk, "Física": self.beto.pk})
+            self.assertEqual(clases, {"Cálculo": self.ana.pk, "Física": self.beto.pk})
         r = self.poner("armado/quitar/", periodo=PERIODO)
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(Hora.objects.count(), 1)
@@ -215,29 +215,39 @@ class ArmarTest(_Armar):
         r = self.armar()
         self.assertEqual(
             {x["materia"]: x["por"] for x in r["sin_docente"]},
-            {
-                "Cálculo": "Nadie la tiene anotada entre las que da.",
-                "Física": "Quienes la dan no pueden a esas horas.",
-            },
+            {"Cálculo": "Falta decir quién la da."},
         )
-        self.assertEqual((r["puestas"], r["faltan"]), (8, []))  # las horas sí quedan
-        # si a mano se le da a quien no puede, falta lo que no le cabe
-        Clase.objects.filter(materia=self.fisica).update(
-            docente=self.ana, docente_automatico=False
-        )
-        r = self.armar()
+        # sus horas sí quedan; de Física, lo que puede Ana
         self.assertEqual(sum(x["horas"] for x in r["faltan"]), 3)
-        self.assertIn("ANA PRUEBA ya no tiene horas", r["faltan"][0]["por"])
-
-    def test_no_pasa_de_las_horas_de_cada_docente(self):
-        self.abierto("A", "B", "C")
-        self.da(self.ana, self.calculo, horas_maximas=8)
-        r = self.armar()
-        self.assertEqual(Clase.objects.filter(docente=self.ana).count(), 2)
         self.assertIn(
-            "A quienes la dan ya no les caben más horas.",
-            [x["por"] for x in r["sin_docente"]],
+            "ANA PRUEBA no tiene más horas cerca del turno Mañana",
+            r["faltan"][0]["por"],
         )
+
+    def test_no_se_busca_ni_se_cambia_al_docente(self):
+        grupo = self.abierto("A")
+        self.da(self.ana, no_puede=TODAS)
+        self.da(self.beto, self.calculo, self.fisica)
+        asignar = {"materia": self.calculo.pk, "docente": self.ana.pk}
+        self.poner(f"grupos/{grupo}/asignar/", **asignar)
+        r = self.armar()
+        # Ana no puede: sus horas faltan y se dice, pero no se le da a Beto
+        self.assertEqual(
+            dict(Clase.objects.values_list("materia__nombre", "docente")),
+            {"Cálculo": self.ana.pk, "Física": self.beto.pk},
+        )
+        self.assertEqual(
+            [(x["materia"], x["horas"]) for x in r["faltan"]], [("Cálculo", 4)]
+        )
+        # si nadie lo dijo y la dan varios, tampoco se elige
+        self.poner(f"grupos/{grupo}/asignar/", materia=self.calculo.pk, docente=None)
+        self.da(self.ana, self.calculo)
+        r = self.armar()
+        self.assertEqual(
+            [(x["materia"], x["por"]) for x in r["sin_docente"]],
+            [("Cálculo", "La dan varios: di en el grupo quién.")],
+        )
+        self.assertEqual(r["puestas"], 8)
 
     def test_reparte_los_grupos_entre_los_turnos_aunque_se_empalmen(self):
         tarde = Turno.objects.create(nombre="Tarde", desde=4, hasta=8)
@@ -266,18 +276,25 @@ class ArmarTest(_Armar):
         self.abierto("A", "B")
         Turno.objects.update(hasta=8)
         self.da(self.ana, self.calculo)
-        self.da(self.beto, self.calculo)
-        for grupo in Grupo.objects.all():
+        for grupo, salon in zip(
+            Grupo.objects.all(), (self.aula, self.aula), strict=True
+        ):
             for dia in (1, 2, 3, 4):
                 r = self.poner(
                     f"grupos/{grupo.pk}/hora/", materia=self.calculo.pk, dia=dia,
-                    numero=1, salon=self.aula.pk, va=True,
+                    numero=1, salon=salon.pk, va=True,
                 )  # fmt: skip
                 self.assertEqual(r.status_code, 200, r.data)
         armar.Armador(PERIODO, segundos=20).armar()
         clases = Clase.objects.filter(materia=self.calculo)
-        self.assertEqual(len({c.docente_id for c in clases} - {None}), 1)
-        self.assertEqual(clases.filter(docente=None).count(), 0)
+        self.assertEqual({c.docente_id for c in clases}, {self.ana.pk})
+        # si van a la misma hora en otro salón, Ana no puede estar en las dos
+        Hora.objects.filter(clase=clases[0], automatica=False).update(salon=self.taller)
+        r = self.armar()
+        self.assertEqual(
+            {x["materia"]: x["por"] for x in r["sin_docente"]}["Cálculo"],
+            "Quien la da no puede a las horas que le pusiste a mano.",
+        )
 
     def test_si_alguien_cambia_algo_mientras_se_arma_no_se_pisa(self):
         grupo = self.abierto("A")
@@ -304,6 +321,193 @@ class ArmarTest(_Armar):
         self.assertEqual(
             r.data["non_field_errors"], ["ANA PRUEBA no puede el lunes de 7:00 a 7:50."]
         )
+
+
+class SinDejarNadaFueraTest(_Armar):
+    """Que ninguna materia se quede sin docente ni sin hora, si hay cómo."""
+
+    def test_el_turno_es_lo_ideal_y_se_sale_de_el_si_hace_falta(self):
+        tarde = Turno.objects.create(nombre="Tarde", desde=7, hasta=11)
+        grupo = self.abierto("A")
+        Grupo.objects.update(turno=tarde)
+        self.da(self.beto, self.fisica)
+        r = self.armar()
+        self.assertEqual((r["puestas"], r["fuera_de_turno"]), (8, []))
+        # Ana solo puede un rato antes: el grupo entra antes esos días
+        ana = self.da(
+            self.ana, self.calculo, no_puede=[h for h in TODAS if h % 100 > 6]
+        )
+        r = self.armar()
+        self.assertEqual((r["puestas"], r["sin_docente"]), (8, []))
+        [fuera] = r["fuera_de_turno"]
+        self.assertEqual((fuera["grupo"], fuera["turno"]), (grupo, "Tarde"))
+        # pero no tanto: a uno de la tarde no se le pone clase a las 7:00
+        ana.no_puede = [h for h in TODAS if h % 100 > 2]
+        ana.save()
+        r = self.armar()
+        self.assertEqual((r["puestas"], r["fuera_de_turno"]), (4, []))
+        self.assertIn("ANA PRUEBA no tiene más horas cerca", r["faltan"][0]["por"])
+        # si el turno lo elige el sistema, va en el que puede su docente
+        Grupo.objects.update(turno=None)
+        self.assertEqual(self.armar()["puestas"], 8)
+
+    def test_los_grupos_tienen_un_rato_para_comer_si_se_puede(self):
+        Turno.objects.update(hasta=8)
+        grupo = self.abierto("A")
+        # todo en dos días: seis clases el lunes y seis el martes
+        solo = [h for h in TODAS if h // 100 > 2 or h % 100 > 8]
+        larga = self.materia("A3", nombre="Química", ht=4, hp=0)
+        Clase.objects.create(grupo_id=grupo, materia=larga)
+        for docente, materias in (
+            (self.ana, [self.calculo, self.fisica]),
+            (self.beto, [larga]),
+        ):
+            self.da(docente, *materias, no_puede=solo)
+        r = self.armar()
+        self.assertEqual((r["horas"], r["puestas"]), (12, 12), r["faltan"])
+        for dia in (1, 2):
+            suyas = sorted(
+                Hora.objects.filter(dia=dia).values_list("numero", flat=True)
+            )
+            self.assertEqual((len(suyas), suyas[-1] - suyas[0]), (6, 6), suyas)
+        # no es obligatorio: si solo hay seis horas, van las seis seguidas
+        Docencia.objects.update(
+            no_puede=[h for h in TODAS if h // 100 > 2 or h % 100 > 6]
+        )
+        self.assertEqual(self.armar()["puestas"], 12)
+
+    def test_un_docente_puede_tener_turno_partido(self):
+        noche = Turno.objects.create(nombre="Noche", desde=13, hasta=17)
+        for nombre, turno in (("A", self.manana), ("B", noche)):
+            pk = self.abierto(nombre)
+            Grupo.objects.filter(pk=pk).update(turno=turno)
+        self.da(self.beto, self.fisica)
+        # Ana viene solo dos días, en la mañana y otra vez en la noche
+        medio = [h for h in TODAS if h // 100 > 2 or 5 < h % 100 < 13]
+        self.da(self.ana, self.calculo, no_puede=medio)
+        r = self.armar()
+        self.assertEqual((r["puestas"], r["fuera_de_turno"]), (16, []))
+        for dia in (1, 2):
+            suyas = Hora.objects.filter(clase__docente=self.ana, dia=dia)
+            numeros = set(suyas.values_list("numero", flat=True))
+            self.assertLessEqual(min(numeros), 5)
+            self.assertGreaterEqual(max(numeros), 13)
+
+    def test_si_a_una_clase_no_le_queda_aula_se_dice(self):
+        self.abierto("A")
+        self.da(self.ana, self.calculo, self.fisica)
+        with mock.patch.object(armar.Armador, "elegir_aulas"):
+            r = self.armar()
+        self.assertEqual(
+            {(f["materia"], f["horas"], f["por"]) for f in r["faltan"]},
+            {
+                (m, h, "Ya tiene día y hora, pero no quedó un aula libre.")
+                for m, h in (("Cálculo", 4), ("Física", 2))
+            },
+        )
+
+
+class JuntosTest(_Armar):
+    """Grupos de varias carreras que toman juntos una materia equivalente."""
+
+    def setUp(self):
+        super().setUp()
+        self.suya = self.materia("B1", nombre="Cálculo", plan=self.otro, ht=4, hp=0)
+        self.su_fisica = self.materia("B2", nombre="Física", plan=self.otro, ht=2, hp=2)
+        self.su_fisica.laboratorios.add(self.taller)
+        for a, b in ((self.suya, self.calculo), (self.su_fisica, self.fisica)):
+            Materia.objects.filter(pk__in=[a.pk, b.pk]).update(
+                equivalencia=uuid.uuid4()
+            )
+        self.uno = Grupo.objects.get(pk=self.abierto("A"))
+        self.dos = Grupo.objects.create(
+            periodo=PERIODO, plan=self.otro, semestre=1, nombre="A"
+        )
+        for m in (self.suya, self.su_fisica):
+            self.dos.clases.create(materia=m)
+        Grupo.objects.update(alumnos=18)
+        self.da(self.ana, self.calculo, self.fisica)
+
+    def armar_juntos(self):
+        resultado = armar.Armador(PERIODO, segundos=20).armar()
+        self.assertEqual(
+            (resultado["puestas"], resultado["faltan"], resultado["sin_docente"]),
+            (16, [], []),
+        )
+        # lo que coincide es la misma clase: mismo docente, mismo salón y caben
+        a_esa_hora: dict[tuple, list] = {}
+        for h in Hora.objects.select_related("clase__grupo", "salon"):
+            a_esa_hora.setdefault((h.dia, h.numero), []).append(h)
+        for horas in a_esa_hora.values():
+            if len({h.salon_id for h in horas}) == 1 and len(horas) > 1:
+                self.assertEqual(len({h.clase.docente_id for h in horas}), 1)
+                caben = sum(h.clase.grupo.alumnos for h in horas)
+                self.assertLessEqual(caben, horas[0].salon.lugares)
+        return {j["materia"]: j for j in resultado["juntas"]}
+
+    def horas_de(self, grupo, **de):
+        horas = Hora.objects.filter(clase__grupo=grupo, **de)
+        return set(horas.values_list("dia", "numero", "salon"))
+
+    def test_la_toman_juntos_si_caben(self):
+        # Ana da una vez lo que serían dos: con 8 horas le alcanza para los dos grupos
+        Docencia.objects.update(
+            no_puede=[h for h in TODAS if h // 100 > 4 or h % 100 > 2]
+        )
+        juntas = self.armar_juntos()
+        self.assertEqual(set(juntas), {"Cálculo", "Física"})
+        self.assertFalse(juntas["Física"]["practica_aparte"])
+        self.assertEqual(self.horas_de(self.uno), self.horas_de(self.dos))
+        self.assertEqual(
+            set(Clase.objects.values_list("docente", flat=True)), {self.ana.pk}
+        )
+        r = self.cliente().get(f"{RUTA}horario/?periodo={PERIODO}&grupo={self.uno.pk}")
+        self.assertEqual(r.data["horas"][0]["junto"], [str(self.dos)])
+
+    def test_si_no_caben_en_el_laboratorio_solo_la_teoria(self):
+        Salon.objects.filter(pk=self.taller.pk).update(lugares=20)
+        juntas = self.armar_juntos()
+        self.assertTrue(juntas["Física"]["practica_aparte"])
+        teoria = {"clase__materia__nombre": "Física", "salon": self.aula}
+        self.assertEqual(
+            self.horas_de(self.uno, **teoria), self.horas_de(self.dos, **teoria)
+        )
+        practica = {"salon": self.taller}
+        self.assertFalse(
+            self.horas_de(self.uno, **practica) & self.horas_de(self.dos, **practica)
+        )
+
+    def test_no_se_juntan_si_no_caben_o_no_se_sabe(self):
+        for cambio in ({"alumnos": 25}, {"alumnos": None}):
+            Grupo.objects.update(**cambio)
+            self.assertEqual(self.armar_juntos(), {})
+        Grupo.objects.update(alumnos=18)
+        Salon.objects.update(lugares=None)
+        resultado = armar.Armador(PERIODO, segundos=20).armar()
+        self.assertEqual(resultado["juntas"], [])
+
+    def test_dos_grupos_de_la_misma_carrera_no_se_juntan(self):
+        self.dos.clases.all().delete()
+        self.dos.delete()
+        self.abierto("B")
+        Grupo.objects.update(alumnos=18)
+        self.assertEqual(self.armar_juntos(), {})
+
+    def test_con_docentes_distintos_puestos_a_mano_no_se_juntan(self):
+        self.uno.clases.filter(materia=self.calculo).update(docente=self.ana)
+        self.dos.clases.filter(materia=self.suya).update(docente=self.beto)
+        self.assertEqual(set(self.armar_juntos()), {"Física"})
+
+    def test_el_alumno_podria_llevarla_con_otro_docente_sin_empalmarse(self):
+        # Beto da Cálculo al otro grupo: las cuatro materias tienen otra opción o no
+        self.dos.clases.filter(materia=self.suya).update(docente=self.beto)
+        r = armar.Armador(PERIODO, segundos=20).armar()
+        self.assertEqual((r["puestas"], r["opciones"]), (16, {"con": 2, "de": 2}))
+        for grupo, otro in ((self.uno, self.dos), (self.dos, self.uno)):
+            datos = self.cliente().get(f"{RUTA}grupos/{grupo.pk}/").data["clases"]
+            [calculo] = [c for c in datos if c["materia"]["nombre"] == "Cálculo"]
+            [opcion] = calculo["tambien"]
+            self.assertEqual((opcion["grupo"], opcion["se_empalma"]), (otro.pk, False))
 
 
 class ArmadoTest(_Armar):
@@ -398,6 +602,33 @@ class ArmadoTest(_Armar):
         avisos = {a["que"]: a["quienes"] for a in self.ver().data["por_revisar"]}
         self.assertEqual(avisos["deshoras"], ["ANA PRUEBA con IMTC 1.º A"])
 
+    def test_dice_quien_lleva_de_mas_y_que_falta_por_completar(self):
+        self.abierto("A")
+        self.da(self.ana, self.calculo, horas_maximas=3)
+        self.da(self.beto, self.fisica)
+        self.da(self.ana, self.fisica)
+        r = self.ver().data
+        avisos = {a["que"]: a["quienes"] for a in r["por_revisar"]}
+        self.assertEqual(avisos["maximas"], ["ANA PRUEBA, 4 h de 3"])
+        self.assertEqual(avisos["varios"], ["Física"])
+        self.assertEqual(
+            r["sin_completar"], ["Cálculo de IMTC 1.º A", "Física de IMTC 1.º A"]
+        )
+        self.armar()
+        self.assertEqual(self.ver().data["sin_completar"], ["Física de IMTC 1.º A"])
+
+    def test_las_que_da_en_un_grupo_salen_en_lo_suyo(self):
+        periodo = siguiente(semestre_de(timezone.localdate()))
+        grupo = self.abierto("A", periodo=periodo)
+        asignar = {"materia": self.calculo.pk, "docente": self.ana.pk}
+        self.poner(f"grupos/{grupo}/asignar/", **asignar)
+        ruta = f"{RUTA}docentes/{self.ana.pk}/"
+        [suya] = self.cliente().get(ruta).data["materias"]
+        self.assertEqual(
+            (suya["nombre"], suya["de_a"], suya["grupos"]),
+            ("Cálculo", None, ["IMTC 1.º A"]),
+        )
+
     def test_solo_lo_manda_quien_arma(self):
         self.abierto("A")
         self.assertEqual(self.ver(self.mira).status_code, 200)
@@ -476,8 +707,8 @@ class DocentesTest(_Armar):
                 "prefiere": [201],
                 "horas_maximas": 40,
                 "materias": [
-                    {"materia": self.calculo.pk, "prefiere": True, "de_a": 2},
-                    {"materia": self.fisica.pk, "prefiere": True},
+                    {"materia": self.calculo.pk, "de_a": 2},
+                    {"materia": self.fisica.pk, "de_a": 1},
                 ],
             },
             format="json",
@@ -486,10 +717,7 @@ class DocentesTest(_Armar):
         self.assertEqual((r.data["no_puede"], r.data["prefiere"]), ([101, 102], [201]))
         self.assertEqual(r.data["horas_maximas"], 10)
         [suya] = r.data["materias"]
-        self.assertEqual(
-            (suya["materia"], suya["prefiere"], suya["de_a"]),
-            (self.calculo.pk, True, 2),
-        )
+        self.assertEqual((suya["materia"], suya["de_a"]), (self.calculo.pk, 2))
         r = self.cliente(self.cuenta).patch(
             f"{RUTA}mio/", {"no_puede": [799]}, format="json"
         )
@@ -567,6 +795,19 @@ class ProyeccionTest(_Armar):
             sorted(Grupo.objects.values_list("nombre", "alumnos")),
             [("A", 33), ("B", 32)],
         )
+
+
+class LoDeAntesTest(_Armar):
+    def test_los_turnos_propuestos_cambian_solo_si_nadie_los_toco(self):
+        Turno.objects.create(nombre="Vespertino", desde=6, hasta=12)
+        Turno.objects.create(nombre="Nocturno", desde=12, hasta=17)
+        Armado.objects.create(periodo=PERIODO, resultado={"horas": 8})
+        M6.ajustar(apps, None)
+        self.assertEqual(
+            {t.nombre: (t.desde, t.hasta) for t in Turno.objects.all()},
+            {"Mañana": (1, 5), "Vespertino": (7, 13), "Nocturno": (12, 17)},
+        )
+        self.assertEqual(Armado.objects.get().resultado, {})
 
 
 class QuitarTest(_Armar):

@@ -1604,7 +1604,8 @@ export interface GrupoDetalle extends GrupoEscolar {
     docente: number | null
     docente_nombre: string
     /** Los grupos de otra carrera que llevan la misma ese semestre. */
-    tambien: { grupo: number; texto: string; docente: string }[]
+    /** Otros grupos que la llevan; `se_empalma` es nulo si aún no hay horario. */
+    tambien: { grupo: number; texto: string; docente: string; se_empalma: boolean | null }[]
   }[]
 }
 
@@ -1673,9 +1674,10 @@ export interface MateriaQueDa {
   materia: number
   nombre: string
   de: string
-  prefiere: boolean
   /** De cuántas horas seguidas; vacío, como mejor acomode. */
   de_a: number | null
+  /** En qué grupos la da. */
+  grupos: string[]
 }
 
 /** Lo que hace falta de un docente; cada hora de la semana es `dia * 100 + numero`. */
@@ -1715,6 +1717,11 @@ export interface ResultadoArmado {
   puestas: number
   faltan: (DeUnaMateria & { horas: number })[]
   sin_docente: DeUnaMateria[]
+  /** Equivalentes que toman juntos grupos de varias carreras. */
+  juntas: { materia: string; grupos: string[]; practica_aparte: boolean }[]
+  fuera_de_turno: { grupo: number; grupo_texto: string; turno: string; horas: string }[]
+  /** Cuántas materias se pueden llevar con otro docente sin que se empalmen. */
+  opciones: { con: number; de: number }
   preferidas: number
   no_preferidas: { docente: string; horas: number }[]
   /** Por turno, cuántos grupos y qué porcentaje de las horas de aula se usa. */
@@ -1737,6 +1744,8 @@ export interface Armado {
   tramos: string[]
   resultado: ResultadoArmado | null
   por_revisar: { que: string; texto: string; quienes: string[] }[]
+  /** Las materias a las que les falta docente u horas. */
+  sin_completar: string[]
 }
 
 /** Cuántos alumnos se esperan en cada semestre de un plan. */

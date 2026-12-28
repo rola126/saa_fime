@@ -1,7 +1,7 @@
 """Comando: arma el horario de un semestre.
 
 Lo lanza la pantalla (``horarios.views_armado``) aparte del servidor web: tarda unos
-tres minutos y va con menos prioridad, para no frenar a los demás.
+dos minutos y va con menos prioridad, para no frenar a los demás.
 """
 
 import logging

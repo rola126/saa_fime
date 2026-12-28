@@ -23,6 +23,11 @@ const RESULTADO: NonNullable<Armado['resultado']> = {
     { grupo: 5, grupo_texto: 'IMTC 1.º A', materia: 'Física', horas: 2, por: 'No quedó lugar.' },
   ],
   sin_docente: [],
+  juntas: [{ materia: 'Cálculo', grupos: ['IMTC 1.º A', 'ISC 1.º A'], practica_aparte: false }],
+  fuera_de_turno: [
+    { grupo: 5, grupo_texto: 'IMTC 1.º A', turno: 'Matutino', horas: '7:00 a 9:30' },
+  ],
+  opciones: { con: 1, de: 2 },
   preferidas: 4,
   no_preferidas: [{ docente: 'ANA PRUEBA', horas: 3 }],
   uso: [{ turno: 'Matutino', grupos: 1, aulas: 77 }],
@@ -34,7 +39,9 @@ const DOCENCIA = {
   horas_maximas: null,
   no_puede: [101],
   prefiere: [],
-  materias: [{ materia: 3, nombre: 'Cálculo', de: 'IMTC, plan A34', prefiere: false, de_a: null }],
+  materias: [
+    { materia: 3, nombre: 'Cálculo', de: 'IMTC, plan A34', de_a: null, grupos: ['IMTC 1.º A'] },
+  ],
   tramos: TRAMOS,
 }
 const OPCIONES = [
@@ -89,6 +96,7 @@ beforeEach(() => {
     tramos: TRAMOS,
     resultado: null,
     por_revisar: [{ que: 'materias', texto: 'Nadie da estas materias', quienes: ['Física'] }],
+    sin_completar: ['Física de IMTC 1.º A'],
   }
   mio = { ...DOCENCIA, periodos: [], periodo: '', horas: [] }
 })
@@ -101,7 +109,7 @@ it('dice qué revisar, lo manda armar y al terminar dice cómo quedó', async ()
   vi.useFakeTimers({ shouldAdvanceTime: true })
   abrir('/armar')
   expect(await screen.findByText('Nadie da estas materias')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Ir a Docentes' })).toHaveAttribute('href', '/docentes')
+  expect(screen.getByRole('link', { name: 'Ir a Grupos' })).toHaveAttribute('href', '/grupos')
   fireEvent.click(screen.getByLabelText('También hay clases en sábado'))
   fireEvent.click(screen.getByRole('button', { name: 'Armar el horario' }))
   expect(await screen.findByText(/Se está armando/)).toBeInTheDocument()
@@ -113,6 +121,9 @@ it('dice qué revisar, lo manda armar y al terminar dice cómo quedó', async ()
   expect(await screen.findByText('Están puestas 6 de 8 horas.')).toBeInTheDocument()
   expect(screen.getByText('Física. No quedó lugar.')).toBeInTheDocument()
   expect(screen.getByText('77 %')).toBeInTheDocument()
+  expect(screen.getByText(/1 de 2 materias .* con otro docente/)).toBeInTheDocument()
+  expect(screen.getByText('IMTC 1.º A, ISC 1.º A')).toBeInTheDocument() // van juntos
+  expect(screen.getByText('7:00 a 9:30')).toBeInTheDocument()
   expect(screen.getByText('Docentes con horas que no prefieren: 1')).toBeInTheDocument()
   expect(screen.queryByText(/Materias sin docente/)).toBeNull()
 })
@@ -121,6 +132,7 @@ it('se publica, y publicado ya no se puede armar', async () => {
   armado = { ...armado, resultado: RESULTADO, termino: '2027-01-05T10:00:00Z' }
   abrir('/armar')
   await screen.findByRole('button', { name: 'Volver a armarlo' })
+  expect(screen.getByText(/les falta docente u horas a: Física de IMTC 1\.º A/)).toBeInTheDocument()
   armado = { ...armado, publicado: '2027-01-06T10:00:00Z' }
   fireEvent.click(screen.getByRole('button', { name: 'Publicarlo a los docentes' }))
   expect(await screen.findByRole('button', { name: 'Dejar de publicarlo' })).toBeInTheDocument()
@@ -172,13 +184,15 @@ it('quien solo mira no puede armarlo ni publicarlo', async () => {
 it('se anota qué da un docente, cómo lo quiere y a qué horas puede', async () => {
   abrir('/docentes/1')
   const agregar = await screen.findByLabelText('Agregar una materia')
+  // la que ya se le dio en un grupo se quita en ese grupo
+  expect(screen.getByText('IMTC, plan A34. En IMTC 1.º A')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Quitar Cálculo' })).toBeNull()
   // la que ya da no se vuelve a ofrecer
   expect(within(agregar).queryByRole('option', { name: /Cálculo/ })).toBeNull()
   fireEvent.change(agregar, { target: { value: '4' } })
   const fisica = within(screen.getByRole('group', { name: 'Física' }))
   fireEvent.change(fisica.getByLabelText('Cómo la quiere'), { target: { value: '3' } })
-  fireEvent.click(fisica.getByLabelText('Es de las que prefiere'))
-  fireEvent.change(screen.getByLabelText(/Lo más que puede dar/), { target: { value: '20' } })
+  fireEvent.change(screen.getByLabelText(/Lo más que da/), { target: { value: '20' } })
   // estaba en «no puede»: se quita; y el martes completo, como preferido
   fireEvent.click(screen.getByRole('button', { name: 'Lunes de 7:00 a 7:50: No puede' }))
   expect(screen.getByRole('button', { name: 'Lunes de 7:00 a 7:50: libre' })).toBeInTheDocument()
@@ -194,8 +208,8 @@ it('se anota qué da un docente, cómo lo quiere y a qué horas puede', async ()
       no_puede: [],
       prefiere: [201, 202, 203],
       materias: [
-        { materia: 3, prefiere: false, de_a: null },
-        { materia: 4, prefiere: true, de_a: 3 },
+        { materia: 3, de_a: null },
+        { materia: 4, de_a: 3 },
       ],
     },
   })
@@ -224,7 +238,7 @@ it('el docente dice sus horas, pero no qué materias da', async () => {
   await waitFor(() =>
     expect(enviado()).toMatchObject({
       ruta: '/api/horarios/mio/',
-      cuerpo: { no_puede: [101], materias: [{ materia: 3, prefiere: false, de_a: 2 }] },
+      cuerpo: { no_puede: [101], materias: [{ materia: 3, de_a: 2 }] },
     }),
   )
   expect(enviado()?.cuerpo).not.toHaveProperty('horas_maximas')

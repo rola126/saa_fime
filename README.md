@@ -755,25 +755,28 @@ cambiarlo, `arma_horarios`.
 2. **Grupos**: se elige la carrera y se escribe qué grupos hay en cada semestre («A, B»). Se abren todos de una vez, con sus
    materias, y donde hay optativas pregunta cuáles llevan. Después se elige quién da cada una y se guarda solo; también se le
    pueden cambiar las materias a un grupo.
-3. **Docentes**: qué da cada quien en el semestre y cuántas horas suma. En cada uno se anota qué materias puede dar, de cuántas horas
-   seguidas quiere cada una, lo más que puede dar a la semana y a qué horas no puede o prefiere. Los docentes son los de Personas →
+3. **Docentes**: qué da cada quien en el semestre y cuántas horas suma. En cada uno se anota qué materias da, de cuántas horas
+   seguidas quiere cada una, lo más que da a la semana y a qué horas no puede o prefiere (se vale turno partido). Los docentes son los de Personas →
    Empleados.
 4. **Equivalentes**: la misma materia en los planes de varias carreras (`backend/horarios/equivalentes.py`). Propone las que se
    llaman igual en otro plan en curso («FISICA 2» y «Física II»), y una persona dice cuáles son la misma; lo que dijo que no, no se
    vuelve a preguntar. Las que no se llaman igual se juntan a mano. Las juntas comparten `Materia.equivalencia`, una de cada plan.
-   Al abrir un grupo, cada materia dice qué grupos de otra carrera la llevan ese semestre y con quién.
+   Al abrir un grupo, cada materia dice qué otros grupos la llevan ese semestre, con quién y si se empalma con lo demás del grupo.
 5. **Salones**: aulas, laboratorios y salas de cómputo. El que ya tuvo clases no se borra: se marca que ya no se usa.
 6. **Horario** (`backend/horarios/horario.py`): se elige un grupo, una materia y un salón, y se tocan las horas; cada una se guarda
    sola. Donde no cabe dice por qué. No deja que coincidan el grupo, el docente ni el salón, ni poner más horas de las que lleva la
    materia; tampoco dar una materia a quien ya está ocupado a esa hora. Dos grupos sí pueden tomar juntos una clase: la misma materia o
    una equivalente, a la misma hora, en el mismo salón y con el mismo docente (a él se le cuentan una vez). El de un docente y el de un
    salón salen de ahí. Cada clase es de 50 minutos; van seguidas desde las 7:00 (`MINUTOS`, `ENTRADA` y `tramo` en `models.py`).
-7. **Armar el horario** (`backend/horarios/armar.py`): el sistema pone docente, turno, día, hora y salón a todos los grupos del semestre con
-   CP-SAT, de OR-Tools. Nunca choca nada, y nunca pone a un docente a una hora en que no puede ni más horas de las que dijo; lo que prefiere
-   se busca, pero no obliga. Lo puesto a mano se respeta: lo del sistema va marcado (`Hora.automatica`, `Clase.docente_automatico`) y se
-   puede quitar todo de una vez. Al terminar dice qué falta y por qué, qué preferencias no se cumplieron y cuánto se usan las aulas por turno.
-   Tarda unos tres minutos y usa unos 700 MB de memoria mientras tanto: por eso va en un proceso aparte (`manage.py armar_horario 2027-2`),
-   con menos prioridad y dos hilos.
+7. **Armar el horario** (`backend/horarios/armar.py`): el sistema pone turno, día, hora y salón a las materias de todos los grupos del semestre
+   con CP-SAT, de OR-Tools. No elige docente: es el que se dijo en el grupo o, si nadie, el único que la tiene anotada. Nunca choca nada, y
+   nunca pone a un docente a una hora en que no puede. Después, lo que más pesa es que no falte ninguna hora: por eso un grupo puede salirse
+   de su turno hasta dos clases (`CERCA`). Al final, lo que se prefiere: las horas del docente, una libre para comer, y que cada materia se
+   pueda llevar con otro docente sin empalmarse. Junta solo a grupos de varias carreras en una equivalente, si la da el mismo docente y
+   caben. Lo puesto a mano se respeta: lo del sistema va marcado (`Hora.automatica`, `Clase.docente_automatico`) y se puede quitar todo de
+   una vez. Al terminar dice qué falta y por qué, qué materias van juntas, quién se sale de su turno y cuánto se usan las aulas. Tarda unos
+   dos minutos y usa unos 450 MB de memoria mientras tanto: por eso va en un proceso aparte (`manage.py armar_horario 2027-2`), con menos
+   prioridad y dos hilos.
 8. **Publicarlo**: cada docente ve el suyo en **Mi horario** y baja su PDF; ahí mismo dice a qué horas puede y qué prefiere. Su cuenta es su
    número de expediente. Para que entren, al grupo «Docentes» se le da `usa_horarios`. También salen las hojas de todos, por docente, grupo
    o salón; antes de publicar dicen «borrador».

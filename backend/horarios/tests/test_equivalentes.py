@@ -143,10 +143,17 @@ class EquivalentesTest(_Base):
         sola = self.materia("A7")
         self.poner(f"grupos/{mio}/llevar/", materia=sola.pk, lleva=True)
         r = self.cliente().get(f"{RUTA}grupos/{mio}/")
-        suyo = {"grupo": otro.pk, "texto": "ISC 1.º A", "docente": "ANA PRUEBA"}
         self.assertEqual(
-            {c["materia"]["clave"]: c["tambien"] for c in r.data["clases"]},
-            {"A1": [suyo], "A7": []},
+            {
+                c["materia"]["clave"]: [
+                    (o["texto"], o["docente"], o["se_empalma"]) for o in c["tambien"]
+                ]
+                for c in r.data["clases"]
+            },
+            {
+                "A1": [("IMTC 1.º B", "", None), ("ISC 1.º A", "ANA PRUEBA", None)],
+                "A7": [],
+            },
         )
 
     def test_quien_solo_entra_las_ve_y_no_las_cambia(self):

@@ -7,6 +7,7 @@ from constancias.models import Empleado, PlanEstudios
 from constancias.periodos import SEMESTRE
 
 from .equivalentes import plan_en_texto
+from .horario import materias_que_da
 from .models import (
     CLASES_AL_DIA,
     HORAS_MAXIMAS,
@@ -18,7 +19,7 @@ from .models import (
     MateriaDeDocente,
     Salon,
     Turno,
-    tramo,
+    rango,
 )
 
 
@@ -289,8 +290,7 @@ class TurnoSerializer(serializers.ModelSerializer):
 
     def get_horas(self, turno) -> str:
         """«7:00 a 12:50»."""
-        entra, sale = tramo(turno.desde).split(" a ")[0], tramo(turno.hasta)
-        return f"{entra} a {sale.split(' a ')[1]}"
+        return rango(turno.desde, turno.hasta)
 
     def validate_nombre(self, nombre) -> str:
         """Uno solo con ese nombre."""
@@ -326,7 +326,6 @@ class _MateriaQueDaSerializer(serializers.Serializer):
     """Una de las que da, y cómo la quiere."""
 
     materia = serializers.PrimaryKeyRelatedField(queryset=Materia.objects.all())
-    prefiere = serializers.BooleanField(default=False)
     de_a = serializers.IntegerField(
         min_value=1, max_value=6, allow_null=True, default=None
     )
@@ -373,11 +372,13 @@ class PropiaDocenciaSerializer(DocenciaSerializer):
     def guardar(self, empleado: Empleado) -> None:
         """Las materias siguen siendo las que ya tenía; solo cambia cómo las quiere."""
         materias = self.validated_data.pop("materias", [])
+        suyas = set(materias_que_da(empleado))
         super().guardar(empleado)
         for m in materias:
-            MateriaDeDocente.objects.filter(
-                docencia__empleado=empleado, materia=m["materia"]
-            ).update(prefiere=m["prefiere"], de_a=m["de_a"])
+            if m["materia"] in suyas:
+                empleado.docencia.materias.update_or_create(
+                    materia=m["materia"], defaults={"de_a": m["de_a"]}
+                )
 
 
 class PeriodoSerializer(serializers.Serializer):

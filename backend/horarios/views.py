@@ -260,7 +260,7 @@ class GrupoViewSet(
                         "materia": MateriaSerializer(c.materia).data,
                         "docente": c.docente_id,
                         "docente_nombre": c.docente.nombre if c.docente else "",
-                        "tambien": tambien.get(c.materia.equivalencia, []),
+                        "tambien": tambien[c.materia_id],
                     }
                     for c in clases
                 ],

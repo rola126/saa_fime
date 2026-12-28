@@ -368,14 +368,26 @@ Excel de cada plan, para dejarlas ya puestas, o que las suba en Materias.
 ya traen las de su semestre. Los docentes son los de Empleados: no hay otra lista. El Excel es el mismo «Formato de plan de estudios».
 
 **Cómo lo arma** (`backend/horarios/armar.py`): con el mismo motor que `sistema-horarios`, CP-SAT de OR-Tools (programación con
-restricciones), pero en tres pasos para que no tarde tanto: primero quién da cada materia y en qué turno va cada grupo; luego día, hora y
-laboratorio; al final, el aula. Lo que pidió la persona el 27 de diciembre de 2026:
+restricciones), pero en tres pasos para que no tarde tanto: primero en qué turno va cada grupo y qué equivalentes toman juntos; luego día,
+hora y laboratorio, de unos cuantos grupos a la vez y mejorando por partes; al final, el aula. Lo que pidió la persona el 27 de
+diciembre de 2026:
 
-- **Hoy hay dos turnos y se busca tener tres**, aprovechando mejor las aulas. Los turnos **pueden empalmarse**, las últimas horas de uno con
-  las primeras del otro. «Cómo quedó» dice qué tanto se usan las aulas en cada turno, para comparar con dos y con tres.
+- **No busca docente: ya están asignados.** Quién da cada materia se dice en el grupo; si nadie lo dijo y solo uno la tiene anotada, es él.
+  Si la dan varios o nadie, se avisa y lo pone una persona. A quien lleva más horas de las que da, también se le avisa.
+- **No debe quedar ninguna materia sin asignar**: es lo que más pesa. Si algo de plano no cabe, dice qué y por qué, y lo vuelve a decir junto
+  al botón de publicar.
+- **Hoy hay dos turnos y se busca tener tres**, aprovechando mejor las aulas. El matutino empieza a las 7:00; el vespertino, idealmente, a
+  las 12:00, y el nocturno, a las 17:00. Pueden empezar antes o terminar después, **pero sin tanta distancia**: hasta dos clases (1 h 40).
+  Uno de la noche nunca entra en la mañana. «Cómo quedó» dice qué tanto se usan las aulas en cada turno, para comparar.
+- **Una hora libre para comer** en cada grupo: deseable, no obligatoria.
+- **Junta solo a grupos de varias carreras** en una materia equivalente, si la da el mismo docente, van en el mismo turno y caben. Si no caben
+  en el laboratorio, toman junta la teoría y cada grupo su práctica.
+- **Que el alumno pueda llevar la materia con otro docente** sin que se le empalme con las demás de su grupo: se busca en los grupos que
+  llevan la misma o una equivalente, y si no se acomoda no pasa nada. Cada materia del grupo dice en qué otros se podría llevar y si se empalma.
+- **El docente puede tener turno partido**, en la mañana y otra vez en la tarde: no siempre es continuo.
 - **Los grupos cambian de salón**, para que las aulas grandes sean de los grupos grandes. Las prácticas van en su laboratorio y de corrido.
-- **La preferencia del docente se busca, pero no obliga**: a qué horas, qué materias y de cuántas horas seguidas quiere cada una. Al final
-  se dice a quién no se le cumplió. Las horas en que **no puede** sí se respetan siempre, igual que sus horas máximas.
+- **La preferencia del docente se busca, pero no obliga**: a qué horas, y de cuántas horas seguidas quiere cada materia. Al final se dice a
+  quién no se le cumplió. Las horas en que **no puede** sí se respetan siempre.
 - **Cada materia puede ir en ratos de una, dos, tres o más horas**, según las que lleva. Manda el límite de la materia, luego lo que
   prefiere su docente, y si nadie dice nada decide el sistema.
 - **Cuántos alumnos se esperan** en cada semestre lo propone el padrón (los que hoy van uno antes) y se corrige a mano.
@@ -383,26 +395,28 @@ laboratorio; al final, el aula. Lo que pidió la persona el 27 de diciembre de 2
 Lo puesto a mano no se mueve, y publicado ya no se puede volver a armar sin dejar de publicarlo. Va en un proceso aparte, con menos
 prioridad, para no frenar a los demás.
 
-**Lo que se midió** con un semestre inventado del tamaño de la FIME (52 grupos, 312 clases, 1,456 horas a la semana, 85 docentes):
-puso 1,432 (98 %) en unos tres minutos, sin un solo choque, sin poner a nadie a una hora en que no puede y casi sin horas muertas para los
-grupos. Usa unos 700 MB de memoria mientras lo arma: por eso solo se arma un semestre a la vez, y el servidor debe tener al menos 2 GB. El uso
-de las aulas en esa prueba, solo como ejemplo: con dos turnos, 70 y 68 %; con tres empalmados, 76, 66 y 33 %.
+**Lo que se midió** con un semestre inventado del tamaño de la FIME (52 grupos, 312 clases, 1,456 horas a la semana, 85 docentes ya
+asignados): en unos dos minutos, con dos turnos puso todas las horas; con tres, 1,446, y se comprobó aparte que las otras 10 no cabían de
+ninguna forma con los docentes y las horas de esa prueba. Sin un solo choque y sin poner a nadie a una hora en que no puede. Nueve de cada
+diez materias (con dos turnos, tres de cada cuatro) se podían llevar con otro docente sin empalmarse. Usa unos 450 MB de memoria mientras lo
+arma: por eso solo se arma un semestre a la vez, y el servidor debe tener al menos 2 GB. El uso de las aulas en esa prueba, solo como
+ejemplo: con dos turnos, 72 y 76 %; con tres, 53, 62 y 58 %.
 
 **Límites:**
 
 - Una materia común a varias carreras se captura en cada plan.
-- El sistema no junta solo a dos grupos en una clase: se juntan a mano en Horario antes de armarlo, y eso lo respeta.
-- Tampoco divide a un grupo que no cabe en su laboratorio: lo pone en el más grande y lo dice.
+- Para juntar a dos grupos, tiene que saberse cuántos alumnos se esperan en cada uno y cuántos lugares tiene el aula. Los que ya van juntos a
+  mano se respetan.
+- No divide a un grupo que no cabe en su laboratorio: lo pone en el más grande y lo dice.
 - El padrón no trae la carrera: los alumnos que no la tienen anotada no se cuentan en los esperados, y se dice cuántos son.
 - Puede dejar algunas horas sin poner; de cada una dice por qué. Se ponen a mano o se vuelve a armar.
 - Al abrir, pregunta por las optativas de ese semestre; las de otro semestre se agregan después, en el grupo.
 
 **Clases de 50 minutos** (lo dijo la persona el 27 de diciembre de 2026). Se pusieron seguidas, desde las 7:00 y hasta las 21:10, de lunes a
-sábado: falta que confirme si son así o si hay receso.
+sábado: falta que confirme si son así o si hay receso (las horas de los turnos que dio, 7:00, 12:00 y 17:00, cuadran con clases seguidas).
 
-**Por confirmar:** eso; de qué hora a qué hora va cada turno (se propusieron 7:00 a 12:50, 11:10 a 17:00 y 15:20 a 21:10); cuántas horas
-puede dar cada docente; en qué laboratorio va cada práctica; si quiere que el sistema junte solo a grupos de varias carreras en un aula
-grande (hoy se hace a mano); y de las intrasemestrales, quién las autoriza, si se cobran, si piden un mínimo de alumnos y si
+**Por confirmar:** eso; hasta qué hora va cada turno (se propuso 7:00 a 12:50, 12:00 a 17:50 y 17:00 a 21:10); cuántas horas da cada
+docente; en qué laboratorio va cada práctica; y de las intrasemestrales, quién las autoriza, si se cobran, si piden un mínimo de alumnos y si
 la Universidad ya tiene un trámite para eso.
 
 ## 5. Docentes

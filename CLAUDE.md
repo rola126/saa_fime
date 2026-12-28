@@ -109,12 +109,14 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   (`/horario`, `backend/horarios/horario.py`): se elige materia y salón y se tocan las horas; no deja que choquen grupo, docente ni salón, y
   dos grupos pueden tomar juntos una equivalente. **Las clases son de 50 minutos** (lo dijo el 27 de diciembre de 2026); se pusieron
   seguidas desde las 7:00: falta que confirme si es así o hay receso. Y **el sistema arma el horario** (`/armar`,
-  `backend/horarios/armar.py`, con OR-Tools): con las materias que da cada docente, sus horas y los alumnos que se esperan, pone docente, día,
-  hora y salón sin choques; se corrige a mano, se publica y cada docente ve el suyo (`/mi-horario`). Lo que pidió ese día: **hoy hay dos
-  turnos y se busca tener tres**, que pueden empalmarse; los grupos cambian de salón para aprovechar las aulas grandes; y lo que prefiere
-  el docente (horas, materias y de cuántas seguidas) **se busca sin que sea obligatorio**: si no conviene, decide el sistema. Falta que diga
-  las horas de cada turno, cuántas da cada docente, qué práctica va en qué laboratorio, y si quiere que junte solo a grupos de varias
-  carreras. **Sigue** el paso 5: en la página de los alumnos, la encuesta de las materias que no se abrieron y las intrasemestrales.
+  `backend/horarios/armar.py`, con OR-Tools): día, hora y salón sin choques; se corrige a mano, se publica y cada docente ve el suyo
+  (`/mi-horario`). Lo que pidió ese día: **los docentes ya están asignados, no se busca otro**, y pueden tener turno partido;
+  **no debe quedar ninguna materia sin asignar**; hoy hay dos turnos y se busca tener tres, idealmente a las 7:00, 12:00 y 17:00, que pueden
+  empalmarse o empezar un poco antes o después, pero nunca uno de la noche en la mañana; una hora libre para comer (deseable, no
+  obligatoria); juntar solo a grupos de varias carreras en una equivalente; y **que el alumno pueda llevar la materia con otro maestro sin
+  que se le empalme**, si se acomoda. Los grupos cambian de salón, y lo que prefiere el docente se busca sin que sea obligatorio. Falta que
+  diga cuántas horas da cada docente y qué práctica va en qué laboratorio. **Sigue** el paso 5: en la página de los
+  alumnos, la encuesta de las materias que no se abrieron y las intrasemestrales.
 - **Hecho, falta su visto bueno:** «Protección de datos» (sección 11 del plan), que le van a pedir: el aviso de privacidad y quién lo leyó, lo
   que cada alumno pide sobre sus datos (verlos, corregirlos, borrarlos) con su día límite, todo lo suyo en un Excel, y en la bitácora
   quién vio los datos de alguien. **Antes de encenderlo**, la Unidad de Transparencia debe revisar el texto, que es una propuesta, y los

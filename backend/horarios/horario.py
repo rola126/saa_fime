@@ -8,11 +8,22 @@ from collections import Counter
 
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 from rest_framework import serializers
 
 from constancias.models import Empleado
+from constancias.periodos import semestre_de
 
-from .models import Clase, Docencia, Grupo, Hora, Salon, tramo
+from .models import (
+    Clase,
+    Docencia,
+    Grupo,
+    Hora,
+    Materia,
+    MateriaDeDocente,
+    Salon,
+    tramo,
+)
 
 
 def _de_uno_en_uno(clase: Clase) -> None:
@@ -105,6 +116,27 @@ def quitar_lo_automatico(periodo: str) -> None:
     Clase.objects.filter(grupo__periodo=periodo, docente_automatico=True).update(
         docente=None, docente_automatico=False
     )
+
+
+def materias_que_da(empleado: Empleado) -> dict[Materia, tuple[int | None, list[str]]]:
+    """Las anotadas y las que ya se le dieron en un grupo; las equivalentes, una vez.
+
+    De cada una, de cuántas horas seguidas la quiere y en qué grupos la da.
+    """
+    suyas: dict = {}
+    for m in MateriaDeDocente.objects.filter(
+        docencia__empleado=empleado
+    ).select_related("materia__plan__carrera"):
+        de = m.materia.equivalencia or m.materia_id
+        suyas.setdefault(de, (m.materia, m.de_a, []))
+    for c in Clase.objects.filter(
+        docente=empleado,
+        docente_automatico=False,
+        grupo__periodo__gte=semestre_de(timezone.localdate()),
+    ).select_related("materia__plan__carrera", "grupo__plan__carrera"):
+        de = c.materia.equivalencia or c.materia_id
+        suyas.setdefault(de, (c.materia, None, []))[2].append(str(c.grupo))
+    return {materia: (de_a, grupos) for materia, de_a, grupos in suyas.values()}
 
 
 def repetidas(periodo: str) -> Counter:

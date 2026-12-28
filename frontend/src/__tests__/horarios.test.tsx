@@ -68,7 +68,7 @@ const GRUPO: GrupoDetalle = {
       materia: MATERIA,
       docente: null,
       docente_nombre: '',
-      tambien: [{ grupo: 9, texto: 'ISC 1.º A', docente: 'ANA PRUEBA' }],
+      tambien: [{ grupo: 9, texto: 'ISC 1.º A', docente: 'ANA PRUEBA', se_empalma: false }],
     },
   ],
 }
@@ -245,7 +245,7 @@ it('cada docente sale con lo que da y sus horas; quien no da nada, no sale', asy
   // al buscarlo sí sale, para poder anotar qué puede dar
   fireEvent.change(screen.getByLabelText('Buscar docentes'), { target: { value: 'beto' } })
   expect(screen.getByRole('link', { name: 'BETO PRUEBA' })).toHaveAttribute('href', '/docentes/2')
-  expect(screen.getByText('Falta anotar qué materias puede dar')).toBeInTheDocument()
+  expect(screen.getByText('Falta anotar qué materias da')).toBeInTheDocument()
 })
 
 it('las materias salen por semestre y el Excel mal dice en qué fila', async () => {
@@ -279,7 +279,9 @@ it('en cada materia se dice en qué laboratorio es su práctica y cuánto puede 
 
 it('dice qué grupos de otra carrera llevan la misma materia', async () => {
   abrir('/grupos/5')
-  expect(await screen.findByText(/También la lleva ISC 1\.º A con ANA PRUEBA/)).toBeInTheDocument()
+  expect(
+    await screen.findByText(/También la lleva ISC 1\.º A con ANA PRUEBA \(no se empalma\)/),
+  ).toBeInTheDocument()
 })
 
 it('propone las que se llaman igual: se confirma, o se desmarca la que no es', async () => {

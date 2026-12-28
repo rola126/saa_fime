@@ -16,7 +16,9 @@ import { conHora } from '../utils/fecha'
 
 /** Dónde se corrige cada cosa que conviene revisar. */
 const DONDE: Partial<Record<string, { a: string; texto: string }>> = {
-  materias: { a: '/docentes', texto: 'Ir a Docentes' },
+  materias: { a: '/grupos', texto: 'Ir a Grupos' },
+  varios: { a: '/grupos', texto: 'Ir a Grupos' },
+  maximas: { a: '/docentes', texto: 'Ir a Docentes' },
   horas: { a: '/docentes', texto: 'Ir a Docentes' },
   laboratorios: { a: '/materias', texto: 'Ir a Materias' },
   deshoras: { a: '/horario', texto: 'Ir a Horario' },
@@ -72,9 +74,9 @@ export default function ArmarHorario() {
     <>
       <h1>Armar el horario</h1>
       <p className="ayuda">
-        El sistema pone docente, día, hora y salón a todos los grupos, sin que nada choque. Lo que
-        pusiste a mano se queda como está. Los grupos cambian de salón para aprovechar mejor las
-        aulas.
+        El sistema pone día, hora y salón a las materias de todos los grupos, sin que nada choque.
+        No cambia a los docentes que ya asignaste ni lo que pusiste a mano. Los grupos cambian de
+        salón para aprovechar mejor las aulas.
       </p>
       <div className="herramientas">
         <ElegirSemestre
@@ -168,7 +170,7 @@ export default function ArmarHorario() {
           )}
           {armandose && (
             <p className="aviso" role="status">
-              Se está armando: tarda unos tres minutos. Puedes seguir en otra pantalla y volver.
+              Se está armando: tarda unos dos minutos. Puedes seguir en otra pantalla y volver.
             </p>
           )}
           {a.resultado && <Resultado r={a.resultado} termino={a.termino} periodo={periodo ?? ''} />}
@@ -180,6 +182,11 @@ export default function ArmarHorario() {
                   ? `Publicado el ${conHora(a.publicado)}: cada docente ve el suyo en «Mi horario». Para volver a armarlo, deja de publicarlo.`
                   : 'Revísalo en Horario y corrige ahí lo que quieras. Al publicarlo, cada docente ve el suyo con su cuenta. Antes de publicarlo, las hojas dicen «borrador».'}
               </p>
+              {a.sin_completar.length > 0 && (
+                <p className="aviso">
+                  Todavía les falta docente u horas a: {a.sin_completar.join(', ')}.
+                </p>
+              )}
               <div className="acciones">
                 {arma && (
                   <button
@@ -240,7 +247,9 @@ function Resultado({ r, termino, periodo }: ResultadoProps) {
         </strong>{' '}
         {termino && `Se armó el ${conHora(termino)} `}
         {r.preferidas > 0 &&
-          `${contar(r.preferidas, 'hora quedó', 'horas quedaron')} donde las prefiere el docente.`}
+          `${contar(r.preferidas, 'hora quedó', 'horas quedaron')} donde las prefiere el docente. `}
+        {r.opciones.de > 0 &&
+          `${r.opciones.con} de ${r.opciones.de} materias que se dan en varios grupos se pueden llevar con otro docente sin que se empalmen.`}
       </p>
       <h3>Cuánto se usan las aulas</h3>
       <ul className="derivaciones">
@@ -269,6 +278,27 @@ function Resultado({ r, termino, periodo }: ResultadoProps) {
             <Link to={`/grupos/${f.grupo}`}>{f.grupo_texto}</Link>
             <span>{f.materia}</span>
             <span className="entero">{f.por}</span>
+          </li>
+        ))}
+      </Lista>
+      <Lista titulo="Materias que toman juntos varios grupos" cuantos={r.juntas.length}>
+        {r.juntas.map((j) => (
+          <li key={`${j.materia} ${j.grupos.join()}`}>
+            <strong>{j.materia}</strong>
+            <span>{j.practica_aparte && 'La práctica, aparte'}</span>
+            <span className="entero">{j.grupos.join(', ')}</span>
+          </li>
+        ))}
+      </Lista>
+      <Lista
+        titulo="Grupos que entran antes o salen después de su turno"
+        cuantos={r.fuera_de_turno.length}
+      >
+        {r.fuera_de_turno.map((f) => (
+          <li key={f.grupo}>
+            {horario(f.grupo, f.grupo_texto)}
+            <span>{f.turno}</span>
+            <span className="entero">{f.horas}</span>
           </li>
         ))}
       </Lista>

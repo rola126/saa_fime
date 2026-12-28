@@ -101,6 +101,7 @@ class ArmadoView(APIView):
                 "por_revisar": []
                 if armandose
                 else armado.por_revisar(periodo, sabado=suyo.sabado),
+                "sin_completar": [] if armandose else armado.sin_completar(periodo),
             }
         )
 
@@ -188,7 +189,6 @@ def _opciones() -> list[dict]:
 def _docencia(empleado: Empleado) -> dict:
     """Lo anotado de un docente; si no hay nada, puede a cualquier hora."""
     suya = getattr(empleado, "docencia", None)
-    materias = suya.materias.select_related("materia__plan__carrera") if suya else []
     de = {pk: o["de"] for o in _opciones() for pk in o["ids"]}
     return {
         "id": empleado.pk,
@@ -198,13 +198,13 @@ def _docencia(empleado: Empleado) -> dict:
         "prefiere": suya.prefiere if suya else [],
         "materias": [
             {
-                "materia": m.materia_id,
-                "nombre": m.materia.nombre,
-                "de": de.get(m.materia_id) or plan_en_texto(m.materia.plan),
-                "prefiere": m.prefiere,
-                "de_a": m.de_a,
+                "materia": m.pk,
+                "nombre": m.nombre,
+                "de": de.get(m.pk) or plan_en_texto(m.plan),
+                "de_a": de_a,
+                "grupos": grupos,
             }
-            for m in materias
+            for m, (de_a, grupos) in horario.materias_que_da(empleado).items()
         ],
         "tramos": _tramos(),
     }
@@ -269,7 +269,7 @@ class MiHorarioView(APIView):
 
     @transaction.atomic
     def patch(self, request):
-        """A qué horas puede, cuáles prefiere y cómo quiere sus materias."""
+        """A qué horas puede, cuáles prefiere y de a cuántas quiere cada materia."""
         entrada = PropiaDocenciaSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         if not (yo := self._yo()):

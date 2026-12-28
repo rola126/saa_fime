@@ -24,8 +24,8 @@ export default function Docentes() {
       <h1>Docentes</h1>
       <p className="ayuda">
         Qué da cada docente y cuántas horas suma a la semana. Toca su nombre para anotar qué
-        materias puede dar y a qué horas; con eso el sistema{' '}
-        <Link to="/armar">arma el horario</Link>. Busca por su nombre a quien no salga aquí.
+        materias da y a qué horas puede; con eso el sistema <Link to="/armar">arma el horario</Link>
+        . Busca por su nombre a quien no salga aquí.
       </p>
       <div className="herramientas">
         <ElegirSemestre de={semestre} />
@@ -48,8 +48,8 @@ export default function Docentes() {
               )}{' '}
               {d.horas} h
             </span>
-            {d.anotadas === 0 && (
-              <span className="entero">Falta anotar qué materias puede dar</span>
+            {d.anotadas + d.clases.length === 0 && (
+              <span className="entero">Falta anotar qué materias da</span>
             )}
             {d.clases.map((c) => (
               <span key={`${c.grupo} ${c.materia}`} className="entero">

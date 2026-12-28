@@ -22,7 +22,7 @@ export default function Docente() {
       <p className="ayuda">
         <Link to="/docentes">Todos los docentes</Link>. Con esto el sistema{' '}
         <Link to="/armar">arma el horario</Link>: respeta las horas en que no puede y busca lo que
-        prefiere, si se puede.
+        prefiere, si se puede. Quién da cada materia se dice en <Link to="/grupos">Grupos</Link>.
       </p>
       {error && <p className="error">{error}</p>}
       {datos && (

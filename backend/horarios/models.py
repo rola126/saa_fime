@@ -220,13 +220,12 @@ class Docencia(models.Model):
 
 
 class MateriaDeDocente(models.Model):
-    """Una materia que puede dar un docente; también da sus equivalentes."""
+    """Una materia que da un docente; también da sus equivalentes."""
 
     docencia = models.ForeignKey(
         Docencia, on_delete=models.CASCADE, related_name="materias"
     )
     materia = models.ForeignKey(Materia, on_delete=models.CASCADE, related_name="+")
-    prefiere = models.BooleanField(default=False)
     # De cuántas horas seguidas la quiere; vacío, como mejor acomode. No se obliga.
     de_a = models.PositiveSmallIntegerField(null=True, blank=True)
 
@@ -262,3 +261,8 @@ def tramo(numero: int) -> str:
     """De qué hora a qué hora es esa clase del día: «7:50 a 8:40»."""
     empieza = ENTRADA + (numero - 1) * MINUTOS
     return " a ".join(f"{m // 60}:{m % 60:02}" for m in (empieza, empieza + MINUTOS))
+
+
+def rango(desde: int, hasta: int) -> str:
+    """De la entrada de una clase a la salida de otra: «7:00 a 12:50»."""
+    return f"{tramo(desde).split(' a ')[0]} a {tramo(hasta).split(' a ')[1]}"

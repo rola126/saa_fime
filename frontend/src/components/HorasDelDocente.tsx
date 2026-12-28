@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { erroresDeFormulario } from '../api/errores'
 import type { Docencia, DocenciaConOpciones, MateriaQueDa } from '../api/types'
 import { DIAS } from '../utils/semana'
-import { Campo, Casilla } from './administracion/Formulario'
+import { Campo } from './administracion/Formulario'
 
 /** De cuántas horas seguidas quiere una materia. */
 const DE_A = { 1: 'De 1 hora cada vez', 2: 'De 2 seguidas', 3: 'De 3 seguidas', 4: 'De 4 seguidas' }
@@ -34,7 +34,7 @@ export default function HorasDelDocente({ docencia, opciones, onGuardar }: Props
       await onGuardar({
         ...horas,
         ...(opciones && { horas_maximas: maximas ? Number(maximas) : null }),
-        materias: materias.map(({ materia, prefiere, de_a }) => ({ materia, prefiere, de_a })),
+        materias: materias.map(({ materia, de_a }) => ({ materia, de_a })),
       })
     } catch (e) {
       const { general, campos } = erroresDeFormulario(e)
@@ -52,13 +52,16 @@ export default function HorasDelDocente({ docencia, opciones, onGuardar }: Props
         void guardar()
       }}
     >
-      <h2>Materias que {opciones ? 'puede dar' : 'das'}</h2>
+      <h2>Materias que {opciones ? 'da' : 'das'}</h2>
       {materias.length === 0 && <p className="ayuda">Todavía no hay ninguna anotada.</p>}
       <div className="reparto">
         {materias.map((m) => (
           <fieldset key={m.materia}>
             <legend>{m.nombre}</legend>
-            <p className="ayuda">{m.de}</p>
+            <p className="ayuda">
+              {m.de}
+              {m.grupos.length > 0 && `. En ${m.grupos.join(', ')}`}
+            </p>
             <Campo etiqueta={opciones ? 'Cómo la quiere' : 'Cómo la quieres'}>
               <select
                 value={m.de_a ?? ''}
@@ -74,12 +77,7 @@ export default function HorasDelDocente({ docencia, opciones, onGuardar }: Props
                 ))}
               </select>
             </Campo>
-            <Casilla
-              etiqueta={opciones ? 'Es de las que prefiere' : 'Es de las que prefiero'}
-              marcada={m.prefiere}
-              onCambio={(prefiere) => cambiar(m.materia, { prefiere })}
-            />
-            {opciones && (
+            {opciones && m.grupos.length === 0 && (
               <button
                 type="button"
                 className="como-enlace"
@@ -101,7 +99,7 @@ export default function HorasDelDocente({ docencia, opciones, onGuardar }: Props
               value=""
               onChange={(e) => {
                 const o = porAgregar.find((x) => String(x.materia) === e.target.value)
-                if (o) setMaterias([...materias, { ...o, prefiere: false, de_a: null }])
+                if (o) setMaterias([...materias, { ...o, de_a: null, grupos: [] }])
               }}
             >
               <option value="">Elige una</option>
@@ -113,8 +111,8 @@ export default function HorasDelDocente({ docencia, opciones, onGuardar }: Props
             </select>
           </Campo>
           <Campo
-            etiqueta="Lo más que puede dar a la semana (opcional)"
-            ayuda="En horas de clase. Vacío, sin límite."
+            etiqueta="Lo más que da a la semana (opcional)"
+            ayuda="En horas de clase. Si lleva más, se avisa antes de armar."
           >
             <input
               type="number"
@@ -180,7 +178,7 @@ function Semana({ tramos, horas, propias, onCambio }: SemanaProps) {
       <p className="ayuda">
         Elige qué vas a marcar y toca las horas. Toca el día para marcarlo completo, o la hora para
         marcarla toda la semana. Si la vuelves a tocar, se quita. Lo que quede en blanco es que sí{' '}
-        {propias ? 'puedes' : 'puede'}.
+        {propias ? 'puedes' : 'puede'}. Se vale turno partido: en la mañana y otra vez en la tarde.
       </p>
       <fieldset>
         <legend>Qué vas a marcar</legend>

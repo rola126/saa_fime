@@ -271,11 +271,14 @@ function FormGrupos({ periodo, abiertos, onGuardado, onCancelar }: FormGruposPro
   )
 }
 
-/** Quién más lleva la misma ese semestre: podrían tomarla juntos. */
-const tambien = ({ tambien }: GrupoDetalle['clases'][number]) =>
-  tambien.length > 0
-    ? `. También la lleva ${tambien.map((g) => g.texto + (g.docente && ` con ${g.docente}`)).join('; ')}`
-    : ''
+/** En qué otros grupos se podría llevar ese semestre, y si se empalma con lo demás del grupo. */
+const tambien = ({ tambien }: GrupoDetalle['clases'][number]) => {
+  const otros = tambien.map(({ texto, docente, se_empalma }) => {
+    const choca = se_empalma === null ? '' : se_empalma ? ' (se empalma)' : ' (no se empalma)'
+    return texto + (docente && ` con ${docente}`) + choca
+  })
+  return otros.length > 0 ? `. También la lleva ${otros.join('; ')}` : ''
+}
 
 interface FichaProps {
   id: string

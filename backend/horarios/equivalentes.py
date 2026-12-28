@@ -119,27 +119,41 @@ def revisar(materias: list[Materia], otras: list[Materia]) -> None:
     )
 
 
-def tambien(grupo: Grupo) -> dict[uuid.UUID, list[dict]]:
-    """Por equivalencia, los grupos de otra carrera que la llevan ese semestre."""
-    suyas = grupo.clases.exclude(materia__equivalencia=None)
-    clases = (
+def tambien(grupo: Grupo) -> dict[int, list[dict]]:
+    """De cada materia, los otros grupos en que se podría llevar ese semestre.
+
+    ``se_empalma`` dice si choca con lo demás del grupo; vacío, si aún no hay horario.
+    """
+    suyas = grupo.clases.select_related("materia").prefetch_related("horas")
+    horas = {c.pk: {(h.dia, h.numero) for h in c.horas.all()} for c in suyas}
+    otras = (
         Clase.objects.filter(
+            Q(materia__in=suyas.values("materia"))
+            | Q(materia__equivalencia__in=suyas.values("materia__equivalencia")),
             grupo__periodo=grupo.periodo,
-            materia__equivalencia__in=suyas.values("materia__equivalencia"),
         )
-        .exclude(grupo__plan=grupo.plan_id)
+        .exclude(grupo=grupo)
         .select_related("grupo__plan__carrera", "materia", "docente")
+        .prefetch_related("horas")
         .order_by(*(f"grupo__{c}" for c in Grupo._meta.ordering))
     )
-    grupos: dict[uuid.UUID, list[dict]] = {}
-    for c in clases:
-        grupos.setdefault(c.materia.equivalencia, []).append(
+    por_materia: dict = {}
+    for o in otras:
+        de = o.materia.equivalencia or o.materia_id
+        a_que_horas = {(h.dia, h.numero) for h in o.horas.all()}
+        por_materia.setdefault(de, []).append((o, a_que_horas))
+    grupos = {}
+    for c in suyas:
+        demas = set().union(*(hs for pk, hs in horas.items() if pk != c.pk))
+        grupos[c.materia_id] = [
             {
-                "grupo": c.grupo_id,
-                "texto": str(c.grupo),
-                "docente": c.docente.nombre if c.docente else "",
+                "grupo": o.grupo_id,
+                "texto": str(o.grupo),
+                "docente": o.docente.nombre if o.docente else "",
+                "se_empalma": bool(demas & otra) if demas and otra else None,
             }
-        )
+            for o, otra in por_materia.get(c.materia.equivalencia or c.materia_id, [])
+        ]
     return grupos
 
 
