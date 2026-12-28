@@ -665,6 +665,37 @@ export const GUIAS: Record<string, Guia> = {
       'Quien gestiona Oficios y minutas puede descargar el seguimiento completo en Excel.',
     ],
   },
+  '/mis-evidencias': {
+    para: 'Que cada profesor de tiempo completo junte, durante el año, lo que le piden en Perfil Deseable (PRODEP), SNII y el estímulo docente de la UAdeC.',
+    pasos: [
+      'En cuanto te den una constancia, pulsa «Agregar evidencia»: qué es, su nombre, su fecha y el PDF.',
+      'Abre una convocatoria para ver qué está listo y qué falta. «Agregar», junto a lo que falta, ya trae solo lo que sirve para eso.',
+      'Cuando abra la convocatoria, «Bajar la carpeta» te da todo en orden: una carpeta por requisito y un índice en Excel.',
+    ],
+    saber: [
+      'Tus planeaciones terminadas y tus cursos de Capacitación con constancia en PDF salen solos: no los subas.',
+      'La misma evidencia sirve para las tres: súbela una vez.',
+      'De lo que dura (una tesis, un comité, un proyecto) se pide cuándo empezó y cuándo terminó. Si sigue, deja vacío el final.',
+      '«Falta» es indispensable. «Suma puntos» no lo es, pero te sube el estímulo. «Es de ese año» todavía no se puede juntar.',
+      'El sistema cuenta papeles; no dice si te lo van a dar. Los requisitos cambian cada año: revisa siempre la convocatoria en la página oficial.',
+      'Los ves tú y Vinculación, que puede abrirlos para ayudarte, pero no cambiarlos.',
+      'No guardes aquí exámenes ni su material, para que no se filtren.',
+      'De julio en adelante se prepara la convocatoria del año que sigue.',
+    ],
+  },
+  '/evidencias': {
+    para: 'Que Vinculación vea qué le falta a cada profesor de tiempo completo y se lo busque.',
+    pasos: [
+      'La primera vez, abajo, en «Quiénes son PTC», marca a cada uno.',
+      'Elige la convocatoria. Cada renglón es un requisito: tócalo para ver a quiénes les falta y cuánto llevan.',
+      'Toca un nombre para ver lo suyo, abrir sus documentos o bajar su carpeta.',
+    ],
+    saber: [
+      'Si a varios les falta lo mismo, conviene buscarlo junto: un curso para todos, un comité, un proyecto con una empresa.',
+      'Cada docente entra con su número de expediente y el permiso «Entrar» de este módulo. Solo él agrega, cambia o quita lo suyo.',
+      'Al quitar a alguien de la lista, lo que guardó se conserva.',
+    ],
+  },
   '/reservas': {
     para: 'Apartar espacios (auditorio, salas, aulas) y recursos (proyectores, sonido) evitando empalmes con las clases del horario.',
     pasos: [
@@ -924,6 +955,12 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
     quien: 'Coordinación y encargados de Extracurriculares',
     hace: 'Encargados proponen actividades y pasan lista; coordinación o secretario académico aprueban actividades, gestionan áreas y ven avance/rezago; quien libera acredita AE1–AE6 (máx. 2 por semestre) y descarga constancias.',
     permisos: 'Extracurriculares: entrar, coordinar y/o liberar.',
+  },
+  {
+    quien: 'Profesores de tiempo completo y Vinculación',
+    hace: 'Cada PTC guarda sus evidencias para Perfil Deseable, SNII y estímulo docente; Vinculación dice quiénes son PTC, ve qué les falta y se lo busca.',
+    permisos:
+      'Evidencias de PTC: entrar para los docentes y, para Vinculación, también ver las de todos.',
   },
   {
     quien: 'Secretaría de Dirección (Oficios y minutas)',

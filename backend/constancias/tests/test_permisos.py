@@ -120,6 +120,8 @@ class PermisosTest(TestCase):
                 "maneja_oficios": False,
                 "usa_reservas": False,
                 "maneja_reservas": False,
+                "usa_evidencias": False,
+                "ve_evidencias": False,
                 "usa_contabilidad": False,
                 "maneja_contabilidad": False,
                 "autoriza_contabilidad": False,

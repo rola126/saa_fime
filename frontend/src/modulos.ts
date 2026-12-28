@@ -29,6 +29,7 @@ export const coordinaAE = (p: Perfil) =>
   Boolean(p.permisos?.libera_extracurriculares)
 export const liberaAE = (p: Perfil) => p.es_admin || Boolean(p.permisos?.libera_extracurriculares)
 export const manejaOficios = (p: Perfil) => p.es_admin || Boolean(p.permisos?.maneja_oficios)
+const veEvidencias = (p: Perfil) => p.es_admin || p.permisos?.ve_evidencias
 export const manejaReservas = (p: Perfil) => p.es_admin || Boolean(p.permisos?.maneja_reservas)
 export const manejaContabilidad = (p: Perfil) =>
   p.es_admin || Boolean(p.permisos?.maneja_contabilidad)
@@ -183,6 +184,14 @@ const AREAS: Area[] = [
     ],
   },
   {
+    clave: 'evidencias',
+    nombre: 'PTC',
+    enlaces: [
+      { a: '/evidencias', texto: 'Evidencias de PTC', ve: veEvidencias },
+      { a: '/mis-evidencias', texto: 'Mis evidencias' },
+    ],
+  },
+  {
     clave: 'contabilidad',
     nombre: 'Contabilidad',
     enlaces: [
@@ -276,6 +285,8 @@ export const NINGUNO: Permisos = {
   libera_extracurriculares: false,
   maneja_oficios: false,
   maneja_reservas: false,
+  usa_evidencias: false,
+  ve_evidencias: false,
   maneja_contabilidad: false,
   autoriza_contabilidad: false,
   quitados: [],

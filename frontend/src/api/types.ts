@@ -170,6 +170,7 @@ export interface Perfil {
     libera_extracurriculares?: boolean
     maneja_oficios?: boolean
     maneja_reservas?: boolean
+    ve_evidencias?: boolean
     maneja_contabilidad?: boolean
     autoriza_contabilidad?: boolean
   }
@@ -244,6 +245,8 @@ export interface Permisos {
   maneja_oficios: boolean
   /** Administrar catálogo, autorizar, entregar, recibir devoluciones y Excel. */
   maneja_reservas: boolean
+  usa_evidencias: boolean
+  ve_evidencias: boolean
   /** Operar catálogos, clasificar, gastos directos, comisiones, conciliar salidas y cerrar mes. */
   maneja_contabilidad: boolean
   /** Autorizar gastos directos, anular autorizados y reabrir meses cerrados. */
@@ -1727,6 +1730,72 @@ export interface Planeacion {
   hechas: number
   total: number
   completa: boolean
+}
+
+/** Algo que guarda un PTC. */
+export interface EvidenciaDePtc {
+  /** Nulo: no la subió, salió de otra parte del sistema (`de`). */
+  id: number | null
+  tipo: string
+  nombre: string
+  fecha: string
+  /** De lo que dura: nulo, sigue. */
+  termino: string | null
+  de: string
+}
+
+export interface RequisitoDePtc {
+  que: string
+  nota: string
+  /** Lo que sirve para juntarlo. */
+  tipos: string[]
+  cuantas: number
+  lleva: number
+  /** «suma»: no es indispensable. «espera»: es de un año que no ha empezado. */
+  estado: 'listo' | 'falta' | 'suma' | 'espera'
+}
+
+export interface ConvocatoriaDePtc {
+  clave: string
+  nombre: string
+  anio: number
+  cuando: string
+  pagina: string
+  ademas: string
+  requisitos: RequisitoDePtc[]
+  faltan: number
+}
+
+export interface ExpedienteDePtc {
+  id: number
+  nombre: string
+  evidencias: EvidenciaDePtc[]
+  convocatorias: ConvocatoriaDePtc[]
+  areas: { nombre: string; tipos: { clave: string; texto: string; dura: boolean }[] }[]
+}
+
+/** Para Vinculación: de cada requisito, a quiénes les falta. */
+export interface EvidenciasDeTodos {
+  convocatorias: {
+    clave: string
+    nombre: string
+    anio: number
+    cuando: string
+    requisitos: {
+      que: string
+      nota: string
+      suma: boolean
+      sin_el: { id: number; nombre: string; lleva: number; cuantas: number }[]
+    }[]
+  }[]
+  ptc: { id: number; nombre: string; evidencias: number; faltan: Record<string, number> }[]
+}
+
+export interface EmpleadoPtc {
+  id: number
+  nombre: string
+  puesto: string
+  ptc: boolean
 }
 
 /** Un semestre escolar: «2027-1» es «Enero – junio 2027» y «2027-1V», «Verano 2027». */

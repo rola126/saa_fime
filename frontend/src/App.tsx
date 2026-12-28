@@ -45,6 +45,7 @@ import Manual from './pages/Manual'
 import Materias from './pages/Materias'
 import MiHorario from './pages/MiHorario'
 import MiPlaneacion from './pages/MiPlaneacion'
+import MisEvidencias from './pages/MisEvidencias'
 import MisPlaneaciones from './pages/MisPlaneaciones'
 import Pagos from './pages/Pagos'
 import Privacidad from './pages/Privacidad'
@@ -60,6 +61,7 @@ import Laboratorios from './pages/Laboratorios'
 import LiberacionAE from './pages/LiberacionAE'
 import MaterialesLaboratorio from './pages/MaterialesLaboratorio'
 import ReportesAE from './pages/ReportesAE'
+import Evidencias from './pages/Evidencias'
 import Extracurriculares from './pages/Extracurriculares'
 import Acuerdos from './pages/Acuerdos'
 import Minutas from './pages/Minutas'
@@ -106,6 +108,9 @@ export default function App() {
             <Route path="oficios" element={<Oficios />} />
             <Route path="minutas" element={<Minutas />} />
             <Route path="acuerdos" element={<Acuerdos />} />
+            <Route path="evidencias" element={<Evidencias />} />
+            <Route path="evidencias/:id" element={<MisEvidencias />} />
+            <Route path="mis-evidencias" element={<MisEvidencias />} />
             <Route path="reservas" element={<Reservas />} />
             <Route path="espacios-recursos" element={<EspaciosRecursos />} />
             <Route path="contabilidad" element={<Contabilidad />} />

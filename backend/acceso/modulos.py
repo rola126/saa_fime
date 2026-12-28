@@ -327,6 +327,26 @@ MODULOS = (
         ),
     ),
     Modulo(
+        clave="evidencias",
+        nombre="Evidencias de PTC",
+        descripcion=(
+            "Lo que cada PTC junta para Perfil Deseable, SNII y estímulo docente, y "
+            "qué le falta."
+        ),
+        rutas=("/api/evidencias",),
+        permisos=(
+            (
+                "usa_evidencias",
+                "Entrar: cada PTC guarda sus evidencias y ve qué le falta",
+            ),
+            (
+                "ve_evidencias",
+                "Vinculación: ver y abrir las de todos, qué les falta, y decir quiénes "
+                "son PTC",
+            ),
+        ),
+    ),
+    Modulo(
         clave="contabilidad",
         nombre="Contabilidad",
         descripcion=(

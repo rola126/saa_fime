@@ -527,6 +527,9 @@ class PermisosBase(models.Model):
     # Reservas: ver disponibilidad y apartar; catálogo, autorizar, entregar y Excel.
     usa_reservas = models.BooleanField(default=False)
     maneja_reservas = models.BooleanField(default=False)
+    # Evidencias de PTC: guardar las suyas; ver las de todos y qué les falta.
+    usa_evidencias = models.BooleanField(default=False)
+    ve_evidencias = models.BooleanField(default=False)
     # Contabilidad: consultar; operar/clasificar/cerrar; autorizar/reabrir.
     usa_contabilidad = models.BooleanField(default=False)
     maneja_contabilidad = models.BooleanField(default=False)

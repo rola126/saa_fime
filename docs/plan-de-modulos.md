@@ -16,6 +16,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 | **4** | Marzo – mayo de 2027 | **Materias y horarios** (sección 4): los siete pasos ya están. Falta probarlo con las materias, los docentes y los salones de verdad | Pilotos desde mayo, para agosto |
 | **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C): **hecho**, llega apagado; falta visto bueno con datos reales | Muestra el comparativo del semestre |
 | **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5): la carta descriptiva y la planeación por hora ya están; siguen las academias y la asistencia. **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
+| **Ya** | Enero – mayo de 2027 | **Evidencias de PTC** (sección 19): **hecho**, llega apagado; falta visto bueno | El estímulo de la UAdeC suele abrir en enero, Perfil Deseable en marzo y SNII en abril |
 | **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E). **Contabilidad** (sección 9): **hecho**, llega apagado; falta visto bueno | Traen ingresos y dicen en qué se gastan |
 | **8** | Después | **Acreditación** (propuesta F) y **Badges** (sección 8). **Oficios y minutas** (propuesta H, sección 17) y **Reservas** (propuesta G, sección 18): **hechos**, llegan apagados; falta visto bueno | Aprovechan todo lo anterior |
 
@@ -45,6 +46,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Oficios y minutas** (sección 17) | 4 series precargadas (`FIME/DIR`, `FIME/SA`, `FIME/SADM`, `FIME/REC`), folio consecutivo anual automático, PDF membretado, acuses PDF, minutas con firmas y acuerdos | Pruebas en uso real (llega apagado) |
 | **Reservas** (sección 18) | Apartado de espacios y préstamo de recursos (4 iniciales), validación contra clases de Horarios y días inhábiles, autorización/entrega/devolución, comprobante PDF y Excel | Pruebas en uso real (llega apagado) |
 | **Contabilidad** (sección 9) | 9 rubros y 6 centros de costo, clasificación de ingresos y compras, gastos directos y comisiones bancarias sin efectivo, conciliación de salidas, cierres mensuales, PDF y Excel | Pruebas en uso real (llega apagado) |
+| **Evidencias de PTC** (sección 19) | Cada profesor de tiempo completo guarda lo suyo para Perfil Deseable, SNII y estímulo docente, ve qué le falta y baja su carpeta; Vinculación ve a quiénes les falta cada cosa | El instrumento completo del estímulo de la UAdeC; pruebas en uso real (llega apagado) |
 
 ## Lo que falta y ya se acordó
 
@@ -688,6 +690,31 @@ y borrar, y si pide un documento de seguridad del sistema.
 - **Permisos:** `usa_reservas` (consultar disponibilidad y catálogo, apartar espacios/recursos y editar o cancelar sus propias reservas) y `maneja_reservas` (administrar catálogo, autorizar/rechazar, entregar, recibir devoluciones y descargar Excel).
 
 **Por confirmar:** qué salones/laboratorios se reservan con autorización, quién autoriza cada uno y si se requiere horario límite para entregas/devoluciones de equipo portátil.
+
+## 19. Evidencias de PTC
+
+**Hecho (27 de diciembre de 2026), falta su visto bueno** (módulo «Evidencias de PTC», apagado; `backend/evidencias/`, `/mis-evidencias`,
+`/evidencias`). Lo pidió ese día: que todos los PTC puedan armar lo de Perfil Deseable, SNII y el estímulo docente de la UAdeC, que vayan
+guardando sus evidencias y vean qué les falta, para que Vinculación se los busque.
+
+- **Una evidencia es** qué es (con las palabras de las convocatorias), su nombre, su fecha y su PDF; si dura (una tesis, un comité), cuándo
+  empezó y cuándo terminó. Se guarda una vez y sirve para las tres. Las planeaciones terminadas y los cursos de Capacitación con su
+  constancia cuentan solos.
+- **Qué le falta**, por convocatoria: Perfil Deseable, SNII Candidatura, SNII Nivel 1 y estímulo docente. Se distingue lo indispensable, lo que
+  solo suma puntos y lo que es de un año que no ha empezado. **Cuenta papeles; no dice si se lo van a dar.**
+- **La carpeta** (ZIP): una por requisito, cada papel una sola vez, y un índice en Excel con lo que lleva y lo que se pide.
+- **Vinculación** (`ve_evidencias`) dice quiénes son PTC, ve a quiénes les falta cada cosa y abre lo de cada uno, sin cambiarlo.
+- **No se guardan exámenes ni su material**, aunque el estímulo los pida: lo decidió la persona, para que no se filtren.
+
+**De dónde salen los requisitos**, para revisarlos cuando salga cada convocatoria (están en `convocatorias.py`):
+[Perfil Deseable 2026](https://dgesui.ses.sep.gob.mx/sites/default/files/2026-03/Reconocimiento_Perfil_Deseable_2026.pdf),
+[SNII 2026](https://secihti.mx/wp-content/uploads/snii/convocatorias/2026/Convocatoria_2026_Reconocimiento_SNII.pdf) y sus
+[Criterios](https://secihti.mx/wp-content/uploads/2026/04/Criterios-Especificos-de-Evaluacion-del-Sistema-Nacional-de-Investigadoras-e-Investigadores.pdf)
+(área de Ingenierías y Desarrollo Tecnológico). Los del **estímulo de la UAdeC no se leyeron completos**: el 27 de diciembre de 2026 su sitio tenía
+el certificado vencido y solo se vieron partes de sus guías.
+
+**Por confirmar:** el instrumento del estímulo de la UAdeC (con él se podrían contar sus puntos); quiénes son PTC; si Vinculación debe poder subir
+evidencias a nombre del docente, y si alguno va por otra área del SNII o por su perfil tecnológico, que pide otra cosa.
 
 ## Cuándo está terminado un módulo
 

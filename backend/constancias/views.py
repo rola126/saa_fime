@@ -92,6 +92,7 @@ class PerfilView(APIView):
                     "libera_extracurriculares": perfil.libera_extracurriculares,
                     "maneja_oficios": perfil.maneja_oficios,
                     "maneja_reservas": perfil.maneja_reservas,
+                    "ve_evidencias": perfil.ve_evidencias,
                     "maneja_contabilidad": perfil.maneja_contabilidad,
                     "autoriza_contabilidad": perfil.autoriza_contabilidad,
                 },

@@ -26,6 +26,7 @@ from constancias.models import (
     TipoDocumento,
 )
 from contabilidad.models import CierreMensual, ClasificacionOrden, GastoDirecto
+from evidencias.models import Evidencia
 from extracurriculares.models import (
     ActividadAE,
     AsistenciaAE,
@@ -97,6 +98,7 @@ BORRAR = (
     (Oficio, "oficios"),
     (Reserva, "reservas de espacios y recursos"),
     (Alumno, "alumnos"),
+    (Evidencia, "evidencias de PTC"),
     (HoraPlaneada, "horas de clase planeadas"),
     (Planeacion, "cartas descriptivas"),
     (PlazoDePlaneacion, "plazos para planear"),
