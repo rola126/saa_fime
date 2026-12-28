@@ -743,7 +743,6 @@ def minuta_en_pdf(minuta: Minuta) -> bytes:
         Spacer(1, 8),
         tabla_de_renglones(
             [
-                [Paragraph("Dato", ETIQUETA), Paragraph("Detalle", ETIQUETA)],
                 [
                     Paragraph("Tipo / Estado", ETIQUETA),
                     Paragraph(

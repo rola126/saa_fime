@@ -139,7 +139,6 @@ def credencial_en_pdf(credencial, url_verificacion: str) -> bytes:
     contenido += [encabezado, Spacer(1, 10)]
 
     filas = [
-        [Paragraph("Dato", ETIQUETA), Paragraph("Detalle", ETIQUETA)],
         [Paragraph("Folio", TEXTO), Paragraph(escape(credencial.folio), TEXTO)],
         [
             Paragraph("Código de verificación", TEXTO),

@@ -30,7 +30,6 @@ def reserva_en_pdf(reserva: Reserva) -> bytes:
     )
     recurso = reserva.recurso
     filas = [
-        [Paragraph("Campo", ETIQUETA), Paragraph("Detalle", ETIQUETA)],
         [
             Paragraph("Estado", ETIQUETA),
             Paragraph(escape(reserva.get_estado_display()), TEXTO),
