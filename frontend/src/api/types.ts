@@ -857,7 +857,7 @@ export interface ResumenAdeudos {
   sin_su_cobro: Record<'baja' | 'reingreso', { matricula: string; nombre: string }[]>
   /** La cuota interna, si ya se marcó cuál es; sin días, nadie ha puesto el plazo. */
   cuota: { nombre: string; dias_para_pagar: number | null } | null
-  /** Cómo va cada cobro: la cuota de un ciclo, las quintas de otro. */
+  /** Cómo va cada cobro: la cuota de un ciclo, los exámenes especiales de otro. */
   cobros: {
     cobro: string
     nombre: string

@@ -22,8 +22,8 @@ const FILTROS = [
 const PARA_ADEUDOS = [
   { palabras: ['cuota'], nombre: 'Cuota interna', cada_ciclo: true },
   { palabras: ['extraordinario'], nombre: 'Examen extraordinario' },
-  // El examen especial es la quinta oportunidad: se propone una sola vez.
-  { palabras: ['quinta', 'especial'], nombre: 'Quinta oportunidad' },
+  // Hay quien le dice quinta oportunidad: con cualquiera de los dos nombres, ya está.
+  { palabras: ['especial', 'quinta'], nombre: 'Examen especial' },
   { palabras: ['reingreso'], nombre: 'Reingreso' },
   { palabras: ['baja'], nombre: 'Baja' },
   { palabras: ['intrasemestral'], nombre: 'Materia intrasemestral' },

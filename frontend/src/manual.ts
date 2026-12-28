@@ -172,7 +172,7 @@ export const GUIAS: Record<string, Guia> = {
     pasos: [
       'La cuota interna se carga sola a todos los activos al empezar enero y agosto.',
       '«Imprimir las fichas de una carrera» saca de una vez la ficha de la cuota de cada alumno, ocho por hoja y por semestre, para recortarlas y repartirlas.',
-      '«Cobrar a varios» carga lo mismo a todos o a los de una lista de matrículas, como una quinta oportunidad. Antes de guardar dice a quiénes y cuánto suma.',
+      '«Cobrar a varios» carga lo mismo a todos o a los de una lista de matrículas, como un examen especial. Antes de guardar dice a quiénes y cuánto suma.',
       'Para uno solo, búscalo, abre su cuenta (ahí está también «Ver expediente completo») y usa «Cargarle algo».',
       'Si te equivocaste de lista o de precio, «Deshacer algo que se cargó mal» lo quita a todos de una vez, y lo vuelves a cargar bien.',
       'Toca un cobro para ver quién falta de pagarlo, y elige la carrera para ver solo a los suyos. Esa lista se descarga en Excel.',
@@ -242,7 +242,7 @@ export const GUIAS: Record<string, Guia> = {
     saber: [
       'Si un precio va a subir, cámbialo antes de que empiece el ciclo.',
       'Lo que ya no se cobra se apaga, no se borra.',
-      'La quinta oportunidad y el examen especial son lo mismo: deja encendido uno solo.',
+      'La quinta oportunidad se cobra como «Examen especial»: es lo mismo, no agregues otro.',
     ],
   },
   '/solicitudes': {

@@ -1154,7 +1154,7 @@ describe('Conciliación', () => {
 describe('Conceptos y precios', () => {
   it('propone lo que falta para los adeudos: solo se escribe el precio', async () => {
     const enviadas = abrir('/conceptos')
-    fireEvent.click(await screen.findByRole('button', { name: 'Quinta oportunidad' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Examen especial' }))
     expect(screen.getByRole('button', { name: 'Examen extraordinario' })).toBeInTheDocument()
     // la cuota ya está: no se propone otra vez
     expect(screen.queryByRole('button', { name: 'Cuota interna' })).not.toBeInTheDocument()
@@ -1166,11 +1166,11 @@ describe('Conceptos y precios', () => {
     fireEvent.click(screen.getByLabelText(/^Todos la pagan cada ciclo/))
     fireEvent.click(screen.getByLabelText('Se puede pagar en parcialidades'))
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
-    await screen.findByText('Se guardó «Quinta oportunidad».')
+    await screen.findByText('Se guardó «Examen especial».')
     expect(enviadas).toHaveLength(1)
     expect(enviadas[0]).toMatchObject({
       ruta: '/pagos/conceptos/',
-      cuerpo: { nombre: 'Quinta oportunidad', precio: '900', clave: '1' },
+      cuerpo: { nombre: 'Examen especial', precio: '900', clave: '1' },
     })
     expect(enviadas[0].cuerpo).toMatchObject({
       en_cuenta: true,
@@ -1180,9 +1180,8 @@ describe('Conceptos y precios', () => {
   })
 
   it('la quinta y el examen especial son lo mismo: con uno ya no se propone el otro', async () => {
-    abrir('/conceptos', FICHA, () => [[{ ...CONCEPTO, nombre: 'Examen especial' }]])
+    abrir('/conceptos', FICHA, () => [[{ ...CONCEPTO, nombre: 'Quinta oportunidad' }]])
     expect(await screen.findByRole('button', { name: 'Examen extraordinario' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Quinta oportunidad' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Examen especial' })).not.toBeInTheDocument()
   })
 

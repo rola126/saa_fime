@@ -554,17 +554,17 @@ cuenta: primero **valida lo que otra persona le cargó** («Sí, está bien» o 
 paga y avisa. Lo que dice que está mal sale en «Por aclarar». Esa respuesta no da nada por pagado, ni impide pagar en
 ventanilla.
 
-**Adeudos** (`/adeudos`) es lo que debe cada alumno de cada ciclo: cuota interna, extraordinario, quinta oportunidad (o examen especial, que es
-lo mismo), reingreso, baja. Una ficha vence; lo que se debe, no. Se cobra por **ciclo** (enero – junio 2027) y no por el semestre en que va cada quien:
+**Adeudos** (`/adeudos`) es lo que debe cada alumno de cada ciclo: cuota interna, extraordinario, examen especial (la quinta
+oportunidad), reingreso, baja. Una ficha vence; lo que se debe, no. Se cobra por **ciclo** (enero – junio 2027) y no por el semestre en que va cada quien:
 a quien repite o lleva más semestres que su plan también le toca, una vez por ciclo.
 
 1. En **Conceptos y precios** el administrador o el secretario administrativo (permiso `pone_precios`) pone cuánto cuesta
-   cada uno, y lo cambia cuando haga falta. Ahí se proponen los que faltan (cuota interna, extraordinario, quinta
-   oportunidad, reingreso y baja) y solo escribe el precio; para otro, se marca «Se carga en la cuenta del alumno». Eso ya no se
+   cada uno, y lo cambia cuando haga falta. Ahí se proponen los que faltan (cuota interna, extraordinario, examen
+   especial, reingreso y baja) y solo escribe el precio; para otro, se marca «Se carga en la cuenta del alumno». Eso ya no se
    cobra con una ficha suelta, para no cobrarlo dos veces. Ahí mismo se dice si **se puede pagar en parcialidades**; la cuota
    interna, nunca: siempre se paga completa.
 2. Se carga de cuatro maneras: con «Cobrar a varios», a **todos los activos** o a **los de una lista** (se pegan las matrículas de
-   quienes llevaron la quinta de una materia, con o sin nombres; antes de guardar dice a quiénes y cuánto suma), a **uno** desde su cuenta, o en **Excel**, con su machote (para lo que deben de antes). Lo que ya se cargó, se pagó o se
+   quienes presentaron el examen especial de una materia, con o sin nombres; antes de guardar dice a quiénes y cuánto suma), a **uno** desde su cuenta, o en **Excel**, con su machote (para lo que deben de antes). Lo que ya se cargó, se pagó o se
    canceló no se repite, aunque se suba el mismo archivo otra vez; si un renglón está mal, no se carga ninguno.
    Si se equivocaron de lista o de precio, **«Deshacer algo que se cargó mal»** lo quita a todos de una vez, durante una semana: cada quien
    lo suyo, y el administrador lo de todos. Se conserva, pero ya no cuenta, y se puede volver a cargar bien. A quien ya tiene su ficha

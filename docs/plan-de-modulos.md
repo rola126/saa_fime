@@ -31,7 +31,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 |---|---|---|
 | **La base** | Usuarios, grupos, permisos, bitácora, entrada en dos pasos, respaldo diario (opcional cifrado AES-256), manual, alumnos, empleados, cuentas docentes masivas, buscador universal (`Ctrl+K`), expediente 360° del alumno y lista de arranque en Inicio | Copia cifrada fuera de la computadora y custodia de las claves |
 | **Trámites** | Constancias y otros documentos con QR, sello HMAC opcional (`SELLO_CLAVE`), reportes, vacaciones | Definir `SELLO_CLAVE` en producción y custodiarla |
-| **Pagos** (sección 1) | Adeudos por ciclo, fichas, avisar el pago (copiar CLABE/monto en un toque), visor de tickets con zoom y rotación, validar varios con filtros y rechazo en línea, aviso rápido por WhatsApp, lo pagado que falta entregar, conciliar (con lo que no se sabe de quién es y lo que hay que devolver), corte de caja, estado de cuenta, entradas y salidas, y carpeta de auditoría en ZIP | Probarlo con un archivo real de Banorte; cargar solas las quintas, cuando haya de dónde tomarlas |
+| **Pagos** (sección 1) | Adeudos por ciclo, fichas, avisar el pago (copiar CLABE/monto en un toque), visor de tickets con zoom y rotación, validar varios con filtros y rechazo en línea, aviso rápido por WhatsApp, lo pagado que falta entregar, conciliar (con lo que no se sabe de quién es y lo que hay que devolver), corte de caja, estado de cuenta, entradas y salidas, y carpeta de auditoría en ZIP | Probarlo con un archivo real de Banorte; cargar solos los exámenes especiales, cuando haya de dónde tomarlos |
 | **Solicitudes** (sección 6) | La página de los alumnos (pestañas para celular, manifest PWA, reportes de fallas con QR y buzón de Atención) y la de los externos | Avisar por correo; que un externo también pida ahí |
 | **Mantenimiento** (sección 3) | Fallas (incluye reportes de alumnos con foto y QR del equipo), limpieza, rutinas (TPM con hoja PDF imprimible, respetan recesos del calendario), equipo de talleres e insumos, ambos con carga desde Excel | Pruebas en uso real |
 | **Compras** (sección 10) | Pedir, autorizar, ordenar, recibir, factura y pago al proveedor | Revisar el RFC de las facturas |
@@ -162,14 +162,14 @@ paso 2 propone sobre todo por el folio del ticket o la clave de rastreo, la matr
 | 1 | Lo que pidió al probarlo: la ficha desde la constancia, el historial de cada alumno y el corte de caja | Hecho; falta el visto bueno |
 | 1 | El recibo oficial de cada pago; fichas de alumnos, exalumnos y externos, con varios servicios y cantidades | Hecho; falta el visto bueno |
 | 2 | Subir el estado de cuenta: el sistema propone qué depósito es de cada ficha y una persona concilia; lo solo validado, aparte | Hecho con archivos inventados; falta probarlo con uno de Banorte |
-| **Adeudos** | Lo que debe cada alumno de cada ciclo: cuota interna (se carga sola), quintas, reingresos, bajas y lo de antes; quién va al corriente, y qué ciclos ha pagado cada quien | Hecho; falta el visto bueno |
+| **Adeudos** | Lo que debe cada alumno de cada ciclo: cuota interna (se carga sola), exámenes especiales, reingresos, bajas y lo de antes; quién va al corriente, y qué ciclos ha pagado cada quien | Hecho; falta el visto bueno |
 | 3 | Depósitos sin identificar y por devolver, dentro de Conciliación | Hecho; falta el visto bueno |
 | 3 | Documentos por elaborar: lo ya pagado que falta entregar, en «Por entregar» de Fichas de pago | Hecho; falta el visto bueno |
 
 **Adeudos** (lo pidió la persona el 26 de diciembre de 2026: «eso es lo más importante», para poder arrancar enero – junio 2027; el 27
 aclaró que en enero será una prueba en paralelo, todavía no definitiva).
-Cada semestre todos los alumnos pagan su cuota interna (400 pesos, que después puede subir) para poder hacer su horario; las quintas
-oportunidades (o exámenes especiales: son lo mismo, lo dijo el 28 de diciembre de 2026), los reingresos y las bajas se cobran a quien le toca. La secretaria hace el cargo y el
+Cada semestre todos los alumnos pagan su cuota interna (400 pesos, que después puede subir) para poder hacer su horario; los exámenes
+especiales (así se llaman, no «quinta oportunidad»: lo dijo el 28 de diciembre de 2026), los reingresos y las bajas se cobran a quien le toca. La secretaria hace el cargo y el
 alumno lo paga. Algunos deben cuotas pasadas: se cargan a mano o en Excel, y a los demás se les dice que ya no deben nada de lo
 anterior. Está en `backend/pagos/adeudos.py` y `frontend/src/pages/Adeudos.tsx`.
 

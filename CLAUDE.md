@@ -31,7 +31,7 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   ya tiene uno igual de los últimos 30 días, y el permiso de caja para registrar pagos de otros.
 - **Ahora, lo más urgente:** los cobros del semestre, para probarlos en enero – junio 2027. Hecho «Adeudos» (dentro de Pagos, `/adeudos`):
   lo que debe cada alumno de cada **ciclo** (no por el semestre en que va: hay quien repite): cuota interna de 400
-  pesos, quintas (o exámenes especiales: son lo mismo), reingresos, bajas y lo que debían de antes, cargado a todos los activos de una vez, a uno o desde
+  pesos, exámenes especiales (así se llaman, no «quinta oportunidad»), reingresos, bajas y lo que debían de antes, cargado a todos los activos de una vez, a uno o desde
   Excel. La cuota la pagan todos: se carga sola al empezar enero y agosto, se le quita a quien ya no es alumno o pide su baja, **solo el
   administrador la condona**, y si no la pagan en los días que pone el **secretario administrativo** no se les da otro servicio. Un Excel dice qué ciclos ha pagado cada quien. La secretaria le hace su ficha, o el alumno
   en su página; al validarla queda pagado solo. Quien no debe va «al corriente», pero solo si ya se revisó lo de antes. Los

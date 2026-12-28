@@ -229,7 +229,7 @@ def de_la_lista(matriculas: str, **cobro) -> tuple[list[Alumno], int]:
 
 @transaction.atomic
 def cargar_a_varios(usuario, matriculas: str, **cobro) -> int:
-    """Lo mismo a los de una lista: los que llevaron una quinta de esa materia."""
+    """Lo mismo a los de una lista: los del examen especial de esa materia."""
     faltan, _ = de_la_lista(matriculas, **cobro)
     return _a_cada_uno(usuario, faltan, **cobro)
 
