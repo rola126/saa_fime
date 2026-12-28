@@ -239,6 +239,36 @@ ACCIONES = {
     ("reserva-cancelar", "POST"): "Canceló una reserva",
     ("reserva-pdf", "GET"): "Descargó el comprobante PDF de una reserva",
     ("reserva-excel", "GET"): "Descargó el Excel de reservas",
+    ("contabilidad-rubro-list", "POST"): "Agregó un rubro contable",
+    ("contabilidad-rubro-detail", "PATCH"): "Cambió un rubro contable",
+    ("contabilidad-centro-list", "POST"): "Agregó un centro de costo",
+    ("contabilidad-centro-detail", "PATCH"): "Cambió un centro de costo",
+    ("contabilidad-gasto-list", "POST"): "Registró un gasto o comisión bancaria",
+    ("contabilidad-gasto-detail", "PATCH"): "Editó un gasto directo",
+    ("contabilidad-gasto-aprobar", "POST"): "Autorizó un gasto directo",
+    ("contabilidad-gasto-anular", "POST"): "Anuló un gasto directo",
+    (
+        "contabilidad-gasto-conciliar-salida",
+        "POST",
+    ): "Concilió un gasto directo con el banco",
+    (
+        "contabilidad-gasto-desconciliar-salida",
+        "POST",
+    ): "Desconcilió un gasto directo del banco",
+    (
+        "contabilidad-gasto-comprobante",
+        "POST",
+    ): "Subió el comprobante PDF de un gasto",
+    (
+        "contabilidad-gasto-comprobante",
+        "DELETE",
+    ): "Quitó el comprobante PDF de un gasto",
+    ("contabilidad-clasificar-concepto", "POST"): "Clasificó un concepto de ingreso",
+    ("contabilidad-clasificar-orden", "POST"): "Clasificó una orden de compra",
+    ("contabilidad-cierre-cerrar", "POST"): "Cerró un mes contable",
+    ("contabilidad-cierre-reabrir", "POST"): "Reabrió un mes contable",
+    ("contabilidad-pdf", "GET"): "Descargó el estado financiero en PDF",
+    ("contabilidad-excel", "GET"): "Descargó el Excel de contabilidad",
     ("admin:login", "POST"): "Entró al panel avanzado",
 }
 # No cambian nada, o ya se anotan aparte (la entrada, varios pagos, las hojas).
@@ -285,6 +315,8 @@ LECTURAS = {
     "acuerdo-excel",
     "reserva-pdf",
     "reserva-excel",
+    "contabilidad-pdf",
+    "contabilidad-excel",
 }
 # Abren los datos de una persona: queda quién los vio.
 # shortcut: las listas y las búsquedas también traen nombres y no se anotan; hacerlo si

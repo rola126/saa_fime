@@ -30,6 +30,10 @@ export const coordinaAE = (p: Perfil) =>
 export const liberaAE = (p: Perfil) => p.es_admin || Boolean(p.permisos?.libera_extracurriculares)
 export const manejaOficios = (p: Perfil) => p.es_admin || Boolean(p.permisos?.maneja_oficios)
 export const manejaReservas = (p: Perfil) => p.es_admin || Boolean(p.permisos?.maneja_reservas)
+export const manejaContabilidad = (p: Perfil) =>
+  p.es_admin || Boolean(p.permisos?.maneja_contabilidad)
+export const autorizaContabilidad = (p: Perfil) =>
+  p.es_admin || Boolean(p.permisos?.autoriza_contabilidad)
 /** Ve los horarios de todos; un docente, solo el suyo. */
 const veHorarios = (p: Perfil) => p.es_admin || p.permisos?.ve_horarios
 const configura = (p: Perfil) => p.es_admin || p.permisos?.configura
@@ -179,6 +183,15 @@ const AREAS: Area[] = [
     ],
   },
   {
+    clave: 'contabilidad',
+    nombre: 'Contabilidad',
+    enlaces: [
+      { a: '/contabilidad', texto: 'Estado financiero' },
+      { a: '/gastos-contables', texto: 'Gastos y comisiones' },
+      { a: '/clasificacion-contable', texto: 'Rubros y clasificación' },
+    ],
+  },
+  {
     clave: 'personas',
     nombre: 'Personas',
     base: true,
@@ -235,6 +248,7 @@ export const NINGUNO: Permisos = {
   usa_extracurriculares: false,
   usa_oficios: false,
   usa_reservas: false,
+  usa_contabilidad: false,
   todos_los_documentos: false,
   documentos: [],
   puede_cancelar: false,
@@ -262,6 +276,8 @@ export const NINGUNO: Permisos = {
   libera_extracurriculares: false,
   maneja_oficios: false,
   maneja_reservas: false,
+  maneja_contabilidad: false,
+  autoriza_contabilidad: false,
   quitados: [],
   documentos_quitados: [],
 }

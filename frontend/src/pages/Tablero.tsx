@@ -405,6 +405,35 @@ export default function Tablero() {
           </div>
         </section>
       )}
+      {sec?.contabilidad && (
+        <section>
+          <h2>Contabilidad de la FIME</h2>
+          <div className="cifras">
+            <div className="cifra">
+              <strong>{pesos(sec.contabilidad.ingresos_periodo)}</strong>
+              <span>ingresos del periodo</span>
+            </div>
+            <div className="cifra">
+              <strong>{pesos(sec.contabilidad.egresos_periodo)}</strong>
+              <span>egresos del periodo</span>
+            </div>
+            <div className={Number(sec.contabilidad.resultado_neto) < 0 ? 'cifra alerta' : 'cifra'}>
+              <strong>{pesos(sec.contabilidad.resultado_neto)}</strong>
+              <span>resultado neto</span>
+            </div>
+            <div
+              className={
+                sec.contabilidad.gastos_por_autorizar > 0 || sec.contabilidad.sin_clasificar > 0
+                  ? 'cifra alerta'
+                  : 'cifra'
+              }
+            >
+              <strong>{sec.contabilidad.gastos_por_autorizar}</strong>
+              <span>por autorizar ({sec.contabilidad.sin_clasificar} sin clasificar)</span>
+            </div>
+          </div>
+        </section>
+      )}
     </>
   )
 }

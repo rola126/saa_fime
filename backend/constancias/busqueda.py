@@ -293,6 +293,37 @@ def _buscar_reservas(q: str) -> list[dict]:
     ]
 
 
+def _buscar_contabilidad(q: str) -> list[dict]:
+    from contabilidad.models import GastoDirecto
+
+    filtro = (
+        busca_nombre("descripcion", q)
+        | busca_nombre("beneficiario", q)
+        | Q(folio_fiscal__icontains=q)
+        | Q(folio_factura__icontains=q)
+        | busca_nombre("rubro__nombre", q)
+    )
+    if (num := _numero_de_folio(q, "GD")) is not None:
+        filtro |= Q(pk=num)
+    gastos = (
+        GastoDirecto.objects.sin_comprobante()
+        .select_related("rubro")
+        .filter(filtro)
+        .order_by("-fecha", "-id")[:_MAX_GRUPO]
+    )
+    return [
+        {
+            "grupo": "Contabilidad",
+            "titulo": f"{g.folio} · {g.descripcion}",
+            "detalle": (
+                f"${g.monto:.2f} · {g.beneficiario} · {g.get_estado_display()}"
+            ),
+            "ruta": f"/gastos-contables?gasto={g.id}",
+        }
+        for g in gastos
+    ]
+
+
 class BuscarView(APIView):
     """Buscador universal: solo consulta módulos encendidos y permitidos."""
 
@@ -331,6 +362,8 @@ class BuscarView(APIView):
             resultados.extend(_buscar_oficios(q))
         if "reservas" in activos:
             resultados.extend(_buscar_reservas(q))
+        if "contabilidad" in activos:
+            resultados.extend(_buscar_contabilidad(q))
         return Response({"resultados": resultados})
 
 

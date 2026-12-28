@@ -170,6 +170,8 @@ export interface Perfil {
     libera_extracurriculares?: boolean
     maneja_oficios?: boolean
     maneja_reservas?: boolean
+    maneja_contabilidad?: boolean
+    autoriza_contabilidad?: boolean
   }
 }
 
@@ -190,6 +192,7 @@ export interface Permisos {
   usa_extracurriculares: boolean
   usa_oficios: boolean
   usa_reservas: boolean
+  usa_contabilidad: boolean
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -241,6 +244,10 @@ export interface Permisos {
   maneja_oficios: boolean
   /** Administrar catálogo, autorizar, entregar, recibir devoluciones y Excel. */
   maneja_reservas: boolean
+  /** Operar catálogos, clasificar, gastos directos, comisiones, conciliar salidas y cerrar mes. */
+  maneja_contabilidad: boolean
+  /** Autorizar gastos directos, anular autorizados y reabrir meses cerrados. */
+  autoriza_contabilidad: boolean
   /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
   quitados?: Interruptor[]
   documentos_quitados?: number[]
@@ -2195,6 +2202,13 @@ export interface TableroResumen {
       en_uso: number
       retrasadas: number
     }
+    contabilidad?: {
+      ingresos_periodo: string
+      egresos_periodo: string
+      resultado_neto: string
+      gastos_por_autorizar: number
+      sin_clasificar: number
+    }
   }
 }
 
@@ -2704,4 +2718,154 @@ export interface OpcionesReservas {
   salones: { id: number; nombre: string; tipo: string; lugares: number | null }[]
   equipos: { id: number; nombre: string; lugar: string; numero: string }[]
   usuarios: { id: number; username: string; nombre: string }[]
+}
+
+export type TipoRubro = 'ingreso' | 'egreso'
+export type TipoGasto = 'comision' | 'servicio' | 'viaticos' | 'otro'
+export type MedioGasto = 'transferencia' | 'cargo_banco' | 'cheque' | 'tarjeta'
+export type EstadoGasto = 'pendiente' | 'autorizado' | 'anulado'
+
+export interface RubroContable {
+  id: number
+  codigo: string
+  nombre: string
+  tipo: TipoRubro
+  tipo_texto: string
+  descripcion: string
+  orden: number
+  activo: boolean
+}
+
+export interface CentroCosto {
+  id: number
+  clave: string
+  nombre: string
+  orden: number
+  activo: boolean
+}
+
+export interface GastoDirecto {
+  id: number
+  folio: string
+  tipo: TipoGasto
+  tipo_texto: string
+  rubro: number
+  rubro_codigo: string
+  rubro_nombre: string
+  centro: number | null
+  centro_clave: string | null
+  centro_nombre: string | null
+  fecha: string
+  monto: string
+  medio: MedioGasto
+  medio_texto: string
+  descripcion: string
+  beneficiario: string
+  rfc: string
+  folio_fiscal: string
+  folio_factura: string
+  clave: string
+  notas: string
+  estado: EstadoGasto
+  estado_texto: string
+  con_comprobante: boolean
+  comprobante_nombre: string
+  salida: number | null
+  conciliado: boolean
+  salida_info: { id: number; fecha: string; monto: string; descripcion: string } | null
+  creado_por: number
+  creado_por_username: string
+  creado_por_nombre: string
+  autorizado_por: number | null
+  autorizado_por_nombre: string
+  autorizado_en: string | null
+  motivo_anulacion: string
+  anulado_por: number | null
+  anulado_por_nombre: string
+  anulado_en: string | null
+  creado: string
+  actualizado: string
+}
+
+export interface SalidaLibreContable {
+  id: number
+  fecha: string
+  monto: string
+  descripcion: string
+}
+
+export interface ClasificacionData {
+  conceptos: {
+    id: number
+    nombre: string
+    clave: number | null
+    rubro: number | null
+    rubro_codigo: string
+    rubro_nombre: string
+  }[]
+  ordenes: {
+    id: number
+    folio: string
+    proveedor: string
+    total: string
+    creada: string
+    rubro: number | null
+    rubro_codigo: string
+    centro: number | null
+    centro_clave: string
+  }[]
+}
+
+export interface EstadoFinanciero {
+  desde: string
+  hasta: string
+  ingresos_total: string
+  egresos_compras: string
+  egresos_directos: string
+  egresos_total: string
+  resultado_neto: string
+  ingresos_banco: string
+  egresos_banco: string
+  depositos_por_conciliar: number
+  salidas_por_conciliar: number
+  por_rubro_ingreso: { codigo: string; nombre: string; total: string }[]
+  por_rubro_egreso: { codigo: string; nombre: string; total: string }[]
+  por_centro: { clave: string; nombre: string; total: string }[]
+  por_mes: { mes: string; ingresos: string; egresos: string; neto: string }[]
+  gastos_por_autorizar: number
+  conceptos_sin_rubro: number
+  ordenes_sin_rubro: number
+}
+
+export interface CierreMensual {
+  id: number
+  anio: number
+  mes: number
+  estado: 'cerrado' | 'reabierto'
+  estado_texto: string
+  ingresos_registrados: string
+  egresos_compras: string
+  egresos_directos: string
+  resultado_neto: string
+  ingresos_banco: string
+  egresos_banco: string
+  pendientes_conciliar: number
+  notas: string
+  cerrado_por: number
+  cerrado_por_nombre: string
+  cerrado_en: string
+  reabierto_por: number | null
+  reabierto_por_nombre: string
+  reabierto_en: string | null
+  motivo_reapertura: string
+}
+
+export interface ResumenContabilidad {
+  mes: string
+  ingresos_mes: string
+  egresos_mes: string
+  resultado_mes: string
+  gastos_por_autorizar: number
+  sin_clasificar: number
+  salidas_por_conciliar: number
 }

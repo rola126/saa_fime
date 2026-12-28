@@ -18,6 +18,7 @@ import type {
   ResumenAE,
   ResumenAtencion,
   ResumenCapacitacion,
+  ResumenContabilidad,
   ResumenLaboratorios,
   ResumenOficios,
   ResumenReporte,
@@ -222,6 +223,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const contabilidad = useDatos<ResumenContabilidad>(
+    usa(perfil, 'contabilidad') ? '/contabilidad/resumen/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const respaldo = respaldos.datos?.results[0]?.fecha
   const sinRespaldo = respaldo ? diasDesde(respaldo) : 0
   const error = [
@@ -246,6 +252,7 @@ export default function Inicio() {
     oficios,
     reservas,
     planeaciones,
+    contabilidad,
   ].find((d) => d.error)?.error
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
 
@@ -562,6 +569,21 @@ export default function Inicio() {
             atencion={
               reservas.datos.retrasadas > 0 ||
               Boolean(perfil && manejaReservas(perfil) && reservas.datos.pendientes > 0)
+            }
+          />
+        )}
+        {contabilidad.datos && (
+          <Ramal
+            a="/gastos-contables"
+            valor={contabilidad.datos.gastos_por_autorizar}
+            texto="Gastos por autorizar"
+            nota={
+              contabilidad.datos.sin_clasificar > 0
+                ? `${contabilidad.datos.sin_clasificar} sin clasificar · ${contabilidad.datos.salidas_por_conciliar} salida(s) libres`
+                : `${contabilidad.datos.salidas_por_conciliar} salida(s) por conciliar`
+            }
+            atencion={
+              contabilidad.datos.gastos_por_autorizar > 0 || contabilidad.datos.sin_clasificar > 0
             }
           />
         )}
