@@ -42,6 +42,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Atención** (sección 15) | Buzón de dudas, quejas y sugerencias con folio `AT-XXXX`, SLA de 5 días hábiles, hilo de respuestas y canalización de denuncias de acoso/violencia a la UAdeC | Pruebas en uso real (llega apagado) |
 | **Tablero** (sección 16) | BI consolidado de los módulos encendidos con comparativo contra periodo previo e informe ejecutivo en PDF | Pruebas en uso real (llega apagado) |
 | **Extracurriculares** (sección 2) | 6 áreas oficiales (tope 40 h c/u), acumulación combinada AE1–AE6 (avisa sin bloquear si el área ya se cubrió), máx. 2 liberaciones/semestre, constancias PDF, avance y rezago en Excel y portal del alumno | Pruebas en uso real (llega apagado) |
+| **Oficios y minutas** (sección 17) | 4 series precargadas (`FIME/DIR`, `FIME/SA`, `FIME/SADM`, `FIME/REC`), folio consecutivo anual automático, PDF membretado, acuses PDF, minutas con firmas y acuerdos | Pruebas en uso real (llega apagado) |
 
 ## Lo que falta y ya se acordó
 
@@ -58,8 +59,8 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 
 ## Lo que se propone
 
-Las propuestas **A, B y C ya se implementaron** (27 de diciembre de 2026) con permisos apagados y falta el visto bueno de la Facultad.
-Las propuestas **D a H siguen pendientes**: ninguna se hace hasta que la persona la elija.
+Las propuestas **A, B, C y H ya se implementaron** (27 de diciembre de 2026) con permisos apagados y falta el visto bueno de la Facultad.
+Las propuestas **D a G siguen pendientes**: ninguna se hace hasta que la persona la elija.
 
 **A. Reportar con QR — *Hecho*** (dentro de Mantenimiento). Cada equipo tiene su cartel QR imprimible (`/api/mantenimiento/equipos/<id>/qr/`)
 que lleva al alumno con sesión iniciada a `/alumnos?reportar_equipo=<id>`, prellena el formulario, acepta foto opcional (limpia EXIF) y
@@ -90,8 +91,7 @@ el sistema nacional de evaluación. *Por decidir:* qué carreras están acredita
 clase, y saber quién tiene lo que se prestó. Necesita los salones del horario (sección 4, paso 3). *Por decidir:* qué se presta y quién
 lo autoriza.
 
-**H. Oficios y acuerdos** (chico). El número consecutivo de cada oficio, su PDF y a quién se mandó; y de cada junta, qué se acordó, quién lo
-hace y para cuándo. Se aprovecha el motor de Trámites. *Por decidir:* cómo se numeran hoy.
+**H. Oficios y minutas — *Hecho*** (sección 17, módulo apagado `oficios`). El número consecutivo anual de cada oficio por serie, su PDF membretado, acuses PDF y minutas de juntas con seguimiento de acuerdos por responsable.
 
 **Encuestas** no va como módulo aparte. La primera ya está: la de las materias con costo (sección 4, paso 5). Pregunta solo eso; si Atención,
 Cursos o Acreditación necesitan otras preguntas, se hace a partir de ella.
@@ -641,6 +641,19 @@ y borrar, y si pide un documento de seguridad del sistema.
 - **Permisos:** `usa_tablero` (ver el tablero y descargar el informe en PDF).
 
 **Por confirmar:** si Dirección desea destacar 5 o 6 indicadores fijos al principio o programar envío mensual del informe.
+
+## 17. Oficios y minutas
+
+**Hecho (27 de diciembre de 2026), falta su visto bueno** (módulo «Oficios y minutas», apagado; `backend/oficios/`, `/oficios`, `/minutas`, `/acuerdos`).
+
+- **Series y folio consecutivo anual**: siembra cuatro series iniciales (`FIME/DIR`, `FIME/SA`, `FIME/SADM`, `FIME/REC`) y genera folios `{prefijo}/{consecutivo:04d}/{anio}` de forma atómica con bloqueo de la serie (`select_for_update`), reiniciando el consecutivo cada año.
+- **Oficios emitidos y recibidos**: controla el ciclo de vida (`borrador`, `emitido`, `enviado`, `respondido`, `cancelado` con motivo), guarda copia del cargo y nombre del firmante al emitir, genera PDF membretado y acepta acuse en PDF (máximo 10 MB, validación `%PDF-`, nombre saneado). Exportación a Excel sin caché.
+- **Minutas de juntas**: folio anual `MIN-XXXX/YYYY` con bloqueo atómico, datos de la reunión (tipo, fecha, horario, lugar, convocó, asistentes, orden del día, resumen), estados (`borrador`, `aprobada`, `cancelada`) y PDF membretado con bloque de firmas y tabla de acuerdos.
+- **Seguimiento de acuerdos**: cada acuerdo ligado a una minuta tiene responsable, fecha límite, estado (`pendiente`, `en_proceso`, `cumplido`, `cancelado`), nota de avance y marca de vencido cuando sigue abierto tras la fecha límite. La persona responsable asignada puede actualizar el estado y su nota de avance aunque no tenga `maneja_oficios`. Exportación a Excel sin caché.
+- **Integraciones**: bitácora legible (`oficio-*`, `minuta-*`, `acuerdo-*`, `oficio-serie-*`), buscador universal, tarjeta de acuerdos en Inicio, sección en el Tablero de la dirección (y su PDF) y limpieza en `vaciar_documentos` (conservando las series).
+- **Permisos:** `usa_oficios` (consultar oficios, minutas, acuerdos, resumen y descargar PDF) y `maneja_oficios` (administrar series, capturar, editar, cambiar estado, cancelar, subir/quitar acuse y descargar Excel).
+
+**Por confirmar:** si la Facultad requiere series adicionales por departamento o carrera, quién firma cada serie y el formato exacto del encabezado institucional de los oficios.
 
 ## Cuándo está terminado un módulo
 

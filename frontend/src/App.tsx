@@ -58,6 +58,9 @@ import LiberacionAE from './pages/LiberacionAE'
 import MaterialesLaboratorio from './pages/MaterialesLaboratorio'
 import ReportesAE from './pages/ReportesAE'
 import Extracurriculares from './pages/Extracurriculares'
+import Acuerdos from './pages/Acuerdos'
+import Minutas from './pages/Minutas'
+import Oficios from './pages/Oficios'
 import Tablero from './pages/Tablero'
 import Verificar from './pages/Verificar'
 
@@ -92,6 +95,9 @@ export default function App() {
             <Route path="extracurriculares" element={<Extracurriculares />} />
             <Route path="liberacion-ae" element={<LiberacionAE />} />
             <Route path="reportes-ae" element={<ReportesAE />} />
+            <Route path="oficios" element={<Oficios />} />
+            <Route path="minutas" element={<Minutas />} />
+            <Route path="acuerdos" element={<Acuerdos />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="rutinas/:id?" element={<Rutinas />} />
             <Route path="equipos/:id?" element={<Equipos />} />

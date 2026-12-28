@@ -229,6 +229,43 @@ def _buscar_extracurriculares(q: str) -> list[dict]:
     ]
 
 
+def _buscar_oficios(q: str) -> list[dict]:
+    from oficios.models import Minuta, Oficio
+
+    oficios = (
+        Oficio.objects.sin_acuse()
+        .filter(
+            Q(folio__icontains=q)
+            | Q(folio_externo__icontains=q)
+            | busca_nombre("asunto", q)
+            | busca_nombre("destinatario", q)
+        )
+        .order_by("-fecha", "-id")[:_MAX_GRUPO]
+    )
+    resultados = [
+        {
+            "grupo": "Oficios",
+            "titulo": f"{o.folio} · {o.asunto}",
+            "detalle": f"{o.destinatario} · {o.get_estado_display()}",
+            "ruta": f"/oficios?oficio={o.id}",
+        }
+        for o in oficios
+    ]
+    minutas = Minuta.objects.filter(
+        Q(folio__icontains=q) | busca_nombre("titulo", q)
+    ).order_by("-fecha", "-id")[:3]
+    resultados.extend(
+        {
+            "grupo": "Minutas",
+            "titulo": f"{m.folio} · {m.titulo}",
+            "detalle": f"{m.get_tipo_display()} · {m.get_estado_display()}",
+            "ruta": f"/minutas?minuta={m.id}",
+        }
+        for m in minutas
+    )
+    return resultados
+
+
 class BuscarView(APIView):
     """Buscador universal: solo consulta módulos encendidos y permitidos."""
 
@@ -263,6 +300,8 @@ class BuscarView(APIView):
             resultados.extend(_buscar_atencion(q))
         if "extracurriculares" in activos:
             resultados.extend(_buscar_extracurriculares(q))
+        if "oficios" in activos:
+            resultados.extend(_buscar_oficios(q))
         return Response({"resultados": resultados})
 
 

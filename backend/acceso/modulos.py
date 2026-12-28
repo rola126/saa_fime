@@ -285,6 +285,25 @@ MODULOS = (
             ),
         ),
     ),
+    Modulo(
+        clave="oficios",
+        nombre="Oficios y minutas",
+        descripcion=(
+            "Consecutivo anual de oficios con PDF/acuse, minutas y seguimiento de "
+            "acuerdos."
+        ),
+        rutas=("/api/oficios",),
+        permisos=(
+            (
+                "usa_oficios",
+                "Entrar: consultar oficios y minutas, y avanzar sus acuerdos",
+            ),
+            (
+                "maneja_oficios",
+                "Gestionar: emitir oficios, acuses, series, minutas y acuerdos",
+            ),
+        ),
+    ),
 )
 
 

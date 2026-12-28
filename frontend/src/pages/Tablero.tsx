@@ -359,6 +359,29 @@ export default function Tablero() {
           </div>
         </section>
       )}
+      {sec?.oficios && (
+        <section>
+          <h2>Oficios y minutas</h2>
+          <div className="cifras">
+            <div className="cifra">
+              <strong>{sec.oficios.oficios_periodo}</strong>
+              <span>oficios en el periodo</span>
+            </div>
+            <div className="cifra">
+              <strong>{sec.oficios.minutas_periodo}</strong>
+              <span>minutas levantadas</span>
+            </div>
+            <div className="cifra">
+              <strong>{sec.oficios.acuerdos_abiertos}</strong>
+              <span>acuerdos abiertos</span>
+            </div>
+            <div className={sec.oficios.acuerdos_vencidos > 0 ? 'cifra alerta' : 'cifra'}>
+              <strong>{sec.oficios.acuerdos_vencidos}</strong>
+              <span>acuerdos vencidos</span>
+            </div>
+          </div>
+        </section>
+      )}
     </>
   )
 }

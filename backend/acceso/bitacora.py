@@ -202,6 +202,26 @@ ACCIONES = {
     ("ae-liberacion-pdf", "GET"): "Descargó constancia de liberación AE",
     ("ae-avance-excel", "GET"): "Descargó el Excel de avance AE",
     ("ae-rezago-excel", "GET"): "Descargó el Excel de rezago AE",
+    ("oficio-serie-list", "POST"): "Agregó una serie de oficios",
+    ("oficio-serie-detail", "PATCH"): "Cambió una serie de oficios",
+    ("oficio-list", "POST"): "Registró un oficio",
+    ("oficio-detail", "PATCH"): "Cambió un oficio",
+    ("oficio-marcar-enviado", "POST"): "Marcó un oficio como enviado",
+    ("oficio-marcar-respondido", "POST"): "Marcó un oficio como respondido",
+    ("oficio-cancelar", "POST"): "Canceló un oficio",
+    ("oficio-acuse", "POST"): "Subió el acuse PDF de un oficio",
+    ("oficio-acuse", "DELETE"): "Quitó el acuse PDF de un oficio",
+    ("oficio-pdf", "GET"): "Descargó el PDF de un oficio",
+    ("oficio-excel", "GET"): "Descargó el Excel de oficios",
+    ("minuta-list", "POST"): "Creó una minuta de junta",
+    ("minuta-detail", "PATCH"): "Cambió una minuta de junta",
+    ("minuta-aprobar", "POST"): "Aprobó una minuta de junta",
+    ("minuta-cancelar", "POST"): "Canceló una minuta de junta",
+    ("minuta-pdf", "GET"): "Descargó el PDF de una minuta",
+    ("acuerdo-list", "POST"): "Agregó un acuerdo de minuta",
+    ("acuerdo-detail", "PATCH"): "Actualizó un acuerdo de minuta",
+    ("acuerdo-detail", "DELETE"): "Borró un acuerdo de minuta",
+    ("acuerdo-excel", "GET"): "Descargó el Excel de acuerdos",
     ("admin:login", "POST"): "Entró al panel avanzado",
 }
 # No cambian nada, o ya se anotan aparte (la entrada, varios pagos, las hojas).
@@ -242,6 +262,10 @@ LECTURAS = {
     "ae-avance-excel",
     "ae-rezago-excel",
     "ae-liberacion-pdf",
+    "oficio-pdf",
+    "oficio-excel",
+    "minuta-pdf",
+    "acuerdo-excel",
 }
 # Abren los datos de una persona: queda quién los vio.
 # shortcut: las listas y las búsquedas también traen nombres y no se anotan; hacerlo si

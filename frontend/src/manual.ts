@@ -590,6 +590,36 @@ export const GUIAS: Record<string, Guia> = {
       'Usa «Descargar Excel» para exportar cualquiera de los dos reportes.',
     ],
   },
+  '/oficios': {
+    para: 'Registro y foliación consecutiva anual de oficios emitidos y recibidos, con PDF membretado y acuse firmado.',
+    pasos: [
+      'En «Nuevo oficio» elige serie (ej. FIME/DIR), tipo (emitido o recibido), destinatario, asunto, texto y firmante: el folio se asigna solo sin repetirse.',
+      'Abre cualquier folio para descargar el PDF oficial, subir el acuse PDF escaneado (máx. 10 MB), marcarlo enviado/respondido o cancelarlo con motivo.',
+      'En «Series» administra los prefijos institucionales, y usa «Descargar Excel» para respaldar el listado.',
+    ],
+    saber: [
+      'Los consecutivos se reinician cada año por serie (FIME/DIR/0001/2027).',
+      'Cancelar un oficio conserva su folio para mantener la trazabilidad.',
+    ],
+  },
+  '/minutas': {
+    para: 'Minutas de juntas (Dirección, Academia, Consejo, Administrativa) con folio anual MIN-XXXX/YYYY, PDF para firmas y lista de acuerdos.',
+    pasos: [
+      '«Nueva minuta» registra fecha, lugar, asistentes, orden del día y resumen de puntos tratados.',
+      'Dentro de la minuta agrega los acuerdos con responsable y fecha límite, apruébala cuando esté lista y descarga su PDF.',
+    ],
+  },
+  '/acuerdos': {
+    para: 'Seguimiento transversal de todos los acuerdos de juntas: abiertos, vencidos, propios y cumplidos.',
+    pasos: [
+      'Usa los filtros para ver acuerdos abiertos, vencidos o solo los asignados a ti.',
+      'Toca un acuerdo para actualizar su estado y nota de avance.',
+    ],
+    saber: [
+      'Quien solo tiene permiso de entrada puede actualizar el avance de los acuerdos donde es responsable.',
+      'Quien gestiona Oficios y minutas puede descargar el seguimiento completo en Excel.',
+    ],
+  },
   '/administracion/alumnos': {
     para: 'El padrón: quién es alumno, quién egresó y quién causó baja.',
     pasos: [
@@ -789,6 +819,12 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
     quien: 'Coordinación y encargados de Extracurriculares',
     hace: 'Encargados proponen actividades y pasan lista; coordinación o secretario académico aprueban actividades, gestionan áreas y ven avance/rezago; quien libera acredita AE1–AE6 (máx. 2 por semestre) y descarga constancias.',
     permisos: 'Extracurriculares: entrar, coordinar y/o liberar.',
+  },
+  {
+    quien: 'Secretaría de Dirección (Oficios y minutas)',
+    hace: 'Emite oficios con folio anual y PDF membretado, archiva acuses, levanta minutas y da seguimiento a los acuerdos. Los responsables actualizan sus propios acuerdos.',
+    permisos:
+      'Oficios y minutas: entrar (consultar y avanzar acuerdos propios) y gestionar (emitir y administrar).',
   },
   {
     quien: 'Dirección',

@@ -521,6 +521,9 @@ class PermisosBase(models.Model):
     usa_extracurriculares = models.BooleanField(default=False)
     coordina_extracurriculares = models.BooleanField(default=False)
     libera_extracurriculares = models.BooleanField(default=False)
+    # Oficios y minutas: consultar y actualizar sus acuerdos; gestionar todo.
+    usa_oficios = models.BooleanField(default=False)
+    maneja_oficios = models.BooleanField(default=False)
 
     class Meta:
         abstract = True

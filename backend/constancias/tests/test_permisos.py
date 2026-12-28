@@ -116,6 +116,8 @@ class PermisosTest(TestCase):
                 "usa_extracurriculares": False,
                 "coordina_extracurriculares": False,
                 "libera_extracurriculares": False,
+                "usa_oficios": False,
+                "maneja_oficios": False,
                 "quitados": [],
                 "documentos_quitados": [],
             },

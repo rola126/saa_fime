@@ -18,6 +18,7 @@ import type {
   ResumenAtencion,
   ResumenCapacitacion,
   ResumenLaboratorios,
+  ResumenOficios,
   ResumenReporte,
   Rutina,
   SolicitudEnLinea,
@@ -204,6 +205,11 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const oficios = useDatos<ResumenOficios>(
+    usa(perfil, 'oficios') ? '/oficios/resumen/' : null,
+    ERROR,
+    CADA_MINUTO,
+  )
   const respaldo = respaldos.datos?.results[0]?.fecha
   const sinRespaldo = respaldo ? diasDesde(respaldo) : 0
   const error = [
@@ -225,6 +231,7 @@ export default function Inicio() {
     agenda,
     atencion,
     ae,
+    oficios,
   ].find((d) => d.error)?.error
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
 
@@ -490,6 +497,21 @@ export default function Inicio() {
                 : `${ae.datos.inscripciones_activas} inscripción(es) activa(s)`
             }
             atencion={Boolean(perfil && coordinaAE(perfil) && ae.datos.actividades_pendientes > 0)}
+          />
+        )}
+        {oficios.datos && (
+          <Ramal
+            a="/acuerdos"
+            valor={oficios.datos.acuerdos_pendientes}
+            texto="Acuerdos pendientes"
+            nota={
+              oficios.datos.acuerdos_vencidos > 0
+                ? `${oficios.datos.acuerdos_vencidos} vencido(s)`
+                : oficios.datos.mis_acuerdos_pendientes > 0
+                  ? `${oficios.datos.mis_acuerdos_pendientes} asignado(s) a ti`
+                  : `${oficios.datos.oficios_anio} oficios en ${oficios.datos.anio}`
+            }
+            atencion={oficios.datos.acuerdos_vencidos > 0}
           />
         )}
       </ul>

@@ -34,6 +34,7 @@ from extracurriculares.models import (
 )
 from horarios.models import Clase, Encuesta, Grupo, Respuesta
 from laboratorios.models import Prestamo
+from oficios.models import Acuerdo, Minuta, Oficio
 from pagos.models import (
     Adeudo,
     CuentaRevisada,
@@ -77,6 +78,9 @@ BORRAR = (
     (SesionAE, "sesiones de extracurriculares"),
     (ActividadAE, "actividades extracurriculares"),
     (LiberacionAE, "liberaciones AE"),
+    (Acuerdo, "acuerdos de minutas"),
+    (Minuta, "minutas de juntas"),
+    (Oficio, "oficios"),
     (Alumno, "alumnos"),
     (Clase, "materias con docente"),
     (Grupo, "grupos del semestre"),

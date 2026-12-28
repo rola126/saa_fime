@@ -168,6 +168,7 @@ export interface Perfil {
     usa_tablero?: boolean
     coordina_extracurriculares?: boolean
     libera_extracurriculares?: boolean
+    maneja_oficios?: boolean
   }
 }
 
@@ -186,6 +187,7 @@ export interface Permisos {
   usa_atencion: boolean
   usa_tablero: boolean
   usa_extracurriculares: boolean
+  usa_oficios: boolean
   /** Emite todos, también los que se creen después. */
   todos_los_documentos: boolean
   documentos: number[]
@@ -233,6 +235,8 @@ export interface Permisos {
   coordina_extracurriculares: boolean
   /** También aprueba actividades, libera AE1-AE6 y emite constancias. */
   libera_extracurriculares: boolean
+  /** Emitir oficios, acuses, series, minutas y acuerdos. */
+  maneja_oficios: boolean
   /** Solo en una persona: lo que no puede aunque lo dé su grupo. */
   quitados?: Interruptor[]
   documentos_quitados?: number[]
@@ -2105,6 +2109,12 @@ export interface TableroResumen {
       liberaciones_periodo: number
       liberaciones_anterior: number
     }
+    oficios?: {
+      oficios_periodo: number
+      minutas_periodo: number
+      acuerdos_abiertos: number
+      acuerdos_vencidos: number
+    }
   }
 }
 
@@ -2402,4 +2412,115 @@ export interface PortalExtracurriculares {
     inscripcion_abierta: boolean
     aviso_tope: string
   }[]
+}
+
+export type TipoOficio = 'emitido' | 'recibido'
+export type EstadoOficio = 'borrador' | 'emitido' | 'enviado' | 'respondido' | 'cancelado'
+export type TipoMinuta = 'direccion' | 'academia' | 'consejo' | 'administrativa' | 'otra'
+export type EstadoMinuta = 'borrador' | 'aprobada' | 'cancelada'
+export type EstadoAcuerdo = 'pendiente' | 'en_proceso' | 'cumplido' | 'cancelado'
+
+export interface SerieOficio {
+  id: number
+  prefijo: string
+  nombre: string
+  orden: number
+  activa: boolean
+}
+
+export interface Oficio {
+  id: number
+  serie: number
+  serie_prefijo: string
+  serie_nombre: string
+  tipo: TipoOficio
+  anio: number
+  consecutivo: number
+  folio: string
+  folio_externo: string
+  fecha: string
+  destinatario: string
+  cargo_destinatario: string
+  dependencia: string
+  asunto: string
+  cuerpo: string
+  con_copia: string
+  firmante: number | null
+  firmante_cargo: string
+  firmante_nombre: string
+  turnado_a: number | null
+  turnado_a_nombre: string
+  fecha_limite: string | null
+  estado: EstadoOficio
+  motivo_cancelacion: string
+  fecha_envio: string | null
+  con_acuse: boolean
+  acuse_nombre: string
+  creado_por_nombre: string
+  creado: string
+  actualizado: string
+}
+
+export interface Acuerdo {
+  id: number
+  minuta: number
+  minuta_folio: string
+  minuta_titulo: string
+  descripcion: string
+  responsable: number | null
+  responsable_nombre: string
+  responsable_etiqueta: string
+  fecha_limite: string | null
+  estado: EstadoAcuerdo
+  vencido: boolean
+  nota_avance: string
+  cumplido_en: string | null
+  creado: string
+  actualizado: string
+}
+
+export interface Minuta {
+  id: number
+  anio: number
+  consecutivo: number
+  folio: string
+  titulo: string
+  tipo: TipoMinuta
+  fecha: string
+  hora_inicio: string | null
+  hora_fin: string | null
+  lugar: string
+  convoco: string
+  asistentes: string
+  orden_del_dia: string
+  resumen: string
+  estado: EstadoMinuta
+  acuerdos_total: number
+  acuerdos_pendientes: number
+  creada_por_nombre: string
+  aprobada_por_nombre: string
+  aprobada_en: string | null
+  creada: string
+  actualizada: string
+}
+
+export interface MinutaDetalle extends Minuta {
+  acuerdos: Acuerdo[]
+}
+
+export interface ResumenOficios {
+  anio: number
+  oficios_anio: number
+  oficios_pendientes_respuesta: number
+  minutas_anio: number
+  acuerdos_pendientes: number
+  acuerdos_vencidos: number
+  mis_acuerdos_pendientes: number
+  mis_acuerdos_vencidos: number
+}
+
+export interface OpcionesOficios {
+  series: SerieOficio[]
+  puestos: { id: number; cargo: string; nombre: string }[]
+  personas: { id: number; username: string; nombre: string }[]
 }

@@ -206,6 +206,19 @@ def generar_informe(datos: dict) -> bytes:
                 ),
             ]
         )
+    if of := sec.get("oficios"):
+        contenido.append(Paragraph("Oficios y minutas", SUBTITULO))
+        contenido += _tabla(
+            [
+                ("Oficios en el periodo", str(of["oficios_periodo"]), "—"),
+                ("Minutas levantadas", str(of["minutas_periodo"]), "—"),
+                (
+                    "Acuerdos abiertos / vencidos",
+                    str(of["acuerdos_abiertos"]),
+                    f"{of['acuerdos_vencidos']} vencido(s)",
+                ),
+            ]
+        )
     if not sec:
         contenido.append(
             Paragraph("No hay módulos operativos encendidos en este momento.", TEXTO)

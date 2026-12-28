@@ -235,6 +235,23 @@ def _extracurriculares(desde: date, hasta: date, ant_desde: date, ant_hasta: dat
     }
 
 
+def _oficios(desde: date, hasta: date):
+    from oficios.models import Acuerdo, Minuta, Oficio
+
+    hoy = timezone.localdate()
+    abiertos = Acuerdo.objects.filter(estado__in=Acuerdo.ABIERTOS)
+    return {
+        "oficios_periodo": Oficio.objects.filter(fecha__range=(desde, hasta))
+        .exclude(estado=Oficio.Estado.CANCELADO)
+        .count(),
+        "minutas_periodo": Minuta.objects.filter(fecha__range=(desde, hasta))
+        .exclude(estado=Minuta.Estado.CANCELADA)
+        .count(),
+        "acuerdos_abiertos": abiertos.count(),
+        "acuerdos_vencidos": abiertos.filter(fecha_limite__lt=hoy).count(),
+    }
+
+
 def resumen_ejecutivo(desde: date, hasta: date) -> dict:
     """Reúne indicadores de módulos encendidos y los compara con el periodo previo."""
     dias = (hasta - desde).days + 1
@@ -260,6 +277,8 @@ def resumen_ejecutivo(desde: date, hasta: date) -> dict:
         secciones["extracurriculares"] = _extracurriculares(
             desde, hasta, ant_desde, ant_hasta
         )
+    if "oficios" in activos:
+        secciones["oficios"] = _oficios(desde, hasta)
     return {
         "desde": str(desde),
         "hasta": str(hasta),

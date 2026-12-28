@@ -90,6 +90,7 @@ class PerfilView(APIView):
                     "usa_tablero": perfil.usa_tablero,
                     "coordina_extracurriculares": perfil.coordina_extracurriculares,
                     "libera_extracurriculares": perfil.libera_extracurriculares,
+                    "maneja_oficios": perfil.maneja_oficios,
                 },
                 "correo_configurado": settings.CORREO_ACTIVO,
                 "correo_dominio": settings.CORREO_DOMINIO,
