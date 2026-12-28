@@ -50,12 +50,23 @@ def _entro(periodo: Q) -> dict:
 
 
 def _salio(periodo: Q) -> dict:
-    """A quién se le pagó."""
+    """A quién se le pagó (proveedores, devoluciones y gastos/comisiones directas)."""
     salidas = Salida.objects.filter(periodo)
     pagado = Egreso.objects.filter(salida__in=salidas).order_by()
     por_proveedor = pagado.values_list("orden__proveedor", "orden__proveedor__nombre")
     por_proveedor = por_proveedor.annotate(total=Sum("monto"))
     sabidos = [(nombre, total) for _, nombre, total in por_proveedor]
+    from contabilidad.models import GastoDirecto
+
+    directos = (
+        GastoDirecto.objects.filter(
+            estado=GastoDirecto.Estado.AUTORIZADO, salida__in=salidas
+        )
+        .order_by()
+        .values_list("rubro", "rubro__nombre")
+        .annotate(total=Sum("monto"))
+    )
+    sabidos.extend((nombre, total) for _, nombre, total in directos)
     devueltas = salidas.exclude(devuelve=None)
     if total := devueltas.aggregate(total=Sum("monto"))["total"]:
         sabidos.append(("Depósitos que se devolvieron", total))

@@ -25,6 +25,7 @@ from constancias.models import (
     PlanEstudios,
     TipoDocumento,
 )
+from contabilidad.models import CierreMensual, ClasificacionOrden, GastoDirecto
 from extracurriculares.models import (
     ActividadAE,
     AsistenciaAE,
@@ -51,6 +52,8 @@ from solicitudes.models import Cuenta, Solicitud
 # De los que dependen a los que protegen: así ningún borrado choca con PROTECT.
 BORRAR = (
     (FotoTicket, "fotos de tickets"),
+    (GastoDirecto, "gastos directos y comisiones"),
+    (CierreMensual, "cierres mensuales contables"),
     (Salida, "pagos que salieron del banco"),
     (Deposito, "depósitos del banco"),
     (ReciboOficial, "recibos oficiales"),
@@ -62,6 +65,7 @@ BORRAR = (
     (Egreso, "pagos a proveedores"),
     (Complemento, "complementos de pago"),
     (Factura, "facturas de proveedores"),
+    (ClasificacionOrden, "clasificaciones contables de órdenes"),
     (Orden, "órdenes de compra"),
     (Requisicion, "solicitudes de compra"),
     (Tercero, "clientes sin matrícula y proveedores"),

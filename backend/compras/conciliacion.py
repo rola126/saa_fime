@@ -106,6 +106,9 @@ def deshacer(salida: Salida) -> None:
     if salida.devuelve:
         lo_que_entra.deshacer(salida.devuelve)
         return
+    from contabilidad.models import GastoDirecto
+
+    GastoDirecto.objects.filter(salida=salida).update(salida=None)
     Egreso.objects.filter(salida=salida).update(salida=None)
     Salida.objects.filter(pk=salida.pk).update(conciliado=None, conciliado_por=None)
 

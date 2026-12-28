@@ -266,6 +266,19 @@ def _reservas(desde: date, hasta: date):
     }
 
 
+def _contabilidad(desde: date, hasta: date):
+    from contabilidad.services import reporte_contable
+
+    datos = reporte_contable(desde, hasta)
+    return {
+        "ingresos_periodo": datos["ingresos_total"],
+        "egresos_periodo": datos["egresos_total"],
+        "resultado_neto": datos["resultado_neto"],
+        "gastos_por_autorizar": datos["gastos_por_autorizar"],
+        "sin_clasificar": datos["conceptos_sin_rubro"] + datos["ordenes_sin_rubro"],
+    }
+
+
 def resumen_ejecutivo(desde: date, hasta: date) -> dict:
     """Reúne indicadores de módulos encendidos y los compara con el periodo previo."""
     dias = (hasta - desde).days + 1
@@ -295,6 +308,8 @@ def resumen_ejecutivo(desde: date, hasta: date) -> dict:
         secciones["oficios"] = _oficios(desde, hasta)
     if "reservas" in activos:
         secciones["reservas"] = _reservas(desde, hasta)
+    if "contabilidad" in activos:
+        secciones["contabilidad"] = _contabilidad(desde, hasta)
     return {
         "desde": str(desde),
         "hasta": str(hasta),

@@ -16,7 +16,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 | **4** | Marzo – mayo de 2027 | **Materias y horarios** (sección 4): los siete pasos ya están. Falta probarlo con las materias, los docentes y los salones de verdad | Pilotos desde mayo, para agosto |
 | **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C): **hecho**, llega apagado; falta visto bueno con datos reales | Muestra el comparativo del semestre |
 | **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5). **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
-| **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E) con Contabilidad (sección 9) | Traen ingresos y dicen en qué se gastan |
+| **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E). **Contabilidad** (sección 9): **hecho**, llega apagado; falta visto bueno | Traen ingresos y dicen en qué se gastan |
 | **8** | Después | **Acreditación** (propuesta F) y **Badges** (sección 8). **Oficios y minutas** (propuesta H, sección 17) y **Reservas** (propuesta G, sección 18): **hechos**, llegan apagados; falta visto bueno | Aprovechan todo lo anterior |
 
 Las fechas de la 2 y la 4 salen de lo que dijo la persona; las demás son propuesta. Ella decide en cada paso con cuál se sigue.
@@ -33,7 +33,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Pagos** (sección 1) | Adeudos por ciclo, fichas, avisar el pago (copiar CLABE/monto en un toque), visor de tickets con zoom y rotación, validar varios con filtros y rechazo en línea, aviso rápido por WhatsApp, lo pagado que falta entregar, conciliar (con lo que no se sabe de quién es y lo que hay que devolver), corte de caja, estado de cuenta, entradas y salidas, y carpeta de auditoría en ZIP | Probarlo con un archivo real de Banorte; cargar solas las quintas, cuando haya de dónde tomarlas |
 | **Solicitudes** (sección 6) | La página de los alumnos (pestañas para celular, manifest PWA, reportes de fallas con QR y buzón de Atención) y la de los externos | Avisar por correo; que un externo también pida ahí |
 | **Mantenimiento** (sección 3) | Fallas (incluye reportes de alumnos con foto y QR del equipo), limpieza, rutinas (TPM con hoja PDF imprimible, respetan recesos del calendario), equipo de talleres e insumos, ambos con carga desde Excel | Pruebas en uso real |
-| **Compras** (sección 10) | Pedir, autorizar, ordenar, recibir, factura y pago al proveedor | Comisiones del banco; revisar el RFC de las facturas |
+| **Compras** (sección 10) | Pedir, autorizar, ordenar, recibir, factura y pago al proveedor | Revisar el RFC de las facturas |
 | **Materias** (sección 4) | Materias de cada plan, cuáles son la misma en otra carrera, grupos, quién da cada una, salones, y el horario: a mano o armado por el sistema, sin choques, publicado a cada docente y con sus hojas en PDF; y las intrasemestrales e intersemestrales: la encuesta, que el alumno se apunte y pague, y su docente, salón y hora | Probarlo con las materias, los docentes y los salones de verdad |
 | **Privacidad** (sección 11) | Aviso, peticiones de cada alumno (incluye Excel con préstamos de laboratorio, reportes de fallas y casos de Atención) y quién vio sus datos | Que lo revise la Unidad de Transparencia; plazos para borrar |
 | **Laboratorios** (sección 12) | Catálogo prestable, préstamos/devoluciones a alumnos o empleados, daño → falla automática en Mantenimiento y bloqueo para constancia de no adeudo | Pruebas en uso real (llega apagado) |
@@ -44,6 +44,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | **Extracurriculares** (sección 2) | 6 áreas oficiales (tope 40 h c/u), acumulación combinada AE1–AE6 (avisa sin bloquear si el área ya se cubrió), máx. 2 liberaciones/semestre, constancias PDF, avance y rezago en Excel y portal del alumno | Pruebas en uso real (llega apagado) |
 | **Oficios y minutas** (sección 17) | 4 series precargadas (`FIME/DIR`, `FIME/SA`, `FIME/SADM`, `FIME/REC`), folio consecutivo anual automático, PDF membretado, acuses PDF, minutas con firmas y acuerdos | Pruebas en uso real (llega apagado) |
 | **Reservas** (sección 18) | Apartado de espacios y préstamo de recursos (4 iniciales), validación contra clases de Horarios y días inhábiles, autorización/entrega/devolución, comprobante PDF y Excel | Pruebas en uso real (llega apagado) |
+| **Contabilidad** (sección 9) | 9 rubros y 6 centros de costo, clasificación de ingresos y compras, gastos directos y comisiones bancarias sin efectivo, conciliación de salidas, cierres mensuales, PDF y Excel | Pruebas en uso real (llega apagado) |
 
 ## Lo que falta y ya se acordó
 
@@ -54,7 +55,6 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 | Docentes (sección 5) | Que cada quien suba materiales y siga sus academias (su horario ya lo ve) | Mediano | De dónde sale la asistencia |
 | Cursos y diplomados (sección 7) | Inscribirse, pagar, estudiar y terminar con constancia | Grande | Un primer curso de verdad para probarlo |
 | Badges (sección 8) | Insignias que cualquiera comprueba | Chico | Qué insignias y con qué criterio |
-| Contabilidad (sección 9) | Saber en qué se va cada peso, no solo que cuadre con el banco | Mediano | Qué gastos hay además de las compras |
 
 ## Lo que se propone
 
@@ -488,17 +488,18 @@ para comprobarla, como los documentos con QR.
 
 ## 9. Contabilidad de la FIME
 
-Lo pidió la persona el 26 de diciembre de 2026: aquí se van a **conciliar los ingresos y los egresos** de la cuenta, como en el
-banco de Dolibarr: cada movimiento que aparece en la cuenta se liga con lo que es.
+**Hecho (27 de diciembre de 2026), falta su visto bueno** (módulo «Contabilidad», apagado; `backend/contabilidad/`, `/contabilidad`, `/gastos-contables`, `/clasificacion-contable`).
 
-- La conciliación de Pagos resuelve los ingresos y, desde el 26 de diciembre de 2026, también lo que sale
-  (`backend/compras/conciliacion.py`): cada salida se liga con el pago de la factura de un proveedor.
-- Regla de la persona (26 de diciembre de 2026): **de la cuenta no sale efectivo, solo pagos, y todo lo que sale lleva su factura**;
-  lo que entra, no. Por eso al pagarle a un proveedor no se puede elegir efectivo, y una salida sin pago registrado se queda por conciliar:
-  dice «Falta su factura».
+- **Plan de rubros y centros de costo**: siembra 9 rubros iniciales (`4100`–`4300` ingresos, `5100`–`5600` egresos) y 6 centros de costo (`DIR`, `SA`, `SADM`, `TALLERES`, `LABS`, `ACADEMIA`).
+- **Clasificación de ingresos y compras**: liga conceptos activos de Pagos (`ClasificacionConcepto`) con rubros de ingreso y órdenes de compra autorizadas (`ClasificacionOrden`) con rubro de egreso y centro de costo.
+- **Gastos directos y comisiones bancarias (`GD-XXXX`)**: cubre comisiones del banco, servicios/suscripciones, viáticos y otros gastos con factura fuera de compras. **Nunca admite efectivo** (solo transferencia, cargo bancario, cheque o tarjeta), valida UUID fiscal único y acepta comprobante PDF (máx. 10 MB, `%PDF-`, `Cache-Control: private, no-store`).
+- **Separación de funciones**: las comisiones bancarias (y lo que captura el administrador) quedan autorizadas directo; los demás gastos esperan autorización de una persona distinta con `autoriza_contabilidad`.
+- **Conciliación bancaria real**: los gastos directos autorizados se ligan a salidas libres de `compras.Salida` del mismo monto y fecha igual o posterior; `pagos/entradas_y_salidas.py` los incluye en `_salio` para conservar la cuadratura exacta, y deshacer desde `compras.conciliacion` o anular el gasto libera la salida.
+- **Cierres mensuales**: guarda instantánea de cifras (`ingresos`, `egresos`, `resultado_neto`, `banco`, `pendientes_conciliar`) y bloquea nuevas capturas, ediciones o anulaciones en meses cerrados; quien autoriza puede reabrir con motivo.
+- **Estado financiero e integraciones**: desglose por rubro, centro de costo y mes, descarga en PDF membretado y Excel (4 hojas, sin caché), buscador universal (`GD-`), indicador en Inicio, sección en el Tablero (y su PDF), bitácora legible y limpieza en `vaciar_documentos` (conservando rubros, centros y clasificaciones de conceptos).
+- **Permisos:** `usa_contabilidad` (consultar), `maneja_contabilidad` (catálogos, clasificar, gastos directos, comisiones, conciliar salidas, Excel y cerrar mes) y `autoriza_contabilidad` (aprobar gastos directos, anular autorizados y reabrir meses cerrados).
 
-**Por confirmar:** qué lugar le toca entre los módulos, qué gastos se registran además de las compras y
-quién los autoriza; y qué se hace con las **comisiones que cobra el banco**: hoy se quedan por conciliar, hasta que tengan su orden y su factura.
+**Por confirmar:** si los rubros y centros de costo iniciales coinciden con el catálogo institucional, qué gastos fuera de compras requieren comprobante obligatorio antes de autorizarse y si conviene un calendario fijo para el cierre mensual.
 
 ## 10. Productos y compras
 

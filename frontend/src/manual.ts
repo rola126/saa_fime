@@ -647,6 +647,33 @@ export const GUIAS: Record<string, Guia> = {
       'Quien administra Reservas agrega o edita recursos y los vincula a un salón de Horarios o a un equipo de Mantenimiento.',
     ],
   },
+  '/contabilidad': {
+    para: 'Estado de ingresos y egresos por rubro y centro de costo, flujo bancario y cierres mensuales.',
+    pasos: [
+      'Elige el periodo o usa los atajos (Este mes, Mes anterior, Este semestre, Este año) para ver el resultado neto.',
+      'Descarga el estado financiero en PDF o en Excel (4 hojas: Resumen, Por rubro, Por centro y Gastos directos).',
+      'En «Cierres mensuales», Contabilidad cierra un mes para proteger sus cifras; quien autoriza puede reabrirlo con motivo.',
+    ],
+    saber: [
+      'Un mes cerrado bloquea nuevas capturas, ediciones o anulaciones de gastos con fecha dentro de ese mes.',
+    ],
+  },
+  '/gastos-contables': {
+    para: 'Registro de gastos fuera de compras (comisiones bancarias, servicios, viáticos) y conciliación con salidas del banco.',
+    pasos: [
+      '«Nuevo gasto o comisión» registra el movimiento asignándole rubro de egreso y centro de costo (nunca en efectivo).',
+      'Las comisiones bancarias quedan autorizadas al registrarse; otros gastos esperan autorización de una persona distinta.',
+      'Abre cualquier folio para subir o ver su comprobante PDF y ligarlo con una salida bancaria sin conciliar del mismo monto.',
+    ],
+  },
+  '/clasificacion-contable': {
+    para: 'Asignar rubros contables a conceptos de ingreso y órdenes de compra, y mantener el catálogo de rubros y centros de costo.',
+    pasos: [
+      'En «Órdenes de compra» asigna rubro de egreso y centro de costo a cada compra autorizada.',
+      'En «Conceptos de ingresos» asigna rubro de ingreso a cada concepto activo de Pagos.',
+      'En «Rubros contables» y «Centros de costo» administra las claves que alimentan los reportes.',
+    ],
+  },
   '/administracion/alumnos': {
     para: 'El padrón: quién es alumno, quién egresó y quién causó baja.',
     pasos: [
@@ -857,6 +884,11 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
     quien: 'Encargado de espacios y recursos (Reservas)',
     hace: 'Administra el catálogo de espacios y equipos (vinculándolos con salones de Horarios), autoriza o rechaza apartados y registra entregas y devoluciones.',
     permisos: 'Reservas: entrar (apartar y ver disponibilidad) y administrar.',
+  },
+  {
+    quien: 'Contabilidad y Secretaría Administrativa (Contabilidad)',
+    hace: 'Contabilidad clasifica ingresos/compras en rubros y centros de costo, registra comisiones y gastos directos, concilia salidas y cierra el mes; otra persona con permiso de autorizar aprueba gastos y reabre meses cerrados.',
+    permisos: 'Contabilidad: entrar, operar y/o autorizar.',
   },
   {
     quien: 'Dirección',

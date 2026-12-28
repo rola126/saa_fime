@@ -324,6 +324,31 @@ MODULOS = (
             ),
         ),
     ),
+    Modulo(
+        clave="contabilidad",
+        nombre="Contabilidad",
+        descripcion=(
+            "Rubros, centros de costo, gastos y comisiones bancarias, y cierres "
+            "mensuales."
+        ),
+        rutas=("/api/contabilidad",),
+        permisos=(
+            (
+                "usa_contabilidad",
+                "Entrar: ver estado financiero, gastos, rubros y cierres",
+            ),
+            (
+                "maneja_contabilidad",
+                "Operar: catálogos, clasificar, gastos directos, comisiones, conciliar "
+                "salidas, Excel y cerrar mes",
+            ),
+            (
+                "autoriza_contabilidad",
+                "Autorizar: aprobar gastos directos, anular autorizados y reabrir "
+                "meses cerrados",
+            ),
+        ),
+    ),
 )
 
 

@@ -63,6 +63,9 @@ import Minutas from './pages/Minutas'
 import Oficios from './pages/Oficios'
 import EspaciosRecursos from './pages/EspaciosRecursos'
 import Reservas from './pages/Reservas'
+import ClasificacionContable from './pages/ClasificacionContable'
+import Contabilidad from './pages/Contabilidad'
+import GastosContables from './pages/GastosContables'
 import Tablero from './pages/Tablero'
 import Verificar from './pages/Verificar'
 
@@ -102,6 +105,9 @@ export default function App() {
             <Route path="acuerdos" element={<Acuerdos />} />
             <Route path="reservas" element={<Reservas />} />
             <Route path="espacios-recursos" element={<EspaciosRecursos />} />
+            <Route path="contabilidad" element={<Contabilidad />} />
+            <Route path="gastos-contables" element={<GastosContables />} />
+            <Route path="clasificacion-contable" element={<ClasificacionContable />} />
             <Route path="mantenimiento/:id?" element={<Mantenimiento />} />
             <Route path="rutinas/:id?" element={<Rutinas />} />
             <Route path="equipos/:id?" element={<Equipos />} />

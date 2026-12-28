@@ -232,6 +232,20 @@ def generar_informe(datos: dict) -> bytes:
                 ),
             ]
         )
+    if ct := sec.get("contabilidad"):
+        contenido.append(Paragraph("Contabilidad de la FIME", SUBTITULO))
+        contenido += _tabla(
+            [
+                ("Ingresos del periodo", f"${ct['ingresos_periodo']}", "—"),
+                ("Egresos del periodo", f"${ct['egresos_periodo']}", "—"),
+                ("Resultado neto", f"${ct['resultado_neto']}", "—"),
+                (
+                    "Gastos por autorizar / sin clasificar",
+                    str(ct["gastos_por_autorizar"]),
+                    f"{ct['sin_clasificar']} sin clasificar",
+                ),
+            ]
+        )
     if not sec:
         contenido.append(
             Paragraph("No hay módulos operativos encendidos en este momento.", TEXTO)

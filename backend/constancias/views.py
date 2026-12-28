@@ -92,6 +92,8 @@ class PerfilView(APIView):
                     "libera_extracurriculares": perfil.libera_extracurriculares,
                     "maneja_oficios": perfil.maneja_oficios,
                     "maneja_reservas": perfil.maneja_reservas,
+                    "maneja_contabilidad": perfil.maneja_contabilidad,
+                    "autoriza_contabilidad": perfil.autoriza_contabilidad,
                 },
                 "correo_configurado": settings.CORREO_ACTIVO,
                 "correo_dominio": settings.CORREO_DOMINIO,
