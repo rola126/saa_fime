@@ -3,7 +3,6 @@
 import io
 from itertools import batched, groupby
 
-from django.conf import settings
 from django.utils import timezone
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
@@ -20,7 +19,7 @@ from reportlab.platypus import (
 from constancias.models import Alumno, formatear_codigo
 from constancias.pdf import GRIS, escape, fecha_larga
 
-from .ficha import DATO, ETIQUETA, GRANDE, SUBTITULO, TEXTO, qr_de
+from .ficha import DATO, ETIQUETA, GRANDE, SUBTITULO, TEXTO, cuenta_puesta, qr_de
 from .models import Ficha
 
 CHICO = ParagraphStyle("chico", ETIQUETA, fontSize=8, leading=10)
@@ -81,7 +80,7 @@ def hojas(titulo: str, carrera: str, dados: list[tuple[Alumno, Table]]) -> bytes
 
 def hojas_de_fichas(carrera: str, fichas: list[Ficha], pagina: str) -> bytes:
     """Cómo paga cada quien su ficha y cómo avisa en ``pagina``."""
-    cuenta = {clave: escape(dato) for clave, dato in settings.CUENTA.items()}
+    cuenta = {clave: escape(dato) for clave, dato in cuenta_puesta().items()}
     como = [
         Paragraph("CLABE <b>{clabe}</b>".format(**cuenta), TEXTO),
         Paragraph(

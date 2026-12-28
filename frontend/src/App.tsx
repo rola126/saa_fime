@@ -4,6 +4,7 @@ import Layout from './components/Layout'
 import Bitacora from './pages/administracion/Bitacora'
 import Carreras from './pages/administracion/Carreras'
 import Conceptos from './pages/administracion/Conceptos'
+import CuentaDeBanco from './pages/administracion/CuentaDeBanco'
 import Empleados from './pages/administracion/Empleados'
 import Grupos from './pages/administracion/Grupos'
 import Modulos from './pages/administracion/Modulos'
@@ -186,6 +187,7 @@ export default function App() {
               <Route path="carreras" element={<Carreras />} />
               <Route path="tipos" element={<TiposDocumento />} />
               <Route path="conceptos" element={<Conceptos />} />
+              <Route path="cuenta-de-banco" element={<CuentaDeBanco />} />
               <Route path="bitacora" element={<Bitacora />} />
             </Route>
           </Route>

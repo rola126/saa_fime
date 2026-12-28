@@ -51,7 +51,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   con todo puesto; al validar se libera sola y el alumno la descarga ahí mismo. Hecho también el 3: si se pagó y nadie la ha hecho,
   sale en «Por entregar», y desde ahí se hace con todo puesto; una credencial o un diploma se anotan a mano. Falta que diga si a quien ya
   la pagó y luego se le venció la cuota se le entrega (hoy no). Banorte no deja poner referencia: los 15
-  dígitos son solo el número de ficha. Cada alumno tiene su historial de lo que ha pagado, con su total (desde su ficha o en
+  dígitos son solo el número de ficha. La cuenta donde pagan la pone el administrador en «Cuenta de banco», con el código de su app
+  (la pantalla la pidió el 28 de diciembre de 2026); mientras no la ponga ahí, vale la del `.env`. Cada alumno tiene su historial de lo que ha pagado, con su total (desde su ficha o en
   Alumnos), y caja tiene su corte: lo cobrado por concepto, por mes y por día, según la fecha del depósito.
   Hecho el 2, la conciliación. **Validar no es conciliar**, y van separados en todo el módulo: validar es que una persona
   revisó que se pagó (libera la constancia); conciliar, que el depósito ya está en la cuenta. Se suben los movimientos del

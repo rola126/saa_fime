@@ -366,7 +366,7 @@ ACCIONES = {
     ("curso-inscripcion-excel", "GET"): "Descargó el Excel de inscritos en cursos",
     ("admin:login", "POST"): "Entró al panel avanzado",
 }
-# No cambian nada, o ya se anotan aparte (la entrada, varios pagos, las hojas).
+# No cambian nada, o ya se anotan aparte (la entrada, varios pagos, la cuenta).
 SIN_ANOTAR = {
     "login",
     "refresh",
@@ -379,6 +379,7 @@ SIN_ANOTAR = {
     "adeudo-fichas",
     "admin:logout",
     "ficha-varios",
+    "pagos-cuenta-de-banco",
     "ficha-importar",
     "portal-codigo",
     "portal-entrar",

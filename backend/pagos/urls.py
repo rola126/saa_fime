@@ -14,6 +14,7 @@ from .views import (
     ConceptoViewSet,
     ConciliacionView,
     CorteView,
+    CuentaDeBancoView,
     DepositoViewSet,
     EntradasYSalidasView,
     FichaViewSet,
@@ -29,6 +30,11 @@ router.register("conceptos", ConceptoViewSet, basename="concepto")
 router.register("fichas", FichaViewSet, basename="ficha")
 router.register("depositos", DepositoViewSet, basename="deposito")
 urlpatterns = [
+    path(
+        "cuenta-de-banco/",
+        CuentaDeBancoView.as_view(),
+        name="pagos-cuenta-de-banco",
+    ),
     path("alumnos/<str:matricula>/", AlumnoView.as_view(), name="pagos-alumno"),
     path(
         "alumnos/<str:matricula>/pagos/",

@@ -14,7 +14,7 @@ from compras.models import Complemento, Egreso, Factura, Orden, Salida
 from constancias.reportes import _agregar
 
 from .entradas_y_salidas import _no_cuadra
-from .ficha import cuenta_configurada, generar_ficha
+from .ficha import cuenta_de_banco, generar_ficha
 from .models import Deposito, FotoTicket, Pago, ReciboOficial
 
 
@@ -89,7 +89,9 @@ def generar_carpeta(
 
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        con_ficha = cuenta_configurada()
+        # shortcut: la hoja sale con la cuenta de hoy, aunque se haya pagado en otra;
+        # usar la que valía entonces (CuentaDeBanco) si se cambia a medio periodo.
+        con_ficha = cuenta_de_banco() is not None
         recibos_pdf = dict(
             ReciboOficial.objects.filter(pago__in=pagos, pdf__isnull=False).values_list(
                 "pago_id", "pdf"

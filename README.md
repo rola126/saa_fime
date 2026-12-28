@@ -659,7 +659,10 @@ pago «ya debía verse» si es de un día anterior al último que se subió, por
 
 Una ficha no se paga dos veces y un depósito no paga dos fichas. Una validación equivocada se **anula** con su motivo: no se
 borra, y el depósito queda libre para la ficha correcta. Quien solo hace fichas no puede validarlas. Para que la ficha se
-imprima deben estar los datos de la cuenta en `.env` (`CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE`).
+imprima debe estar la cuenta donde pagan los alumnos: el administrador la pone en Pagos, «Cuenta de banco»
+(`/administracion/cuenta-de-banco`). Para guardarla escribe el código de su app, porque con una sesión abierta alguien podría
+cambiar la CLABE y quedarse con los pagos; y en la bitácora queda quién la cambió, la nueva y la anterior. Mientras nadie la ponga
+ahí vale la de `.env` (`CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE`).
 
 ### Solicitudes en línea (la página de los alumnos)
 
@@ -1116,7 +1119,7 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `BADGES_EMISOR_NOMBRE`, `BADGES_EMISOR_CORREO`, `BADGES_BASE_URL` | Quién da las insignias, su correo (opcional) y la dirección donde se comprueban (por defecto, la dependencia y `DOMINIO`) |
 | `VERIFY_BASE_URL` | URL del portal de verificación que lleva el QR (p. ej. `https://tramites.fimemonclova.edu.mx/verificar`); el código se agrega al final. En Docker se arma sola con `DOMINIO` |
 | `FIME_SYNC_URL`, `FIME_SYNC_SECRET` | Endpoint receptor en la web de la FIME y secreto HMAC |
-| `CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE` | Cuenta que sale en la ficha de pago (Banorte). Sin las tres, o con la CLABE mal escrita, la ficha no se imprime |
+| `CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE` | Opcional: la cuenta que sale en la ficha de pago (Banorte) mientras nadie la ponga en Pagos, «Cuenta de banco». Sin las tres, o con la CLABE mal escrita, la ficha no se imprime |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_FROM` | Servidor de correo para **enviar el documento por correo** (opcional: sin `EMAIL_HOST` el envío queda apagado). Ver «Enviar el documento» |
 | `CORREO_DOMINIO` | Dominio al que se permite enviar un documento por correo (por defecto `uadec.edu.mx`; siempre es obligatorio, una variable vacía vuelve al valor por defecto) |
 

@@ -171,14 +171,14 @@ class BusquedaExpedienteTest(TestCase):
         self.assertIn("pagos", r2.data)
         self.assertEqual(r2.data["alumno"]["matricula"], self.alumno.matricula)
 
-    def test_arranque_solo_admin_y_evalua_ocho_pasos(self):
+    def test_arranque_solo_admin_y_evalua_los_pasos(self):
         self.assertEqual(
             self.cliente(self.sec).get("/api/gestion/arranque/").status_code, 403
         )
         r = self.cliente(self.admin).get("/api/gestion/arranque/")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.data["total"], 8)
-        self.assertEqual(len(r.data["pasos"]), 8)
+        self.assertEqual(r.data["total"], 9)
+        self.assertEqual(len(r.data["pasos"]), 9)
         pasos = {p["clave"]: p["hecho"] for p in r.data["pasos"]}
         self.assertTrue(pasos["usuarios"])
 

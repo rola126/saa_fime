@@ -26,7 +26,7 @@ from constancias.permissions import EsAdministrador
 from constancias.reportes import _agregar, _encabezado
 
 from . import adeudos, estado_de_cuenta
-from .ficha import SIN_CUENTA, cuenta_configurada
+from .ficha import SIN_CUENTA, cuenta_de_banco
 from .models import Adeudo
 from .papelitos import hojas_de_fichas
 from .serializers import (
@@ -332,7 +332,7 @@ class AdeudoViewSet(viewsets.GenericViewSet):
         entrada = FichasSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         carrera = entrada.validated_data["carrera"]
-        if not cuenta_configurada():
+        if not cuenta_de_banco():
             raise ValidationError({"carrera": SIN_CUENTA})
         # Si la hoja no se puede hacer, no queda ninguna ficha hecha.
         with transaction.atomic():

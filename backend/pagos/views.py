@@ -8,18 +8,21 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import Throttled, ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from acceso import segundo_paso
 from acceso.bitacora import anotar
 from acceso.modulos import encendidos, modulos_de
+from acceso.views import CODIGO_MALO
 from compras import conciliacion as lo_que_sale
 from constancias.gestion import busca_nombre
 from constancias.models import Alumno, Documento, normalizar_codigo, permisos_de
 from constancias.padron import TAMANO_MAXIMO
+from constancias.permissions import EsAdministrador
 from constancias.serializers import PeriodoSerializer
 from constancias.services import pdf_de
 from privacidad import services as privacidad
@@ -33,9 +36,10 @@ from . import (
     pagados,
     services,
 )
-from .ficha import SIN_CUENTA, cuenta_configurada, generar_ficha
+from .ficha import SIN_CUENTA, cuenta_de_banco, cuenta_puesta, generar_ficha
 from .models import (
     Concepto,
+    CuentaDeBanco,
     Deposito,
     Ficha,
     FotoTicket,
@@ -55,6 +59,7 @@ from .serializers import (
     ConciliadoSerializer,
     ConciliarSerializer,
     ConfirmarSerializer,
+    CuentaDeBancoSerializer,
     DevolverSerializer,
     DocumentoSerializer,
     EnlaceSerializer,
@@ -153,7 +158,7 @@ def _hoja(ficha: Ficha, request) -> HttpResponse:
     motivo = ""
     if ficha.situacion != "por_pagar":
         motivo = "Ya no se paga con ella: venció, está pagada o ya se avisó su pago."
-    elif not cuenta_configurada():
+    elif not cuenta_de_banco():
         motivo = SIN_CUENTA
     if motivo:
         return Response({"detail": motivo}, status=status.HTTP_409_CONFLICT)
@@ -167,6 +172,47 @@ def _hoja(ficha: Ficha, request) -> HttpResponse:
     respuesta["Content-Disposition"] = f'inline; filename="{nombre}"'
     respuesta["Cache-Control"] = "private, no-store"
     return respuesta
+
+
+class CuentaDeBancoView(APIView):
+    """A qué cuenta pagan los alumnos: la ve y la cambia solo el administrador."""
+
+    permission_classes = [EsAdministrador]
+
+    def get(self, request):
+        """La que vale hoy, si ya sirve para imprimir fichas, y quién la puso."""
+        ultima = CuentaDeBanco.objects.select_related("puesta_por").first()
+        return Response(
+            {
+                **cuenta_puesta(),
+                "lista": cuenta_de_banco() is not None,
+                "puesta": ultima and ultima.puesta,
+                "puesta_por": ultima and ultima.puesta_por.get_username(),
+            }
+        )
+
+    def post(self, request):
+        """La cambia, con el código de su app: una sesión abierta no basta."""
+        entrada = CuentaDeBancoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        datos, quien = entrada.validated_data, request.user.get_username()
+        try:
+            es_su_codigo = segundo_paso.comprobar(request.user, datos.pop("codigo"))
+        except segundo_paso.DemasiadosCodigosError as error:
+            raise Throttled(segundo_paso.VENTANA) from error
+        if not es_su_codigo:
+            accion = "Código equivocado al cambiar la cuenta de banco"
+            anotar(quien, accion, request=request)
+            raise ValidationError({"codigo": CODIGO_MALO})
+        antes = CuentaDeBanco(**cuenta_puesta())
+        nueva = CuentaDeBanco.objects.create(**datos, puesta_por=request.user)
+        anotar(
+            quien,
+            "Cambió la cuenta de banco",
+            detalle=f"Ahora: {nueva}. Antes: {antes if antes.clabe else 'ninguna'}",
+            request=request,
+        )
+        return self.get(request)
 
 
 class ConceptoViewSet(

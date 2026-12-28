@@ -90,6 +90,7 @@ const AREAS: Area[] = [
         ve: (p) => p.es_admin || p.permisos?.ve_cuentas,
       },
       { a: '/administracion/conceptos', texto: 'Conceptos y precios', ve: ponePrecios },
+      { a: '/administracion/cuenta-de-banco', texto: 'Cuenta de banco', ve: admin },
     ],
   },
   {

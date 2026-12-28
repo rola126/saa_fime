@@ -31,7 +31,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 |---|---|---|
 | **La base** | Usuarios, grupos, permisos, bitácora, entrada en dos pasos, respaldo diario (opcional cifrado AES-256), manual, alumnos, empleados, cuentas docentes masivas, buscador universal (`Ctrl+K`), expediente 360° del alumno y lista de arranque en Inicio | Copia cifrada fuera de la computadora y custodia de las claves |
 | **Trámites** | Constancias y otros documentos con QR, sello HMAC opcional (`SELLO_CLAVE`), reportes, vacaciones | Definir `SELLO_CLAVE` en producción y custodiarla |
-| **Pagos** (sección 1) | Adeudos por ciclo, fichas, avisar el pago (copiar CLABE/monto en un toque), visor de tickets con zoom y rotación, validar varios con filtros y rechazo en línea, aviso rápido por WhatsApp, lo pagado que falta entregar, conciliar (con lo que no se sabe de quién es y lo que hay que devolver), corte de caja, estado de cuenta, entradas y salidas, y carpeta de auditoría en ZIP | Probarlo con un archivo real de Banorte; cargar solos los exámenes especiales, cuando haya de dónde tomarlos |
+| **Pagos** (sección 1) | Adeudos por ciclo, fichas, la cuenta de banco donde se paga (la pone el administrador), avisar el pago (copiar CLABE/monto en un toque), visor de tickets con zoom y rotación, validar varios con filtros y rechazo en línea, aviso rápido por WhatsApp, lo pagado que falta entregar, conciliar (con lo que no se sabe de quién es y lo que hay que devolver), corte de caja, estado de cuenta, entradas y salidas, y carpeta de auditoría en ZIP | Probarlo con un archivo real de Banorte; cargar solos los exámenes especiales, cuando haya de dónde tomarlos |
 | **Solicitudes** (sección 6) | La página de los alumnos (pestañas para celular, manifest PWA, reportes de fallas con QR y buzón de Atención) y la de los externos | Avisar por correo; que un externo también pida ahí |
 | **Mantenimiento** (sección 3) | Fallas (incluye reportes de alumnos con foto y QR del equipo), limpieza, rutinas (TPM con hoja PDF imprimible, respetan recesos del calendario), equipo de talleres e insumos, ambos con carga desde Excel | Pruebas en uso real |
 | **Compras** (sección 10) | Pedir, autorizar, ordenar, recibir, factura y pago al proveedor | Revisar el RFC de las facturas |
@@ -290,7 +290,10 @@ coteja; lo conciliado, caja no lo anula.
 - Usar el `Alumno` de este sistema (`constancias.Alumno`). Su matrícula admite 20 caracteres y la referencia solo 8 dígitos:
   si no cabe, avisar en lugar de fallar.
 - Las fotos del ticket están en `FotoTicket`. La entrada propia del alumno es del portal (sección 6).
-- La cuenta de banco va en variables de entorno (`CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE`), nunca en el código.
+- La cuenta de banco la pone el administrador en «Cuenta de banco» (`/administracion/cuenta-de-banco`; pidió la pantalla el 28 de diciembre
+  de 2026), con el código de su app. Cada cambio es un renglón nuevo de `CuentaDeBanco`. Mientras no haya ninguno vale la de las variables de
+  entorno (`CUENTA_BENEFICIARIO`, `CUENTA_NUMERO`, `CUENTA_CLABE`); nunca va en el código. En la carpeta de auditoría las fichas salen con la
+  cuenta de hoy: si algún día se cambia a medio periodo, usar la que valía entonces.
 - Propuesta, sin confirmar con la persona: si en Trámites se escribe **a mano** como recibo una referencia de este módulo,
   comprobar que esté pagada y que sea de ese alumno.
 

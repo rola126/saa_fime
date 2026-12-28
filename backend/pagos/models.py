@@ -412,6 +412,24 @@ class Adeudo(models.Model):
         return "en_ficha" if self.ficha else "por_cobrar"
 
 
+class CuentaDeBanco(models.Model):
+    """A dónde pagan los alumnos. Cada cambio es un renglón nuevo: vale el último."""
+
+    beneficiario = models.CharField(max_length=120)
+    numero = models.CharField("número de cuenta", max_length=20)
+    clabe = models.CharField("CLABE", max_length=18)
+    puesta = models.DateTimeField(default=timezone.now)
+    puesta_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self):
+        return f"{self.beneficiario}, cuenta {self.numero}, CLABE {self.clabe}"
+
+
 class CuentaRevisada(models.Model):
     """De este alumno ya se cargó lo que debía de antes; si no hay nada, no debía."""
 

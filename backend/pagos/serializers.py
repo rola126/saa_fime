@@ -1,5 +1,6 @@
 """Serializadores de pagos."""
 
+import re
 from datetime import date
 from decimal import Decimal
 
@@ -15,9 +16,11 @@ from constancias.periodos import SEMESTRE
 
 from . import services
 from .adeudos import MOTIVOS_PARA_QUITAR
+from .ficha import clabe_valida, cuenta_de_banco
 from .models import (
     Adeudo,
     Concepto,
+    CuentaDeBanco,
     Deposito,
     Ficha,
     Pago,
@@ -33,6 +36,42 @@ def _imprimible(valor: str) -> str:
         msg = f"Quita estos caracteres, no salen en la ficha: {raros}"
         raise serializers.ValidationError(msg)
     return valor
+
+
+class CuentaDeBancoSerializer(serializers.ModelSerializer):
+    """La cuenta nueva y el código de la app de quien la cambia."""
+
+    # Se copian del banco, y a veces vienen con espacios.
+    numero = serializers.CharField(max_length=40)
+    clabe = serializers.CharField(max_length=40)
+    codigo = serializers.CharField(max_length=20)
+
+    class Meta:
+        model = CuentaDeBanco
+        fields = ["beneficiario", "numero", "clabe", "codigo"]
+
+    def validate_beneficiario(self, valor: str) -> str:
+        """Solo caracteres que el PDF dibuja."""
+        return _imprimible(valor)
+
+    def validate_numero(self, valor: str) -> str:
+        """Solo números, sin espacios."""
+        valor = "".join(valor.split())
+        if not re.fullmatch(r"[0-9]{10,11}", valor):
+            msg = "El número de cuenta de Banorte lleva 10 dígitos."
+            raise serializers.ValidationError(msg)
+        return valor
+
+    def validate_clabe(self, valor: str) -> str:
+        """De Banorte, que es el banco que dice la ficha, y bien escrita."""
+        valor = "".join(valor.split())
+        if not clabe_valida(valor):
+            msg = "Revisa la CLABE: son 18 dígitos y alguno está mal."
+            raise serializers.ValidationError(msg)
+        if not valor.startswith("072"):
+            msg = "Esa CLABE no es de Banorte: las suyas empiezan con 072."
+            raise serializers.ValidationError(msg)
+        return valor
 
 
 class ConceptoSerializer(serializers.ModelSerializer):
@@ -557,17 +596,7 @@ class AvisoPublicoSerializer(serializers.ModelSerializer):
 
     def get_cuenta(self, ficha) -> dict | None:
         """Datos bancarios para transferir mientras la ficha siga por pagar."""
-        from django.conf import settings
-
-        from .ficha import cuenta_configurada
-
-        if ficha.situacion != "por_pagar" or not cuenta_configurada():
-            return None
-        return {
-            "beneficiario": settings.CUENTA["beneficiario"],
-            "numero": settings.CUENTA["numero"],
-            "clabe": settings.CUENTA["clabe"],
-        }
+        return cuenta_de_banco() if ficha.situacion == "por_pagar" else None
 
 
 class AvisoAlumnoSerializer(serializers.Serializer):

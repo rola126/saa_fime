@@ -750,7 +750,8 @@ class ArranqueView(APIView):
     permission_classes = [EsAdministrador]
 
     def get(self, request):
-        """Evalúa los 8 pasos iniciales de puesta en marcha."""
+        """Evalúa los pasos iniciales de puesta en marcha."""
+        from pagos.ficha import cuenta_de_banco
         from pagos.models import Concepto
         from privacidad.models import Aviso
 
@@ -780,6 +781,13 @@ class ArranqueView(APIView):
                 "donde": "Alumnos",
                 "ruta": "/administracion/alumnos",
                 "hecho": CargaPadron.objects.exists(),
+            },
+            {
+                "clave": "cuenta",
+                "texto": "Escribe la cuenta de banco donde pagan los alumnos.",
+                "donde": "Cuenta de banco",
+                "ruta": "/administracion/cuenta-de-banco",
+                "hecho": cuenta_de_banco() is not None,
             },
             {
                 "clave": "cuota",

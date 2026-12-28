@@ -798,6 +798,7 @@ describe('Fichas de pago', () => {
       'Corte de caja',
       'Entradas y salidas',
       'Conceptos y precios',
+      'Cuenta de banco',
     ])
   })
 

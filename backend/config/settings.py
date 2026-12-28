@@ -329,7 +329,8 @@ VERIFY_BASE_URL = os.environ.get("VERIFY_BASE_URL") or (
     else "http://localhost:5173/verificar"
 )
 
-# Cuenta donde pagan los alumnos; sale en la ficha. Va en .env, nunca en el código.
+# Cuenta donde pagan los alumnos, mientras nadie la ponga en Pagos, «Cuenta de banco».
+# Nunca en el código.
 CUENTA = {
     "beneficiario": os.environ.get("CUENTA_BENEFICIARIO", ""),
     "numero": os.environ.get("CUENTA_NUMERO", ""),

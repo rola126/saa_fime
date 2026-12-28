@@ -32,7 +32,7 @@ from constancias.pdf import (
     pie,
 )
 
-from .models import Ficha
+from .models import CuentaDeBanco, Ficha
 
 TEXTO = ParagraphStyle(
     "texto", fontName="Helvetica", fontSize=10.5, leading=15, textColor=TINTA
@@ -50,7 +50,10 @@ SUBTITULO = ParagraphStyle(
 )
 
 
-SIN_CUENTA = "Faltan los datos de la cuenta de banco. Avísale al administrador."
+SIN_CUENTA = (
+    "Faltan los datos de la cuenta de banco. El administrador los pone en Pagos, "
+    "«Cuenta de banco»."
+)
 
 
 def clabe_valida(clabe: str) -> bool:
@@ -64,9 +67,15 @@ def clabe_valida(clabe: str) -> bool:
     return -suma % 10 == int(clabe[17])
 
 
-def cuenta_configurada() -> bool:
-    """Están todos los datos de la cuenta y la CLABE está bien escrita."""
-    return all(settings.CUENTA.values()) and clabe_valida(settings.CUENTA["clabe"])
+def cuenta_puesta() -> dict[str, str]:
+    """La de la pantalla o, si nadie la ha puesto ahí, la de ``.env``."""
+    return CuentaDeBanco.objects.values(*settings.CUENTA).first() or settings.CUENTA
+
+
+def cuenta_de_banco() -> dict[str, str] | None:
+    """Donde se paga; ``None`` si le falta un dato o la CLABE está mal escrita."""
+    cuenta = cuenta_puesta()
+    return cuenta if all(cuenta.values()) and clabe_valida(cuenta["clabe"]) else None
 
 
 def qr_de(texto: str, lado: float) -> Image:
@@ -134,6 +143,7 @@ def tabla_de_renglones(filas: list, anchos: list) -> Table:
 def generar_ficha(ficha: Ficha, pagina: str) -> bytes:
     """El PDF con los datos, cómo pagar y la ``pagina`` donde se avisa."""
     vence = timezone.localtime(ficha.vence)
+    cuenta = cuenta_puesta()
     matricula = " y tu matrícula" if ficha.alumno else ""
     quien = ficha.pagador
     renglones = list(ficha.renglones.all())
@@ -159,9 +169,9 @@ def generar_ficha(ficha: Ficha, pagina: str) -> bytes:
         ("Monto exacto", f"${ficha.monto:,.2f} MXN", GRANDE),
         ("Paga antes del", f"{fecha_larga(vence)}, {vence:%H:%M} h", DATO),
         ("Banco", "Banorte", DATO),
-        ("Beneficiario", settings.CUENTA["beneficiario"], DATO),
-        ("CLABE", settings.CUENTA["clabe"], GRANDE),
-        ("Cuenta", settings.CUENTA["numero"], GRANDE),
+        ("Beneficiario", cuenta["beneficiario"], DATO),
+        ("CLABE", cuenta["clabe"], GRANDE),
+        ("Cuenta", cuenta["numero"], GRANDE),
         ("Número de ficha", ficha.referencia, DATO),
     ]
     tabla = Table(

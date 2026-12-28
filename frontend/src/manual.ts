@@ -245,6 +245,19 @@ export const GUIAS: Record<string, Guia> = {
       'La quinta oportunidad se cobra como «Examen especial»: es lo mismo, no agregues otro.',
     ],
   },
+  '/administracion/cuenta-de-banco': {
+    para: 'La cuenta a la que pagan los alumnos.',
+    pasos: [
+      'Escribe a nombre de quién está, el número de cuenta y la CLABE.',
+      'Escribe el código de la app con la que entras y guarda.',
+    ],
+    saber: [
+      'Solo la ve y la cambia el administrador. La bitácora guarda quién la cambió y cuál era la anterior.',
+      'El código es para que nadie la cambie si dejas tu sesión abierta. Cada código sirve una vez: si no lo acepta, espera el siguiente.',
+      'Sin la cuenta no se puede imprimir ninguna ficha.',
+      'Si la cambias, las fichas que ya se imprimieron traen la anterior: vuelve a imprimirlas y repártelas. En la carpeta de auditoría, las fichas salen con la cuenta de hoy.',
+    ],
+  },
   '/solicitudes': {
     para: 'Atender lo que piden los alumnos desde su página y darles su código para entrar.',
     pasos: [
@@ -1160,6 +1173,11 @@ export const PARA_EMPEZAR: { que: string; a: string; donde: string }[] = [
     donde: 'Usuarios',
   },
   { que: 'Sube el padrón más reciente.', a: '/administracion/alumnos', donde: 'Alumnos' },
+  {
+    que: 'Escribe la cuenta de banco donde pagan los alumnos.',
+    a: '/administracion/cuenta-de-banco',
+    donde: 'Cuenta de banco',
+  },
   {
     que: 'Pon los precios y marca la cuota interna como «Todos la pagan cada ciclo».',
     a: '/administracion/conceptos',
