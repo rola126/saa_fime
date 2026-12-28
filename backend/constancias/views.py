@@ -443,14 +443,16 @@ class VerificarView(APIView):
     authentication_classes: list = []
 
     def get(self, request, codigo):
-        """Responde si el código corresponde a un documento emitido y vigente."""
+        """Responde si el código corresponde a un documento u oficio vigente."""
+        from oficios.services import verificar_oficio
+
+        limpio = normalizar_codigo(codigo)
         # Lo que salió sin recuadro de validación no se consulta en el portal.
-        documento = _documentos_publicos().filter(
-            codigo=normalizar_codigo(codigo), con_validacion=True
-        )
-        return Response(
-            VerificacionSerializer(services.verificacion(documento.first())).data
-        )
+        documento = _documentos_publicos().filter(codigo=limpio, con_validacion=True)
+        encontrado = documento.first()
+        if encontrado is None and (resp_oficio := verificar_oficio(limpio)):
+            return Response(resp_oficio)
+        return Response(VerificacionSerializer(services.verificacion(encontrado)).data)
 
 
 class VerificarFotoView(APIView):

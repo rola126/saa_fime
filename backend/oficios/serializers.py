@@ -7,9 +7,38 @@ from rest_framework import serializers
 
 from constancias.models import Puesto
 
-from .models import Acuerdo, Minuta, Oficio, SerieOficio
+from . import firmas
+from .models import (
+    Acuerdo,
+    Minuta,
+    Oficio,
+    OficioFirmante,
+    PlantillaOficio,
+    SerieOficio,
+)
 
 TAMANO_MAX_ACUSE = 10 * 1024 * 1024
+MAX_FIRMANTES = 20
+CAMPOS_CONTENIDO_OFICIO = frozenset(
+    {
+        "serie",
+        "tipo",
+        "fecha",
+        "lugar",
+        "destinatario",
+        "cargo_destinatario",
+        "dependencia",
+        "asunto",
+        "cuerpo",
+        "con_copia",
+        "incluir_lema",
+        "con_validacion",
+        "firmante",
+        "firmante_cargo",
+        "firmante_nombre",
+        "firmantes",
+    }
+)
 User = get_user_model()
 
 
@@ -30,14 +59,62 @@ class SerieOficioSerializer(serializers.ModelSerializer):
         return limpio
 
 
+class OficioFirmanteSerializer(serializers.ModelSerializer):
+    """Firmante individual de un oficio."""
+
+    puesto_cargo = serializers.CharField(source="puesto.cargo", read_only=True)
+    con_firma_imagen = serializers.SerializerMethodField()
+    nombre = serializers.CharField(max_length=140, required=False, allow_blank=True)
+
+    class Meta:
+        model = OficioFirmante
+        fields = [
+            "id",
+            "orden",
+            "encabezado",
+            "puesto",
+            "puesto_cargo",
+            "nombre",
+            "cargo",
+            "usar_firma_digital",
+            "con_firma_imagen",
+        ]
+
+    def get_con_firma_imagen(self, obj) -> bool:
+        """True si ya tiene instantánea PNG o su puesto tiene firma digital."""
+        if getattr(obj, "firma_imagen", None):
+            return True
+        return bool(obj.puesto_id and hasattr(obj.puesto, "firma_digital"))
+
+    def validate(self, attrs):
+        """Exige al menos nombre, cargo o puesto."""
+        nombre = (attrs.get("nombre") or "").strip()
+        cargo = (attrs.get("cargo") or "").strip()
+        puesto = attrs.get("puesto")
+        if not nombre and not cargo and puesto is None:
+            raise serializers.ValidationError(
+                "Cada firmante debe incluir al menos un puesto, nombre o cargo."
+            )
+        if puesto:
+            attrs["nombre"] = nombre or puesto.nombre
+            attrs["cargo"] = cargo or puesto.cargo
+        else:
+            attrs["nombre"] = nombre
+            attrs["cargo"] = cargo
+        return attrs
+
+
 class OficioSerializer(serializers.ModelSerializer):
-    """Lectura y escritura de oficios emitidos o recibidos."""
+    """Lectura y escritura de oficios emitidos, recibidos o en borrador."""
 
     serie_prefijo = serializers.CharField(source="serie.prefijo", read_only=True)
     serie_nombre = serializers.CharField(source="serie.nombre", read_only=True)
     con_acuse = serializers.BooleanField(read_only=True, default=False)
     turnado_a_nombre = serializers.SerializerMethodField()
     creado_por_nombre = serializers.SerializerMethodField()
+    codigo_visible = serializers.CharField(read_only=True)
+    firmantes = OficioFirmanteSerializer(many=True, required=False)
+    editable = serializers.SerializerMethodField()
 
     class Meta:
         model = Oficio
@@ -52,15 +129,21 @@ class OficioSerializer(serializers.ModelSerializer):
             "folio",
             "folio_externo",
             "fecha",
+            "lugar",
             "destinatario",
             "cargo_destinatario",
             "dependencia",
             "asunto",
             "cuerpo",
             "con_copia",
+            "incluir_lema",
+            "con_validacion",
+            "codigo_visible",
+            "emitido_en",
             "firmante",
             "firmante_cargo",
             "firmante_nombre",
+            "firmantes",
             "turnado_a",
             "turnado_a_nombre",
             "fecha_limite",
@@ -69,6 +152,7 @@ class OficioSerializer(serializers.ModelSerializer):
             "fecha_envio",
             "con_acuse",
             "acuse_nombre",
+            "editable",
             "creado_por_nombre",
             "creado",
             "actualizado",
@@ -77,6 +161,8 @@ class OficioSerializer(serializers.ModelSerializer):
             "anio",
             "consecutivo",
             "folio",
+            "codigo_visible",
+            "emitido_en",
             "motivo_cancelacion",
             "acuse_nombre",
             "creado",
@@ -93,6 +179,15 @@ class OficioSerializer(serializers.ModelSerializer):
         """Usuario que registró el oficio."""
         return obj.creado_por.get_username() if obj.creado_por else ""
 
+    def get_editable(self, obj) -> bool:
+        """True si el contenido del oficio todavía se puede modificar."""
+        if obj.estado == Oficio.Estado.BORRADOR:
+            return True
+        if obj.estado == Oficio.Estado.EMITIDO:
+            con_acuse = bool(getattr(obj, "con_acuse", False))
+            return not obj.con_validacion and not con_acuse
+        return False
+
     def validate_estado(self, valor: str) -> str:
         """No permite cancelar desde PATCH; se usa la acción cancelar con motivo."""
         if valor == Oficio.Estado.CANCELADO:
@@ -101,14 +196,187 @@ class OficioSerializer(serializers.ModelSerializer):
             )
         return valor
 
+    def validate_firmantes(self, valor):
+        """Limita la lista a 20 firmantes por oficio."""
+        if len(valor) > MAX_FIRMANTES:
+            raise serializers.ValidationError(
+                f"Máximo {MAX_FIRMANTES} firmantes por oficio."
+            )
+        return valor
+
     def validate(self, attrs):
-        """Completa snapshots del firmante si se elige un Puesto."""
+        """Valida snapshots legacy y bloqueos de edición en oficios sellados."""
+        inst = self.instance
+        if inst is not None and inst.estado != Oficio.Estado.BORRADOR:
+            if attrs.get("estado") == Oficio.Estado.BORRADOR:
+                raise serializers.ValidationError(
+                    {"estado": "Un oficio emitido no puede volver a borrador."}
+                )
+            toca_contenido = bool(set(attrs.keys()) & CAMPOS_CONTENIDO_OFICIO)
+            if toca_contenido:
+                if inst.estado == Oficio.Estado.CANCELADO:
+                    raise serializers.ValidationError(
+                        "No se puede editar un oficio cancelado."
+                    )
+                if inst.con_validacion:
+                    raise serializers.ValidationError(
+                        "Este oficio está sellado con código QR y su texto no "
+                        "se puede alterar. Duplícalo como borrador si necesitas "
+                        "corregirlo."
+                    )
+                if bool(getattr(inst, "con_acuse", False)):
+                    raise serializers.ValidationError(
+                        "Este oficio ya tiene acuse firmado; duplícalo si "
+                        "necesitas hacer otra versión."
+                    )
+                if inst.estado in (Oficio.Estado.ENVIADO, Oficio.Estado.RESPONDIDO):
+                    raise serializers.ValidationError(
+                        "Un oficio enviado o respondido ya no admite cambios "
+                        "en su redacción; duplícalo como borrador."
+                    )
+                if "serie" in attrs and attrs["serie"] != inst.serie:
+                    raise serializers.ValidationError(
+                        {"serie": "No puedes cambiar la serie tras asignar folio."}
+                    )
+                if attrs.get("con_validacion") and not inst.con_validacion:
+                    raise serializers.ValidationError(
+                        {
+                            "con_validacion": (
+                                "La validación QR solo se activa antes de emitir."
+                            )
+                        }
+                    )
+
         if "firmante" in attrs and attrs["firmante"] is not None:
             puesto = attrs["firmante"]
             if not attrs.get("firmante_cargo"):
                 attrs["firmante_cargo"] = puesto.cargo
             if not attrs.get("firmante_nombre"):
                 attrs["firmante_nombre"] = puesto.nombre
+        return attrs
+
+
+class VistaPreviaFirmanteSerializer(serializers.Serializer):
+    """Firmante temporal para vista previa PDF."""
+
+    encabezado = serializers.CharField(max_length=80, required=False, allow_blank=True)
+    puesto = serializers.PrimaryKeyRelatedField(
+        queryset=Puesto.objects.all(), required=False, allow_null=True
+    )
+    nombre = serializers.CharField(max_length=140, required=False, allow_blank=True)
+    cargo = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    usar_firma_digital = serializers.BooleanField(required=False, default=False)
+
+
+class VistaPreviaOficioSerializer(serializers.Serializer):
+    """Datos temporales para previsualizar el PDF real sin gastar folio."""
+
+    serie = serializers.PrimaryKeyRelatedField(
+        queryset=SerieOficio.objects.all(), required=False, allow_null=True
+    )
+    folio = serializers.CharField(max_length=60, required=False, allow_blank=True)
+    fecha = serializers.DateField(required=False)
+    lugar = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    destinatario = serializers.CharField(
+        max_length=180, required=False, allow_blank=True
+    )
+    cargo_destinatario = serializers.CharField(
+        max_length=180, required=False, allow_blank=True
+    )
+    dependencia = serializers.CharField(
+        max_length=200, required=False, allow_blank=True
+    )
+    asunto = serializers.CharField(max_length=250, required=False, allow_blank=True)
+    cuerpo = serializers.CharField(required=False, allow_blank=True)
+    con_copia = serializers.CharField(required=False, allow_blank=True)
+    incluir_lema = serializers.BooleanField(required=False, default=True)
+    con_validacion = serializers.BooleanField(required=False, default=False)
+    firmantes = VistaPreviaFirmanteSerializer(many=True, required=False)
+
+    def validate_firmantes(self, valor):
+        """Máximo 20 firmantes en vista previa."""
+        if len(valor) > MAX_FIRMANTES:
+            raise serializers.ValidationError(
+                f"Máximo {MAX_FIRMANTES} firmantes por oficio."
+            )
+        return valor
+
+
+class PlantillaOficioSerializer(serializers.ModelSerializer):
+    """Machote reutilizable para redactar oficios."""
+
+    serie_prefijo = serializers.CharField(source="serie.prefijo", read_only=True)
+
+    class Meta:
+        model = PlantillaOficio
+        fields = [
+            "id",
+            "nombre",
+            "descripcion",
+            "serie",
+            "serie_prefijo",
+            "asunto",
+            "destinatario",
+            "cargo_destinatario",
+            "dependencia",
+            "cuerpo",
+            "con_copia",
+            "incluir_lema",
+            "con_validacion",
+            "firmantes_base",
+            "activa",
+            "orden",
+            "creado",
+            "actualizado",
+        ]
+        read_only_fields = ["creado", "actualizado"]
+
+    def validate_firmantes_base(self, valor):
+        """Valida que firmantes_base sea una lista limpia de hasta 20 objetos."""
+        if not isinstance(valor, list):
+            raise serializers.ValidationError("Debe ser una lista de firmantes.")
+        if len(valor) > MAX_FIRMANTES:
+            raise serializers.ValidationError(
+                f"Máximo {MAX_FIRMANTES} firmantes por machote."
+            )
+        limpios = []
+        for item in valor:
+            if not isinstance(item, dict):
+                raise serializers.ValidationError("Cada firmante debe ser un objeto.")
+            puesto_id = item.get("puesto")
+            if puesto_id is not None and not isinstance(puesto_id, int):
+                puesto_id = None
+            limpios.append(
+                {
+                    "encabezado": str(item.get("encabezado", ""))[:80],
+                    "puesto": puesto_id,
+                    "nombre": str(item.get("nombre", ""))[:140],
+                    "cargo": str(item.get("cargo", ""))[:200],
+                    "usar_firma_digital": bool(item.get("usar_firma_digital", False)),
+                }
+            )
+        return limpios
+
+
+class FirmaPuestoArchivoSerializer(serializers.Serializer):
+    """Valida la imagen PNG o JPG de una firma digital de puesto."""
+
+    archivo = serializers.FileField()
+    quitar_fondo = serializers.BooleanField(required=False, default=True)
+
+    def validate(self, attrs):
+        """Procesa y limpia la imagen con Pillow."""
+        archivo = attrs["archivo"]
+        quitar_fondo = attrs.get("quitar_fondo", True)
+        if archivo.size > firmas.FIRMA_MAX_BYTES:
+            raise serializers.ValidationError(
+                {"archivo": "La imagen de firma pesa más de 2 MB."}
+            )
+        crudo = archivo.read()
+        try:
+            attrs["png"] = firmas.procesar_firma(crudo, quitar_fondo=quitar_fondo)
+        except firmas.FirmaInvalidaError as error:
+            raise serializers.ValidationError({"archivo": str(error)}) from error
         return attrs
 
 
@@ -274,9 +542,11 @@ class MinutaDetalleSerializer(MinutaSerializer):
 class PuestoOpcionSerializer(serializers.ModelSerializer):
     """Puesto y firmante elegible al redactar un oficio."""
 
+    con_firma = serializers.BooleanField(read_only=True, default=False)
+
     class Meta:
         model = Puesto
-        fields = ["id", "cargo", "nombre"]
+        fields = ["id", "cargo", "nombre", "con_firma"]
 
 
 class PersonaOpcionSerializer(serializers.ModelSerializer):

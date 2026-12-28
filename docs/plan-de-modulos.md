@@ -716,16 +716,24 @@ y borrar, y si pide un documento de seguridad del sistema.
 
 ## 17. Oficios y minutas
 
-**Hecho (27 de diciembre de 2026), falta su visto bueno** (módulo «Oficios y minutas», apagado; `backend/oficios/`, `/oficios`, `/minutas`, `/acuerdos`).
+**Hecho (27–28 de diciembre de 2026), falta su visto bueno** (módulo «Oficios y minutas», apagado; `backend/oficios/`, `/oficios`, `/minutas`, `/acuerdos`).
 
 - **Series y folio consecutivo anual**: siembra cuatro series iniciales (`FIME/DIR`, `FIME/SA`, `FIME/SADM`, `FIME/REC`) y genera folios `{prefijo}/{consecutivo:04d}/{anio}` de forma atómica con bloqueo de la serie (`select_for_update`), reiniciando el consecutivo cada año.
-- **Oficios emitidos y recibidos**: controla el ciclo de vida (`borrador`, `emitido`, `enviado`, `respondido`, `cancelado` con motivo), guarda copia del cargo y nombre del firmante al emitir, genera PDF membretado y acepta acuse en PDF (máximo 10 MB, validación `%PDF-`, nombre saneado). Exportación a Excel sin caché.
+- **Redactor de oficios libres tipo Word (`EditorOficio.tsx`, `HojaOficio.tsx`)**:
+  - **Borradores sin folio**: los borradores (`folio=None`, `consecutivo=None`) se editan y eliminan libremente sin consumir folio; solo al pulsar **«Emitir oficio»** / **«Emitir y asignar folio»** se asigna el consecutivo atómico.
+  - **Formato rico seguro**: barra de herramientas con negritas (`Ctrl+B`), cursivas (`Ctrl+I`), subrayado (`Ctrl+U`), alineaciones (`[izquierda]`, `[centro]`, `[derecha]`), sangría (`[sangria]`), subtítulos (`## `), listas con viñetas/numeradas, tablas pipe (`|...|`), regla divisoria (`---`), salto de página (`[salto]`) y frases rápidas. Renderizado en React puro (`formatoOficio.ts`) y convertido a ReportLab/OOXML (`formato.py`) sin `dangerouslySetInnerHTML`.
+  - **Múltiples firmantes / Vo. Bo. / comisiones (`OficioFirmante`)**: permite agregar, reordenar y quitar cualquier cantidad de firmantes (1 centrado; 2+ en cuadrícula de 2 columnas con el último impar centrado) con encabezado opcional (`Vo. Bo.`, `Autorizó`, `Por la Comisión`).
+  - **Firmas digitales opcionales (`FirmaPuesto`)**: carga PNG/JPG saneado con Pillow (opción para quitar fondo blanco, recorte de bordes transparentes, máx. 2 MB). Al emitir se congela la instantánea PNG en `OficioFirmante.firma_imagen`.
+  - **Validación pública QR + HMAC**: al activar `con_validacion`, al emitir se asigna código aleatorio, se congela el PDF en `ArchivoPdfOficio`, se sella con SHA-256 + `SELLO_CLAVE` HMAC y se verifica en `/verificar/<codigo>/` (y bloquea edición posterior del contenido).
+  - **PDF oficial multipágina y Word `.docx`**: `oficio_en_pdf` usa el membrete oficial de `constancias/pdf.py` con paginación y marcas de agua de borrador/cancelado; `oficio_en_docx` exporta OOXML editable sin dependencias externas.
+  - **Machotes y duplicado**: 5 plantillas iniciales (`PlantillaOficio`), CRUD completo de machotes, guardado desde el redactor, autocompletado de destinatarios recientes y acción «Duplicar como borrador».
+- **Oficios emitidos y recibidos**: ciclo de vida (`borrador`, `emitido`, `enviado`, `respondido`, `cancelado` con motivo), acuse en PDF (máximo 10 MB, validación `%PDF-`, nombre saneado) y exportación a Excel sin caché.
 - **Minutas de juntas**: folio anual `MIN-XXXX/YYYY` con bloqueo atómico, datos de la reunión (tipo, fecha, horario, lugar, convocó, asistentes, orden del día, resumen), estados (`borrador`, `aprobada`, `cancelada`) y PDF membretado con bloque de firmas y tabla de acuerdos.
 - **Seguimiento de acuerdos**: cada acuerdo ligado a una minuta tiene responsable, fecha límite, estado (`pendiente`, `en_proceso`, `cumplido`, `cancelado`), nota de avance y marca de vencido cuando sigue abierto tras la fecha límite. La persona responsable asignada puede actualizar el estado y su nota de avance aunque no tenga `maneja_oficios`. Exportación a Excel sin caché.
-- **Integraciones**: bitácora legible (`oficio-*`, `minuta-*`, `acuerdo-*`, `oficio-serie-*`), buscador universal, tarjeta de acuerdos en Inicio, sección en el Tablero de la dirección (y su PDF) y limpieza en `vaciar_documentos` (conservando las series).
-- **Permisos:** `usa_oficios` (consultar oficios, minutas, acuerdos, resumen y descargar PDF) y `maneja_oficios` (administrar series, capturar, editar, cambiar estado, cancelar, subir/quitar acuse y descargar Excel).
+- **Integraciones**: bitácora legible (`oficio-*`, `minuta-*`, `acuerdo-*`, `oficio-serie-*`, `oficio-plantilla-*`, `oficio-firma`), verificación pública `/api/verificar/<codigo>/`, buscador universal, tarjeta de acuerdos en Inicio, sección en el Tablero de la dirección (y su PDF) y limpieza en `vaciar_documentos` (conserva series, machotes y firmas digitales).
+- **Permisos:** `usa_oficios` (consultar oficios, minutas, acuerdos, machotes, firmas, resumen y descargar PDF/DOCX) y `maneja_oficios` (administrar series/machotes/firmas, redactar, emitir, duplicar, editar, cambiar estado, cancelar, subir/quitar acuse y descargar Excel).
 
-**Por confirmar:** si la Facultad requiere series adicionales por departamento o carrera, quién firma cada serie y el formato exacto del encabezado institucional de los oficios.
+**Por confirmar:** si la Facultad requiere series adicionales por departamento o carrera, y machotes institucionales extra para áreas específicas.
 
 ## 18. Reservas de espacios y recursos
 

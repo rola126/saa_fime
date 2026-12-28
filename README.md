@@ -18,7 +18,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Atención**: dudas, quejas y sugerencias con folio `AT-XXXX` y seguimiento (acoso y violencia se canalizan a la UAdeC).
 - **Tablero**: indicadores ejecutivos consolidados con comparativo vs. periodo previo e informe en PDF.
 - **Extracurriculares**: actividades en las 6 áreas oficiales (tope 40 h c/u), acumulación combinada AE1–AE6 (aviso sin bloqueo al cubrir área), hasta 2 liberaciones por semestre, constancias PDF, avance/rezago en Excel y portal del alumno.
-- **Oficios y minutas**: folio consecutivo anual por serie con PDF membretado y acuses PDF, minutas con firmas y seguimiento de acuerdos.
+- **Oficios y minutas**: redactor tipo Word con hoja membretada oficial, borradores sin folio, machotes reutilizables, múltiples firmantes / Vo. Bo. / comisiones, firma digital PNG opcional, código QR verificable, PDF oficial, Word (`.docx`), acuses PDF, minutas con firmas y seguimiento de acuerdos.
 - **Reservas de espacios y recursos**: apartado de salones/auditorio y préstamo de equipo evitando empalmes con clases del horario, con entrega, devolución, comprobante PDF y Excel.
 - **Evidencias de PTC**: lo que cada profesor de tiempo completo junta para Perfil Deseable (PRODEP), SNII y estímulo docente, qué le falta y su carpeta en ZIP.
 - **Contabilidad de la FIME**: rubros y centros de costo, clasificación de ingresos/compras, gastos directos y comisiones bancarias (sin efectivo, con conciliación de salidas), cierres mensuales, PDF y Excel.
@@ -54,7 +54,7 @@ backend/    API REST (Django + Django REST Framework + JWT)
   atencion/        Dudas, quejas y sugerencias con folio AT-XXXX y plazo de respuesta
   tablero/         BI consolidado de módulos encendidos e informe ejecutivo en PDF
   extracurriculares/ Actividades AE1-AE6, 6 áreas con tope 40 h, asistencia y liberación
-  oficios/         Consecutivo anual de oficios (PDF y acuses), minutas y acuerdos
+  oficios/         Redactor tipo Word, firmantes múltiples, QR, DOCX, PDF, minutas y acuerdos
   reservas/        Apartado de espacios y recursos sin empalmes con clases (PDF y Excel)
   evidencias/      Evidencias de los PTC y qué les falta en cada convocatoria (convocatorias.py)
   contabilidad/    Rubros, centros de costo, gastos directos, comisiones y cierres mensuales

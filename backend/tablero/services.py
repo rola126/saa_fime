@@ -242,7 +242,7 @@ def _oficios(desde: date, hasta: date):
     abiertos = Acuerdo.objects.filter(estado__in=Acuerdo.ABIERTOS)
     return {
         "oficios_periodo": Oficio.objects.filter(fecha__range=(desde, hasta))
-        .exclude(estado=Oficio.Estado.CANCELADO)
+        .exclude(estado__in=(Oficio.Estado.BORRADOR, Oficio.Estado.CANCELADO))
         .count(),
         "minutas_periodo": Minuta.objects.filter(fecha__range=(desde, hasta))
         .exclude(estado=Minuta.Estado.CANCELADA)

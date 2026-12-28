@@ -1,44 +1,413 @@
-"""Servicios de foliación atómica y resumen del módulo Oficios y minutas."""
+"""Servicios de foliación atómica, integridad QR/HMAC, firmantes y resumen."""
 
+import hashlib
+import hmac
+import json
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
+
+from django.conf import settings
 from django.db import connection, transaction
 from django.utils import timezone
 
-from .models import Acuerdo, Minuta, Oficio, SerieOficio
+from constancias.models import Documento, nuevo_codigo
+
+from . import pdf
+from .models import (
+    Acuerdo,
+    ArchivoPdfOficio,
+    FirmaPuesto,
+    Minuta,
+    Oficio,
+    OficioFirmante,
+    SerieOficio,
+)
+
+
+def _sha256(contenido: bytes) -> str:
+    return hashlib.sha256(contenido).hexdigest()
+
+
+def _codigo_oficio_libre() -> str:
+    while True:
+        codigo = nuevo_codigo()
+        if (
+            not Oficio.objects.filter(codigo=codigo).exists()
+            and not Documento.objects.filter(codigo=codigo).exists()
+        ):
+            return codigo
+
+
+def payload_canonico_oficio(oficio: Oficio) -> bytes:
+    """Datos inmutables del oficio emitido para calcular su huella SHA-256."""
+    firmantes = []
+    for f in oficio.firmantes.order_by("orden", "id"):
+        firma_hash = _sha256(bytes(f.firma_imagen)) if f.firma_imagen else ""
+        firmantes.append(
+            {
+                "orden": f.orden,
+                "encabezado": f.encabezado,
+                "nombre": f.nombre,
+                "cargo": f.cargo,
+                "firma_sha256": firma_hash,
+            }
+        )
+    data = {
+        "folio": oficio.folio,
+        "serie": oficio.serie.prefijo,
+        "fecha": oficio.fecha.isoformat(),
+        "lugar": oficio.lugar or settings.CIUDAD,
+        "destinatario": oficio.destinatario,
+        "cargo_destinatario": oficio.cargo_destinatario,
+        "dependencia": oficio.dependencia,
+        "asunto": oficio.asunto,
+        "cuerpo": oficio.cuerpo,
+        "con_copia": oficio.con_copia,
+        "incluir_lema": oficio.incluir_lema,
+        "firmantes": firmantes,
+    }
+    return json.dumps(
+        data, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+    ).encode("utf-8")
+
+
+def hmac_oficio(oficio: Oficio) -> str:
+    """Sello HMAC-SHA256 con ``SELLO_CLAVE``; vacío si no está configurada."""
+    clave = getattr(settings, "SELLO_CLAVE", "")
+    if not clave:
+        return ""
+    mensaje = f"oficio|{oficio.huella}|{oficio.huella_pdf}".encode()
+    return hmac.new(clave.encode("utf-8"), mensaje, hashlib.sha256).hexdigest()
+
+
+def sello_oficio_integro(oficio: Oficio) -> bool:
+    """Comprueba el sello HMAC del oficio si fue sellado al emitirse."""
+    if not oficio.sello_hmac:
+        return True
+    esperado = hmac_oficio(oficio)
+    return bool(esperado) and hmac.compare_digest(esperado, oficio.sello_hmac)
+
+
+def estado_verificacion_oficio(oficio: Oficio) -> str:
+    """Devuelve ``vigente``, ``cancelado`` o ``alterado``."""
+    if not oficio.huella or _sha256(payload_canonico_oficio(oficio)) != oficio.huella:
+        return "alterado"
+    archivo = ArchivoPdfOficio.objects.filter(oficio=oficio).first()
+    if not archivo or _sha256(bytes(archivo.contenido)) != oficio.huella_pdf:
+        return "alterado"
+    if not sello_oficio_integro(oficio):
+        return "alterado"
+    if oficio.estado == Oficio.Estado.CANCELADO:
+        return "cancelado"
+    return "vigente"
+
+
+def verificar_oficio(codigo_normalizado: str) -> dict | None:
+    """Consulta pública para ``/api/verificar/<codigo>/`` (None si no existe)."""
+    oficio = (
+        Oficio.objects.select_related("serie")
+        .prefetch_related("firmantes")
+        .filter(codigo=codigo_normalizado, con_validacion=True)
+        .exclude(estado=Oficio.Estado.BORRADOR)
+        .first()
+    )
+    if oficio is None:
+        return None
+    estado = estado_verificacion_oficio(oficio)
+    fecha_emision = oficio.emitido_en
+    if fecha_emision is None:
+        tz = ZoneInfo(settings.TIME_ZONE)
+        fecha_emision = datetime.combine(oficio.fecha, time.min, tzinfo=tz)
+    detalles: list[dict[str, str]] = [{"etiqueta": "Asunto", "valor": oficio.asunto}]
+    if oficio.dependencia:
+        detalles.append({"etiqueta": "Dependencia", "valor": oficio.dependencia})
+    firmantes = list(oficio.firmantes.all())
+    if firmantes:
+        nombres = ", ".join(f.nombre for f in firmantes if f.nombre)
+        if nombres:
+            etiqueta = "Firmantes" if len(firmantes) > 1 else "Firmante"
+            detalles.append({"etiqueta": etiqueta, "valor": nombres})
+    elif oficio.firmante_nombre:
+        detalles.append({"etiqueta": "Firmante", "valor": oficio.firmante_nombre})
+    if estado == "cancelado" and oficio.motivo_cancelacion:
+        detalles.append(
+            {"etiqueta": "Motivo de cancelación", "valor": oficio.motivo_cancelacion}
+        )
+    return {
+        "encontrado": True,
+        "estado": estado,
+        "valido": estado == "vigente",
+        "documento": {
+            "tipo": f"Oficio ({oficio.serie.nombre})",
+            "folio": oficio.folio,
+            "codigo": oficio.codigo_visible,
+            "nombre": oficio.destinatario,
+            "emisor": f"{settings.DEPENDENCIA}, {settings.UNIDAD}",
+            "fecha": fecha_emision.isoformat(),
+            "detalles": detalles,
+            "tiene_foto": False,
+        },
+    }
+
+
+def _resolver_firma_puesto(puesto) -> bytes | None:
+    if not puesto:
+        return None
+    puesto_id = puesto.pk if hasattr(puesto, "pk") else puesto
+    dato = (
+        FirmaPuesto.objects.filter(puesto_id=puesto_id)
+        .values_list("imagen", flat=True)
+        .first()
+    )
+    return bytes(dato) if dato else None
+
+
+def sincronizar_firmantes(
+    oficio: Oficio,
+    firmantes_data: list[dict] | None,
+    *,
+    congelar_firmas: bool = False,
+) -> None:
+    """Actualiza la lista de ``OficioFirmante`` y sincroniza campos legacy."""
+    if firmantes_data is None:
+        if not oficio.firmantes.exists() and (
+            oficio.firmante_id or oficio.firmante_nombre or oficio.firmante_cargo
+        ):
+            puesto = oficio.firmante
+            nombre = oficio.firmante_nombre or (puesto.nombre if puesto else "")
+            cargo = oficio.firmante_cargo or (puesto.cargo if puesto else "")
+            OficioFirmante.objects.create(
+                oficio=oficio,
+                orden=1,
+                encabezado="",
+                puesto=puesto,
+                nombre=nombre or cargo or "Firmante",
+                cargo=cargo,
+                usar_firma_digital=False,
+            )
+        return
+
+    oficio.firmantes.all().delete()
+    nuevos: list[OficioFirmante] = []
+    for idx, item in enumerate(firmantes_data, start=1):
+        puesto = item.get("puesto")
+        nombre = (item.get("nombre") or "").strip()
+        cargo = (item.get("cargo") or "").strip()
+        if puesto:
+            nombre = nombre or puesto.nombre
+            cargo = cargo or puesto.cargo
+        usar_digital = bool(item.get("usar_firma_digital", False))
+        imagen = (
+            _resolver_firma_puesto(puesto)
+            if (congelar_firmas and usar_digital)
+            else None
+        )
+        nuevos.append(
+            OficioFirmante(
+                oficio=oficio,
+                orden=idx,
+                encabezado=(item.get("encabezado") or "").strip(),
+                puesto=puesto,
+                nombre=nombre or cargo or "Firmante",
+                cargo=cargo,
+                usar_firma_digital=usar_digital,
+                firma_imagen=imagen,
+            )
+        )
+    if nuevos:
+        OficioFirmante.objects.bulk_create(nuevos)
+        primero = nuevos[0]
+        oficio.firmante = primero.puesto
+        oficio.firmante_nombre = primero.nombre[:120]
+        oficio.firmante_cargo = primero.cargo[:200]
+    else:
+        oficio.firmante = None
+        oficio.firmante_nombre = ""
+        oficio.firmante_cargo = ""
+    oficio.save(update_fields=["firmante", "firmante_nombre", "firmante_cargo"])
+
+
+def _congelar_firmas_existentes(oficio: Oficio) -> None:
+    """Guarda instantánea PNG de cada firmante que use firma digital."""
+    for f in oficio.firmantes.select_related("puesto").all():
+        if f.usar_firma_digital and f.puesto_id and not f.firma_imagen:
+            imagen = _resolver_firma_puesto(f.puesto_id)
+            if imagen:
+                f.firma_imagen = imagen
+                f.save(update_fields=["firma_imagen"])
 
 
 @transaction.atomic
-def crear_oficio(datos: dict, usuario) -> Oficio:
-    """Asigna el siguiente folio anual de la serie sin colisiones."""
-    serie = SerieOficio.objects.select_for_update().get(pk=datos["serie"].pk)
-    fecha = datos.get("fecha") or timezone.localdate()
-    anio = fecha.year
+def _emitir_con_folio(oficio: Oficio) -> Oficio:
+    """Asigna folio anual atómico, congela firmas y sella PDF si lleva QR."""
+    serie = SerieOficio.objects.select_for_update().get(pk=oficio.serie_id)
+    anio = oficio.fecha.year
     ultimo = (
-        Oficio.objects.filter(serie=serie, anio=anio)
+        Oficio.objects.filter(serie=serie, anio=anio, consecutivo__isnull=False)
         .order_by("-consecutivo")
         .values_list("consecutivo", flat=True)
         .first()
     )
     consecutivo = (ultimo or 0) + 1
-    folio = f"{serie.prefijo}/{consecutivo:04d}/{anio}"
-    firmante = datos.get("firmante")
-    firmante_cargo = datos.get("firmante_cargo", "")
-    firmante_nombre = datos.get("firmante_nombre", "")
+    oficio.serie = serie
+    oficio.anio = anio
+    oficio.consecutivo = consecutivo
+    oficio.folio = f"{serie.prefijo}/{consecutivo:04d}/{anio}"
+    if oficio.estado == Oficio.Estado.BORRADOR:
+        oficio.estado = Oficio.Estado.EMITIDO
+    oficio.emitido_en = timezone.now()
+    if oficio.con_validacion and not oficio.codigo:
+        oficio.codigo = _codigo_oficio_libre()
+    oficio.save()
+
+    _congelar_firmas_existentes(oficio)
+
+    if oficio.con_validacion:
+        oficio.huella = _sha256(payload_canonico_oficio(oficio))
+        contenido_pdf = pdf.oficio_en_pdf(oficio)
+        ArchivoPdfOficio.objects.update_or_create(
+            oficio=oficio, defaults={"contenido": contenido_pdf}
+        )
+        oficio.huella_pdf = _sha256(contenido_pdf)
+        oficio.sello_hmac = hmac_oficio(oficio)
+        oficio.save(update_fields=["huella", "huella_pdf", "sello_hmac"])
+    return oficio
+
+
+@transaction.atomic
+def crear_oficio(
+    datos: dict, usuario, firmantes_data: list[dict] | None = None
+) -> Oficio:
+    """Crea un borrador sin folio o emite un oficio asignando folio atómico."""
+    datos_copia = dict(datos)
+    if firmantes_data is None:
+        firmantes_data = datos_copia.pop("firmantes", None)
+    else:
+        datos_copia.pop("firmantes", None)
+
+    fecha = datos_copia.get("fecha") or timezone.localdate()
+    anio = fecha.year
+    estado = datos_copia.get("estado") or Oficio.Estado.EMITIDO
+
+    firmante = datos_copia.get("firmante")
+    firmante_cargo = datos_copia.get("firmante_cargo", "")
+    firmante_nombre = datos_copia.get("firmante_nombre", "")
     if firmante:
         firmante_cargo = firmante_cargo or firmante.cargo
         firmante_nombre = firmante_nombre or firmante.nombre
-    return Oficio.objects.create(
+
+    oficio = Oficio.objects.create(
         **{
-            **datos,
-            "serie": serie,
+            **datos_copia,
             "anio": anio,
-            "consecutivo": consecutivo,
-            "folio": folio,
+            "consecutivo": None,
+            "folio": None,
             "fecha": fecha,
+            "estado": Oficio.Estado.BORRADOR,
             "firmante_cargo": firmante_cargo,
             "firmante_nombre": firmante_nombre,
             "creado_por": usuario,
         }
     )
+    sincronizar_firmantes(oficio, firmantes_data, congelar_firmas=False)
+
+    if estado == Oficio.Estado.BORRADOR:
+        return oficio
+
+    oficio.estado = estado
+    return _emitir_con_folio(oficio)
+
+
+@transaction.atomic
+def emitir_borrador(oficio: Oficio) -> Oficio:
+    """Convierte un borrador en oficio emitido asignándole folio consecutivo."""
+    if oficio.estado != Oficio.Estado.BORRADOR:
+        raise ValueError("Este oficio ya fue emitido.")
+    if not (oficio.destinatario or "").strip() or not (oficio.asunto or "").strip():
+        raise ValueError("Completa el destinatario y el asunto antes de emitir.")
+    return _emitir_con_folio(oficio)
+
+
+@transaction.atomic
+def duplicar_oficio(origen: Oficio, usuario) -> Oficio:
+    """Crea un borrador nuevo copiando contenido y firmantes sin gastar folio."""
+    hoy = timezone.localdate()
+    copia = Oficio.objects.create(
+        serie=origen.serie,
+        tipo=origen.tipo,
+        anio=hoy.year,
+        consecutivo=None,
+        folio=None,
+        folio_externo="",
+        fecha=hoy,
+        lugar=origen.lugar,
+        destinatario=origen.destinatario,
+        cargo_destinatario=origen.cargo_destinatario,
+        dependencia=origen.dependencia,
+        asunto=origen.asunto,
+        cuerpo=origen.cuerpo,
+        con_copia=origen.con_copia,
+        incluir_lema=origen.incluir_lema,
+        con_validacion=origen.con_validacion,
+        firmante=origen.firmante,
+        firmante_cargo=origen.firmante_cargo,
+        firmante_nombre=origen.firmante_nombre,
+        estado=Oficio.Estado.BORRADOR,
+        creado_por=usuario,
+    )
+    firmantes = [
+        {
+            "encabezado": f.encabezado,
+            "puesto": f.puesto,
+            "nombre": f.nombre,
+            "cargo": f.cargo,
+            "usar_firma_digital": f.usar_firma_digital,
+        }
+        for f in origen.firmantes.select_related("puesto").all()
+    ]
+    if firmantes:
+        sincronizar_firmantes(copia, firmantes, congelar_firmas=False)
+    else:
+        sincronizar_firmantes(copia, None, congelar_firmas=False)
+    return copia
+
+
+def pdf_oficio(oficio: Oficio) -> bytes:
+    """Devuelve el PDF congelado si existe (oficio con QR), o lo genera al vuelo."""
+    if oficio.con_validacion and oficio.estado not in (
+        Oficio.Estado.BORRADOR,
+        Oficio.Estado.CANCELADO,
+    ):
+        archivo = ArchivoPdfOficio.objects.filter(oficio=oficio).first()
+        if archivo:
+            return bytes(archivo.contenido)
+    return pdf.oficio_en_pdf(oficio)
+
+
+def destinatarios_recientes(limite: int = 40) -> list[dict[str, str]]:
+    """Lista destinatarios distintos usados recientemente para autocompletar."""
+    vistos: set[tuple[str, str, str]] = set()
+    resultado: list[dict[str, str]] = []
+    qs = (
+        Oficio.objects.exclude(destinatario="")
+        .order_by("-creado", "-id")
+        .values_list("destinatario", "cargo_destinatario", "dependencia")[:250]
+    )
+    for dest, cargo, dep in qs:
+        clave = (dest.strip().lower(), cargo.strip().lower(), dep.strip().lower())
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+        resultado.append(
+            {
+                "destinatario": dest.strip(),
+                "cargo_destinatario": cargo.strip(),
+                "dependencia": dep.strip(),
+            }
+        )
+        if len(resultado) >= limite:
+            break
+    return resultado
 
 
 @transaction.atomic
@@ -72,8 +441,9 @@ def resumen_modulo(usuario) -> dict:
     mios = abiertos.filter(responsable=usuario)
     return {
         "anio": anio,
+        "borradores": Oficio.objects.filter(estado=Oficio.Estado.BORRADOR).count(),
         "oficios_anio": Oficio.objects.filter(anio=anio)
-        .exclude(estado=Oficio.Estado.CANCELADO)
+        .exclude(estado__in=(Oficio.Estado.BORRADOR, Oficio.Estado.CANCELADO))
         .count(),
         "oficios_pendientes_respuesta": Oficio.objects.filter(
             estado__in=(Oficio.Estado.EMITIDO, Oficio.Estado.ENVIADO),

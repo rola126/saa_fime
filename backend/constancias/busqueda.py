@@ -247,7 +247,7 @@ def _buscar_oficios(q: str) -> list[dict]:
     resultados = [
         {
             "grupo": "Oficios",
-            "titulo": f"{o.folio} · {o.asunto}",
+            "titulo": f"{o.folio or 'Borrador'} · {o.asunto}",
             "detalle": f"{o.destinatario} · {o.get_estado_display()}",
             "ruta": f"/oficios?oficio={o.id}",
         }

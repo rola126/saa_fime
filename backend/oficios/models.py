@@ -2,10 +2,10 @@
 
 from django.conf import settings
 from django.db import models
-from django.db.models import Case, Value, When
+from django.db.models import Case, Q, Value, When
 from django.utils import timezone
 
-from constancias.models import Puesto
+from constancias.models import Puesto, formatear_codigo
 
 
 class SerieOficio(models.Model):
@@ -62,16 +62,26 @@ class Oficio(models.Model):
     )
     tipo = models.CharField(max_length=10, choices=Tipo.choices, default=Tipo.EMITIDO)
     anio = models.PositiveSmallIntegerField(db_index=True)
-    consecutivo = models.PositiveIntegerField()
-    folio = models.CharField(max_length=60, unique=True)
+    consecutivo = models.PositiveIntegerField(null=True, blank=True)
+    folio = models.CharField(max_length=60, unique=True, null=True, blank=True)  # noqa: DJ001
     folio_externo = models.CharField(max_length=80, blank=True)
     fecha = models.DateField(default=timezone.localdate)
+    lugar = models.CharField(max_length=120, blank=True)
     destinatario = models.CharField(max_length=180)
     cargo_destinatario = models.CharField(max_length=180, blank=True)
     dependencia = models.CharField(max_length=200, blank=True)
     asunto = models.CharField(max_length=250)
     cuerpo = models.TextField(blank=True)
     con_copia = models.TextField(blank=True)
+    incluir_lema = models.BooleanField(default=True)
+    con_validacion = models.BooleanField(default=False)
+    codigo = models.CharField(  # noqa: DJ001
+        max_length=12, unique=True, null=True, blank=True, editable=False
+    )
+    huella = models.CharField(max_length=64, blank=True, editable=False)
+    huella_pdf = models.CharField(max_length=64, blank=True, editable=False)
+    sello_hmac = models.CharField(max_length=64, blank=True, editable=False)
+    emitido_en = models.DateTimeField(null=True, blank=True, editable=False)
     firmante = models.ForeignKey(
         Puesto,
         on_delete=models.SET_NULL,
@@ -112,14 +122,135 @@ class Oficio(models.Model):
         ordering = ["-fecha", "-anio", "-consecutivo", "-id"]
         constraints = [
             models.UniqueConstraint(
-                fields=("serie", "anio", "consecutivo"), name="oficio_serie_anio_num"
+                fields=("serie", "anio", "consecutivo"),
+                condition=Q(consecutivo__isnull=False),
+                name="oficio_serie_anio_num",
             )
         ]
         verbose_name = "oficio"
         verbose_name_plural = "oficios"
 
     def __str__(self):
-        return f"{self.folio} - {self.asunto}"
+        return f"{self.folio or f'Borrador #{self.pk}'} - {self.asunto}"
+
+    @property
+    def codigo_visible(self) -> str:
+        """El código en grupos de cuatro: ``ABCD-EFGH-JKMN``."""
+        return formatear_codigo(self.codigo) if self.codigo else ""
+
+
+class OficioFirmante(models.Model):
+    """Firmante individual de un oficio (permite 1, Vo. Bo. o comisiones)."""
+
+    oficio = models.ForeignKey(
+        Oficio, on_delete=models.CASCADE, related_name="firmantes"
+    )
+    orden = models.PositiveSmallIntegerField(default=1)
+    encabezado = models.CharField(max_length=80, blank=True)
+    puesto = models.ForeignKey(
+        Puesto,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    nombre = models.CharField(max_length=140)
+    cargo = models.CharField(max_length=200, blank=True)
+    usar_firma_digital = models.BooleanField(default=False)
+    firma_imagen = models.BinaryField(null=True, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["orden", "id"]
+        verbose_name = "firmante de oficio"
+        verbose_name_plural = "firmantes de oficio"
+
+    def __str__(self):
+        return f"{self.orden}. {self.nombre}"
+
+
+class ArchivoPdfOficio(models.Model):
+    """PDF congelado al emitir un oficio con validación QR."""
+
+    oficio = models.OneToOneField(
+        Oficio,
+        on_delete=models.CASCADE,
+        related_name="archivo_pdf",
+        editable=False,
+    )
+    contenido = models.BinaryField(editable=False)
+
+    class Meta:
+        verbose_name = "PDF congelado de oficio"
+        verbose_name_plural = "PDFs congelados de oficios"
+
+    def __str__(self):
+        return f"PDF de oficio {self.oficio_id}"
+
+
+class FirmaPuesto(models.Model):
+    """Rúbrica digitalizada en PNG transparente asociada a un puesto."""
+
+    puesto = models.OneToOneField(
+        Puesto, on_delete=models.CASCADE, related_name="firma_digital"
+    )
+    imagen = models.BinaryField(editable=False)
+    actualizado = models.DateTimeField(auto_now=True)
+    actualizado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+
+    class Meta:
+        verbose_name = "firma digital de puesto"
+        verbose_name_plural = "firmas digitales de puestos"
+
+    def __str__(self):
+        return f"Firma de {self.puesto}"
+
+
+class PlantillaOficio(models.Model):
+    """Machote reutilizable para redactar oficios frecuentes."""
+
+    nombre = models.CharField(max_length=140, unique=True)
+    descripcion = models.CharField(max_length=250, blank=True)
+    serie = models.ForeignKey(
+        SerieOficio,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    asunto = models.CharField(max_length=250, blank=True)
+    destinatario = models.CharField(max_length=180, blank=True)
+    cargo_destinatario = models.CharField(max_length=180, blank=True)
+    dependencia = models.CharField(max_length=200, blank=True)
+    cuerpo = models.TextField(blank=True)
+    con_copia = models.TextField(blank=True)
+    incluir_lema = models.BooleanField(default=True)
+    con_validacion = models.BooleanField(default=False)
+    firmantes_base = models.JSONField(default=list, blank=True)
+    activa = models.BooleanField(default=True)
+    orden = models.PositiveSmallIntegerField(default=1)
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    creado = models.DateTimeField(auto_now_add=True)
+    actualizado = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["orden", "nombre"]
+        verbose_name = "plantilla de oficio"
+        verbose_name_plural = "plantillas de oficios"
+
+    def __str__(self):
+        return self.nombre
 
 
 class Minuta(models.Model):

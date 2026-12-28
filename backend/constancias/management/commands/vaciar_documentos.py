@@ -66,7 +66,7 @@ from horarios.models import (
     Reunion,
 )
 from laboratorios.models import Prestamo
-from oficios.models import Acuerdo, Minuta, Oficio
+from oficios.models import Acuerdo, ArchivoPdfOficio, Minuta, Oficio, OficioFirmante
 from pagos.models import (
     Adeudo,
     CuentaRevisada,
@@ -132,6 +132,8 @@ BORRAR = (
     (Reunion, "reuniones de academia"),
     (Acuerdo, "acuerdos de minutas"),
     (Minuta, "minutas de juntas"),
+    (ArchivoPdfOficio, "PDFs congelados de oficios"),
+    (OficioFirmante, "firmantes de oficios"),
     (Oficio, "oficios"),
     (Reserva, "reservas de espacios y recursos"),
     (Credencial, "insignias digitales emitidas"),

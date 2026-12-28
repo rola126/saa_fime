@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { primerMensaje } from '../api/errores'
 import { abrirArchivo, mensajeDePdf } from '../api/pdf'
@@ -10,16 +10,18 @@ import type {
   Oficio,
   OpcionesOficios,
   Pagina,
+  PlantillaOficio,
   ResumenOficios,
   SerieOficio,
-  TipoOficio,
 } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Campo } from '../components/administracion/Formulario'
 import Panel from '../components/administracion/Panel'
+import EditorOficio from '../components/oficios/EditorOficio'
+import HojaOficio from '../components/oficios/HojaOficio'
 import Paginacion from '../components/Paginacion'
 import { manejaOficios } from '../modulos'
-import { comoCampo, soloDia } from '../utils/fecha'
+import { soloDia } from '../utils/fecha'
 
 const ETIQUETA_ESTADO: Record<EstadoOficio, string> = {
   borrador: 'Borrador',
@@ -39,13 +41,36 @@ const CLASE_ESTADO: Record<EstadoOficio, string> = {
 
 const FILTROS_ESTADO: [string, string][] = [
   ['', 'Todos'],
+  ['borrador', 'Borradores'],
   ['emitido', 'Emitidos'],
   ['enviado', 'Enviados'],
   ['respondido', 'Respondidos'],
   ['cancelado', 'Cancelados'],
 ]
 
-const hoy = comoCampo()
+function MiniaturaFirma({ puestoId }: { puestoId: number }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    let activo = true
+    let creada = ''
+    api
+      .blob(`/oficios/firmas/${puestoId}/`)
+      .then((blob) => {
+        if (!activo) return
+        creada = URL.createObjectURL(blob)
+        setUrl(creada)
+      })
+      .catch(() => {
+        if (activo) setUrl('')
+      })
+    return () => {
+      activo = false
+      if (creada) URL.revokeObjectURL(creada)
+    }
+  }, [puestoId])
+  if (!url) return <span className="ayuda">Cargando firma…</span>
+  return <img src={url} alt="Firma registrada" className="firma-miniatura" />
+}
 
 export default function Oficios() {
   const { perfil } = useAuth()
@@ -56,6 +81,7 @@ export default function Oficios() {
   const [resumen, setResumen] = useState<ResumenOficios | null>(null)
   const [opciones, setOpciones] = useState<OpcionesOficios | null>(null)
   const [todasSeries, setTodasSeries] = useState<SerieOficio[]>([])
+  const [plantillas, setPlantillas] = useState<PlantillaOficio[]>([])
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
 
@@ -69,42 +95,37 @@ export default function Oficios() {
     return id && /^\d+$/.test(id) ? Number(id) : null
   })
   const [detalle, setDetalle] = useState<Oficio | null>(null)
-  const [creando, setCreando] = useState(false)
+  const [redactor, setRedactor] = useState<{ abierto: boolean; oficio: Oficio | null }>({
+    abierto: false,
+    oficio: null,
+  })
   const [verSeries, setVerSeries] = useState(false)
+  const [verMachotes, setVerMachotes] = useState(false)
+  const [verFirmas, setVerFirmas] = useState(false)
+  const [quitarFondo, setQuitarFondo] = useState(true)
+  const [firmaVersion, setFirmaVersion] = useState(0)
   const [motivoCancel, setMotivoCancel] = useState('')
-
-  const [nuevo, setNuevo] = useState({
-    serie: '',
-    tipo: 'emitido' as TipoOficio,
-    fecha: hoy,
-    folio_externo: '',
-    destinatario: '',
-    cargo_destinatario: '',
-    dependencia: '',
+  const [nuevaSerie, setNuevaSerie] = useState({ prefijo: '', nombre: '' })
+  const [machoteEdit, setMachoteEdit] = useState<PlantillaOficio | null>(null)
+  const [machoteForm, setMachoteForm] = useState({
+    nombre: '',
+    descripcion: '',
     asunto: '',
     cuerpo: '',
-    con_copia: '',
-    firmante: '',
-    turnado_a: '',
-    fecha_limite: '',
-    estado: 'emitido' as EstadoOficio,
   })
-  const [nuevaSerie, setNuevaSerie] = useState({ prefijo: '', nombre: '' })
 
   const cargarBase = useCallback(async () => {
     try {
-      const [res, opc, ser] = await Promise.all([
+      const [res, opc, ser, tpl] = await Promise.all([
         api.get<ResumenOficios>('/oficios/resumen/'),
         api.get<OpcionesOficios>('/oficios/opciones/'),
         api.get<SerieOficio[]>('/oficios/series/'),
+        api.get<PlantillaOficio[]>('/oficios/plantillas/'),
       ])
       setResumen(res)
       setOpciones(opc)
       setTodasSeries(ser)
-      setNuevo((prev) => ({
-        ...prev,
-        serie: prev.serie || (opc.series[0] ? String(opc.series[0].id) : ''),
-      }))
+      setPlantillas(tpl)
     } catch (e) {
       setError(primerMensaje(e))
     }
@@ -160,42 +181,62 @@ export default function Oficios() {
     setParams(next, { replace: true })
   }
 
-  async function guardarNuevo(e: FormEvent) {
-    e.preventDefault()
+  async function alGuardarRedactor(oficio: Oficio, mensaje: string) {
+    setRedactor({ abierto: false, oficio: null })
+    setAviso(mensaje)
+    setError('')
+    await Promise.all([cargarLista(), cargarBase()])
+    abrir(oficio.id)
+    setDetalle(oficio)
+  }
+
+  async function emitirBorrador() {
+    if (!detalle) return
+    if (
+      detalle.con_validacion &&
+      !window.confirm(
+        'Al emitir con código QR, el texto y las firmas quedarán sellados y no se podrán editar después. ¿Emitir ahora?',
+      )
+    ) {
+      return
+    }
     setError('')
     setAviso('')
     try {
-      const creado = await api.post<Oficio>('/oficios/oficios/', {
-        serie: Number(nuevo.serie),
-        tipo: nuevo.tipo,
-        fecha: nuevo.fecha,
-        folio_externo: nuevo.folio_externo.trim(),
-        destinatario: nuevo.destinatario.trim(),
-        cargo_destinatario: nuevo.cargo_destinatario.trim(),
-        dependencia: nuevo.dependencia.trim(),
-        asunto: nuevo.asunto.trim(),
-        cuerpo: nuevo.cuerpo.trim(),
-        con_copia: nuevo.con_copia.trim(),
-        firmante: nuevo.firmante ? Number(nuevo.firmante) : null,
-        turnado_a: nuevo.turnado_a ? Number(nuevo.turnado_a) : null,
-        fecha_limite: nuevo.fecha_limite || null,
-        estado: nuevo.estado,
-      })
-      setCreando(false)
-      setAviso(`Oficio ${creado.folio} registrado.`)
-      setNuevo((prev) => ({
-        ...prev,
-        folio_externo: '',
-        destinatario: '',
-        cargo_destinatario: '',
-        dependencia: '',
-        asunto: '',
-        cuerpo: '',
-        con_copia: '',
-        fecha_limite: '',
-      }))
+      const emitido = await api.post<Oficio>(`/oficios/oficios/${detalle.id}/emitir/`, {})
+      setDetalle(emitido)
+      setAviso(`Oficio ${emitido.folio} emitido.`)
       await Promise.all([cargarLista(), cargarBase()])
-      abrir(creado.id)
+    } catch (err) {
+      setError(primerMensaje(err))
+    }
+  }
+
+  async function duplicar() {
+    if (!detalle) return
+    setError('')
+    setAviso('')
+    try {
+      const copia = await api.post<Oficio>(`/oficios/oficios/${detalle.id}/duplicar/`, {})
+      setAviso('Oficio duplicado como borrador.')
+      await Promise.all([cargarLista(), cargarBase()])
+      cerrar()
+      setRedactor({ abierto: true, oficio: copia })
+    } catch (err) {
+      setError(primerMensaje(err))
+    }
+  }
+
+  async function eliminarBorrador() {
+    if (!detalle) return
+    if (!window.confirm('¿Eliminar este borrador de forma definitiva?')) return
+    setError('')
+    setAviso('')
+    try {
+      await api.delete(`/oficios/oficios/${detalle.id}/`)
+      cerrar()
+      setAviso('Borrador eliminado.')
+      await Promise.all([cargarLista(), cargarBase()])
     } catch (err) {
       setError(primerMensaje(err))
     }
@@ -210,7 +251,7 @@ export default function Oficios() {
       const actualizado = await api.post<Oficio>(`/oficios/oficios/${detalle.id}/${ruta}/`, body)
       setDetalle(actualizado)
       setMotivoCancel('')
-      setAviso(`Oficio ${actualizado.folio} actualizado.`)
+      setAviso(`Oficio ${actualizado.folio || 'Borrador'} actualizado.`)
       await Promise.all([cargarLista(), cargarBase()])
     } catch (err) {
       setError(primerMensaje(err))
@@ -222,6 +263,16 @@ export default function Oficios() {
       await abrirArchivo(ruta)
     } catch (err) {
       setError(mensajeDePdf(err))
+    }
+  }
+
+  async function descargarDocx(oficio: Oficio) {
+    setError('')
+    try {
+      const nombre = (oficio.folio || `borrador-${oficio.id}`).replaceAll('/', '-')
+      guardarArchivo(await api.blob(`/oficios/oficios/${oficio.id}/docx/`), `oficio-${nombre}.docx`)
+    } catch (err) {
+      setError(primerMensaje(err))
     }
   }
 
@@ -292,6 +343,80 @@ export default function Oficios() {
     }
   }
 
+  async function alternarMachote(p: PlantillaOficio) {
+    setError('')
+    try {
+      await api.patch(`/oficios/plantillas/${p.id}/`, { activa: !p.activa })
+      await cargarBase()
+    } catch (err) {
+      setError(primerMensaje(err))
+    }
+  }
+
+  async function guardarEdicionMachote(e: FormEvent) {
+    e.preventDefault()
+    if (!machoteEdit) return
+    setError('')
+    try {
+      await api.patch(`/oficios/plantillas/${machoteEdit.id}/`, {
+        nombre: machoteForm.nombre.trim(),
+        descripcion: machoteForm.descripcion.trim(),
+        asunto: machoteForm.asunto.trim(),
+        cuerpo: machoteForm.cuerpo,
+      })
+      setMachoteEdit(null)
+      setAviso('Machote actualizado.')
+      await cargarBase()
+    } catch (err) {
+      setError(primerMensaje(err))
+    }
+  }
+
+  async function eliminarMachote(p: PlantillaOficio) {
+    if (!window.confirm(`¿Eliminar el machote «${p.nombre}»?`)) return
+    setError('')
+    try {
+      await api.delete(`/oficios/plantillas/${p.id}/`)
+      if (machoteEdit?.id === p.id) setMachoteEdit(null)
+      setAviso('Machote eliminado.')
+      await cargarBase()
+    } catch (err) {
+      setError(primerMensaje(err))
+    }
+  }
+
+  async function subirFirma(puestoId: number, archivo: File) {
+    setError('')
+    const forma = new FormData()
+    forma.append('archivo', archivo)
+    forma.append('quitar_fondo', quitarFondo ? 'true' : 'false')
+    try {
+      await api.postForm(`/oficios/firmas/${puestoId}/`, forma)
+      setFirmaVersion((v) => v + 1)
+      setAviso('Firma digital guardada.')
+      await cargarBase()
+    } catch (err) {
+      setError(primerMensaje(err))
+    }
+  }
+
+  async function quitarFirma(puestoId: number) {
+    if (!window.confirm('¿Quitar la firma digital de este puesto?')) return
+    setError('')
+    try {
+      await api.delete(`/oficios/firmas/${puestoId}/`)
+      setFirmaVersion((v) => v + 1)
+      setAviso('Firma digital eliminada.')
+      await cargarBase()
+    } catch (err) {
+      setError(primerMensaje(err))
+    }
+  }
+
+  const puestosConFirma = new Set(
+    (opciones?.puestos ?? []).filter((p) => p.con_firma).map((p) => p.id),
+  )
+
   return (
     <>
       <div className="encabezado-seccion">
@@ -299,6 +424,12 @@ export default function Oficios() {
         <div className="acciones">
           {gestiona && (
             <>
+              <button type="button" className="btn secundario" onClick={() => setVerMachotes(true)}>
+                Machotes
+              </button>
+              <button type="button" className="btn secundario" onClick={() => setVerFirmas(true)}>
+                Firmas digitales
+              </button>
               <button type="button" className="btn secundario" onClick={() => setVerSeries(true)}>
                 Series
               </button>
@@ -309,7 +440,11 @@ export default function Oficios() {
               >
                 Descargar Excel
               </button>
-              <button type="button" className="btn" onClick={() => setCreando(true)}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setRedactor({ abierto: true, oficio: null })}
+              >
                 Nuevo oficio
               </button>
             </>
@@ -318,7 +453,8 @@ export default function Oficios() {
       </div>
 
       <p className="ayuda">
-        Consecutivo anual automático por serie, PDF membretado y archivo de acuses firmados.
+        Redactor tipo Word con vista previa oficial, borradores sin folio, múltiples firmantes o
+        comisiones, código QR opcional, PDF y Word (.docx).
       </p>
 
       {resumen && (
@@ -327,13 +463,13 @@ export default function Oficios() {
             <strong>{resumen.oficios_anio}</strong>
             <span>oficios en {resumen.anio}</span>
           </div>
+          <div className="cifra">
+            <strong>{resumen.borradores}</strong>
+            <span>borradores</span>
+          </div>
           <div className={resumen.oficios_pendientes_respuesta > 0 ? 'cifra alerta' : 'cifra'}>
             <strong>{resumen.oficios_pendientes_respuesta}</strong>
             <span>con fecha límite</span>
-          </div>
-          <div className="cifra">
-            <strong>{resumen.minutas_anio}</strong>
-            <span>minutas en {resumen.anio}</span>
           </div>
           <div className={resumen.acuerdos_vencidos > 0 ? 'cifra alerta' : 'cifra'}>
             <strong>{resumen.acuerdos_pendientes}</strong>
@@ -433,15 +569,16 @@ export default function Oficios() {
                 <tr key={of.id}>
                   <td data-label="Folio">
                     <button type="button" className="como-enlace" onClick={() => abrir(of.id)}>
-                      {of.folio}
+                      {of.folio || `Borrador #${of.id}`}
                     </button>
                   </td>
                   <td data-label="Asunto">
-                    {of.asunto}
+                    {of.asunto}{' '}
                     <span className="ayuda">
-                      {' '}
                       · {of.tipo === 'emitido' ? 'Emitido' : 'Recibido'}
+                      {of.firmantes.length > 1 ? ` · ${of.firmantes.length} firmantes` : ''}
                     </span>
+                    {of.con_validacion && <span className="etiqueta beca">QR</span>}
                   </td>
                   <td data-label="Destinatario">{of.destinatario}</td>
                   <td data-label="Fecha">{soloDia(of.fecha)}</td>
@@ -454,6 +591,168 @@ export default function Oficios() {
           </table>
           <Paginacion pagina={pagina} total={lista.count} onCambio={setPagina} />
         </>
+      )}
+
+      {gestiona && redactor.abierto && opciones && (
+        <EditorOficio
+          oficioInicial={redactor.oficio}
+          opciones={opciones}
+          plantillas={plantillas}
+          onGuardado={(of, msg) => void alGuardarRedactor(of, msg)}
+          onPlantillaCreada={() => void cargarBase()}
+          onCerrar={() => setRedactor({ abierto: false, oficio: null })}
+        />
+      )}
+
+      {gestiona && verMachotes && (
+        <Panel titulo="Machotes de oficios" ancho onCerrar={() => setVerMachotes(false)}>
+          <p className="ayuda">
+            Plantillas reutilizables para no redactar desde cero. También puedes guardar cualquier
+            borrador como machote desde el redactor.
+          </p>
+          <ul className="derivaciones">
+            {plantillas.map((p) => (
+              <li key={p.id}>
+                <div>
+                  <strong>{p.nombre}</strong>
+                  {p.descripcion && <div className="ayuda">{p.descripcion}</div>}
+                </div>
+                <span className="acciones">
+                  <button
+                    type="button"
+                    className="btn secundario pequeno"
+                    onClick={() => {
+                      setMachoteEdit(p)
+                      setMachoteForm({
+                        nombre: p.nombre,
+                        descripcion: p.descripcion,
+                        asunto: p.asunto,
+                        cuerpo: p.cuerpo,
+                      })
+                    }}
+                  >
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn secundario pequeno"
+                    onClick={() => void alternarMachote(p)}
+                  >
+                    {p.activa ? 'Desactivar' : 'Activar'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn peligro pequeno"
+                    onClick={() => void eliminarMachote(p)}
+                  >
+                    Eliminar
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {machoteEdit && (
+            <section className="bloque">
+              <h3>Editar machote: {machoteEdit.nombre}</h3>
+              <form onSubmit={guardarEdicionMachote} className="edicion-campos">
+                <Campo etiqueta="Nombre">
+                  <input
+                    value={machoteForm.nombre}
+                    onChange={(e) => setMachoteForm({ ...machoteForm, nombre: e.target.value })}
+                    required
+                  />
+                </Campo>
+                <Campo etiqueta="Descripción">
+                  <input
+                    value={machoteForm.descripcion}
+                    onChange={(e) =>
+                      setMachoteForm({ ...machoteForm, descripcion: e.target.value })
+                    }
+                  />
+                </Campo>
+                <Campo etiqueta="Asunto base">
+                  <input
+                    value={machoteForm.asunto}
+                    onChange={(e) => setMachoteForm({ ...machoteForm, asunto: e.target.value })}
+                  />
+                </Campo>
+                <Campo etiqueta="Texto base">
+                  <textarea
+                    rows={8}
+                    value={machoteForm.cuerpo}
+                    onChange={(e) => setMachoteForm({ ...machoteForm, cuerpo: e.target.value })}
+                  />
+                </Campo>
+                <div className="acciones">
+                  <button type="submit" className="btn">
+                    Guardar machote
+                  </button>
+                  <button
+                    type="button"
+                    className="btn secundario"
+                    onClick={() => setMachoteEdit(null)}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+        </Panel>
+      )}
+
+      {gestiona && verFirmas && opciones && (
+        <Panel titulo="Firmas digitales por puesto" ancho onCerrar={() => setVerFirmas(false)}>
+          <p className="ayuda">
+            Sube una imagen PNG o JPG de la rúbrica. Al emitir un oficio con firma digital se guarda
+            una copia exacta para que no cambie si después actualizas la firma.
+          </p>
+          <label className="casilla-linea">
+            <input
+              type="checkbox"
+              checked={quitarFondo}
+              onChange={(e) => setQuitarFondo(e.target.checked)}
+            />
+            <span>Quitar fondo blanco automáticamente al subir</span>
+          </label>
+          <ul className="derivaciones">
+            {opciones.puestos.map((p) => (
+              <li key={p.id}>
+                <div>
+                  <strong>{p.cargo}</strong>
+                  {p.nombre && <div className="ayuda">{p.nombre}</div>}
+                  {p.con_firma && (
+                    <MiniaturaFirma key={`${p.id}-${firmaVersion}`} puestoId={p.id} />
+                  )}
+                </div>
+                <span className="acciones">
+                  <label className="btn secundario pequeno">
+                    {p.con_firma ? 'Reemplazar firma' : 'Subir firma'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg"
+                      hidden
+                      onChange={(e) => {
+                        const f = e.target.files?.[0]
+                        if (f) void subirFirma(p.id, f)
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                  {p.con_firma && (
+                    <button
+                      type="button"
+                      className="btn peligro pequeno"
+                      onClick={() => void quitarFirma(p.id)}
+                    >
+                      Quitar firma
+                    </button>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
       )}
 
       {gestiona && verSeries && (
@@ -502,134 +801,8 @@ export default function Oficios() {
         </Panel>
       )}
 
-      {gestiona && creando && (
-        <Panel titulo="Nuevo oficio" ancho onCerrar={() => setCreando(false)}>
-          <form onSubmit={guardarNuevo} className="edicion-campos">
-            <Campo etiqueta="Serie">
-              <select
-                value={nuevo.serie}
-                onChange={(e) => setNuevo({ ...nuevo, serie: e.target.value })}
-                required
-              >
-                {opciones?.series.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.prefijo} — {s.nombre}
-                  </option>
-                ))}
-              </select>
-            </Campo>
-            <Campo etiqueta="Tipo">
-              <select
-                value={nuevo.tipo}
-                onChange={(e) => setNuevo({ ...nuevo, tipo: e.target.value as TipoOficio })}
-              >
-                <option value="emitido">Emitido</option>
-                <option value="recibido">Recibido</option>
-              </select>
-            </Campo>
-            <Campo etiqueta="Fecha">
-              <input
-                type="date"
-                value={nuevo.fecha}
-                onChange={(e) => setNuevo({ ...nuevo, fecha: e.target.value })}
-                required
-              />
-            </Campo>
-            {nuevo.tipo === 'recibido' && (
-              <Campo etiqueta="Folio externo (opcional)">
-                <input
-                  value={nuevo.folio_externo}
-                  onChange={(e) => setNuevo({ ...nuevo, folio_externo: e.target.value })}
-                />
-              </Campo>
-            )}
-            <Campo etiqueta={nuevo.tipo === 'emitido' ? 'Destinatario' : 'Remitente'}>
-              <input
-                value={nuevo.destinatario}
-                onChange={(e) => setNuevo({ ...nuevo, destinatario: e.target.value })}
-                required
-              />
-            </Campo>
-            <Campo etiqueta="Cargo (opcional)">
-              <input
-                value={nuevo.cargo_destinatario}
-                onChange={(e) => setNuevo({ ...nuevo, cargo_destinatario: e.target.value })}
-              />
-            </Campo>
-            <Campo etiqueta="Dependencia o área (opcional)">
-              <input
-                value={nuevo.dependencia}
-                onChange={(e) => setNuevo({ ...nuevo, dependencia: e.target.value })}
-              />
-            </Campo>
-            <Campo etiqueta="Asunto">
-              <input
-                value={nuevo.asunto}
-                onChange={(e) => setNuevo({ ...nuevo, asunto: e.target.value })}
-                required
-              />
-            </Campo>
-            <Campo etiqueta="Texto del oficio">
-              <textarea
-                rows={6}
-                value={nuevo.cuerpo}
-                onChange={(e) => setNuevo({ ...nuevo, cuerpo: e.target.value })}
-              />
-            </Campo>
-            <Campo etiqueta="Firmante (opcional)">
-              <select
-                value={nuevo.firmante}
-                onChange={(e) => setNuevo({ ...nuevo, firmante: e.target.value })}
-              >
-                <option value="">Sin firmante</option>
-                {opciones?.puestos.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.cargo}
-                    {p.nombre ? ` — ${p.nombre}` : ''}
-                  </option>
-                ))}
-              </select>
-            </Campo>
-            <Campo etiqueta="Turnado a (opcional)">
-              <select
-                value={nuevo.turnado_a}
-                onChange={(e) => setNuevo({ ...nuevo, turnado_a: e.target.value })}
-              >
-                <option value="">Sin turnar</option>
-                {opciones?.personas.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nombre}
-                  </option>
-                ))}
-              </select>
-            </Campo>
-            <Campo etiqueta="Fecha límite de respuesta (opcional)">
-              <input
-                type="date"
-                value={nuevo.fecha_limite}
-                onChange={(e) => setNuevo({ ...nuevo, fecha_limite: e.target.value })}
-              />
-            </Campo>
-            <Campo etiqueta="c.c.p. (opcional)">
-              <input
-                value={nuevo.con_copia}
-                onChange={(e) => setNuevo({ ...nuevo, con_copia: e.target.value })}
-              />
-            </Campo>
-            <div className="acciones">
-              <button type="submit" className="btn">
-                Guardar oficio
-              </button>
-              <button type="button" className="btn secundario" onClick={() => setCreando(false)}>
-                Cancelar
-              </button>
-            </div>
-          </form>
-        </Panel>
-      )}
-
       {detalle && (
-        <Panel titulo={detalle.folio} ancho onCerrar={cerrar}>
+        <Panel titulo={detalle.folio || `Borrador #${detalle.id}`} ancho onCerrar={cerrar}>
           <p>
             <span className={CLASE_ESTADO[detalle.estado]}>{ETIQUETA_ESTADO[detalle.estado]}</span>{' '}
             <strong>{detalle.asunto}</strong>
@@ -644,10 +817,23 @@ export default function Oficios() {
             {detalle.fecha_limite ? ` · Límite: ${soloDia(detalle.fecha_limite)}` : ''}
             {detalle.folio_externo ? ` · Folio externo: ${detalle.folio_externo}` : ''}
           </p>
+          {detalle.firmantes.length > 0 && (
+            <p className="ayuda">
+              Firmantes:{' '}
+              {detalle.firmantes
+                .map((f) => [f.encabezado, f.nombre || f.cargo].filter(Boolean).join(': '))
+                .join(' · ')}
+            </p>
+          )}
+          {detalle.con_validacion && detalle.codigo_visible && (
+            <p className="ayuda">
+              Código QR:{' '}
+              <Link to={`/verificar/${detalle.codigo_visible}`}>{detalle.codigo_visible}</Link>
+            </p>
+          )}
           {detalle.motivo_cancelacion && (
             <p className="aviso alerta">Motivo de cancelación: {detalle.motivo_cancelacion}</p>
           )}
-          {detalle.cuerpo && <p className="texto-libre">{detalle.cuerpo}</p>}
 
           <section className="bloque">
             <h3>Documentos</h3>
@@ -659,6 +845,13 @@ export default function Oficios() {
               >
                 Abrir oficio PDF
               </button>
+              <button
+                type="button"
+                className="btn secundario"
+                onClick={() => void descargarDocx(detalle)}
+              >
+                Descargar Word (.docx)
+              </button>
               {detalle.con_acuse && (
                 <button
                   type="button"
@@ -668,7 +861,7 @@ export default function Oficios() {
                   Ver acuse ({detalle.acuse_nombre || 'PDF'})
                 </button>
               )}
-              {gestiona && (
+              {gestiona && detalle.estado !== 'borrador' && (
                 <label className="btn secundario">
                   Subir acuse PDF
                   <input
@@ -690,11 +883,64 @@ export default function Oficios() {
             </div>
           </section>
 
-          {gestiona && detalle.estado !== 'cancelado' && (
+          {gestiona && (
+            <section className="bloque">
+              <h3>Acciones del redactor</h3>
+              <div className="acciones">
+                {detalle.estado === 'borrador' && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => {
+                        const actual = detalle
+                        cerrar()
+                        setRedactor({ abierto: true, oficio: actual })
+                      }}
+                    >
+                      Editar en redactor
+                    </button>
+                    <button
+                      type="button"
+                      className="btn secundario"
+                      onClick={() => void emitirBorrador()}
+                    >
+                      Emitir y asignar folio
+                    </button>
+                    <button
+                      type="button"
+                      className="btn peligro"
+                      onClick={() => void eliminarBorrador()}
+                    >
+                      Eliminar borrador
+                    </button>
+                  </>
+                )}
+                {detalle.editable && detalle.estado !== 'borrador' && (
+                  <button
+                    type="button"
+                    className="btn secundario"
+                    onClick={() => {
+                      const actual = detalle
+                      cerrar()
+                      setRedactor({ abierto: true, oficio: actual })
+                    }}
+                  >
+                    Editar oficio
+                  </button>
+                )}
+                <button type="button" className="btn secundario" onClick={() => void duplicar()}>
+                  Duplicar como borrador
+                </button>
+              </div>
+            </section>
+          )}
+
+          {gestiona && detalle.estado !== 'borrador' && detalle.estado !== 'cancelado' && (
             <section className="bloque">
               <h3>Seguimiento</h3>
               <div className="acciones">
-                {(detalle.estado === 'borrador' || detalle.estado === 'emitido') && (
+                {detalle.estado === 'emitido' && (
                   <button
                     type="button"
                     className="btn secundario"
@@ -733,6 +979,31 @@ export default function Oficios() {
               </div>
             </section>
           )}
+
+          <section className="bloque">
+            <h3>Vista previa de la hoja</h3>
+            <HojaOficio
+              datos={{
+                folio: detalle.folio,
+                fecha: detalle.fecha,
+                lugar: detalle.lugar,
+                destinatario: detalle.destinatario,
+                cargo_destinatario: detalle.cargo_destinatario,
+                dependencia: detalle.dependencia,
+                asunto: detalle.asunto,
+                cuerpo: detalle.cuerpo,
+                con_copia: detalle.con_copia,
+                incluir_lema: detalle.incluir_lema,
+                con_validacion: detalle.con_validacion,
+                codigo_visible: detalle.codigo_visible,
+                estado: detalle.estado,
+                motivo_cancelacion: detalle.motivo_cancelacion,
+                firmantes: detalle.firmantes,
+              }}
+              config={opciones?.config_hoja}
+              puestosConFirma={puestosConFirma}
+            />
+          </section>
         </Panel>
       )}
     </>

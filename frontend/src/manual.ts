@@ -710,15 +710,19 @@ export const GUIAS: Record<string, Guia> = {
     ],
   },
   '/oficios': {
-    para: 'Los oficios que manda y recibe la Facultad, cada uno con su número, su hoja membretada y su acuse.',
+    para: 'Redactor tipo Word para oficios libres con hoja membretada oficial, borradores sin folio, varios firmantes o comisiones, firma digital opcional, código QR, PDF, Word (.docx) y archivo de acuses.',
     pasos: [
-      'En «Nuevo oficio» elige serie (ej. FIME/DIR), tipo (emitido o recibido), destinatario, asunto, texto y firmante: el folio se asigna solo sin repetirse.',
-      'Abre cualquier folio para descargar el PDF oficial, subir el acuse PDF escaneado (máx. 10 MB), marcarlo enviado/respondido o cancelarlo con motivo.',
-      'En «Series» están los principios del número, uno por área. Con «Descargar Excel» bajas la lista.',
+      'Pulsa «Nuevo oficio» para abrir el redactor con vista previa en vivo. Puedes empezar desde cero o elegir un machote en «Cargar machote».',
+      'Usa la barra de formato para aplicar negritas (Ctrl+B), cursivas (Ctrl+I), subrayado (Ctrl+U), alineación, sangría, subtítulos, listas, tablas simples, líneas y saltos de página.',
+      'En «Firmantes» agrega uno, varios o toda una comisión (con encabezados como «Vo. Bo.» o «Por la Comisión»), reordénalos y activa la firma digital PNG si el puesto ya la tiene registrada.',
+      'Guarda como «Borrador» si quieres revisarlo después sin gastar número. Cuando esté listo, pulsa «Emitir oficio» para asignar el folio anual automático (y sellar con código QR si activaste esa opción).',
+      'Desde cualquier oficio puedes abrir el PDF oficial, descargar el Word (.docx) editable, duplicarlo como borrador, subir el acuse PDF escaneado (máx. 10 MB), marcarlo enviado/respondido o cancelarlo con motivo.',
+      'Usa «Machotes» para editar o borrar plantillas reutilizables, «Firmas digitales» para subir rúbricas PNG/JPG (con opción de quitar fondo blanco) y «Series» para administrar los prefijos.',
     ],
     saber: [
-      'Cada serie lleva su cuenta y empieza de nuevo cada año: FIME/DIR/0001/2027.',
-      'Un oficio cancelado conserva su número y su motivo: no se vuelve a usar.',
+      'Un borrador no consume folio; solo se asigna al emitir. Un oficio cancelado conserva su número y su motivo.',
+      'Si activas el código QR, el texto y las firmas quedan sellados al emitir y cualquier persona puede verificar su autenticidad en /verificar. Para corregir un oficio sellado, usa «Duplicar como borrador».',
+      'Al emitir con firma digital se guarda una copia exacta de la rúbrica en ese oficio: cambiarla después no altera oficios anteriores.',
     ],
   },
   '/minutas': {
@@ -1113,7 +1117,7 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
   },
   {
     quien: 'Secretaría de Dirección (Oficios y minutas)',
-    hace: 'Emite oficios con folio anual y PDF membretado, archiva acuses, levanta minutas y da seguimiento a los acuerdos. Los responsables actualizan sus propios acuerdos.',
+    hace: 'Redacta oficios libres tipo Word (borradores sin folio, machotes, múltiples firmantes/Vo. Bo./comisiones, firma digital PNG opcional, código QR verificable, PDF oficial y Word .docx), archiva acuses, levanta minutas y da seguimiento a los acuerdos.',
     permisos:
       'Oficios y minutas: entrar (consultar y avanzar acuerdos propios) y gestionar (emitir y administrar).',
   },

@@ -2663,6 +2663,54 @@ export interface SerieOficio {
   activa: boolean
 }
 
+export interface OficioFirmante {
+  id?: number
+  orden?: number
+  encabezado: string
+  puesto: number | null
+  puesto_cargo?: string
+  nombre: string
+  cargo: string
+  usar_firma_digital: boolean
+  con_firma_imagen?: boolean
+}
+
+export interface PlantillaOficio {
+  id: number
+  nombre: string
+  descripcion: string
+  serie: number | null
+  serie_prefijo?: string | null
+  asunto: string
+  destinatario: string
+  cargo_destinatario: string
+  dependencia: string
+  cuerpo: string
+  con_copia: string
+  incluir_lema: boolean
+  con_validacion: boolean
+  firmantes_base: OficioFirmante[]
+  activa: boolean
+  orden: number
+  creado: string
+  actualizado: string
+}
+
+export interface DestinatarioSugerido {
+  destinatario: string
+  cargo_destinatario: string
+  dependencia: string
+}
+
+export interface ConfigHojaOficio {
+  institucion: string
+  dependencia: string
+  unidad: string
+  ciudad: string
+  lema: string
+  pie_direccion: string
+}
+
 export interface Oficio {
   id: number
   serie: number
@@ -2670,19 +2718,25 @@ export interface Oficio {
   serie_nombre: string
   tipo: TipoOficio
   anio: number
-  consecutivo: number
-  folio: string
+  consecutivo: number | null
+  folio: string | null
   folio_externo: string
   fecha: string
+  lugar: string
   destinatario: string
   cargo_destinatario: string
   dependencia: string
   asunto: string
   cuerpo: string
   con_copia: string
+  incluir_lema: boolean
+  con_validacion: boolean
+  codigo_visible: string
+  emitido_en: string | null
   firmante: number | null
   firmante_cargo: string
   firmante_nombre: string
+  firmantes: OficioFirmante[]
   turnado_a: number | null
   turnado_a_nombre: string
   fecha_limite: string | null
@@ -2691,6 +2745,7 @@ export interface Oficio {
   fecha_envio: string | null
   con_acuse: boolean
   acuse_nombre: string
+  editable: boolean
   creado_por_nombre: string
   creado: string
   actualizado: string
@@ -2745,6 +2800,7 @@ export interface MinutaDetalle extends Minuta {
 
 export interface ResumenOficios {
   anio: number
+  borradores: number
   oficios_anio: number
   oficios_pendientes_respuesta: number
   minutas_anio: number
@@ -2756,8 +2812,10 @@ export interface ResumenOficios {
 
 export interface OpcionesOficios {
   series: SerieOficio[]
-  puestos: { id: number; cargo: string; nombre: string }[]
+  puestos: { id: number; cargo: string; nombre: string; con_firma: boolean }[]
   personas: { id: number; username: string; nombre: string }[]
+  destinatarios_recientes: DestinatarioSugerido[]
+  config_hoja: ConfigHojaOficio
 }
 
 export type TipoRecurso = 'espacio' | 'equipo'

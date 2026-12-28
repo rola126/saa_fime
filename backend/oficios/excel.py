@@ -42,16 +42,23 @@ def oficios_en_excel(oficios) -> HttpResponse:
         "Destinatario",
         "Dependencia",
         "Asunto",
+        "Firmantes",
         "Estado",
         "Fecha límite",
         "Fecha envío",
     )
     _encabezado(hoja, 1, columnas)
     for of in oficios:
+        firmantes_qs = list(of.firmantes.all())
+        resumen_firmas = (
+            ", ".join(f.nombre for f in firmantes_qs if f.nombre)
+            if firmantes_qs
+            else of.firmante_nombre
+        )
         _agregar(
             hoja,
             (
-                of.folio,
+                of.folio or "Borrador",
                 of.serie.prefijo,
                 of.get_tipo_display(),
                 of.fecha,
@@ -59,6 +66,7 @@ def oficios_en_excel(oficios) -> HttpResponse:
                 of.destinatario,
                 of.dependencia,
                 of.asunto,
+                resumen_firmas,
                 of.get_estado_display(),
                 of.fecha_limite or "",
                 of.fecha_envio or "",

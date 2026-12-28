@@ -8,23 +8,77 @@ import type {
   Oficio,
   OpcionesOficios,
   Perfil,
+  PlantillaOficio,
   ResumenOficios,
   SerieOficio,
 } from '../api/types'
 import Acuerdos from '../pages/Acuerdos'
 import Minutas from '../pages/Minutas'
 import Oficios from '../pages/Oficios'
+import { parseBloquesOficio } from '../utils/formatoOficio'
 
 const SERIES: SerieOficio[] = [
   { id: 1, prefijo: 'FIME/DIR', nombre: 'Dirección', orden: 1, activa: true },
 ]
+const PLANTILLAS: PlantillaOficio[] = [
+  {
+    id: 1,
+    nombre: 'Comisión de evento',
+    descripcion: 'Con 3 firmantes',
+    serie: 1,
+    asunto: 'Comisión académica',
+    destinatario: 'Comunidad FIME',
+    cargo_destinatario: '',
+    dependencia: 'UAdeC',
+    cuerpo: '## Integrantes\n\n| Nombre | Rol |\n| --- | --- |\n| Ana | Coord. |',
+    con_copia: 'Archivo.',
+    incluir_lema: true,
+    con_validacion: false,
+    firmantes_base: [
+      {
+        encabezado: 'Por la Comisión',
+        puesto: null,
+        nombre: 'Ana Uno',
+        cargo: 'Coordinadora',
+        usar_firma_digital: false,
+      },
+      {
+        encabezado: 'Vo. Bo.',
+        puesto: 1,
+        nombre: 'Dr. Uno',
+        cargo: 'Director',
+        usar_firma_digital: false,
+      },
+    ],
+    activa: true,
+    orden: 1,
+    creado: '2026-12-28T10:00:00Z',
+    actualizado: '2026-12-28T10:00:00Z',
+  },
+]
 const OPCIONES: OpcionesOficios = {
   series: SERIES,
-  puestos: [{ id: 1, cargo: 'Director', nombre: 'Dr. Uno' }],
+  puestos: [{ id: 1, cargo: 'Director', nombre: 'Dr. Uno', con_firma: true }],
   personas: [{ id: 5, username: 'resp', nombre: 'Ana López' }],
+  destinatarios_recientes: [
+    {
+      destinatario: 'Coordinación',
+      cargo_destinatario: 'Titular',
+      dependencia: 'UAdeC',
+    },
+  ],
+  config_hoja: {
+    institucion: 'Universidad Autónoma de Coahuila',
+    dependencia: 'Facultad de Ingeniería Mecánica y Eléctrica',
+    unidad: 'Unidad Norte',
+    ciudad: 'Monclova, Coahuila',
+    lema: 'En el bien fincamos el saber',
+    pie_direccion: 'Barranquilla S/N|Monclova, Coah.',
+  },
 }
 const RESUMEN: ResumenOficios = {
   anio: 2026,
+  borradores: 1,
   oficios_anio: 1,
   oficios_pendientes_respuesta: 0,
   minutas_anio: 1,
@@ -44,15 +98,31 @@ const OFICIO: Oficio = {
   folio: 'FIME/DIR/0001/2026',
   folio_externo: '',
   fecha: '2026-12-27',
+  lugar: 'Monclova, Coahuila',
   destinatario: 'Coordinación',
   cargo_destinatario: '',
   dependencia: 'UAdeC',
   asunto: 'Solicitud de espacio',
   cuerpo: 'Texto del oficio',
   con_copia: '',
+  incluir_lema: true,
+  con_validacion: false,
+  codigo_visible: '',
+  emitido_en: '2026-12-27T10:00:00Z',
   firmante: 1,
   firmante_cargo: 'Director',
   firmante_nombre: 'Dr. Uno',
+  firmantes: [
+    {
+      id: 1,
+      orden: 1,
+      encabezado: '',
+      puesto: 1,
+      nombre: 'Dr. Uno',
+      cargo: 'Director',
+      usar_firma_digital: false,
+    },
+  ],
   turnado_a: null,
   turnado_a_nombre: '',
   fecha_limite: null,
@@ -61,9 +131,18 @@ const OFICIO: Oficio = {
   fecha_envio: null,
   con_acuse: false,
   acuse_nombre: '',
+  editable: true,
   creado_por_nombre: 'admin',
   creado: '2026-12-27T10:00:00Z',
   actualizado: '2026-12-27T10:00:00Z',
+}
+const BORRADOR: Oficio = {
+  ...OFICIO,
+  id: 9,
+  consecutivo: null,
+  folio: null,
+  estado: 'borrador',
+  emitido_en: null,
 }
 const ACUERDO: Acuerdo = {
   id: 3,
@@ -127,14 +206,44 @@ vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ perfil }) }))
 afterEach(() => vi.restoreAllMocks())
 
 describe('Oficios, Minutas y Acuerdos', () => {
-  it('lista oficios, abre detalle y oculta gestión sin permiso', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+  it('parsea formato rico sin interpretar HTML arbitrario', () => {
+    const bloques = parseBloquesOficio(
+      '[centro] Hola **mundo** *y* __sub__ <script>alert(1)</script>\n\n' +
+        '## Sección\n\n- Uno\n- Dos\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n---\n\n[salto]',
+    )
+    expect(bloques.map((b) => b.tipo)).toEqual([
+      'parrafo',
+      'subtitulo',
+      'lista',
+      'tabla',
+      'regla',
+      'salto',
+    ])
+    const p = bloques[0]
+    if (p.tipo === 'parrafo') {
+      expect(p.alineacion).toBe('center')
+      expect(p.lineas[0].some((r) => r.negrita && r.texto === 'mundo')).toBe(true)
+      expect(p.lineas[0].some((r) => r.subrayado && r.texto === 'sub')).toBe(true)
+      expect(p.lineas[0].some((r) => r.texto.includes('<script>'))).toBe(true)
+    }
+  })
+
+  it('lista oficios, abre detalle, duplica y oculta gestión sin permiso', async () => {
+    const llamadas: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input)
+      llamadas.push(`${init?.method ?? 'GET'} ${url}`)
       if (url.includes('/resumen/')) return Promise.resolve(new Response(JSON.stringify(RESUMEN)))
       if (url.includes('/opciones/')) {
         return Promise.resolve(new Response(JSON.stringify(OPCIONES)))
       }
       if (url.includes('/series/')) return Promise.resolve(new Response(JSON.stringify(SERIES)))
+      if (url.includes('/plantillas/')) {
+        return Promise.resolve(new Response(JSON.stringify(PLANTILLAS)))
+      }
+      if (url.includes('/duplicar/')) {
+        return Promise.resolve(new Response(JSON.stringify(BORRADOR)))
+      }
       if (/\/oficios\/1\/$/.test(url)) return Promise.resolve(new Response(JSON.stringify(OFICIO)))
       return Promise.resolve(
         new Response(JSON.stringify({ count: 1, next: null, previous: null, results: [OFICIO] })),
@@ -149,6 +258,9 @@ describe('Oficios, Minutas y Acuerdos', () => {
     expect(await screen.findByRole('button', { name: 'Nuevo oficio' })).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'FIME/DIR/0001/2026' }))
     expect(await screen.findByRole('button', { name: 'Cancelar oficio' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Descargar Word (.docx)' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicar como borrador' }))
+    expect(await screen.findByText('Redactor: Borrador #9')).toBeInTheDocument()
     unmount()
 
     perfil = {
@@ -170,7 +282,7 @@ describe('Oficios, Minutas y Acuerdos', () => {
     expect(screen.queryByRole('button', { name: 'Nuevo oficio' })).not.toBeInTheDocument()
   })
 
-  it('abre minuta y muestra sus acuerdos', async () => {
+  it('redactor carga machote, agrega Vo. Bo. e integrante de comisión y guarda borrador', async () => {
     perfil = {
       ...perfil,
       permisos: {
@@ -181,6 +293,43 @@ describe('Oficios, Minutas y Acuerdos', () => {
         maneja_oficios: true,
       },
     }
+    const enviados: Record<string, unknown>[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input)
+      if (url.includes('/resumen/')) return Promise.resolve(new Response(JSON.stringify(RESUMEN)))
+      if (url.includes('/opciones/')) {
+        return Promise.resolve(new Response(JSON.stringify(OPCIONES)))
+      }
+      if (url.includes('/series/')) return Promise.resolve(new Response(JSON.stringify(SERIES)))
+      if (url.includes('/plantillas/')) {
+        return Promise.resolve(new Response(JSON.stringify(PLANTILLAS)))
+      }
+      if (init?.method === 'POST' && /\/oficios\/oficios\/$/.test(url)) {
+        enviados.push(JSON.parse(String(init.body)) as Record<string, unknown>)
+        return Promise.resolve(new Response(JSON.stringify(BORRADOR), { status: 201 }))
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ count: 1, next: null, previous: null, results: [OFICIO] })),
+      )
+    })
+
+    render(
+      <MemoryRouter>
+        <Oficios />
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo oficio' }))
+    fireEvent.change(screen.getByLabelText(/Cargar machote/), { target: { value: '1' } })
+    expect(await screen.findByText(/Machote «Comisión de evento» cargado/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '+ Vo. Bo.' }))
+    fireEvent.click(screen.getByRole('button', { name: '+ Integrante de comisión' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar borrador' }))
+    await waitFor(() => expect(enviados.length).toBe(1))
+    expect(enviados[0].estado).toBe('borrador')
+    expect(Array.isArray(enviados[0].firmantes) && enviados[0].firmantes.length).toBe(2)
+  })
+
+  it('abre minuta y muestra sus acuerdos', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input)
       if (url.includes('/opciones/')) {
