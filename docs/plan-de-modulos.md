@@ -15,7 +15,7 @@ Un módulo nuevo llega **apagado** y se enciende en Configuración → Módulos,
 | **3** | Febrero de 2027 | **Reportar con QR** y **Atención** (propuestas A y B): **hechos**, llegan apagados; falta probarlos con la Facultad | Responden a infraestructura y burocracia |
 | **4** | Marzo – mayo de 2027 | **Materias y horarios** (sección 4): los siete pasos ya están. Falta probarlo con las materias, los docentes y los salones de verdad | Pilotos desde mayo, para agosto |
 | **5** | Junio – julio de 2027 | **Tablero de la dirección** (propuesta C): **hecho**, llega apagado; falta visto bueno con datos reales | Muestra el comparativo del semestre |
-| **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5): la carta descriptiva, la planeación por hora y las academias ya están; sigue la asistencia. **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
+| **6** | Agosto – diciembre de 2027 | **Docentes** (sección 5): los cuatro pasos ya están; falta poner una tableta de checador y probarlo unas semanas junto con el reloj y la lista de siempre. **Extracurriculares** (sección 2): **hecho**, llega apagado; falta visto bueno | Docentes sale del horario ya publicado |
 | **Ya** | Enero – mayo de 2027 | **Evidencias de PTC** (sección 19): **hecho**, llega apagado; falta visto bueno | El estímulo de la UAdeC suele abrir en enero, Perfil Deseable en marzo y SNII en abril |
 | **7** | 2028 | **Vinculación** (propuesta D) con **Cursos y diplomados** (sección 7), y **Presupuesto y proyectos** (propuesta E). **Contabilidad** (sección 9): **hecho**, llega apagado; falta visto bueno | Traen ingresos y dicen en qué se gastan |
 | **8** | Después | **Acreditación** (propuesta F) y **Badges** (sección 8). **Oficios y minutas** (propuesta H, sección 17) y **Reservas** (propuesta G, sección 18): **hechos**, llegan apagados; falta visto bueno | Aprovechan todo lo anterior |
@@ -54,7 +54,7 @@ Todo está hecho y probado con datos inventados. Trámites, Pagos y Adeudos ya l
 
 | Módulo | Para qué | Tamaño | Qué se necesita para empezar |
 |---|---|---|---|
-| Docentes (sección 5) | Que cada quien vea sus faltas de asistencia (su horario, su planeación y sus academias ya están) | Chico | De dónde sale la asistencia |
+| Reloj checador conectado directo (sección 5) | Que mande solo sus registros, sin subir su archivo | Chico | Su marca y modelo, y si tiene red |
 | Cursos y diplomados (sección 7) | Inscribirse, pagar, estudiar y terminar con constancia | Grande | Un primer curso de verdad para probarlo |
 | Badges (sección 8) | Insignias que cualquiera comprueba | Chico | Qué insignias y con qué criterio |
 
@@ -122,6 +122,7 @@ Nada de esto detiene el trabajo, pero destraba lo que viene. De lo más útil a 
 8. Quién guarda la **clave del respaldo** cifrado, y en dónde va la copia.
 9. Que la **Unidad de Transparencia** revise el aviso de privacidad y los plazos.
 10. Cuántas **semanas de clase** tiene el semestre, hasta cuándo se piden las planeaciones, y qué **academias** hay, con quién coordina y quiénes forman cada una.
+11. **Asistencia**: cuántos minutos de tolerancia, quién la lleva y acepta justificaciones, si la Universidad exige el reloj, y la marca y el modelo del que hay.
 
 En cada sección, «Por confirmar» trae las demás.
 
@@ -447,7 +448,7 @@ La persona pidió empezar este módulo el 27 de diciembre de 2026. Va dentro de 
 | 1 | Su horario, y decir a qué horas puede (`/mi-horario`; sección 4, paso 4) | Hecho; falta el visto bueno |
 | 2 | La carta descriptiva y la planeación de clase, hora por hora, de cada materia (`/mis-planeaciones`), y ver cómo va cada docente (`/planeaciones`) | Hecho; falta el visto bueno |
 | 3 | Las reuniones de su academia (`/academias`): verlas en Inicio y en el Calendario, y confirmar si va | Hecho; falta el visto bueno |
-| 4 | Los días en que no tiene asistencia registrada | Falta de dónde sale: reloj checador, lista o captura |
+| 4 | La asistencia (`/asistencia`, `/mi-asistencia`), con un checador enlazado al sistema (`/checadores`) | Hecho; falta el visto bueno |
 
 **No se piden exámenes ni materiales.** Así lo decidió la persona ese día, para que no se filtren: solo cartas descriptivas y planeación. Por eso no
 se sube ningún archivo.
@@ -470,9 +471,27 @@ semestre en que cae ese día. Si cambia el día o la hora, se vuelve a preguntar
 WhatsApp con el mensaje listo. A los PTC, haber ido les cuenta solo como evidencia, con su hoja de participación (sección 19). No se suben archivos, y
 la pantalla pide no escribir preguntas de exámenes. No aparta el salón: eso es de Reservas.
 
+**La asistencia.** Hoy sale del reloj checador y de una lista que firman, y la persona quiere algo más moderno, con un checador enlazado al sistema
+(lo dijo el 28 de diciembre de 2026). Quedó así: una tableta o computadora de las que ya hay muestra un código que cambia cada 15 segundos; el
+docente lo escanea al llegar con la cámara de su celular, y ve su hora y sus clases del día. El sistema ya sabe el horario, así que dice solo qué
+clases no tienen registro y cuáles empezaron tarde. No se guarda huella, rostro ni ubicación.
+
+- Un registro basta para las clases seguidas; con más de una hora libre en medio, se registra otra vez. La salida no se revisa.
+- A quien no trae celular lo anota quien lleva la asistencia («Sí la dio»), en vez de la lista que se firma.
+- Para el tiempo en que convivan, se sube el archivo del reloj de siempre y se junta con lo demás.
+- El docente justifica desde su celular (comisión, permiso, la repuso…) y una persona lo acepta o dice por qué no. Nadie revisa lo suyo.
+- Cambiar el horario a medio semestre no cambia la asistencia de antes. Los inhábiles y vacaciones del calendario no cuentan.
+- Límite conocido: alguien podría mandarle a otro la foto del código en esos segundos, o prestar su celular. Si eso preocupa, se puede pedir la
+  ubicación o poner el reloj de huella conectado.
+
+Las reglas de tolerancia y retardos de la UAdeC no se encontraron publicadas: se propusieron 10 minutos y se cambian en «Días de clase». El sistema
+no descuenta ni sanciona nada; solo dice qué hay registrado.
+
 **Por confirmar:** cuántas semanas de clase tiene el semestre (se pusieron 16 y se cambia al pedirlas); hasta cuándo se piden; si alguien tiene que
 aprobarlas; si la UAdeC tiene su propio formato de carta descriptiva; qué academias hay, con quién
-coordina y quiénes forman cada una; y de dónde sale la asistencia.
+coordina y quiénes forman cada una. De la asistencia: cuántos minutos de tolerancia y si se llega a contar como falta; si hay que registrar también la
+salida; quién la lleva y acepta las justificaciones; si la Universidad exige el reloj; su marca, su modelo y un archivo de los que saca; y si después se
+usa también para el personal administrativo.
 
 ## 6. Portal de los alumnos
 

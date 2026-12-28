@@ -187,6 +187,12 @@ def a_la_vista() -> Q:
     )
 
 
+def con_horario() -> set[str]:
+    """Los periodos con horas que ya se pueden ver."""
+    horas = Hora.objects.filter(a_la_vista()).order_by()
+    return set(horas.values_list("clase__grupo__periodo", flat=True).distinct())
+
+
 def en_texto(horas) -> list[str]:
     """Lo seguido va junto: «Lunes y miércoles, 7:00 a 8:40, Aula 3»."""
     ratos: list[list] = []

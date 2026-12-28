@@ -5,6 +5,7 @@ import { ApiError } from '../api/client'
 import type { AppDeCodigos } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Circuito } from '../components/Circuito'
+import CodigoQR from '../components/CodigoQR'
 import Encabezado from '../components/Encabezado'
 
 function mensajeDe(err: unknown, conCodigo: boolean): string {
@@ -152,25 +153,13 @@ export default function Login() {
 
 /** Solo la primera vez: la app del celular aprende la clave de esta cuenta. */
 function Configurar({ app }: { app: AppDeCodigos }) {
-  const lado = app.qr.length
-  const cuadros = app.qr.flatMap((fila, y) =>
-    [...fila].map((cuadro, x) => (cuadro === '1' ? `M${x} ${y}h1v1h-1z` : '')),
-  )
   return (
     <>
       <p>
         Desde ahora entras con tu contraseña y un código de tu celular. Abre Google Authenticator,
         Microsoft Authenticator u otra app de códigos, agrega una cuenta y escanea esto:
       </p>
-      <svg
-        className="qr"
-        role="img"
-        aria-label="Código QR para la app de códigos"
-        viewBox={`-4 -4 ${lado + 8} ${lado + 8}`}
-        shapeRendering="crispEdges"
-      >
-        <path d={cuadros.join('')} />
-      </svg>
+      <CodigoQR cuadros={app.qr} etiqueta="Código QR para la app de códigos" />
       <details className="guia">
         <summary>No puedo escanearlo</summary>
         <p>Escribe esta clave en la app y elige «basada en el tiempo»:</p>

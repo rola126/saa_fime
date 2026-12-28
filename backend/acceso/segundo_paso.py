@@ -42,7 +42,7 @@ def _codigo(clave: bytes, periodo: int) -> str:
     return f"{numero % 10**6:06d}"
 
 
-def _qr(texto: str) -> list[str]:
+def cuadros_qr(texto: str) -> list[str]:
     """El código QR por filas: ``1`` es un cuadro oscuro."""
     qr = qrcode.QRCode(border=0)
     qr.add_data(texto)
@@ -61,7 +61,7 @@ def preparar(usuario) -> dict | None:
     clave = b32encode(_clave(paso)).decode()
     cuenta = quote(f"{EMISOR}:{usuario.get_username()}")
     uri = f"otpauth://totp/{cuenta}?secret={clave}&issuer={quote(EMISOR)}"
-    return {"clave": clave, "qr": _qr(uri)}
+    return {"clave": clave, "qr": cuadros_qr(uri)}
 
 
 def comprobar(usuario, codigo: str) -> bool:

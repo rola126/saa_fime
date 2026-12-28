@@ -83,6 +83,7 @@ class PerfilView(APIView):
                     "autoriza_compras": perfil.autoriza_compras,
                     "ve_horarios": perfil.ve_horarios or perfil.arma_horarios,
                     "arma_horarios": perfil.arma_horarios,
+                    "lleva_asistencia": perfil.lleva_asistencia,
                     "maneja_laboratorios": perfil.maneja_laboratorios,
                     "publica_comunicacion": perfil.publica_comunicacion,
                     "maneja_capacitacion": perfil.maneja_capacitacion,

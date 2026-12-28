@@ -1,5 +1,6 @@
 """Las materias de cada plan, los grupos del semestre, quién las da, cuándo y dónde."""
 
+from django.conf import settings
 from django.core.validators import (
     MaxValueValidator,
     MinValueValidator,
@@ -503,3 +504,179 @@ class HoraPlaneada(models.Model):
 
     def __str__(self):
         return f"Hora {self.numero} de {self.planeacion}"
+
+
+class DiasDeClase(models.Model):
+    """De cuándo a cuándo se lleva la asistencia, y con cuánta tolerancia."""
+
+    periodo = models.CharField(
+        max_length=7, unique=True, validators=[RegexValidator(PERIODO)]
+    )
+    desde = models.DateField()
+    hasta = models.DateField()
+    tolerancia = models.PositiveSmallIntegerField(
+        "minutos para llegar a tiempo",
+        default=10,
+        validators=[MaxValueValidator(MINUTOS)],
+    )
+
+    class Meta:
+        ordering = ["-desde"]
+
+    def __str__(self):
+        return f"Clases de {self.periodo}"
+
+
+class DiaDeClases(models.Model):
+    """Un día que ya pasó, con las clases que tocaban según el horario de entonces.
+
+    Así, si a medio semestre cambia el horario o el docente, lo anterior no se mueve.
+    """
+
+    curso = models.ForeignKey(
+        DiasDeClase, on_delete=models.CASCADE, related_name="dias"
+    )
+    fecha = models.DateField(db_index=True)
+
+    class Meta:
+        ordering = ["fecha"]
+        constraints = [
+            models.UniqueConstraint(fields=["curso", "fecha"], name="un_dia_una_vez"),
+        ]
+
+    def __str__(self):
+        return f"{self.fecha}"
+
+
+class ClaseDelDia(models.Model):
+    """La clase que un docente tenía que dar ese día."""
+
+    dia = models.ForeignKey(
+        DiaDeClases, on_delete=models.CASCADE, related_name="clases"
+    )
+    docente = models.ForeignKey(Empleado, on_delete=models.PROTECT, related_name="+")
+    inicio = models.TimeField()
+    fin = models.TimeField()
+    materia = models.CharField(max_length=200)
+    grupos = models.CharField(max_length=300)
+    salon = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["dia__fecha", "inicio", "docente__nombre", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["dia", "docente", "inicio"], name="una_clase_a_la_vez"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.docente}, {self.materia}"
+
+
+class Checador(models.Model):
+    """Una pantalla con el código que cambia; se abre con su enlace, sin cuenta."""
+
+    nombre = models.CharField(max_length=80, unique=True)
+    clave = models.CharField(max_length=64, unique=True)  # solo su huella (SHA-256)
+    visto = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Celular(models.Model):
+    """El celular con que checa cada quien: uno por persona, y solo sirve para eso."""
+
+    empleado = models.OneToOneField(
+        Empleado, on_delete=models.CASCADE, related_name="celular"
+    )
+    clave = models.CharField(max_length=64, unique=True)  # solo su huella (SHA-256)
+    enlazado = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Celular de {self.empleado}"
+
+
+class Registro(models.Model):
+    """Alguien checó, y cómo se supo."""
+
+    class Origen(models.TextChoices):
+        """De dónde salió."""
+
+        CELULAR = "celular", "Con su celular"
+        RELOJ = "reloj", "Reloj checador"
+        MANO = "mano", "Lo anotó otra persona"
+
+    empleado = models.ForeignKey(Empleado, on_delete=models.PROTECT, related_name="+")
+    momento = models.DateTimeField(db_index=True)
+    origen = models.CharField(max_length=8, choices=Origen)
+    checador = models.ForeignKey(
+        Checador, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    anoto = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+
+    class Meta:
+        ordering = ["momento"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["empleado", "momento"], name="un_registro_a_la_vez"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.empleado}, {self.momento}"
+
+
+class Justificacion(models.Model):
+    """Por qué no hay registro de esos días, y si se aceptó."""
+
+    class Motivo(models.TextChoices):
+        """Sin datos de salud: para eso basta «Permiso»."""
+
+        OLVIDO = "olvido", "Di la clase, pero no me registré"
+        COMISION = "comision", "Comisión de la Facultad"
+        PERMISO = "permiso", "Permiso"
+        REPUSE = "repuse", "La repuse otro día"
+        OTRO = "otro", "Otro motivo"
+
+    class Estado(models.TextChoices):
+        """En qué va."""
+
+        PENDIENTE = "pendiente", "Por revisar"
+        ACEPTADA = "aceptada", "Aceptada"
+        RECHAZADA = "rechazada", "No aceptada"
+
+    docente = models.ForeignKey(
+        Empleado, on_delete=models.PROTECT, related_name="justificaciones"
+    )
+    desde = models.DateField()
+    hasta = models.DateField()
+    motivo = models.CharField(max_length=8, choices=Motivo)
+    nota = models.CharField(max_length=300, blank=True)
+    estado = models.CharField(
+        max_length=9, choices=Estado, default=Estado.PENDIENTE, db_index=True
+    )
+    respuesta = models.CharField(max_length=300, blank=True)
+    creada = models.DateTimeField(auto_now_add=True)
+    resolvio = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+
+    class Meta:
+        ordering = ["-desde", "-pk"]
+
+    def __str__(self):
+        return f"{self.docente}, {self.desde}"

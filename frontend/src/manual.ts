@@ -518,6 +518,56 @@ export const GUIAS: Record<string, Guia> = {
       'La que ya tuvo reuniones no se quita, para conservar sus minutas.',
     ],
   },
+  '/asistencia': {
+    para: 'Saber qué clases no tienen registro, cuáles empezaron tarde y qué se justificó, sin pasar una lista.',
+    pasos: [
+      'Una vez por semestre pulsa «Días de clase»: el primer día, el último y los minutos de tolerancia. Desde ese día se cuenta.',
+      'En «Por día» ves cada clase de hoy, o del día que elijas, y cómo quedó. Se pone al día sola.',
+      'Si alguien dio su clase y no se registró, pulsa «Sí la dio»: sustituye a la lista que se firma. Si te equivocas, «Quitar lo anotado».',
+      'Arriba salen las justificaciones por revisar: «Aceptar», o «No aceptar» y dices por qué. También puedes ponerla tú con «Justificar».',
+      'En «Por docente» ves cuántas lleva cada quien en los días que elijas, y las bajas en Excel.',
+      'Si todavía se usa el reloj checador, abre «Reloj checador» y sube el archivo que se baja de él. Se junta con lo demás.',
+    ],
+    saber: [
+      'Las clases salen solas del horario publicado. Si el horario cambia a medio semestre, lo de antes no se mueve.',
+      'Un registro al llegar vale para todas las clases seguidas. Si hay más de una hora libre, se registra otra vez. Cuenta desde dos horas antes; la salida no se revisa.',
+      'Los días inhábiles y las vacaciones no cuentan si están en el calendario y «Calendario y avisos» está encendido.',
+      'Nadie anota ni justifica lo suyo, salvo el administrador. Queda quién lo hizo.',
+      'En el reloj, el número de cada quien debe ser su expediente. Los que no se reconocen se te dicen. Puedes subir el archivo completo: no se repite.',
+      'No descuenta ni sanciona: solo dice qué hay registrado.',
+    ],
+  },
+  '/checadores': {
+    para: 'Poner una tableta o computadora como checador, enlazada al sistema.',
+    pasos: [
+      'Escribe dónde va a estar y pulsa «Agregar checador».',
+      'Sale un enlace: ábrelo en esa tableta o computadora y déjalo a la vista. No pide cuenta.',
+      'Los docentes escanean el código con la cámara de su celular al llegar. Cambia cada pocos segundos.',
+    ],
+    saber: [
+      'El enlace solo se muestra una vez y es como una llave: no lo mandes a un grupo. Si se pierde o lo tuvo quien no debía, usa «Otro enlace» y el anterior se apaga.',
+      'Aquí ves cuándo respondió cada uno por última vez, para saber si está encendido.',
+      'La hora es la del sistema, aunque la de la tableta esté mal.',
+      'Déjala conectada a la corriente y con la pantalla siempre encendida. Si se va el internet, avisa y vuelve sola.',
+      'Puedes tener varios, uno por entrada o edificio.',
+    ],
+  },
+  '/mi-asistencia': {
+    para: 'Registrar tu llegada con tu celular, ver cómo vas y justificar.',
+    pasos: [
+      'La primera vez, abre esta página en tu celular y pulsa «Usar este celular». Es una sola vez.',
+      'Al llegar, escanea con la cámara el código del checador. Te dice a qué hora quedaste y tus clases de hoy.',
+      'Si te faltó un registro, pulsa «Justificar» en esa clase, elige el motivo y mándalo. También sirve para avisar antes.',
+      'Abajo ves si la aceptaron y, si no, por qué. Mientras nadie la revise, puedes retirarla.',
+    ],
+    saber: [
+      'Una vez basta para las clases seguidas. Si tienes más de una hora libre o vuelves en la tarde, escanéalo otra vez.',
+      'Solo puede ser un celular. Si cambias de aparato, enlaza el nuevo y el anterior deja de servir.',
+      'Ábrelo en el mismo navegador que abre la cámara. Si te dice que falta enlazarlo, sigue el botón y escanea de nuevo.',
+      'Si no traes celular, avísale a quien lleva la asistencia: puede anotarte.',
+      'No se guarda tu ubicación, tu huella ni tu cara. No escribas datos de salud: con «Permiso» basta.',
+    ],
+  },
   '/mis-planeaciones': {
     para: 'Escribir la carta descriptiva y la planeación, hora por hora, de cada materia que das.',
     pasos: [
@@ -935,7 +985,7 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
   },
   {
     quien: 'Docentes',
-    hace: 'Reportan fallas, piden limpieza y hacen la rutina de su taller, si se les encarga. Ven su horario, dicen a qué horas pueden, planean sus clases y contestan si van a las reuniones de su academia. Quien coordina una, convoca y pasa lista. Si dan una extracurricular, la proponen y pasan lista. Ven solo lo suyo.',
+    hace: 'Reportan fallas, piden limpieza y hacen la rutina de su taller, si se les encarga. Ven su horario, dicen a qué horas pueden, planean sus clases, se registran al llegar con su celular y contestan si van a las reuniones de su academia. Quien coordina una, convoca y pasa lista. Si dan una extracurricular, la proponen y pasan lista. Ven solo lo suyo.',
     permisos:
       'Mantenimiento: entrar; ya viene en el grupo «Docentes». Para lo demás, márcale a ese grupo Materias y horarios: entrar, y Extracurriculares: entrar.',
   },
@@ -943,6 +993,11 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
     quien: 'Quien arma los horarios',
     hace: 'Lleva las materias de cada plan, abre los grupos, anota quién da cada materia, arma y publica el horario, abre las intra e intersemestrales, pide las planeaciones a los docentes y arma las academias.',
     permisos: 'Materias y horarios: entrar, ver y armar. Quien solo los consulta: entrar y ver.',
+  },
+  {
+    quien: 'Quien lleva la asistencia de los docentes',
+    hace: 'Pone los checadores, ve qué clases no tienen registro, anota a quien no pudo registrarse y revisa las justificaciones.',
+    permisos: 'Materias y horarios: entrar y asistencia de los docentes.',
   },
   {
     quien: 'Quien atiende los datos personales',

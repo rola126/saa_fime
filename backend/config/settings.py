@@ -247,6 +247,7 @@ REST_FRAMEWORK = {
         # dos peticiones (contraseña y código).
         "login": "20/min",
         "login_usuario": "10/min",
+        "checador": "240/min",
         "correo": "30/hour",  # envíos de documentos por correo, por usuario
         # La página de los alumnos. Entrar no pide un segundo paso: por matrícula se
         # permiten menos intentos que al personal.

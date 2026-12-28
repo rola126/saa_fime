@@ -10,7 +10,7 @@ apaga (ver [Módulos y permisos](#módulos-y-permisos)):
 - **Pagos**: fichas de pago, validar que se pagaron, conciliarlas con el banco y carpeta de auditoría en ZIP.
 - **Solicitudes en línea**: la página donde los alumnos entran con su cuenta y piden sus documentos (con pestañas y manifest para celular).
 - **Productos y compras**: solicitudes de compra, órdenes, recepciones, facturas XML/PDF y pagos a proveedores.
-- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón. Se pone a mano o lo arma el sistema. Y las materias con costo, intrasemestrales e intersemestrales: la encuesta de cuáles abrir, que el alumno se apunte y pague, y su docente, salón y hora. Y la carta descriptiva y la planeación, hora por hora, que cada docente escribe de sus materias. Y las academias: convocar, saber quién va, pasar lista y sacar la minuta.
+- **Materias y horarios**: las materias de cada plan y cuáles son la misma en otro, los grupos del semestre, quién da cada una y su horario: qué día, a qué hora y en qué salón. Se pone a mano o lo arma el sistema. Y las materias con costo, intrasemestrales e intersemestrales: la encuesta de cuáles abrir, que el alumno se apunte y pague, y su docente, salón y hora. Y la carta descriptiva y la planeación, hora por hora, que cada docente escribe de sus materias. Y las academias: convocar, saber quién va, pasar lista y sacar la minuta. Y la asistencia de los docentes, con un checador que es una tableta o computadora con un código que cambia y que ellos escanean con su celular.
 - **Protección de datos**: el aviso de privacidad, quién lo leyó y lo que cada persona pide sobre sus datos.
 - **Laboratorios**: préstamos de herramienta y equipo de talleres, con bloqueo para no adeudo.
 - **Calendario y avisos**: calendario interno (incluyendo días inhábiles y vacaciones) y avisos oficiales segmentados.
@@ -44,7 +44,7 @@ backend/    API REST (Django + Django REST Framework + JWT)
   pagos/           Fichas de pago, validarlas, conciliarlas, precios y carpeta de auditoría ZIP
   solicitudes/     La página de los alumnos y lo que piden en ella
   compras/         Órdenes de compra, proveedores y el catálogo completo
-  horarios/        Materias de cada plan, grupos del semestre, quién da cada una, salones, horario, planeación y academias
+  horarios/        Materias de cada plan, grupos del semestre, quién da cada una, salones, horario, planeación, academias y asistencia
   privacidad/      Aviso de privacidad y peticiones sobre datos personales
   laboratorios/    Material prestable y préstamos de talleres y laboratorios
   comunicacion/    Calendario interno (días inhábiles) y avisos oficiales segmentados
@@ -230,7 +230,7 @@ base, y a la aplicación solo se entra con usuario y contraseña.
 | Documentos emitidos, sus PDF y sus fotografías | Carreras y planes de estudio, con sus materias |
 | Fichas de pago, sus validaciones, las fotos de los tickets, los recibos oficiales, los depósitos del banco, las órdenes de compra, los clientes sin matrícula y los proveedores | Productos y servicios, con sus precios |
 | Alumnos capturados (se crean solos al emitir), sus cuentas y lo que pidieron en línea | Tipos de documento (texto, campos, prefijo de folio) y puestos y firmas |
-| Los grupos de cada semestre, quién da cada materia, los horarios, las encuestas de materias, las planeaciones de los docentes y las reuniones de academia | Empleados |
+| Los grupos de cada semestre, quién da cada materia, los horarios, las encuestas de materias, las planeaciones de los docentes y las reuniones de academia, la asistencia de los docentes | Empleados |
 | Los folios vuelven a empezar en `00001` (se cuentan con los documentos que existen) | Usuarios y contraseñas (también el administrador) |
 
 Sin `--confirmar` solo **muestra** lo que borraría; con `--confirmar` lo borra en una sola operación (todo o nada),
@@ -818,6 +818,23 @@ cambiarlo, `arma_horarios`.
    se borra lo contestado. Al pasar lista nace la `Minuta` de Oficios y minutas, con su folio, y se corrige mientras no la aprueben; si ahí la
    cancelan, se puede hacer otra. Los choques con clases y los días inhábiles solo se avisan. Cada quien ve sus academias; con `ve_horarios`, todas.
    Haber ido cuenta en Evidencias de PTC, con su hoja (`academias.constancia`).
+12. **Asistencia de los docentes** (`backend/horarios/asistencia.py`): la lleva quien tiene `lleva_asistencia`. Se cuenta desde que dice los días de
+   clase del periodo y la tolerancia (`DiasDeClase`; 10 minutos si no se cambia). Las faltas no se guardan: se comparan las clases que tocaban con
+   los registros (`Registro`), que entran por el checador, por el archivo del reloj o porque los anota una persona.
+   - **Un registro al llegar** vale para las clases seguidas, hasta con una hora libre en medio; con un hueco mayor se registra otra vez. Cuenta
+     desde dos horas antes. Pasada la tolerancia es tarde; si la clase ya terminó, sin registro. La salida no se revisa.
+   - **Lo que pasó no se mueve:** cada día que termina se guarda qué clases tocaban (`ClaseDelDia`), así que cambiar el horario o el docente no
+     cambia lo de antes. Lo hace `python manage.py tomar_asistencia`, que el contenedor corre cada hora. Los días inhábiles y las vacaciones de
+     «Calendario y avisos» no cuentan, aunque se agreguen después; con ese módulo apagado, sí cuentan.
+   - **El checador** (`/checador`) es cualquier tableta o computadora con internet. Se abre una vez con su enlace, sin cuenta: la clave queda en una
+     cookie `HttpOnly` y en la base solo su huella. Muestra un QR firmado que cambia cada 15 segundos y sirve 45. El docente enlaza **un** celular
+     con su sesión (`/mi-asistencia`), también con una cookie `HttpOnly`; esa cookie solo sirve para registrarse, y deja de servir si enlaza otro
+     o se cierra su cuenta. No usa huella, rostro ni ubicación. **Límite:** quien reciba una foto del código en esos segundos podría registrarse sin
+     estar ahí, y alguien puede prestar su celular.
+   - **El reloj de siempre** (`backend/horarios/reloj.py`): se sube su archivo, en Excel o en texto, de cualquier marca. Busca en cada renglón la
+     fecha (día antes que mes, o año primero) y la hora, y toma como número la columna que más coincide con los expedientes. Repetirlo no duplica.
+   - **Justificaciones** (`Justificacion`): las pide el docente o se las pone quien lleva la asistencia. Nadie anota ni justifica lo suyo, salvo el
+     administrador. No se piden datos de salud.
 
 Cambiar el plan no cambia los grupos ya abiertos. No se puede quitar una materia que ya lleva un grupo, ni un grupo con docentes.
 ### Protección de datos
@@ -927,6 +944,11 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `GET/PATCH /api/horarios/mio/`, `GET …/mio/hoja/` | Lo del docente que pregunta: su horario publicado, sus horas y su PDF |
 | `GET/POST /api/horarios/mio/planeaciones/` | Las materias del docente que pregunta en un `periodo` y cómo va la planeación de cada una; y empezar la de una `materia` |
 | `GET/POST/DELETE /api/horarios/planeaciones/` | De un `periodo`, cómo va cada docente; y pedirlas o cambiar el plazo (`periodo`, `hasta`, `semanas`), o dejar de pedirlas |
+| `GET /api/horarios/mio/asistencia/`, `POST …/mio/celular/`, `POST/DELETE …/mio/justificaciones/` | La asistencia de quien pregunta en un `periodo`; enlazar el celular con que lo pide (deja su cookie); y pedir o retirar una justificación (`desde`, `hasta`, `motivo`, `nota`) |
+| `POST /api/horarios/checar/codigo/`, `POST /api/horarios/checar/` | **Sin sesión**, con la cookie del aparato: el código que muestra la pantalla (la primera vez, con la `clave` de su enlace), y registrar la llegada con el `codigo` escaneado |
+| `GET/POST /api/horarios/asistencia/`, `DELETE …/registros/{id}/`, `GET …/docentes/`, `GET …/pendientes/` | Solo `lleva_asistencia`: la de una `fecha`, anotar que sí se dio una clase y quitar lo anotado; y cómo va cada docente (`desde`, `hasta`; con `excel`, el archivo, hasta dos meses) |
+| `GET/POST /api/horarios/asistencia/dias/`, `POST …/reloj/`, `POST /api/horarios/justificaciones/`, `POST …/{id}/resolver/` | Los días de clase y la tolerancia; subir el `archivo` del reloj; y poner o revisar (`acepta`, `respuesta`) una justificación |
+| `GET/POST /api/horarios/checadores/`, `DELETE …/{id}/`, `POST …/{id}/enlace/` | Las pantallas; su enlace solo se dice al hacerlo o al pedir otro |
 | `GET /api/horarios/mio/reuniones/` | Las reuniones de academia de hoy en adelante de quien pregunta, con lo que contestó |
 | `GET/POST/PATCH/DELETE /api/horarios/academias/`, `POST …/traer/`, `POST …/{id}/reuniones/` | De un `periodo`, las academias que puede ver, con su gente y sus reuniones; armarlas o traer las del semestre anterior (`arma_horarios`) y convocar (quien la coordina, o `arma_horarios`) |
 | `PATCH /api/horarios/reuniones/{id}/`, `POST …/cancelar/`, `POST …/contestar/`, `POST …/lista/`, `GET …/minuta/` | Cambiarla o cancelarla; decir si `va`; pasar lista (`fueron` y `acuerdos`), que hace la minuta; y su PDF |

@@ -161,6 +161,7 @@ export interface Perfil {
     autoriza_compras?: boolean
     ve_horarios?: boolean
     arma_horarios?: boolean
+    lleva_asistencia?: boolean
     maneja_laboratorios?: boolean
     publica_comunicacion?: boolean
     maneja_capacitacion?: boolean
@@ -229,6 +230,8 @@ export interface Permisos {
   /** Ver las materias, los grupos y los horarios de todos. */
   ve_horarios: boolean
   arma_horarios: boolean
+  /** Ver la asistencia de todos los docentes, anotarla y justificarla. */
+  lleva_asistencia: boolean
   /** Administrar catálogo de material y resolver adeudos de laboratorio. */
   maneja_laboratorios: boolean
   /** Publicar fechas del calendario interno y avisos oficiales. */
@@ -2980,4 +2983,59 @@ export interface ResumenContabilidad {
   gastos_por_autorizar: number
   sin_clasificar: number
   salidas_por_conciliar: number
+}
+
+export type EstadoDeAsistencia = 'a_tiempo' | 'tarde' | 'sin_registro' | 'justificada' | 'por_dar'
+
+/** Una clase que tocaba ese día y cómo quedó. */
+export interface ClaseConAsistencia {
+  docente: number
+  docente_nombre: string
+  fecha: string
+  inicio: string
+  fin: string
+  materia: string
+  grupos: string
+  salon: string
+  estado: EstadoDeAsistencia
+  minutos: number
+  registro: { id: number; hora: string; origen: string; origen_texto: string } | null
+  justificacion: string
+  /** Ya la justificó y falta que la revisen. */
+  por_revisar: boolean
+}
+
+export interface CuentaDeAsistencia {
+  clases: number
+  a_tiempo: number
+  tarde: number
+  sin_registro: number
+  justificada: number
+}
+
+export interface Justificacion {
+  id: number
+  docente: number
+  docente_nombre: string
+  desde: string
+  hasta: string
+  motivo: string
+  motivo_texto: string
+  nota: string
+  estado: 'pendiente' | 'aceptada' | 'rechazada'
+  respuesta: string
+}
+
+export interface MiAsistencia {
+  /** `null` si la cuenta no es de un docente; entonces no viene lo demás. */
+  id: number | null
+  /** Ya tiene un celular enlazado, y si es con el que está viendo esto. */
+  celular: boolean
+  es_este: boolean
+  periodo: string
+  periodos: { clave: string; texto: string }[]
+  cuenta: CuentaDeAsistencia
+  hoy: ClaseConAsistencia[]
+  por_justificar: ClaseConAsistencia[]
+  justificaciones: Justificacion[]
 }

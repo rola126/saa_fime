@@ -64,6 +64,11 @@ import ReportesAE from './pages/ReportesAE'
 import Evidencias from './pages/Evidencias'
 import Extracurriculares from './pages/Extracurriculares'
 import Academias from './pages/Academias'
+import Asistencia from './pages/Asistencia'
+import Checador from './pages/Checador'
+import Checadores from './pages/Checadores'
+import Checar from './pages/Checar'
+import MiAsistencia from './pages/MiAsistencia'
 import Acuerdos from './pages/Acuerdos'
 import Minutas from './pages/Minutas'
 import Oficios from './pages/Oficios'
@@ -84,6 +89,8 @@ export default function App() {
           <Route path="/verificar" element={<Verificar />} />
           <Route path="/verificar/:codigo" element={<Verificar />} />
           <Route path="/avisar/:codigo?" element={<Avisar />} />
+          <Route path="/checador" element={<Checador />} />
+          <Route path="/checar" element={<Checar />} />
           <Route path="/alumnos" element={<Alumno />} />
           <Route path="/servicios" element={<Servicios />} />
           <Route path="/privacidad" element={<Privacidad />} />
@@ -128,6 +135,9 @@ export default function App() {
             <Route path="docentes/:id" element={<Docente />} />
             <Route path="armar" element={<ArmarHorario />} />
             <Route path="mi-horario" element={<MiHorario />} />
+            <Route path="mi-asistencia" element={<MiAsistencia />} />
+            <Route path="asistencia" element={<Asistencia />} />
+            <Route path="checadores" element={<Checadores />} />
             <Route path="materias" element={<Materias />} />
             <Route path="planeaciones" element={<Planeaciones />} />
             <Route path="academias" element={<Academias />} />

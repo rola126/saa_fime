@@ -325,6 +325,23 @@ a {
   background: #fff;
 }
 
+/* El checador se lee de pie y a unos pasos; en una tableta cabe sin desplazarse. */
+.checador {
+  text-align: center;
+  font-size: 1.25rem;
+}
+
+.checador h1 {
+  margin: 0 0 1rem;
+  font-size: clamp(3rem, 12vmin, 5.5rem);
+  line-height: 1;
+}
+
+.checador .qr {
+  width: min(58vmin, 100%);
+  margin-inline: auto;
+}
+
 .codigo-entrada {
   margin: 0.2rem 0;
   font-size: 2.2rem;
@@ -531,6 +548,11 @@ a {
 .derivaciones .circuito-corto,
 .derivaciones .entero {
   grid-column: 1 / -1;
+}
+
+.derivaciones .falta {
+  color: var(--error);
+  font-weight: 650;
 }
 
 /* Con su circuito, cada renglón pesa más. */

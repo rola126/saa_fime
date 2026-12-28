@@ -17,12 +17,15 @@ from .models import (
     HORAS_MAXIMAS,
     PERIODO,
     Academia,
+    Checador,
     Clase,
+    DiasDeClase,
     Docencia,
     Encuesta,
     Grupo,
     Hora,
     HoraPlaneada,
+    Justificacion,
     Materia,
     MateriaDeDocente,
     Planeacion,
@@ -39,6 +42,9 @@ def _plan():
     return serializers.PrimaryKeyRelatedField(
         queryset=PlanEstudios.objects.filter(activo=True)
     )
+
+
+DIAS_DE_UN_SEMESTRE = 215
 
 
 class MateriaSerializer(serializers.ModelSerializer):
@@ -655,3 +661,104 @@ class PasarListaSerializer(serializers.Serializer):
         child=serializers.IntegerField(min_value=1), min_length=1, max_length=200
     )
     acuerdos = serializers.CharField(max_length=5000)
+
+
+class ChecadorSerializer(serializers.ModelSerializer):
+    """Una pantalla; el enlace solo se dice al hacerlo."""
+
+    enlace = serializers.CharField(read_only=True, default="")
+
+    class Meta:
+        model = Checador
+        fields = ["id", "nombre", "visto", "enlace"]
+        read_only_fields = ["visto"]
+
+
+class ChecarSerializer(serializers.Serializer):
+    """Lo que manda el celular."""
+
+    codigo = serializers.CharField(max_length=200)
+
+
+class DiasDeClaseSerializer(serializers.ModelSerializer):
+    """El primer día de clases, el último y la tolerancia."""
+
+    periodo = serializers.RegexField(PERIODO)  # si ya están, se cambian
+
+    class Meta:
+        model = DiasDeClase
+        fields = ["periodo", "desde", "hasta", "tolerancia"]
+
+    def validate(self, attrs):
+        """Caben en un semestre."""
+        if not 0 <= (attrs["hasta"] - attrs["desde"]).days <= DIAS_DE_UN_SEMESTRE:
+            msg = "Debe ser después del primer día y del mismo semestre."
+            raise serializers.ValidationError({"hasta": msg})
+        return attrs
+
+
+class RangoSerializer(serializers.Serializer):
+    """De qué día a qué día."""
+
+    desde = serializers.DateField()
+    hasta = serializers.DateField()
+
+    def validate(self, attrs):
+        """Hasta un semestre a la vez."""
+        if not 0 <= (attrs["hasta"] - attrs["desde"]).days <= DIAS_DE_UN_SEMESTRE:
+            msg = "Elige hasta un semestre, con el primer día antes del último."
+            raise serializers.ValidationError({"hasta": msg})
+        return attrs
+
+
+class JustificacionSerializer(serializers.ModelSerializer):
+    """Qué días y por qué."""
+
+    docente_nombre = serializers.CharField(source="docente.nombre", read_only=True)
+    motivo_texto = serializers.CharField(source="get_motivo_display", read_only=True)
+
+    class Meta:
+        model = Justificacion
+        fields = [
+            "id",
+            "docente",
+            "docente_nombre",
+            "desde",
+            "hasta",
+            "motivo",
+            "motivo_texto",
+            "nota",
+            "estado",
+            "respuesta",
+        ]
+        read_only_fields = ["docente", "estado", "respuesta"]
+
+    def validate(self, attrs):
+        """Los días en orden, y con «Otro motivo» se dice cuál."""
+        if not 0 <= (attrs["hasta"] - attrs["desde"]).days <= DIAS_DE_UN_SEMESTRE:
+            msg = "El último día va después del primero."
+            raise serializers.ValidationError({"hasta": msg})
+        if attrs["motivo"] == Justificacion.Motivo.OTRO and not attrs.get("nota"):
+            raise serializers.ValidationError({"nota": "Di cuál es el motivo."})
+        return attrs
+
+
+class ResolverSerializer(serializers.Serializer):
+    """Si se acepta; si no, por qué."""
+
+    acepta = serializers.BooleanField()
+    respuesta = serializers.CharField(max_length=300, allow_blank=True, default="")
+
+    def validate(self, attrs):
+        """A quien no se le acepta se le dice por qué."""
+        if not attrs["acepta"] and not attrs["respuesta"]:
+            raise serializers.ValidationError({"respuesta": "Di por qué no se acepta."})
+        return attrs
+
+
+class AnotarAsistenciaSerializer(serializers.Serializer):
+    """Qué clase sí dio."""
+
+    docente = serializers.PrimaryKeyRelatedField(queryset=Empleado.objects.all())
+    fecha = serializers.DateField()
+    inicio = serializers.TimeField()

@@ -115,6 +115,18 @@ ACCIONES = {
     ("reunion-cancelar", "POST"): "Canceló una reunión de academia",
     ("reunion-contestar", "POST"): "Contestó si va a una reunión de academia",
     ("reunion-lista", "POST"): "Pasó lista en una reunión de academia",
+    ("mi-celular", "POST"): "Enlazó un celular para checar",
+    ("mis-justificaciones", "POST"): "Pidió justificar clases",
+    ("mi-justificacion", "DELETE"): "Retiró una justificación",
+    ("asistencia", "POST"): "Anotó la asistencia de un docente",
+    ("asistencia-registro", "DELETE"): "Quitó una asistencia anotada",
+    ("asistencia-dias", "POST"): "Puso los días de clase para la asistencia",
+    ("asistencia-reloj", "POST"): "Subió los registros del reloj checador",
+    ("justificacion-list", "POST"): "Justificó a un docente",
+    ("justificacion-resolver", "POST"): "Revisó una justificación",
+    ("checador-list", "POST"): "Agregó un checador",
+    ("checador-detail", "DELETE"): "Quitó un checador",
+    ("checador-enlace", "POST"): "Cambió el enlace de un checador",
     ("planeaciones", "POST"): "Pidió las planeaciones de un semestre",
     ("planeaciones", "DELETE"): "Dejó de pedir las planeaciones de un semestre",
     ("mis-evidencias", "POST"): "Subió una evidencia de PTC",
@@ -350,7 +362,10 @@ CONSULTAS = {
     "atencion-caso-detail": "Vio un caso de atención",
 }
 OCULTOS = {"password", "csrfmiddlewaretoken", "foto"}  # una foto son miles de letras
-NOMBRES = ("folio", "referencia", "codigo", "username", "nombre", "etiqueta", "cargo")
+NOMBRES = (
+    *("folio", "referencia", "codigo", "username", "nombre", "etiqueta", "cargo"),
+    "docente_nombre",
+)
 
 
 def _recortar(texto: str, largo: int) -> str:

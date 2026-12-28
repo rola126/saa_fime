@@ -131,7 +131,12 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   Hechas también las **academias** (`/academias`, `backend/horarios/academias.py`): convoca quien la coordina o quien arma los horarios, cada docente dice
   si va, y al pasar lista sale la minuta de Oficios con su folio; haber ido cuenta en Evidencias de PTC. **Los miembros pueden cambiar cada semestre**
   (lo dijo el 28 de diciembre de 2026): cada uno tiene los suyos y se traen los del anterior. Falta que diga cuáles hay, quién coordina y
-  quiénes las forman. Sigue la **asistencia** (falta de dónde sale).
+  quiénes las forman.
+  Hecha también la **asistencia** (`backend/horarios/asistencia.py`; el 28 de diciembre de 2026 pidió algo más moderno que el reloj y la lista que
+  firman, y «un checador que se enlace al sistema»): una tableta con un código que cambia (`/checador`, se dan de alta en `/checadores`), que cada
+  docente escanea con su celular ya enlazado (`/mi-asistencia`). Quien tiene `lleva_asistencia` ve qué clases no tienen registro, anota, revisa
+  justificaciones y sube el archivo del reloj de siempre (`/asistencia`). Sin huella, rostro ni ubicación. Falta que diga la tolerancia (se pusieron
+  10 minutos), si se registra la salida, quién la lleva, si la Universidad exige el reloj y su marca y modelo, para conectarlo directo.
 - **Hecho, falta su visto bueno:** «Protección de datos» (sección 11 del plan), que le van a pedir: el aviso de privacidad y quién lo leyó, lo
   que cada alumno pide sobre sus datos (verlos, corregirlos, borrarlos) con su día límite, todo lo suyo en un Excel, y en la bitácora
   quién vio los datos de alguien. **Antes de encenderlo**, la Unidad de Transparencia debe revisar el texto, que es una propuesta, y los

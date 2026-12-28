@@ -503,6 +503,8 @@ class PermisosBase(models.Model):
     # Las materias, los grupos y los horarios de todos; el suyo va con entrar.
     ve_horarios = models.BooleanField(default=False)
     arma_horarios = models.BooleanField(default=False)
+    # La asistencia de los docentes: verla, anotarla, justificar y poner checadores.
+    lleva_asistencia = models.BooleanField(default=False)
     # Laboratorios: prestar y recibir herramienta; administrar material y adeudos.
     usa_laboratorios = models.BooleanField(default=False)
     maneja_laboratorios = models.BooleanField(default=False)

@@ -29,10 +29,11 @@ else
     python manage.py cargar_inicial
 fi
 
-# Cada hora, para no depender del cron del servidor: la cuota de cada alumno, al empezar el ciclo, y el
-# respaldo de hoy, si todavía no está.
+# Cada hora, para no depender del cron del servidor: la cuota de cada alumno, al empezar el ciclo; las
+# clases que tocaban ayer, para la asistencia; y el respaldo de hoy, si todavía no está.
 while :; do
     python manage.py cobrar_ciclo || true
+    python manage.py tomar_asistencia || true
     ls /respaldos/db-"$(date +%Y%m%d)"-*.dump >/dev/null 2>&1 || python manage.py respaldar --carpeta /respaldos || true
     sleep 3600
 done &

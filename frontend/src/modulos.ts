@@ -37,6 +37,7 @@ export const autorizaContabilidad = (p: Perfil) =>
   p.es_admin || Boolean(p.permisos?.autoriza_contabilidad)
 /** Ve los horarios de todos; un docente, solo el suyo. */
 const veHorarios = (p: Perfil) => p.es_admin || p.permisos?.ve_horarios
+const llevaAsistencia = (p: Perfil) => p.es_admin || p.permisos?.lleva_asistencia
 const configura = (p: Perfil) => p.es_admin || p.permisos?.configura
 
 /** El menú: un área por módulo, con la misma clave que en `acceso/modulos.py`. */
@@ -117,8 +118,11 @@ const AREAS: Area[] = [
       { a: '/equivalentes', texto: 'Equivalentes', ve: veHorarios },
       { a: '/encuesta-de-materias', texto: 'Intra e intersemestrales', ve: veHorarios },
       { a: '/planeaciones', texto: 'Planeaciones', ve: veHorarios },
+      { a: '/asistencia', texto: 'Asistencia', ve: llevaAsistencia },
+      { a: '/checadores', texto: 'Checadores', ve: llevaAsistencia },
       { a: '/academias', texto: 'Academias' },
       { a: '/mi-horario', texto: 'Mi horario' },
+      { a: '/mi-asistencia', texto: 'Mi asistencia' },
       { a: '/mis-planeaciones', texto: 'Mis planeaciones' },
     ],
   },
@@ -278,6 +282,7 @@ export const NINGUNO: Permisos = {
   autoriza_compras: false,
   ve_horarios: false,
   arma_horarios: false,
+  lleva_asistencia: false,
   maneja_laboratorios: false,
   publica_comunicacion: false,
   maneja_capacitacion: false,

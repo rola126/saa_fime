@@ -8,6 +8,7 @@ import type {
   Falla,
   FichaDePago,
   Insumo,
+  MiAsistencia,
   MisPlaneaciones,
   ReunionDeAcademia,
   OrdenDeCompra,
@@ -229,6 +230,17 @@ export default function Inicio() {
     ERROR,
     CADA_MINUTO,
   )
+  const asistencia = useDatos<{ sin_registro: number; por_revisar: number }>(
+    usa(perfil, 'horarios') && (perfil?.es_admin || perfil?.permisos?.lleva_asistencia)
+      ? '/horarios/asistencia/pendientes/'
+      : null,
+    ERROR,
+    CADA_MINUTO,
+  )
+  const miAsistencia = useDatos<MiAsistencia>(
+    usa(perfil, 'horarios') ? '/horarios/mio/asistencia/' : null,
+    ERROR,
+  )
   const contabilidad = useDatos<ResumenContabilidad>(
     usa(perfil, 'contabilidad') ? '/contabilidad/resumen/' : null,
     ERROR,
@@ -259,10 +271,16 @@ export default function Inicio() {
     reservas,
     planeaciones,
     reuniones,
+    asistencia,
+    miAsistencia,
     contabilidad,
   ].find((d) => d.error)?.error
   const porIr = (reuniones.datos ?? []).filter((r) => !r.cancelada && r.voy !== false)
   const proxima = porIr.at(0)
+  const sinJustificar = miAsistencia.datos?.periodo
+    ? miAsistencia.datos.por_justificar.filter((c) => c.estado === 'sin_registro' && !c.por_revisar)
+        .length
+    : undefined
   const urgente = fallas.datos?.results[0]?.urgente === true // lo urgente viene primero
 
   return (
@@ -391,6 +409,32 @@ export default function Inicio() {
               planeaciones.datos.atrasada
                 ? 'Ya se pasó el último día'
                 : `Hasta el ${soloDia(planeaciones.datos.hasta ?? '')}`
+            }
+            atencion
+          />
+        )}
+        {asistencia.datos && asistencia.datos.sin_registro + asistencia.datos.por_revisar > 0 && (
+          <Ramal
+            a="/asistencia"
+            valor={asistencia.datos.sin_registro}
+            texto="Clases de hoy sin registro"
+            nota={
+              asistencia.datos.por_revisar
+                ? `Justificaciones por revisar: ${asistencia.datos.por_revisar}`
+                : 'Ninguna justificación por revisar'
+            }
+            atencion
+          />
+        )}
+        {sinJustificar !== undefined && (sinJustificar > 0 || !miAsistencia.datos?.celular) && (
+          <Ramal
+            a="/mi-asistencia"
+            valor={sinJustificar}
+            texto="Clases tuyas sin registro"
+            nota={
+              miAsistencia.datos?.celular
+                ? 'Falta justificarlas'
+                : 'Enlaza tu celular para registrarte al llegar'
             }
             atencion
           />

@@ -27,3 +27,9 @@ class CorreoThrottle(UserRateThrottle):
     """Tope de documentos enviados por correo por usuario (frena el uso indebido)."""
 
     scope = "correo"
+
+
+class ChecadorThrottle(UserRateThrottle):
+    """Por IP, que en la Facultad comparten todos: a las 7:00 checan muchos a la vez."""
+
+    scope = "checador"

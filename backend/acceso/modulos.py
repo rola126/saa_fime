@@ -154,8 +154,8 @@ MODULOS = (
         clave="horarios",
         nombre="Materias y horarios",
         descripcion=(
-            "Las materias, los grupos, quién da cada una, su horario, su planeación y "
-            "las academias."
+            "Las materias, los grupos, quién da cada una, su horario, su "
+            "planeación, las academias y la asistencia."
         ),
         rutas=("/api/horarios",),
         permisos=(
@@ -167,6 +167,10 @@ MODULOS = (
             (
                 "arma_horarios",
                 "Armar: materias, grupos, docentes, horarios, y publicarlos",
+            ),
+            (
+                "lleva_asistencia",
+                "Asistencia de los docentes: ver la de todos, anotarla y justificarla",
             ),
         ),
     ),
