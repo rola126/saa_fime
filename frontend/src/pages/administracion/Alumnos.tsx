@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import { primerMensaje } from '../../api/errores'
@@ -6,20 +7,23 @@ import { ETIQUETA_ESTADO } from '../../api/types'
 import type {
   AlumnoGestion,
   CargaPadron,
+  CarreraGestion,
   EstadoAlumno,
   Pagina,
   ResumenAlumnos,
 } from '../../api/types'
 import { useDatos } from '../../api/useDatos'
 import { useAuth } from '../../auth/AuthContext'
+import ElegirPlan from '../../components/ElegirPlan'
 import { useAvisar } from '../../components/administracion/contextoAvisos'
 import { usa } from '../../modulos'
 import PadronPanel from './PadronPanel'
 
-type Filtro = 'activos' | 'por_clasificar' | 'egresados' | 'bajas' | 'todos'
+type Filtro = 'activos' | 'sin_carrera' | 'por_clasificar' | 'egresados' | 'bajas' | 'todos'
 
 const FILTROS: { clave: Filtro; texto: string; cuenta: (r: ResumenAlumnos) => number }[] = [
   { clave: 'activos', texto: 'Activos', cuenta: (r) => r.activos },
+  { clave: 'sin_carrera', texto: 'Sin carrera', cuenta: (r) => r.sin_carrera },
   { clave: 'por_clasificar', texto: 'Por clasificar', cuenta: (r) => r.por_clasificar },
   { clave: 'egresados', texto: 'Egresados', cuenta: (r) => r.egresados },
   { clave: 'bajas', texto: 'Bajas', cuenta: (r) => r.bajas },
@@ -51,7 +55,9 @@ export default function Alumnos() {
   const [busqueda, setBusqueda] = useState('')
   const [q, setQ] = useState('')
   const [pagina, setPagina] = useState(1)
-  const [seleccion, setSeleccion] = useState<Set<number>>(new Set())
+  // Cada elegido con su estado: a un activo no se le puede clasificar como inactivo.
+  const [seleccion, setSeleccion] = useState<Map<number, EstadoAlumno>>(new Map())
+  const [plan, setPlan] = useState('')
   const [cargando, setCargando] = useState(false)
 
   // La búsqueda espera a que se deje de escribir para no pedir una página por cada letra.
@@ -61,7 +67,7 @@ export default function Alumnos() {
       if (nueva === q) return // no cambió nada: no se pierde la selección ni la página
       setQ(nueva)
       setPagina(1)
-      setSeleccion(new Set())
+      setSeleccion(new Map())
     }, ESPERA_BUSQUEDA_MS)
     return () => clearTimeout(espera)
   }, [busqueda, q])
@@ -75,6 +81,12 @@ export default function Alumnos() {
   const lista = useDatos<Pagina<AlumnoGestion>>(
     ruta,
     'No se pudo cargar la lista de alumnos.',
+    60_000,
+  )
+
+  const carreras = useDatos<CarreraGestion[]>(
+    '/gestion/carreras/',
+    'No se pudieron cargar las carreras.',
     60_000,
   )
 
@@ -92,7 +104,7 @@ export default function Alumnos() {
   function cambiarFiltro(nuevo: Filtro) {
     setFiltro(nuevo)
     setPagina(1)
-    setSeleccion(new Set())
+    setSeleccion(new Map())
   }
 
   async function cambiarEstado(a: AlumnoGestion, estado: EstadoAlumno) {
@@ -109,9 +121,9 @@ export default function Alumnos() {
     try {
       const { actualizados } = await api.post<{ actualizados: number }>(
         '/gestion/alumnos/clasificar/',
-        { ids: [...seleccion], estado },
+        { ids: [...seleccion.keys()], estado },
       )
-      setSeleccion(new Set())
+      setSeleccion(new Map())
       avisar(`${actualizados} alumnos: ${ETIQUETA_ESTADO[estado].toLowerCase()}.`)
       refrescar()
     } catch (e) {
@@ -119,17 +131,48 @@ export default function Alumnos() {
     }
   }
 
-  function alternar(id: number) {
+  async function cambiarCarrera(e: FormEvent) {
+    e.preventDefault()
+    try {
+      const { actualizados } = await api.post<{ actualizados: number }>(
+        '/gestion/alumnos/cambiar-carrera/',
+        { ids: [...seleccion.keys()], plan: Number(plan) },
+      )
+      setSeleccion(new Map())
+      setPlan('')
+      setPagina(1) // en «Sin carrera» salen de la lista, y esa página puede ya no existir
+      avisar(
+        actualizados === 1
+          ? 'Se cambió la carrera.'
+          : `${actualizados} alumnos cambiaron de carrera.`,
+      )
+      refrescar()
+    } catch (error) {
+      avisar(primerMensaje(error), 'error')
+    }
+  }
+
+  function alternar({ id, estado }: AlumnoGestion) {
     setSeleccion((s) => {
-      const nueva = new Set(s)
-      if (!nueva.delete(id)) nueva.add(id)
+      const nueva = new Map(s)
+      if (!nueva.delete(id)) nueva.set(id, estado)
       return nueva
     })
   }
 
-  const seleccionables = alumnos.filter((a) => a.estado !== 'activo')
-  const todosMarcados =
-    seleccionables.length > 0 && seleccionables.every((a) => seleccion.has(a.id))
+  const todosMarcados = alumnos.every((a) => seleccion.has(a.id))
+  const soloInactivos = ![...seleccion.values()].includes('activo')
+
+  function marcarPagina(marcar: boolean) {
+    setSeleccion((s) => {
+      const nueva = new Map(s)
+      for (const a of alumnos) {
+        if (marcar) nueva.set(a.id, a.estado)
+        else nueva.delete(a.id)
+      }
+      return nueva
+    })
+  }
 
   return (
     <>
@@ -148,7 +191,9 @@ export default function Alumnos() {
         matrícula que no existe, que se presume egresada), nunca a un activo; a las bajas, ninguno.
       </p>
       {r?.ultima_carga && <Ultima carga={r.ultima_carga} />}
-      {(resumen.error || lista.error) && <p className="error">{resumen.error || lista.error}</p>}
+      {(resumen.error || lista.error || carreras.error) && (
+        <p className="error">{resumen.error || lista.error || carreras.error}</p>
+      )}
 
       {sinPadron ? (
         <div className="vacio">
@@ -182,23 +227,34 @@ export default function Alumnos() {
               </div>
             </div>
 
-            {seleccionables.length > 0 && (
-              <div className="barra-seleccion" role="group" aria-label="Clasificar alumnos">
+            {alumnos.length > 0 && (
+              <div className="barra-seleccion" role="group" aria-label="Cambiar a varios alumnos">
                 <label className="casilla-linea">
                   <input
                     type="checkbox"
                     checked={todosMarcados}
-                    onChange={(e) =>
-                      setSeleccion(
-                        e.target.checked ? new Set(seleccionables.map((a) => a.id)) : new Set(),
-                      )
-                    }
+                    onChange={(e) => marcarPagina(e.target.checked)}
                   />
-                  Elegir los inactivos de esta página
+                  Elegir a todos los de esta página
                 </label>
                 {seleccion.size > 0 && (
                   <>
                     <span>{seleccion.size} elegidos:</span>
+                    <form className="acciones" onSubmit={(e) => void cambiarCarrera(e)}>
+                      <label className="casilla-linea">
+                        Carrera y plan
+                        <ElegirPlan
+                          carreras={carreras.datos ?? []}
+                          valor={plan}
+                          onCambio={setPlan}
+                        />
+                      </label>
+                      <button className="btn pequeno">Cambiar carrera</button>
+                    </form>
+                  </>
+                )}
+                {seleccion.size > 0 && soloInactivos && (
+                  <>
                     <button className="btn pequeno" onClick={() => void clasificar('egresado')}>
                       Son egresados
                     </button>
@@ -219,14 +275,12 @@ export default function Alumnos() {
             <ul className="filas compactas">
               {alumnos.map((a) => (
                 <li key={a.id} className={a.estado === 'activo' ? 'fila' : 'fila apagada'}>
-                  {a.estado !== 'activo' && (
-                    <input
-                      type="checkbox"
-                      aria-label={`Elegir a ${a.nombre}`}
-                      checked={seleccion.has(a.id)}
-                      onChange={() => alternar(a.id)}
-                    />
-                  )}
+                  <input
+                    type="checkbox"
+                    aria-label={`Elegir a ${a.nombre}`}
+                    checked={seleccion.has(a.id)}
+                    onChange={() => alternar(a)}
+                  />
                   <div className="fila-datos">
                     <strong>{a.nombre}</strong>
                     <div className="ayuda">
@@ -234,7 +288,7 @@ export default function Alumnos() {
                         a.matricula,
                         a.semestre ? `${a.semestre}.º semestre` : '',
                         ESTATUS[a.estatus] ?? a.estatus,
-                        a.carrera,
+                        a.carrera && `${a.carrera}, plan ${a.plan}`,
                       ]
                         .filter(Boolean)
                         .join(' · ')}

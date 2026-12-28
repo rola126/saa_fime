@@ -886,8 +886,11 @@ export const GUIAS: Record<string, Guia> = {
       'Antes de guardar dice quiénes son nuevos, quiénes cambian y quiénes ya no vienen.',
       'A los que ya no vienen, márcalos como egresados o bajas: ahí mismo o después, uno por uno o varios juntos.',
       'Si alguien que se había ido vuelve a venir, márcalo para reactivarlo: es un reingreso.',
+      'Para poner o corregir la carrera, elige a uno o a varios, escoge su carrera y su plan y pulsa «Cambiar carrera».',
     ],
     saber: [
+      'El padrón no trae la carrera. En «Sin carrera» están los activos a los que les falta: sin ella, sus fichas de la cuota no salen con las de su carrera.',
+      'Cambiar la carrera no modifica los documentos ya hechos. La bitácora guarda la que tenían antes.',
       'Mantenlo al día: de aquí salen la cuota de cada ciclo, las bajas y los reingresos por cobrar.',
       'Sube siempre la lista completa, no solo los nuevos.',
       'Nadie se borra: sus documentos y sus pagos se conservan.',

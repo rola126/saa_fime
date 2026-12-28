@@ -378,6 +378,7 @@ SIN_ANOTAR = {
     "gestion-tipo-vista-previa",
     "gestion-tipo-vista-previa-pdf",
     "gestion-alumno-padron-vista-previa",
+    "gestion-alumno-cambiar-carrera",  # se anota aparte, con la que tenían antes
     "adeudo-a-varios-vista-previa",
     "adeudo-fichas",
     "admin:logout",

@@ -80,6 +80,7 @@ const RESUMEN: ResumenAlumnos = {
   egresados: 1,
   bajas: 1,
   por_clasificar: 1,
+  sin_carrera: 3,
   ultima_carga: {
     id: 1,
     fecha: '2026-12-20T18:00:00Z',
@@ -232,6 +233,16 @@ describe('Alumnos', () => {
       if (m === 'GET' && r.startsWith('/gestion/alumnos/resumen/')) return json(RESUMEN)
       if (m === 'GET' && r.startsWith('/gestion/alumnos/?'))
         return json({ count: lista.length, next: null, previous: null, results: lista })
+      if (r === '/gestion/carreras/')
+        return json([
+          {
+            id: 1,
+            nombre: 'INGENIERO DE PRUEBA',
+            siglas: 'IP',
+            activa: true,
+            planes: [{ id: 7, carrera: 1, clave: 'A34', duracion_semestres: 9, activo: true }],
+          },
+        ])
       return json({}, 404)
     }
 
@@ -308,9 +319,10 @@ describe('Alumnos', () => {
     )
     pintar(<Alumnos />)
     await screen.findByText('PRUEBA UNO ALUMNO')
-    // El activo no se puede elegir para clasificar.
-    expect(screen.queryByLabelText('Elegir a PRUEBA UNO ALUMNO')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByLabelText('Elegir los inactivos de esta página'))
+    // Con un activo entre los elegidos no se puede clasificar.
+    fireEvent.click(screen.getByLabelText('Elegir a todos los de esta página'))
+    expect(screen.queryByRole('button', { name: 'Son egresados' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Elegir a PRUEBA UNO ALUMNO'))
     expect(screen.getByText('2 elegidos:')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Son egresados' }))
     expect(await screen.findByText('2 alumnos: egresado.')).toBeInTheDocument()
@@ -318,6 +330,25 @@ describe('Alumnos', () => {
       metodo: 'POST',
       ruta: '/gestion/alumnos/clasificar/',
       cuerpo: { ids: [2, 3], estado: 'egresado' },
+    })
+  })
+
+  it('a los elegidos se les cambia la carrera, también a los activos', async () => {
+    const llamadas = simular((m, r, c) =>
+      m === 'POST' ? json({ actualizados: 2 }) : servidor()(m, r, c),
+    )
+    pintar(<Alumnos />)
+    await screen.findByText('PRUEBA UNO ALUMNO')
+    fireEvent.click(screen.getByLabelText('Elegir a PRUEBA UNO ALUMNO'))
+    fireEvent.click(screen.getByLabelText('Elegir a PRUEBA DOS ALUMNO'))
+    await screen.findByRole('option', { name: 'IP, plan A34' })
+    fireEvent.change(screen.getByLabelText('Carrera y plan'), { target: { value: '7' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar carrera' }))
+    expect(await screen.findByText('2 alumnos cambiaron de carrera.')).toBeInTheDocument()
+    expect(llamadas.find((l) => l.metodo === 'POST')).toEqual({
+      metodo: 'POST',
+      ruta: '/gestion/alumnos/cambiar-carrera/',
+      cuerpo: { ids: [1, 2], plan: 7 },
     })
   })
 

@@ -520,6 +520,8 @@ export interface ResumenAlumnos {
   egresados: number
   bajas: number
   por_clasificar: number
+  /** De los activos: el padrón no la trae. */
+  sin_carrera: number
   ultima_carga: CargaPadron | null
 }
 

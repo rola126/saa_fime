@@ -9,6 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
+from acceso.models import Evento
 from constancias import padron
 from constancias.models import (
     Alumno,
@@ -539,6 +540,7 @@ class PadronApiTest(SinLimites, GestionBase):
             ("post", "/alumnos/padron-vista-previa/"),
             ("post", "/alumnos/padron-importar/"),
             ("post", "/alumnos/clasificar/"),
+            ("post", "/alumnos/cambiar-carrera/"),
         ):
             anonimo = getattr(self.cliente(), metodo)(f"/api/gestion{ruta}")
             self.assertEqual(anonimo.status_code, 401, ruta)
@@ -719,6 +721,37 @@ class PadronApiTest(SinLimites, GestionBase):
         self.assertEqual(r.data["actualizados"], 2)  # el activo no se toca
         self.assertEqual(self.api("get", "/alumnos/resumen/").data["bajas"], 2)
         self.assertEqual(Alumno.objects.get(matricula="20000001").estado, E.ACTIVO)
+
+    def test_se_cambia_la_carrera_de_varios_y_queda_la_anterior(self):
+        self.cargar([fila(1), fila(2), fila(3)])
+        Alumno.objects.filter(matricula="20000002").update(carrera="OTRA", plan="B1")
+        self.assertEqual(self.lista(estado="sin_carrera").data["count"], 2)
+        ids = list(
+            Alumno.objects.exclude(matricula="20000003").values_list("pk", flat=True)
+        )
+        cuerpo = {"ids": ids, "plan": self.plan.pk}
+        r = self.api("post", "/alumnos/cambiar-carrera/", cuerpo)
+        self.assertEqual((r.status_code, r.data), (200, {"actualizados": 2}))
+        self.assertEqual(
+            list(Alumno.objects.order_by("matricula").values_list("carrera", "plan")),
+            [("IMTC", "A34"), ("IMTC", "A34"), ("", "")],
+        )
+        self.assertEqual(self.api("get", "/alumnos/resumen/").data["sin_carrera"], 1)
+        eventos = Evento.objects.filter(accion="Cambió la carrera de alumnos")
+        detalle = eventos.get().detalle
+        self.assertEqual(detalle, "2 en total. Antes: 20000002 (OTRA, plan B1)")
+        # Repetirlo no cambia nada ni se anota otra vez.
+        r = self.api("post", "/alumnos/cambiar-carrera/", cuerpo)
+        self.assertEqual(r.data["actualizados"], 0)
+        self.assertEqual(eventos.count(), 1)
+
+    def test_la_carrera_sale_del_catalogo(self):
+        self.cargar([fila(1)])
+        ids = [Alumno.objects.get().pk]
+        for cuerpo in ({"ids": ids, "plan": 0}, {"ids": ids}, {"plan": self.plan.pk}):
+            r = self.api("post", "/alumnos/cambiar-carrera/", cuerpo)
+            self.assertEqual(r.status_code, 400, cuerpo)
+        self.assertEqual(Alumno.objects.get().carrera, "")
 
     def test_a_mano_tambien_se_anota_el_dia_y_solo_si_de_verdad_cambio(self):
         self.cargar([fila(1), fila(2)])

@@ -26,6 +26,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
+from acceso.bitacora import anotar
 from acceso.models import SegundoPaso
 
 from . import empleados, padron, plantillas
@@ -898,6 +899,17 @@ class ClasificarSerializer(serializers.Serializer):
     )
 
 
+class CambiarCarreraSerializer(serializers.Serializer):
+    """Uno o varios alumnos y el plan en que van; de él sale su carrera."""
+
+    ids = serializers.ListField(
+        child=serializers.IntegerField(), allow_empty=False, max_length=500
+    )
+    plan = serializers.PrimaryKeyRelatedField(
+        queryset=PlanEstudios.objects.select_related("carrera")
+    )
+
+
 class PadronArchivoSerializer(serializers.Serializer):
     """Archivo del padrón y, al cargarlo, si se confirman las bajas masivas."""
 
@@ -978,6 +990,8 @@ class AlumnoViewSet(
         estado = self.request.query_params.get("estado", "activos")
         if estado in self.ESTADOS:
             consulta = consulta.filter(estado=self.ESTADOS[estado])
+        elif estado == "sin_carrera":
+            consulta = consulta.filter(estado=Alumno.Estado.ACTIVO, carrera="")
         texto = self.request.query_params.get("q", "").strip()[:60]
         if texto:
             consulta = consulta.filter(
@@ -1014,6 +1028,34 @@ class AlumnoViewSet(
         logger.info("%s alumnos pasaron a «%s» por %s", total, estado, request.user)
         return Response({"actualizados": total})
 
+    @action(detail=False, methods=["post"], url_path="cambiar-carrera")
+    def cambiar_carrera(self, request):
+        """Pone a uno o a varios su carrera y su plan; lo ya emitido no cambia."""
+        entrada = CambiarCarreraSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        ids, plan = entrada.validated_data["ids"], entrada.validated_data["plan"]
+        carrera = plan.carrera.nombre
+        cambiados = Alumno.objects.filter(pk__in=ids).exclude(
+            carrera=carrera, plan=plan.clave
+        )
+        # shortcut: la bitácora corta a 500 letras: caben unos diez con carrera antes.
+        antes = [
+            f"{matricula} ({suya}, plan {clave})"
+            for matricula, suya, clave in cambiados.exclude(carrera="")
+            .order_by("matricula")
+            .values_list("matricula", "carrera", "plan")
+        ]
+        total = cambiados.update(carrera=carrera, plan=plan.clave)
+        if total:
+            anotar(
+                request.user.get_username(),
+                "Cambió la carrera de alumnos",
+                f"{carrera}, plan {plan.clave}",
+                f"{total} en total. Antes: {'; '.join(antes) or 'sin carrera'}",
+                request,
+            )
+        return Response({"actualizados": total})
+
     @action(detail=False, methods=["get"])
     def resumen(self, request):
         """Cuántos alumnos hay y de cuándo es el último padrón cargado."""
@@ -1023,6 +1065,9 @@ class AlumnoViewSet(
         conteos = {
             "total": sum(por_estado.values()),
             **{nombre: por_estado.get(e, 0) for nombre, e in self.ESTADOS.items()},
+            "sin_carrera": Alumno.objects.filter(
+                estado=Alumno.Estado.ACTIVO, carrera=""
+            ).count(),
         }
         carga = CargaPadron.objects.select_related("usuario").first()
         return Response(

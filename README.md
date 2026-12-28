@@ -881,7 +881,8 @@ estatus, grado…; el sistema busca solo el renglón de encabezados). **Cada vez
 - **La matrícula es la llave**: quien ya está se actualiza, quien es nuevo se agrega y nadie se duplica.
 - Se guardan el correo, el semestre (columna «Grado») y el estatus. **AR = regular, AI = irregular**; «NI»
   (nuevo ingreso) se muestra tal cual y no fija situación académica. El padrón **no trae carrera ni
-  plan**: se siguen eligiendo al emitir.
+  plan**: se eligen al emitir, o en Alumnos, donde el administrador los pone o corrige a uno o a varios juntos
+  («Sin carrera» dice a qué activos les falta). La bitácora guarda la que tenían; lo ya emitido no cambia.
 - **Nombres tal como vienen** (apellidos primero). Si el administrador corrigió un nombre, la siguiente carga
   no lo pisa a menos que el padrón haya cambiado ese nombre. Un «-» en el correo no borra uno ya guardado.
   Algunos nombres pueden venir cortados a 40 caracteres: la revisión avisa cuando ve alguno así.
