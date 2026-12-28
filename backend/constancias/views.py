@@ -72,7 +72,7 @@ class PerfilView(APIView):
                     "registra_pagos": perfil.registra_pagos,
                     "ve_reportes": perfil.ve_reportes,
                     "configura": perfil.configura_tramites,
-                    "cambia_carreras": perfil.usa_tramites and perfil.cambia_carreras,
+                    "lleva_alumnos": perfil.usa_tramites and perfil.lleva_alumnos,
                     "mantenimiento": perfil.mantenimiento,
                     "confirma_pagos": perfil.confirma_pagos,
                     "concilia_pagos": perfil.concilia_pagos,

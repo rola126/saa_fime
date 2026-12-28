@@ -25,7 +25,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   (`RESPALDO_CLAVE_CIFRADO` en `docker/respaldar.sh` y `python manage.py respaldar --cifrar` / `RESPALDO_CIFRAR=1`), comprobando
   el descifrado antes de borrar el archivo plano. Falta definir quién guarda la clave y adónde se saca la copia fuera del servidor.
 - **La carrera de los alumnos** no viene en el padrón: la ponen o corrigen en Alumnos, a uno o a varios juntos, el administrador y quien tenga
-  `cambia_carreras`: los grupos «Control Escolar» y «Secretaría Académica» (lo pidió el 28 de diciembre de 2026). Sin ella, las fichas de la cuota y las hojas de códigos no salen por carrera.
+  `lleva_alumnos`: los grupos «Control Escolar» y «Secretaría Académica» (lo pidió el 28 de diciembre de 2026: «son los buenos»), que
+  también cambian si es activo, egresado o baja; el padrón solo lo sube el administrador. Sin la carrera, las fichas de la cuota y las hojas de códigos no salen por carrera.
 - Si se recarga la página mientras el servidor reinicia, la sesión se conserva y sale un aviso para reintentar.
 - **Trámites** ya se pulió, paso a paso y directo en `develop`: permisos por pestaña,
   «Configurar» sin ser administrador, quitar a una persona lo que da su grupo, la búsqueda y los filtros de Documentos, ver

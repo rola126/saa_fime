@@ -28,17 +28,17 @@ class ConfiguraTramites(BasePermission):
         return usuario.is_authenticated and permisos_de(usuario).configura_tramites
 
 
-class CambiaCarreras(BasePermission):
+class LlevaAlumnos(BasePermission):
     """El administrador, Control Escolar o Secretaría Académica."""
 
-    message = "No tienes permiso para cambiar la carrera de los alumnos."
+    message = "No tienes permiso para cambiar los datos de los alumnos."
 
     def has_permission(self, request, view) -> bool:
         """``/api/gestion/alumnos`` no es de un módulo: aquí se pide también entrar."""
         if not request.user.is_authenticated:
             return False
         permisos = permisos_de(request.user)
-        return permisos.usa_tramites and permisos.cambia_carreras
+        return permisos.usa_tramites and permisos.lleva_alumnos
 
 
 class PuedeCancelar(BasePermission):

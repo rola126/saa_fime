@@ -150,8 +150,8 @@ export interface Perfil {
     ve_reportes: boolean
     /** Tipos de documento, vacaciones, y puestos y firmas. */
     configura?: boolean
-    /** Ver la lista de alumnos y cambiar su carrera. */
-    cambia_carreras?: boolean
+    /** Ver la lista de alumnos y cambiar su carrera y su estado. */
+    lleva_alumnos?: boolean
     mantenimiento: boolean
     confirma_pagos?: boolean
     concilia_pagos?: boolean
@@ -214,8 +214,8 @@ export interface Permisos {
   empleados: boolean
   /** Tipos de documento, vacaciones, y puestos y firmas. */
   configura_tramites: boolean
-  /** Ver la lista de alumnos y cambiar su carrera. */
-  cambia_carreras: boolean
+  /** Ver la lista de alumnos y cambiar su carrera y su estado. */
+  lleva_alumnos: boolean
   /** Ver y atender las fallas de todos. */
   mantenimiento: boolean
   /** Validar pagos, anularlos y ver el corte. */

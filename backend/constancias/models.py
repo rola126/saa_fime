@@ -481,8 +481,8 @@ class PermisosBase(models.Model):
     empleados = models.BooleanField(default=False)
     # Tipos de documento, vacaciones, y puestos y firmas, sin ser administrador.
     configura_tramites = models.BooleanField(default=False)
-    # Control Escolar y Secretaría Académica: la carrera de los alumnos, nada más.
-    cambia_carreras = models.BooleanField(default=False)
+    # Control Escolar y Secretaría Académica: la carrera y el estado de los alumnos.
+    lleva_alumnos = models.BooleanField(default=False)
     # Atender las fallas de todos; reportar y seguir las propias va con entrar.
     mantenimiento = models.BooleanField(default=False)
     # Aparte de hacer fichas: quien cobra no debería ser quien entrega.

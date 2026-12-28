@@ -66,9 +66,9 @@ MODULOS = (
                 "Configurar: tipos de documento, vacaciones, y puestos y firmas",
             ),
             (
-                "cambia_carreras",
+                "lleva_alumnos",
                 "Control Escolar y Secretaría Académica: ver la lista de alumnos y "
-                "cambiar su carrera",
+                "cambiar su carrera y su estado",
             ),
         ),
         de_fabrica=True,

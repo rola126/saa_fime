@@ -47,7 +47,7 @@ from .models import (
     permisos_propios,
 )
 from .pdf import rango_de_fechas
-from .permissions import CambiaCarreras, ConfiguraTramites, EsAdministrador
+from .permissions import ConfiguraTramites, EsAdministrador, LlevaAlumnos
 from .serializers import _imprimible
 
 User = get_user_model()
@@ -983,9 +983,15 @@ class AlumnoViewSet(
     }
 
     def get_permissions(self):
-        """Quien cambia carreras ve la lista; lo demás, solo el administrador."""
-        if self.action in ("list", "resumen", "cambiar_carrera"):
-            return [CambiaCarreras()]
+        """Carrera y estado, quien lleva a los alumnos; el padrón, el administrador."""
+        if self.action in (
+            "list",
+            "resumen",
+            "partial_update",
+            "clasificar",
+            "cambiar_carrera",
+        ):
+            return [LlevaAlumnos()]
         return super().get_permissions()
 
     def get_queryset(self):

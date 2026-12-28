@@ -51,7 +51,7 @@ function Ultima({ carga }: { carga: CargaPadron }) {
 export default function Alumnos() {
   const avisar = useAvisar()
   const { perfil } = useAuth()
-  // Control Escolar y Secretaría Académica solo cambian la carrera.
+  // Control Escolar y Secretaría Académica cambian carrera y estado; el padrón, no.
   const esAdmin = perfil?.es_admin === true
   const [filtro, setFiltro] = useState<Filtro>('activos')
   const [busqueda, setBusqueda] = useState('')
@@ -184,8 +184,9 @@ export default function Alumnos() {
       </div>
       {!esAdmin && (
         <p className="ayuda">
-          Elige a uno o a varios para poner o corregir su carrera y su plan. Los documentos ya
-          hechos no cambian. Lo demás lo cambia el administrador.
+          Elige a uno o a varios para corregir su carrera y su plan. A la derecha de cada quien se
+          cambia si es activo, egresado o baja. Los documentos ya hechos no cambian. El padrón lo
+          sube el administrador.
         </p>
       )}
       {esAdmin && (
@@ -264,7 +265,7 @@ export default function Alumnos() {
                     </form>
                   </>
                 )}
-                {esAdmin && seleccion.size > 0 && soloInactivos && (
+                {seleccion.size > 0 && soloInactivos && (
                   <>
                     <button className="btn pequeno" onClick={() => void clasificar('egresado')}>
                       Son egresados
@@ -315,22 +316,18 @@ export default function Alumnos() {
                       Pagos
                     </Link>
                   )}
-                  {esAdmin ? (
-                    <select
-                      className="estado-alumno"
-                      aria-label={`Estado de ${a.nombre}`}
-                      value={a.estado}
-                      onChange={(e) => void cambiarEstado(a, e.target.value as EstadoAlumno)}
-                    >
-                      {ESTADOS.map((e) => (
-                        <option key={e} value={e}>
-                          {ETIQUETA_ESTADO[e]}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <span>{ETIQUETA_ESTADO[a.estado]}</span>
-                  )}
+                  <select
+                    className="estado-alumno"
+                    aria-label={`Estado de ${a.nombre}`}
+                    value={a.estado}
+                    onChange={(e) => void cambiarEstado(a, e.target.value as EstadoAlumno)}
+                  >
+                    {ESTADOS.map((e) => (
+                      <option key={e} value={e}>
+                        {ETIQUETA_ESTADO[e]}
+                      </option>
+                    ))}
+                  </select>
                 </li>
               ))}
             </ul>

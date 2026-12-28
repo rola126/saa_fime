@@ -890,7 +890,7 @@ export const GUIAS: Record<string, Guia> = {
     ],
     saber: [
       'El padrón no trae la carrera. En «Sin carrera» están los activos a los que les falta: sin ella, sus fichas de la cuota no salen con las de su carrera.',
-      'Control Escolar y Secretaría Académica solo ven la lista y cambian la carrera; lo demás es del administrador.',
+      'Control Escolar y Secretaría Académica cambian la carrera y si es activo, egresado o baja; el padrón solo lo sube el administrador.',
       'Cambiar la carrera no modifica los documentos ya hechos. La bitácora guarda la que tenían antes.',
       'Mantenlo al día: de aquí salen la cuota de cada ciclo, las bajas y los reingresos por cobrar.',
       'Sube siempre la lista completa, no solo los nuevos.',
@@ -1059,8 +1059,8 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
   },
   {
     quien: 'Control Escolar y Secretaría Académica',
-    hace: 'Ponen y corrigen la carrera de los alumnos.',
-    permisos: 'Ya hay un grupo para cada una. Trámites: entrar y cambiar la carrera.',
+    hace: 'Ponen y corrigen la carrera de los alumnos, y dicen quién es activo, egresado o baja.',
+    permisos: 'Ya hay un grupo para cada una. Trámites: entrar, y cambiar la carrera y el estado.',
   },
   {
     quien: 'Caja',

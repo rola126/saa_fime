@@ -749,12 +749,12 @@ class PadronApiTest(SinLimites, GestionBase):
         self.assertEqual(r.data["actualizados"], 0)
         self.assertEqual(eventos.count(), 1)
 
-    def test_control_escolar_y_academica_solo_cambian_la_carrera(self):
+    def test_control_escolar_y_academica_cambian_carrera_y_estado(self):
         self.cargar([fila(1)])
         alumno = Alumno.objects.get()
         cuerpo = {"ids": [alumno.pk], "plan": self.plan.pk}
         for nombre in ("Control Escolar", "Secretaría Académica"):
-            Alumno.objects.update(carrera="", plan="")
+            Alumno.objects.update(carrera="", plan="", estado=E.ACTIVO)
             quien = User.objects.create_user(nombre[:7], password="x")
             propios = Permisos.objects.create(usuario=quien)
             propios.grupos.add(GrupoPermisos.objects.get(nombre=nombre))
@@ -764,17 +764,21 @@ class PadronApiTest(SinLimites, GestionBase):
             r = pide("post", "/alumnos/cambiar-carrera/", cuerpo)
             self.assertEqual(r.data, {"actualizados": 1})
             uno = f"/alumnos/{alumno.pk}/"
-            for metodo, ruta, datos in (
-                ("patch", uno, {"estado": "baja"}),
-                ("post", "/alumnos/clasificar/", {"ids": [1], "estado": "baja"}),
-                ("post", "/alumnos/padron-importar/", {}),
-                ("post", "/alumnos/padron-vista-previa/", {}),
-            ):
-                self.assertEqual(pide(metodo, ruta, datos).status_code, 403, ruta)
+            r = pide("patch", uno, {"estado": "baja"})
+            self.assertEqual(r.data["estado"], E.BAJA)
+            varios = {"ids": [alumno.pk], "estado": "egresado"}
+            r = pide("post", "/alumnos/clasificar/", varios)
+            self.assertEqual(r.data, {"actualizados": 1})
+            # El padrón sigue siendo del administrador.
+            for ruta in ("importar", "vista-previa"):
+                r = pide("post", f"/alumnos/padron-{ruta}/", {})
+                self.assertEqual(r.status_code, 403, ruta)
             # Si se le quita entrar a Trámites, tampoco.
             propios.quitados = ["usa_tramites"]
             propios.save()
             r = pide("post", "/alumnos/cambiar-carrera/", cuerpo)
+            self.assertEqual(r.status_code, 403)
+            r = pide("patch", uno, {"estado": "activo"})
             self.assertEqual(r.status_code, 403)
 
     def test_la_carrera_sale_del_catalogo(self):

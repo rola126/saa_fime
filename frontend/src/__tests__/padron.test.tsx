@@ -353,7 +353,7 @@ describe('Alumnos', () => {
     })
   })
 
-  it('quien solo cambia carreras no ve lo del administrador', async () => {
+  it('sin ser administrador se cambia carrera y estado, pero no se sube el padrón', async () => {
     sesion.perfil.es_admin = false
     try {
       simular(servidor())
@@ -361,8 +361,8 @@ describe('Alumnos', () => {
       fireEvent.click(await screen.findByLabelText('Elegir a PRUEBA DOS ALUMNO'))
       expect(screen.getByRole('button', { name: 'Cambiar carrera' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Actualizar padrón' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Son egresados' })).not.toBeInTheDocument()
-      expect(screen.queryByLabelText('Estado de PRUEBA DOS ALUMNO')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Son egresados' })).toBeInTheDocument()
+      expect(screen.getByLabelText('Estado de PRUEBA DOS ALUMNO')).toBeInTheDocument()
     } finally {
       sesion.perfil.es_admin = true
     }
