@@ -15,9 +15,10 @@ import Emitir from '../pages/Emitir'
 import Alumnos from '../pages/administracion/Alumnos'
 import { avisoDelPadron, desdePadron } from '../utils/padron'
 
-vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ perfil: { username: 'admin', es_admin: true, modulos: ['pagos'] } }),
+const sesion = vi.hoisted(() => ({
+  perfil: { username: 'admin', es_admin: true, modulos: ['pagos'] },
 }))
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => sesion }))
 
 const json = (cuerpo: unknown, status = 200): Response =>
   new Response(JSON.stringify(cuerpo), { status })
@@ -233,7 +234,7 @@ describe('Alumnos', () => {
       if (m === 'GET' && r.startsWith('/gestion/alumnos/resumen/')) return json(RESUMEN)
       if (m === 'GET' && r.startsWith('/gestion/alumnos/?'))
         return json({ count: lista.length, next: null, previous: null, results: lista })
-      if (r === '/gestion/carreras/')
+      if (r === '/carreras/')
         return json([
           {
             id: 1,
@@ -350,6 +351,21 @@ describe('Alumnos', () => {
       ruta: '/gestion/alumnos/cambiar-carrera/',
       cuerpo: { ids: [1, 2], plan: 7 },
     })
+  })
+
+  it('quien solo cambia carreras no ve lo del administrador', async () => {
+    sesion.perfil.es_admin = false
+    try {
+      simular(servidor())
+      pintar(<Alumnos />)
+      fireEvent.click(await screen.findByLabelText('Elegir a PRUEBA DOS ALUMNO'))
+      expect(screen.getByRole('button', { name: 'Cambiar carrera' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Actualizar padrón' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Son egresados' })).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Estado de PRUEBA DOS ALUMNO')).not.toBeInTheDocument()
+    } finally {
+      sesion.perfil.es_admin = true
+    }
   })
 
   it('lo que se marca no se pierde cuando pasa la espera de la búsqueda', async () => {

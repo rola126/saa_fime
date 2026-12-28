@@ -40,6 +40,7 @@ export const manejaCursos = (p: Perfil) => p.es_admin || Boolean(p.permisos?.man
 /** Ve los horarios de todos; un docente, solo el suyo. */
 const veHorarios = (p: Perfil) => p.es_admin || p.permisos?.ve_horarios
 const llevaAsistencia = (p: Perfil) => p.es_admin || p.permisos?.lleva_asistencia
+const cambiaCarreras = (p: Perfil) => p.es_admin || p.permisos?.cambia_carreras
 const configura = (p: Perfil) => p.es_admin || p.permisos?.configura
 
 /** El menú: un área por módulo, con la misma clave que en `acceso/modulos.py`. */
@@ -229,7 +230,7 @@ const AREAS: Area[] = [
     nombre: 'Personas',
     base: true,
     enlaces: [
-      { a: '/administracion/alumnos', texto: 'Alumnos', ve: admin },
+      { a: '/administracion/alumnos', texto: 'Alumnos', ve: cambiaCarreras },
       { a: '/administracion/empleados', texto: 'Empleados', ve: admin },
       { a: '/administracion/carreras', texto: 'Carreras y planes', ve: admin },
     ],
@@ -292,6 +293,7 @@ export const NINGUNO: Permisos = {
   ve_reportes: false,
   empleados: false,
   configura_tramites: false,
+  cambia_carreras: false,
   mantenimiento: false,
   confirma_pagos: false,
   concilia_pagos: false,

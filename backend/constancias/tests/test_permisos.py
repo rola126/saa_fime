@@ -93,6 +93,7 @@ class PermisosTest(TestCase):
                 "registra_pagos": False,
                 "empleados": False,
                 "configura_tramites": False,
+                "cambia_carreras": False,
                 "mantenimiento": False,
                 "confirma_pagos": False,
                 "concilia_pagos": False,

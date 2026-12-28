@@ -388,7 +388,7 @@ Un documento «No pagado» o cancelado no se puede enviar por ningún medio.
   niega a todos, también al administrador, pero **no borra nada**: al encenderlo vuelve como estaba. Con Trámites apagado,
   la verificación pública de lo ya emitido sigue funcionando.
 - **Configuración → Grupos de permisos**: lo que puede hacer en cada módulo todo un grupo. Vienen tres para empezar,
-  **Secretarias**, **Mantenimiento** y **Docentes** (solo reportar fallas y pedir limpieza); se cambian o se borran (solo si ya no tienen personas).
+  **Secretarias**, **Mantenimiento**, **Docentes** (solo reportar fallas y pedir limpieza), y **Control Escolar** y **Secretaría Académica** (solo la carrera de los alumnos); se cambian o se borran (solo si ya no tienen personas).
 - **Configuración → Usuarios → Editar**: en qué grupos está la persona, y qué se le da o se le quita a ella sola: cualquier
   permiso o formato que dé su grupo se le puede desmarcar sin cambiar a los demás. Lo quitado gana siempre. Al quitarle un
   formato a quien emite «todos», los que se creen después ya no le llegan solos: se le marcan.
@@ -881,7 +881,8 @@ estatus, grado…; el sistema busca solo el renglón de encabezados). **Cada vez
 - **La matrícula es la llave**: quien ya está se actualiza, quien es nuevo se agrega y nadie se duplica.
 - Se guardan el correo, el semestre (columna «Grado») y el estatus. **AR = regular, AI = irregular**; «NI»
   (nuevo ingreso) se muestra tal cual y no fija situación académica. El padrón **no trae carrera ni
-  plan**: se eligen al emitir, o en Alumnos, donde el administrador los pone o corrige a uno o a varios juntos
+  plan**: se eligen al emitir, o en Alumnos, donde el administrador, Control Escolar y Secretaría Académica
+  (permiso `cambia_carreras`) los ponen o corrigen a uno o a varios juntos
   («Sin carrera» dice a qué activos les falta). La bitácora guarda la que tenían; lo ya emitido no cambia.
 - **Nombres tal como vienen** (apellidos primero). Si el administrador corrigió un nombre, la siguiente carga
   no lo pisa a menos que el padrón haya cambiado ese nombre. Un «-» en el correo no borra uno ya guardado.

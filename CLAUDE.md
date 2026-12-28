@@ -24,8 +24,8 @@ facultad que la UAdeC no tiene ya resueltos. Lee esto primero y **actualiza «En
   `respaldos`, 14 días). El administrador ve en Inicio los días que van sin respaldo. Ya soporta cifrado AES-256-CBC con PBKDF2
   (`RESPALDO_CLAVE_CIFRADO` en `docker/respaldar.sh` y `python manage.py respaldar --cifrar` / `RESPALDO_CIFRAR=1`), comprobando
   el descifrado antes de borrar el archivo plano. Falta definir quién guarda la clave y adónde se saca la copia fuera del servidor.
-- **La carrera de los alumnos** no viene en el padrón: el administrador la pone o corrige en Alumnos, a uno o a varios juntos (lo pidió el
-  28 de diciembre de 2026). Sin ella, las fichas de la cuota y las hojas de códigos no salen por carrera.
+- **La carrera de los alumnos** no viene en el padrón: la ponen o corrigen en Alumnos, a uno o a varios juntos, el administrador y quien tenga
+  `cambia_carreras`: los grupos «Control Escolar» y «Secretaría Académica» (lo pidió el 28 de diciembre de 2026). Sin ella, las fichas de la cuota y las hojas de códigos no salen por carrera.
 - Si se recarga la página mientras el servidor reinicia, la sesión se conserva y sale un aviso para reintentar.
 - **Trámites** ya se pulió, paso a paso y directo en `develop`: permisos por pestaña,
   «Configurar» sin ser administrador, quitar a una persona lo que da su grupo, la búsqueda y los filtros de Documentos, ver

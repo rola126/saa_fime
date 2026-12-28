@@ -430,8 +430,8 @@ ejemplo: con dos turnos, 72 y 76 %; con tres, 53, 62 y 58 %.
 - Para juntar a dos grupos, tiene que saberse cuántos alumnos se esperan en cada uno y cuántos lugares tiene el aula. Los que ya van juntos a
   mano se respetan.
 - No divide a un grupo que no cabe en su laboratorio: lo pone en el más grande y lo dice.
-- El padrón no trae la carrera: los alumnos que no la tienen anotada no se cuentan en los esperados, y se dice cuántos son. El administrador la
-  pone en Alumnos, a uno o a varios juntos (28 de diciembre de 2026).
+- El padrón no trae la carrera: los alumnos que no la tienen anotada no se cuentan en los esperados, y se dice cuántos son. El administrador,
+  Control Escolar y Secretaría Académica la ponen en Alumnos, a uno o a varios juntos (28 de diciembre de 2026).
 - Puede dejar algunas horas sin poner; de cada una dice por qué. Se ponen a mano o se vuelve a armar.
 - Al abrir, pregunta por las optativas de ese semestre; las de otro semestre se agregan después, en el grupo.
 

@@ -7,7 +7,7 @@ import { ETIQUETA_ESTADO } from '../../api/types'
 import type {
   AlumnoGestion,
   CargaPadron,
-  CarreraGestion,
+  Carrera,
   EstadoAlumno,
   Pagina,
   ResumenAlumnos,
@@ -51,6 +51,8 @@ function Ultima({ carga }: { carga: CargaPadron }) {
 export default function Alumnos() {
   const avisar = useAvisar()
   const { perfil } = useAuth()
+  // Control Escolar y Secretaría Académica solo cambian la carrera.
+  const esAdmin = perfil?.es_admin === true
   const [filtro, setFiltro] = useState<Filtro>('activos')
   const [busqueda, setBusqueda] = useState('')
   const [q, setQ] = useState('')
@@ -84,11 +86,7 @@ export default function Alumnos() {
     60_000,
   )
 
-  const carreras = useDatos<CarreraGestion[]>(
-    '/gestion/carreras/',
-    'No se pudieron cargar las carreras.',
-    60_000,
-  )
+  const carreras = useDatos<Carrera[]>('/carreras/', 'No se pudieron cargar las carreras.', 60_000)
 
   const r = resumen.datos
   const alumnos = lista.datos?.results ?? []
@@ -178,18 +176,29 @@ export default function Alumnos() {
     <>
       <div className="encabezado-seccion">
         <h1>Alumnos</h1>
-        <button className="btn" onClick={() => setCargando(true)}>
-          Actualizar padrón
-        </button>
+        {esAdmin && (
+          <button className="btn" onClick={() => setCargando(true)}>
+            Actualizar padrón
+          </button>
+        )}
       </div>
-      <p className="ayuda">
-        Cada vez que quieras, sube el «Padrón de Estudiantes» completo: se actualiza a quien ya
-        está, se agrega a quien es nuevo y quien ya no aparece pasa a inactivo, como{' '}
-        <strong>egresado</strong> o como <strong>baja</strong>. Con un padrón cargado, solo se
-        emiten documentos a alumnos <strong>activos</strong>; los documentos con «Acepta egresados»
-        (la Constancia de Terminación) se emiten solo a <strong>egresados</strong> (o a una
-        matrícula que no existe, que se presume egresada), nunca a un activo; a las bajas, ninguno.
-      </p>
+      {!esAdmin && (
+        <p className="ayuda">
+          Elige a uno o a varios para poner o corregir su carrera y su plan. Los documentos ya
+          hechos no cambian. Lo demás lo cambia el administrador.
+        </p>
+      )}
+      {esAdmin && (
+        <p className="ayuda">
+          Cada vez que quieras, sube el «Padrón de Estudiantes» completo: se actualiza a quien ya
+          está, se agrega a quien es nuevo y quien ya no aparece pasa a inactivo, como{' '}
+          <strong>egresado</strong> o como <strong>baja</strong>. Con un padrón cargado, solo se
+          emiten documentos a alumnos <strong>activos</strong>; los documentos con «Acepta
+          egresados» (la Constancia de Terminación) se emiten solo a <strong>egresados</strong> (o a
+          una matrícula que no existe, que se presume egresada), nunca a un activo; a las bajas,
+          ninguno.
+        </p>
+      )}
       {r?.ultima_carga && <Ultima carga={r.ultima_carga} />}
       {(resumen.error || lista.error || carreras.error) && (
         <p className="error">{resumen.error || lista.error || carreras.error}</p>
@@ -198,9 +207,11 @@ export default function Alumnos() {
       {sinPadron ? (
         <div className="vacio">
           <p>Todavía no se ha cargado ningún padrón.</p>
-          <button className="btn" onClick={() => setCargando(true)}>
-            Subir el padrón
-          </button>
+          {esAdmin && (
+            <button className="btn" onClick={() => setCargando(true)}>
+              Subir el padrón
+            </button>
+          )}
         </div>
       ) : (
         r && (
@@ -253,7 +264,7 @@ export default function Alumnos() {
                     </form>
                   </>
                 )}
-                {seleccion.size > 0 && soloInactivos && (
+                {esAdmin && seleccion.size > 0 && soloInactivos && (
                   <>
                     <button className="btn pequeno" onClick={() => void clasificar('egresado')}>
                       Son egresados
@@ -304,18 +315,22 @@ export default function Alumnos() {
                       Pagos
                     </Link>
                   )}
-                  <select
-                    className="estado-alumno"
-                    aria-label={`Estado de ${a.nombre}`}
-                    value={a.estado}
-                    onChange={(e) => void cambiarEstado(a, e.target.value as EstadoAlumno)}
-                  >
-                    {ESTADOS.map((e) => (
-                      <option key={e} value={e}>
-                        {ETIQUETA_ESTADO[e]}
-                      </option>
-                    ))}
-                  </select>
+                  {esAdmin ? (
+                    <select
+                      className="estado-alumno"
+                      aria-label={`Estado de ${a.nombre}`}
+                      value={a.estado}
+                      onChange={(e) => void cambiarEstado(a, e.target.value as EstadoAlumno)}
+                    >
+                      {ESTADOS.map((e) => (
+                        <option key={e} value={e}>
+                          {ETIQUETA_ESTADO[e]}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span>{ETIQUETA_ESTADO[a.estado]}</span>
+                  )}
                 </li>
               ))}
             </ul>

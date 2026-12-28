@@ -1,9 +1,11 @@
 import io
 import zipfile
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 
 import openpyxl
+from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase
@@ -16,6 +18,8 @@ from constancias.models import (
     CampoTipo,
     CargaPadron,
     Documento,
+    GrupoPermisos,
+    Permisos,
     PlanEstudios,
     TipoDocumento,
 )
@@ -744,6 +748,34 @@ class PadronApiTest(SinLimites, GestionBase):
         r = self.api("post", "/alumnos/cambiar-carrera/", cuerpo)
         self.assertEqual(r.data["actualizados"], 0)
         self.assertEqual(eventos.count(), 1)
+
+    def test_control_escolar_y_academica_solo_cambian_la_carrera(self):
+        self.cargar([fila(1)])
+        alumno = Alumno.objects.get()
+        cuerpo = {"ids": [alumno.pk], "plan": self.plan.pk}
+        for nombre in ("Control Escolar", "Secretaría Académica"):
+            Alumno.objects.update(carrera="", plan="")
+            quien = User.objects.create_user(nombre[:7], password="x")
+            propios = Permisos.objects.create(usuario=quien)
+            propios.grupos.add(GrupoPermisos.objects.get(nombre=nombre))
+            pide = partial(self.api, usuario=quien)
+            self.assertEqual(pide("get", "/alumnos/").data["count"], 1)
+            self.assertEqual(pide("get", "/alumnos/resumen/").status_code, 200)
+            r = pide("post", "/alumnos/cambiar-carrera/", cuerpo)
+            self.assertEqual(r.data, {"actualizados": 1})
+            uno = f"/alumnos/{alumno.pk}/"
+            for metodo, ruta, datos in (
+                ("patch", uno, {"estado": "baja"}),
+                ("post", "/alumnos/clasificar/", {"ids": [1], "estado": "baja"}),
+                ("post", "/alumnos/padron-importar/", {}),
+                ("post", "/alumnos/padron-vista-previa/", {}),
+            ):
+                self.assertEqual(pide(metodo, ruta, datos).status_code, 403, ruta)
+            # Si se le quita entrar a Trámites, tampoco.
+            propios.quitados = ["usa_tramites"]
+            propios.save()
+            r = pide("post", "/alumnos/cambiar-carrera/", cuerpo)
+            self.assertEqual(r.status_code, 403)
 
     def test_la_carrera_sale_del_catalogo(self):
         self.cargar([fila(1)])
