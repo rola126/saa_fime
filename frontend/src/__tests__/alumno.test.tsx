@@ -358,8 +358,19 @@ describe('La página de los alumnos', () => {
       hasta: '2027-02-12',
       abierta: true,
       precio: '800.00',
-      materias: [{ id: 1, nombre: 'Física', semestre: 1, optativa: false, se_abre: false }],
-      marcadas: [] as number[],
+      puede_apuntarse: true,
+      apuntarse_hasta: null,
+      materias: [
+        {
+          id: 1,
+          nombre: 'Física',
+          semestre: 1,
+          optativa: false,
+          se_abre: false,
+          marcada: false,
+          situacion: '' as const,
+        },
+      ],
     }
     abrir([{ ...PAGINA, encuestas: [encuesta] }])
     expect(await screen.findByText(/Se van a abrir y tienen costo/)).toBeVisible()
@@ -367,13 +378,18 @@ describe('La página de los alumnos', () => {
     expect(screen.getByRole('checkbox', { name: 'Física' })).toBeInTheDocument()
     expect(screen.queryByText(/Se van a abrir y tienen costo/)).not.toBeInTheDocument()
     cleanup()
-    const segura = [{ ...encuesta.materias[0], se_abre: true }]
-    abrir([
-      {
-        ...PAGINA,
-        encuestas: [{ ...encuesta, abierta: false, materias: segura, marcadas: [1] }],
-      },
-    ])
-    expect(await screen.findByText(/seguro que se abre lo que elegiste: Física/)).toBeVisible()
+    const segura = { ...encuesta.materias[0], se_abre: true, marcada: true }
+    abrir([{ ...PAGINA, encuestas: [{ ...encuesta, abierta: false, materias: [segura] }] }])
+    expect(
+      await screen.findByText(/seguro que se abre lo que elegiste: Física. Apúntate/),
+    ).toBeVisible()
+    cleanup()
+    // Ya apuntado, no se le repite: lo ve en lo que debe.
+    const suya = { ...segura, situacion: 'por_pagar' as const }
+    abrir([{ ...PAGINA, encuestas: [{ ...encuesta, materias: [suya] }] }])
+    fireEvent.click(await screen.findByRole('tab', { name: 'Materias' }))
+    expect(screen.queryByText(/seguro que se abre lo que elegiste/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagarla' }))
+    expect(screen.getByRole('tab', { name: /Por pagar/ })).toHaveAttribute('aria-selected', 'true')
   })
 })

@@ -392,7 +392,7 @@ function FormConcepto({
           </fieldset>
           <Casilla
             etiqueta="Se carga en la cuenta del alumno"
-            ayuda="Para lo que se cobra por ciclo (cuota interna, exámenes, reingresos, bajas) y lo que se quiera cobrar en parcialidades. Se cobra desde Adeudos, no con una ficha suelta."
+            ayuda="Para lo que se cobra por ciclo (cuota interna, exámenes, materias con costo, reingresos, bajas) y lo que se quiera cobrar en parcialidades. Se cobra desde Adeudos, no con una ficha suelta."
             marcada={datos.en_cuenta}
             onCambio={(en_cuenta) => poner({ en_cuenta })}
           />

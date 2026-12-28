@@ -50,6 +50,7 @@ class EncuestaView(APIView):
                 and {
                     "nombre": str(encuesta),
                     "hasta": encuesta.hasta,
+                    "apuntarse_hasta": encuesta.apuntarse_hasta,
                     "concepto": encuesta.concepto_id,
                     "contestaron": encuestas.contestaron(encuesta),
                 },
@@ -67,7 +68,22 @@ class SeAbreView(EncuestaView):
         """Con sus equivalentes."""
         datos = _validos(SeAbreSerializer, request.data)
         encuesta = _la_de(datos)
-        encuestas.decir_si_se_abre(encuesta, datos["materia"], si=datos["se_abre"])
+        encuestas.decir_si_se_abre(
+            encuesta, datos["materia"], request.user, si=datos["se_abre"]
+        )
+        return self._como_va(encuesta)
+
+
+class QuitarSinPagarView(EncuestaView):
+    """Quita de una materia a los que se apuntaron y no la pagaron."""
+
+    http_method_names = ["post", "options"]
+
+    def post(self, request):
+        """Deja a quien ya hizo su ficha: puede estar pagándola."""
+        datos = _validos(MateriaDeEncuestaSerializer, request.data)
+        encuesta = _la_de(datos)
+        encuestas.quitar_sin_pagar(encuesta, datos["materia"], request.user)
         return self._como_va(encuesta)
 
 

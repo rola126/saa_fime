@@ -1,9 +1,13 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { erroresDeFormulario, primerMensaje } from '../api/errores'
 import type { ErroresDeFormulario } from '../api/errores'
-import type { EncuestaDeMaterias as Datos, Interesado, MateriaDeEncuesta } from '../api/types'
+import type {
+  EncuestaDeMaterias as Datos,
+  Interesado,
+  LugarEnMateria,
+  MateriaDeEncuesta,
+} from '../api/types'
 import { useDatos } from '../api/useDatos'
 import { useSemestre } from '../api/useSemestre'
 import { useAuth } from '../auth/AuthContext'
@@ -17,6 +21,13 @@ import { contiene } from '../utils/texto'
 
 const RUTA = '/horarios/encuesta/'
 const alumnos = (n: number) => `${n} ${n === 1 ? 'alumno' : 'alumnos'}`
+const LUGAR: Record<LugarEnMateria, string> = {
+  pagada: 'Lugar seguro',
+  en_revision: 'Falta validar su pago',
+  en_ficha: 'Tiene su ficha, falta que la pague',
+  por_pagar: 'Se apuntó, falta que pague',
+  '': 'Solo dijo que la llevaría',
+}
 
 /** Materias con costo, en el semestre o al terminar: se les avisa y dicen cuál llevarían. */
 export default function EncuestaDeMaterias() {
@@ -43,6 +54,8 @@ export default function EncuestaDeMaterias() {
   )
 
   async function decir(m: MateriaDeEncuesta, se_abre: boolean) {
+    const quita = `¿Ya no se abre ${m.nombre}? A quienes se apuntaron se les quita el cobro.`
+    if (!se_abre && m.apuntados && !window.confirm(quita)) return
     try {
       const nuevos = await api.post<Datos>(`${RUTA}se-abre/`, {
         periodo: semestre.periodo,
@@ -73,7 +86,7 @@ export default function EncuestaDeMaterias() {
       </div>
       <p className="ayuda">
         Materias que se abren aparte y tienen costo. En su página, cada alumno se entera y dice
-        cuáles llevaría; aquí ves cuántos son y decides cuáles se abren.
+        cuáles llevaría; aquí ves cuántos son y dices cuáles se abren. A esas se apunta y las paga.
       </p>
       <div className="herramientas">
         <ElegirSemestre de={semestre} />
@@ -115,7 +128,10 @@ export default function EncuestaDeMaterias() {
               : 'Nadie ha elegido todavía.'}{' '}
             {concepto
               ? `Cada materia cuesta ${pesos(concepto.precio)}.`
-              : 'A los alumnos se les dice que tienen costo, pero falta decir cuánto.'}
+              : 'A los alumnos se les dice que tienen costo, pero falta decir cuánto: por eso no se pueden apuntar.'}
+            {concepto &&
+              encuesta.apuntarse_hasta &&
+              ` Se apuntan hasta el ${soloDia(encuesta.apuntarse_hasta)}.`}
           </p>
           <ul className="derivaciones">
             {visibles.map((m) => (
@@ -135,6 +151,11 @@ export default function EncuestaDeMaterias() {
                   )}
                 </span>
                 <span className="entero">{m.planes.join('; ')}</span>
+                {m.apuntados > 0 && (
+                  <strong className="entero">
+                    Apuntados: {m.apuntados}. Con su lugar seguro: {m.pagados}.
+                  </strong>
+                )}
                 <div className="entero">
                   {arma ? (
                     <Casilla
@@ -174,6 +195,16 @@ export default function EncuestaDeMaterias() {
         <Interesados
           de={viendo}
           ruta={`${RUTA}alumnos/?${cual}&materia=${viendo.id}`}
+          onQuitar={
+            arma
+              ? async () => {
+                  const datos = { periodo: semestre.periodo, tipo, materia: viendo.id }
+                  const nuevos = await api.post<Datos>(`${RUTA}sin-pagar/`, datos)
+                  modificar(() => nuevos)
+                  setViendo(null)
+                }
+              : undefined
+          }
           onCerrar={() => setViendo(null)}
         />
       )}
@@ -191,6 +222,7 @@ interface FormProps {
 function FormEncuesta({ datos, cual, onGuardada, onCancelar }: FormProps) {
   const ya = datos.encuesta
   const [hasta, setHasta] = useState(ya?.hasta ?? '')
+  const [apuntarse, setApuntarse] = useState(ya?.apuntarse_hasta ?? '')
   const [concepto, setConcepto] = useState(String(ya?.concepto ?? ''))
   const [guardando, setGuardando] = useState(false)
   const [errores, setErrores] = useState<ErroresDeFormulario>({ general: '', campos: {} })
@@ -202,6 +234,7 @@ function FormEncuesta({ datos, cual, onGuardada, onCancelar }: FormProps) {
         await api.post<Datos>(RUTA, {
           ...cual,
           hasta,
+          apuntarse_hasta: apuntarse || null,
           concepto: concepto ? Number(concepto) : null,
         }),
       )
@@ -244,8 +277,16 @@ function FormEncuesta({ datos, cual, onGuardada, onCancelar }: FormProps) {
         </select>
       </Campo>
       <p className="ayuda">
-        El alumno ve ese precio. Si no está en la lista, se agrega en Pagos → Conceptos y precios.
+        El alumno ve ese precio, y es lo que se le cobra al apuntarse. Si no está en la lista, se
+        agrega en Pagos → Conceptos y precios, marcando «Se carga en la cuenta del alumno».
       </p>
+      <Campo
+        etiqueta="Último día para apuntarse"
+        ayuda="A las que ya es seguro que se abren. Vacío, hasta que acabe el semestre."
+        error={errores.campos.apuntarse_hasta}
+      >
+        <input type="date" value={apuntarse} onChange={(e) => setApuntarse(e.target.value)} />
+      </Campo>
     </MarcoDeFormulario>
   )
 }
@@ -254,9 +295,11 @@ interface InteresadosProps {
   de: MateriaDeEncuesta
   ruta: string
   onCerrar: () => void
+  /** Quita a quienes se apuntaron y no la pagaron, si puede. */
+  onQuitar?: () => Promise<void>
 }
 
-function Interesados({ de, ruta, onCerrar }: InteresadosProps) {
+function Interesados({ de, ruta, onCerrar, onQuitar }: InteresadosProps) {
   const avisar = useAvisar()
   const { datos, error } = useDatos<Interesado[]>(ruta, 'No se pudo cargar la lista.')
 
@@ -268,6 +311,17 @@ function Interesados({ de, ruta, onCerrar }: InteresadosProps) {
       avisar('Se copió la lista.')
     } catch {
       avisar('Este navegador no deja copiarla.', 'error')
+    }
+  }
+
+  async function quitar() {
+    const pregunta = `¿Quitar de ${de.nombre} a quienes no la han pagado? Dejan de deberla. A quien ya hizo su ficha no se le quita.`
+    if (!onQuitar || !window.confirm(pregunta)) return
+    try {
+      await onQuitar()
+      avisar('Se quitó a quienes no la pagaron.')
+    } catch (e) {
+      avisar(primerMensaje(e), 'error')
     }
   }
 
@@ -284,15 +338,23 @@ function Interesados({ de, ruta, onCerrar }: InteresadosProps) {
                 <span className="entero">
                   {[a.carrera, a.semestre && `${a.semestre}.º semestre`].filter(Boolean).join(', ')}
                 </span>
+                <span className="entero">{LUGAR[a.situacion]}</span>
               </li>
             ))}
           </ul>
-          <button className="btn secundario" onClick={() => void copiar()}>
-            Copiar la lista
-          </button>
+          <div className="acciones">
+            <button className="btn secundario" onClick={() => void copiar()}>
+              Copiar la lista
+            </button>
+            {onQuitar && datos.some((a) => a.situacion === 'por_pagar') && (
+              <button className="btn secundario" onClick={() => void quitar()}>
+                Quitar a quienes no pagaron
+              </button>
+            )}
+          </div>
           <p className="ayuda">
-            Para cobrarles, pégala en <Link to="/adeudos">Adeudos</Link>, «Cobrar a varios», cuando
-            confirmen que sí la llevan.
+            Cada alumno se apunta en su página y ahí le queda por pagar: no se la cobres también en
+            Adeudos.
           </p>
         </>
       )}

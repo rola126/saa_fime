@@ -28,6 +28,11 @@ urlpatterns = [
         views.PortalEncuestaView.as_view(),
         name="portal-encuesta",
     ),
+    path(
+        "portal/encuesta/apuntarse/",
+        views.PortalApuntarseView.as_view(),
+        name="portal-apuntarse",
+    ),
     path("portal/ficha/", views.PortalFichaView.as_view(), name="portal-ficha"),
     path("portal/cuenta/", views.PortalCuentaView.as_view(), name="portal-cuenta"),
     path(

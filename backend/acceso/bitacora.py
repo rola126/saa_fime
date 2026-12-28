@@ -75,6 +75,8 @@ ACCIONES = {
     ("portal-pedir", "POST"): "Pidió un documento en línea",
     ("portal-ficha", "POST"): "Hizo su ficha de lo que debe",
     ("portal-encuesta", "POST"): "Dijo qué materias llevaría",
+    ("portal-apuntarse", "POST"): "Se apuntó o se quitó de una materia con costo",
+    ("encuesta-sin-pagar", "POST"): "Quitó de una materia a quien no la pagó",
     ("encuesta-de-materias", "POST"): "Abrió o cambió la encuesta de materias",
     ("encuesta-se-abre", "POST"): "Dijo si se abre una materia con costo",
     ("concepto-list", "POST"): "Creó un concepto de pago",

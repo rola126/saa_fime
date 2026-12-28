@@ -6,7 +6,7 @@ from rest_framework import serializers
 
 from constancias.models import Empleado, PlanEstudios
 from constancias.periodos import SEMESTRE, semestre_de
-from pagos.models import Concepto, TipoPersona
+from pagos.models import Concepto
 
 from .equivalentes import plan_en_texto
 from .horario import materias_que_da
@@ -422,16 +422,15 @@ class CualEncuestaSerializer(PeriodoSerializer):
 
 
 def que_cobran_a_alumnos():
-    """Los conceptos con que se puede cobrar una materia."""
-    return Concepto.objects.filter(
-        activo=True, cada_ciclo=False, para__contains=[TipoPersona.ALUMNO]
-    )
+    """Los conceptos con que se puede cobrar una materia: quedan en su cuenta."""
+    return Concepto.objects.filter(activo=True, en_cuenta=True, cada_ciclo=False)
 
 
 class AbrirEncuestaSerializer(CualEncuestaSerializer):
-    """Hasta cuándo se contesta y con qué se cobra, si ya se sabe."""
+    """Hasta cuándo se contesta, hasta cuándo se apuntan y con qué se cobra."""
 
     hasta = serializers.DateField()
+    apuntarse_hasta = serializers.DateField(allow_null=True, default=None)
     concepto = serializers.PrimaryKeyRelatedField(
         queryset=que_cobran_a_alumnos(), allow_null=True, default=None
     )
@@ -444,6 +443,13 @@ class AbrirEncuestaSerializer(CualEncuestaSerializer):
         ya = Encuesta.objects.filter(periodo=attrs["periodo"], tipo=attrs["tipo"])
         if attrs["hasta"] < hoy and not ya.exists():
             raise serializers.ValidationError({"hasta": "Ese día ya pasó."})
+        # Quien repite en la otra la misma materia la debe aparte.
+        otra = Encuesta.objects.filter(periodo=attrs["periodo"]).exclude(pk__in=ya)
+        if attrs["concepto"] and otra.filter(concepto=attrs["concepto"]).exists():
+            msg = (
+                "Ya se usa en la otra encuesta de este semestre: pon uno para cada una."
+            )
+            raise serializers.ValidationError({"concepto": msg})
         return attrs
 
 
@@ -464,3 +470,11 @@ class ContestarSerializer(serializers.Serializer):
 
     encuesta = serializers.IntegerField()
     materias = serializers.ListField(child=serializers.IntegerField(), max_length=300)
+
+
+class ApuntarseSerializer(serializers.Serializer):
+    """A cuál materia se apunta o, si no ``va``, de cuál se quita."""
+
+    encuesta = serializers.IntegerField()
+    materia = serializers.IntegerField()
+    va = serializers.BooleanField()

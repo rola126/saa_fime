@@ -172,11 +172,14 @@ def _hojas(alumno: Alumno) -> dict:
             ],
         ),
         "Materias que llevaría": (
-            ("Fecha", "Encuesta", "Materia"),
+            ("Fecha", "Encuesta", "Materia", "Se apuntó"),
             [
-                (_dia(r.fecha), str(r.encuesta), str(r.materia))
+                (
+                    _dia(r.fecha), str(r.encuesta), str(r.materia),
+                    "Sí" if r.situacion else "",
+                )
                 for r in Respuesta.objects.filter(**suyo)
-                .select_related("encuesta", "materia")
+                .select_related("encuesta", "materia", "adeudo__concepto")
                 .order_by("fecha")
             ],
         ),

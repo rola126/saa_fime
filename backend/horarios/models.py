@@ -271,6 +271,8 @@ class Encuesta(models.Model):
     periodo = models.CharField(max_length=6, validators=[RegexValidator(SEMESTRE)])
     tipo = models.CharField(max_length=14, choices=Tipo.choices)
     hasta = models.DateField()  # el último día para contestar
+    # Para apuntarse a las que ya es seguro que se abren; vacío, todo el semestre.
+    apuntarse_hasta = models.DateField(null=True, blank=True)
     # Con qué se cobra cada materia; vacío, todavía no se sabe cuánto.
     concepto = models.ForeignKey(
         "pagos.Concepto",
@@ -298,7 +300,7 @@ class Encuesta(models.Model):
 
 
 class Respuesta(models.Model):
-    """Una materia que un alumno llevaría; no lo inscribe ni le cobra nada."""
+    """Una materia que un alumno llevaría y, si ya se apuntó, lo que debe por ella."""
 
     encuesta = models.ForeignKey(
         Encuesta, on_delete=models.CASCADE, related_name="respuestas"
@@ -308,6 +310,10 @@ class Respuesta(models.Model):
     )
     materia = models.ForeignKey(Materia, on_delete=models.PROTECT, related_name="+")
     fecha = models.DateTimeField(auto_now_add=True)
+    # Vacío: solo dijo que la llevaría.
+    adeudo = models.OneToOneField(
+        "pagos.Adeudo", on_delete=models.PROTECT, null=True, related_name="+"
+    )
 
     class Meta:
         constraints = [
@@ -318,6 +324,19 @@ class Respuesta(models.Model):
 
     def __str__(self):
         return f"{self.alumno} llevaría {self.materia}"
+
+    @property
+    def situacion(self) -> str:
+        """Cómo va su lugar, según su pago; vacío si no está apuntado."""
+        a = self.adeudo
+        if a is None or a.situacion == "cancelado":
+            return ""
+        if a.situacion in ("pagado", "condonado"):
+            return "pagada"
+        if a.ficha is None:
+            return "por_pagar"
+        por_validar = a.ficha.situacion == "por_rastrear"
+        return "en_revision" if por_validar else "en_ficha"
 
 
 def tramo(numero: int) -> str:

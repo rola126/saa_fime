@@ -338,9 +338,10 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
   const conAtencion = datos.atencion !== null && datos.atencion !== undefined
   const casos = datos.atencion?.casos ?? []
   const encuestas = datos.encuestas ?? []
+  const eligio = (e: EncuestaDeAlumno) => e.materias.some((m) => m.marcada)
   const seAbre = (e: EncuestaDeAlumno) =>
-    e.materias.filter((m) => m.se_abre && e.marcadas.includes(m.id)).map((m) => m.nombre)
-  const porDecirle = encuestas.filter((e) => (e.marcadas.length ? seAbre(e).length > 0 : e.abierta))
+    e.materias.filter((m) => m.se_abre && m.marcada && !m.situacion).map((m) => m.nombre)
+  const porDecirle = encuestas.filter((e) => (eligio(e) ? seAbre(e).length > 0 : e.abierta))
   const pestanas: { id: PestanaAlumno; etiqueta: string }[] = [
     { id: 'pagar', etiqueta: conteoPagar ? `Por pagar (${conteoPagar})` : 'Por pagar' },
     {
@@ -392,12 +393,14 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
         porDecirle.map((e) => (
           <div key={e.id} className="aviso">
             <strong>{e.titulo}.</strong>{' '}
-            {e.marcadas.length
-              ? `Ya es seguro que se abre lo que elegiste: ${seAbre(e).join(', ')}.`
+            {eligio(e)
+              ? `Ya es seguro que se abre lo que elegiste: ${seAbre(e).join(', ')}.${
+                  e.puede_apuntarse ? ' Apúntate para tener tu lugar.' : ''
+                }`
               : `Se van a abrir y tienen costo. Dinos cuáles llevarías, a más tardar el ${soloDia(e.hasta)}.`}
             <div className="acciones">
               <button className="btn secundario" onClick={() => setPestana('materias')}>
-                {e.marcadas.length ? 'Ver materias' : 'Elegir materias'}
+                {eligio(e) ? 'Ver materias' : 'Elegir materias'}
               </button>
             </div>
           </div>
@@ -479,7 +482,14 @@ function MiPagina({ datos, onCambio, onSalir }: MiPaginaProps) {
       {actual === 'materias' && (
         <div role="tabpanel" aria-label="Materias">
           {encuestas.map((e) => (
-            <MateriasConCosto key={e.id} de={e} onCambio={onCambio} onSalir={onSalir} />
+            <MateriasConCosto
+              key={e.id}
+              de={e}
+              cuotas={datos.cuotas}
+              onPagar={() => setPestana('pagar')}
+              onCambio={onCambio}
+              onSalir={onSalir}
+            />
           ))}
         </div>
       )}

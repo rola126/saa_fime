@@ -27,7 +27,7 @@ from constancias.serializers import DocumentoSerializer, EmitirSerializer
 from constancias.services import pdf_de
 from constancias.throttles import LoginPorUsuarioThrottle
 from horarios import encuestas
-from horarios.serializers import ContestarSerializer
+from horarios.serializers import ApuntarseSerializer, ContestarSerializer
 from pagos import adeudos, estado_de_cuenta
 from pagos.models import Adeudo, CuentaRevisada, Ficha, Pago, TipoPersona, perfil_de
 from pagos.serializers import CarreraSerializer, ElegidosSerializer
@@ -533,6 +533,19 @@ class PortalEncuestaView(PortalView):
         entrada = ContestarSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         encuestas.contestar(request.user.alumno, **entrada.validated_data)
+        return self.datos(request.user)
+
+
+class PortalApuntarseView(PortalView):
+    """Se apunta a una de esas materias, o se quita."""
+
+    def post(self, request):
+        """Le queda en «Lo que debes», y ahí hace su ficha."""
+        entrada = ApuntarseSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        hacer = encuestas.apuntarse if datos.pop("va") else encuestas.ya_no_va
+        hacer(request.user.alumno, **datos)
         return self.datos(request.user)
 
 

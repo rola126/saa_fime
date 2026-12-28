@@ -1029,7 +1029,7 @@ function RenglonDeCuenta({ de: a, puede, onHacer }: RenglonProps) {
         {sinPagar(a) && a.abonos.length > 0 && `, le faltan ${pesos(a.saldo)}`}
         {sinPagar(a) && a.limite && `, con plazo hasta el ${soloDia(a.limite)}`}
         {a.cancelado
-          ? `: ${a.motivo}. Lo hizo ${a.cancelado_por}, ${soloDia(a.cancelado)}`
+          ? `: ${a.motivo}. Lo hizo ${a.cancelado_por ?? 'el alumno'}, ${soloDia(a.cancelado)}`
           : `. Lo cargó ${a.cargado_por ?? 'el sistema'}, ${soloDia(a.cargado)}`}
         {!haciendo &&
           puede.map((que) => (

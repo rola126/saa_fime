@@ -1532,6 +1532,9 @@ export interface PaginaDeAlumno {
   encuestas?: EncuestaDeAlumno[]
 }
 
+/** Cómo va su lugar en una materia con costo; vacío, no se ha apuntado. */
+export type LugarEnMateria = '' | 'por_pagar' | 'en_ficha' | 'en_revision' | 'pagada'
+
 export interface EncuestaDeAlumno {
   id: number
   titulo: string
@@ -1540,6 +1543,9 @@ export interface EncuestaDeAlumno {
   abierta: boolean
   /** De cada materia; `null`, todavía no se sabe. */
   precio: string | null
+  /** Ya hay precio y no se ha pasado el día. */
+  puede_apuntarse: boolean
+  apuntarse_hasta: string | null
   /** Las de su plan; ya cerrada, solo las que se abren. */
   materias: {
     id: number
@@ -1547,15 +1553,23 @@ export interface EncuestaDeAlumno {
     semestre: number
     optativa: boolean
     se_abre: boolean
+    /** Dijo que la llevaría. */
+    marcada: boolean
+    situacion: LugarEnMateria
   }[]
-  marcadas: number[]
 }
 
 /** Lo mismo, visto por quien arma los horarios. */
 export interface EncuestaDeMaterias {
   conceptos: { id: number; nombre: string; precio: string }[]
   /** `null`, todavía no se abre. */
-  encuesta: { nombre: string; hasta: string; concepto: number | null; contestaron: number } | null
+  encuesta: {
+    nombre: string
+    hasta: string
+    apuntarse_hasta: string | null
+    concepto: number | null
+    contestaron: number
+  } | null
   materias: MateriaDeEncuesta[]
 }
 
@@ -1565,6 +1579,8 @@ export interface MateriaDeEncuesta {
   /** En qué planes se da: las equivalentes van juntas. */
   planes: string[]
   alumnos: number
+  apuntados: number
+  pagados: number
   se_abre: boolean
 }
 
@@ -1573,6 +1589,7 @@ export interface Interesado {
   nombre: string
   carrera: string
   semestre: number | null
+  situacion: LugarEnMateria
 }
 
 /** Su página antes de entrar. */
