@@ -48,6 +48,11 @@ from .models import (
 )
 from .pdf import rango_de_fechas
 from .permissions import ConfiguraTramites, EsAdministrador, LlevaAlumnos
+from .roles_optimos import (
+    PLANTILLAS_GRUPOS,
+    PLANTILLAS_POR_CLAVE,
+    permisos_de_plantilla,
+)
 from .serializers import _imprimible
 
 User = get_user_model()
@@ -103,25 +108,79 @@ class GrupoSerializer(PermisosSerializer):
     """Un grupo con sus permisos; lo que no se manda al crearlo, no lo da."""
 
     personas = serializers.IntegerField(source="miembros.count", read_only=True)
+    miembros = serializers.SerializerMethodField()
 
     class Meta:
         model = GrupoPermisos
-        fields = ["id", "nombre", "personas", *PermisosSerializer.Meta.fields]
+        fields = [
+            "id",
+            "nombre",
+            "personas",
+            "miembros",
+            *PermisosSerializer.Meta.fields,
+        ]
         extra_kwargs = {
             "nombre": {
                 "error_messages": {"unique": "Ya existe un grupo con ese nombre."}
             },
         }
 
+    def get_miembros(self, obj) -> list[int]:
+        """IDs de usuarios que pertenecen al grupo."""
+        return [p.usuario_id for p in obj.miembros.all()]
+
+
+class AplicarPlantillaSerializer(serializers.Serializer):
+    """Aplicar una plantilla por clave o todas las faltantes."""
+
+    clave = serializers.CharField(required=False, allow_blank=False, max_length=60)
+    todas = serializers.BooleanField(required=False, default=False)
+    actualizar_existentes = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs):
+        """Exige ``clave`` válida o ``todas=True``."""
+        if attrs.get("todas"):
+            return attrs
+        clave = attrs.get("clave")
+        if not clave or clave not in PLANTILLAS_POR_CLAVE:
+            raise serializers.ValidationError(
+                {"clave": "Elige una plantilla de grupo válida."}
+            )
+        return attrs
+
+
+class MiembrosGrupoSerializer(serializers.Serializer):
+    """Usuarios no administradores que deben quedar dentro de un grupo."""
+
+    usuarios = serializers.ListField(
+        child=serializers.IntegerField(), required=True, max_length=2000
+    )
+
+    def validate_usuarios(self, valor: list[int]) -> list[int]:
+        """Solo usuarios existentes que no sean administradores."""
+        ids = list(dict.fromkeys(valor))
+        if not ids:
+            return []
+        encontrados = dict(
+            User.objects.filter(pk__in=ids).values_list("pk", "is_staff")
+        )
+        if len(encontrados) != len(ids):
+            raise serializers.ValidationError("Alguno de los usuarios no existe.")
+        if any(encontrados.values()):
+            raise serializers.ValidationError(
+                "Los administradores ya tienen todo; no se agregan a grupos."
+            )
+        return ids
+
 
 class GrupoViewSet(viewsets.ModelViewSet):
-    """Alta, edición y borrado de grupos."""
+    """Alta, edición, plantillas, miembros y borrado de grupos."""
 
     permission_classes = [EsAdministrador]
     pagination_class = None
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     serializer_class = GrupoSerializer
-    queryset = GrupoPermisos.objects.prefetch_related("documentos")
+    queryset = GrupoPermisos.objects.prefetch_related("documentos", "miembros")
 
     def perform_destroy(self, instance):
         """Con gente adentro no se borra: perderían sus permisos sin aviso."""
@@ -129,6 +188,85 @@ class GrupoViewSet(viewsets.ModelViewSet):
             msg = "Tiene personas: quítalas primero del grupo en Usuarios."
             raise serializers.ValidationError({"detail": msg})
         instance.delete()
+
+    @action(detail=False, methods=["get"])
+    def plantillas(self, request):
+        """Catálogo de grupos recomendados y si ya existen o coinciden."""
+        existentes = {
+            g.nombre.strip().casefold(): g for g in GrupoPermisos.objects.all()
+        }
+        salida = []
+        for p in PLANTILLAS_GRUPOS:
+            permisos = permisos_de_plantilla(p)
+            actual = existentes.get(p.nombre.strip().casefold())
+            coincide = actual is not None and all(
+                getattr(actual, campo) == valor for campo, valor in permisos.items()
+            )
+            salida.append(
+                {
+                    "clave": p.clave,
+                    "nombre": p.nombre,
+                    "quien": p.quien,
+                    "resumen": p.resumen,
+                    "segregacion": p.segregacion,
+                    "permisos": permisos,
+                    "grupo_id": actual.pk if actual else None,
+                    "coincide": coincide,
+                }
+            )
+        return Response(salida)
+
+    @action(detail=False, methods=["post"], url_path="aplicar-plantilla")
+    @transaction.atomic
+    def aplicar_plantilla(self, request):
+        """Crea o actualiza uno o todos los grupos desde el catálogo recomendado."""
+        entrada = AplicarPlantillaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        es_todas = datos.get("todas", False)
+        actualizar = datos.get("actualizar_existentes", False)
+        objetivos = (
+            PLANTILLAS_GRUPOS if es_todas else (PLANTILLAS_POR_CLAVE[datos["clave"]],)
+        )
+        creados, actualizados = [], []
+        ultimo_grupo = None
+        for p in objetivos:
+            permisos = permisos_de_plantilla(p)
+            grupo = GrupoPermisos.objects.filter(nombre__iexact=p.nombre).first()
+            if grupo is None:
+                grupo = GrupoPermisos.objects.create(nombre=p.nombre, **permisos)
+                creados.append(grupo.nombre)
+            elif not es_todas or actualizar:
+                for campo, valor in permisos.items():
+                    setattr(grupo, campo, valor)
+                grupo.save()
+                if permisos.get("todos_los_documentos"):
+                    grupo.documentos.clear()
+                actualizados.append(grupo.nombre)
+            ultimo_grupo = grupo
+        respuesta = {"creados": creados, "actualizados": actualizados}
+        if not es_todas and ultimo_grupo is not None:
+            refrescado = self.get_queryset().get(pk=ultimo_grupo.pk)
+            respuesta["grupo"] = GrupoSerializer(refrescado).data
+        return Response(respuesta)
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def miembros(self, request, pk=None):
+        """Sincroniza quién pertenece a este grupo (solo personal no admin)."""
+        grupo = self.get_object()
+        entrada = MiembrosGrupoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        ids = set(entrada.validated_data["usuarios"])
+        for permiso_actual in list(grupo.miembros.all()):
+            if permiso_actual.usuario_id not in ids:
+                permiso_actual.grupos.remove(grupo)
+        if ids:
+            for usuario in User.objects.filter(pk__in=ids):
+                propios, _ = Permisos.objects.get_or_create(usuario=usuario)
+                propios.grupos.add(grupo)
+        refrescado = self.get_queryset().get(pk=grupo.pk)
+        return Response(GrupoSerializer(refrescado).data)
 
 
 class UsuarioSerializer(serializers.ModelSerializer):
@@ -171,13 +309,22 @@ class UsuarioSerializer(serializers.ModelSerializer):
         """Sus grupos y lo propio; el administrador puede todo y no lleva."""
         datos = super().to_representation(instance)
         if instance.is_staff:
-            return {**datos, "permisos": None, "grupos": []}
-        p = permisos_propios(instance)
+            return {**datos, "permisos": None, "grupos": [], "grupos_nombres": []}
+        p = getattr(instance, "permisos", None)
+        if p is None:
+            p = permisos_propios(instance)
         permisos = {campo: getattr(p, campo) for campo in (*INTERRUPTORES, "quitados")}
         for lista in ("documentos", "documentos_quitados"):
             permisos[lista] = [t.pk for t in getattr(p, lista).all()] if p.pk else []
-        grupos = [g.pk for g in p.grupos.all()] if p.pk else []
-        return {**datos, "permisos": permisos, "grupos": grupos}
+        grupos_qs = list(p.grupos.all()) if p.pk else []
+        grupos = [g.pk for g in grupos_qs]
+        grupos_nombres = [g.nombre for g in grupos_qs]
+        return {
+            **datos,
+            "permisos": permisos,
+            "grupos": grupos,
+            "grupos_nombres": grupos_nombres,
+        }
 
     @staticmethod
     def _guardar_permisos(usuario, permisos, grupos):
@@ -198,6 +345,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
                 getattr(propios, campo).set(tipos)
             if grupos is not None:
                 propios.grupos.set(grupos)
+        usuario._state.fields_cache.pop("permisos", None)
 
     def get_usa_codigo(self, obj) -> bool:
         """Si ya configuró su app de códigos."""
@@ -287,6 +435,7 @@ class UsuarioViewSet(_SinBorrado):
     queryset = (
         User.objects.annotate(documentos=Count("documento"))
         .select_related("segundo_paso")
+        .prefetch_related("permisos__grupos")
         .order_by("-is_active", "-is_staff", "username")
     )
 

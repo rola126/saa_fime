@@ -174,6 +174,8 @@ ACCIONES = {
     ("gestion-grupo-list", "POST"): "Creó un grupo",
     ("gestion-grupo-detail", "PATCH"): "Cambió un grupo",
     ("gestion-grupo-detail", "DELETE"): "Borró un grupo",
+    ("gestion-grupo-aplicar-plantilla", "POST"): "Aplicó una plantilla de grupo",
+    ("gestion-grupo-miembros", "POST"): "Cambió las personas de un grupo",
     ("modulo", "PATCH"): "Encendió o apagó un módulo",
     ("gestion-carrera-list", "POST"): "Creó una carrera",
     ("gestion-carrera-detail", "PATCH"): "Cambió una carrera",

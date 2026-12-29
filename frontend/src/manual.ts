@@ -933,20 +933,29 @@ export const GUIAS: Record<string, Guia> = {
   '/administracion/usuarios': {
     para: 'Quién entra al sistema y qué puede hacer.',
     pasos: [
-      '«Nuevo usuario»: su nombre de usuario, una contraseña inicial y su grupo.',
-      'Una cuenta nueva no puede nada hasta que le des un grupo o le marques un permiso.',
-      'En «Editar» puedes darle o quitarle algo a esa sola persona, aunque lo dé su grupo.',
+      '«Nuevo usuario»: su nombre de usuario, contraseña inicial y su grupo (puesto).',
+      'También puedes elegir «Copiar permisos de otra persona» para clonar en un clic el puesto de un compañero.',
+      'Revisa el bloque «Acceso resultante» para confirmar qué módulos tendrá.',
+      'Si esa persona necesita una excepción, abre «Ajustar permisos uno por uno» (o usa «Quitar ajustes individuales» para volver solo a sus grupos).',
       'Si alguien cambió de celular, «Quitar su app de códigos»: la configura al volver a entrar.',
       'Si alguien se va, apaga su cuenta. Lo que hizo se conserva.',
     ],
+    saber: [
+      'Una cuenta nueva nace sin acceso hasta que le asignes un grupo o un permiso.',
+      'En la lista de usuarios ves los grupos de cada persona y puedes buscar también por nombre de grupo.',
+    ],
   },
   '/administracion/grupos': {
-    para: 'Permisos iguales para varias personas, como las secretarias.',
+    para: 'Puestos de la Facultad: permisos iguales para varias personas.',
     pasos: [
-      'Crea el grupo y marca lo que puede hacer en cada módulo.',
-      'En Usuarios eliges quién está en él.',
+      'Abre «Guía de grupos recomendados» para revisar los 13 puestos óptimos FIME (con segregación de funciones) y crear los que falten o ajustar los existentes en un clic.',
+      'Pulsa «Personas» en un grupo para marcar o quitar a varios integrantes de golpe.',
+      'Al crear un grupo nuevo puedes elegir una plantilla recomendada y luego ajustar cada módulo con «Sin acceso», «Solo entrar» o «Todo».',
     ],
-    saber: ['Si cambias el grupo, cambia para todos los que están en él.'],
+    saber: [
+      'Si cambias el grupo, cambia para todos los que están en él.',
+      'Los grupos ya sembrados (Secretarias, Mantenimiento, Docentes, Control Escolar y Secretaría Académica) no se sobrescriben solos: tú decides si aplicas el perfil recomendado.',
+    ],
   },
   '/administracion/bitacora': {
     para: 'Quién entró, qué cambió y quién vio los datos de alguien, con fecha y hora.',
@@ -1066,45 +1075,49 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
     quien: 'Secretarias',
     hace: 'Hacen constancias, fichas de pago y lo que piden los alumnos en línea; reportan fallas.',
     permisos:
-      'Trámites: entrar y los documentos que hacen. Pagos: entrar. Solicitudes en línea y Mantenimiento: entrar.',
+      'Grupo «Secretarias» (o aplicar su perfil recomendado en Grupos de permisos). Trámites, fichas, solicitudes, atención, oficios (consulta), reservas y mantenimiento.',
   },
   {
     quien: 'Control Escolar y Secretaría Académica',
-    hace: 'Ponen y corrigen la carrera de los alumnos, y dicen quién es activo, egresado o baja.',
-    permisos: 'Ya hay un grupo para cada una. Trámites: entrar, y cambiar la carrera y el estado.',
+    hace: 'Ponen y corrigen la carrera y estado de los alumnos; Control Escolar también lleva constancias, adeudos y liberación AE; Secretaría Académica coordina además horarios, docentes, cursos, badges y capacitación.',
+    permisos:
+      'Grupos «Control Escolar» y «Secretaría Académica» (disponibles y ajustables con un clic desde Guía de grupos recomendados).',
   },
   {
     quien: 'Caja',
-    hace: 'Valida los pagos, guarda el recibo oficial y saca el corte.',
-    permisos: 'Pagos: entrar y caja. Trámites: entrar y caja, si registra pagos de otros.',
+    hace: 'Valida los pagos, guarda el recibo oficial y saca el corte. No concilia el banco ni cambia precios.',
+    permisos: 'Grupo «Caja»: Pagos (entrar y caja), Trámites (entrar y caja).',
   },
   {
     quien: 'Quien lleva los adeudos',
     hace: 'Carga exámenes, bajas, reingresos y lo que deben de antes.',
-    permisos: 'Pagos: entrar y adeudos.',
+    permisos: 'Incluido en «Control Escolar» (o Pagos: entrar y adeudos).',
   },
   {
     quien: 'Contadora',
-    hace: 'Concilia con el banco, hace las órdenes de compra, guarda facturas y paga.',
-    permisos: 'Pagos: entrar y contabilidad. Compras: entrar, y comprar y pagar.',
+    hace: 'Concilia con el banco, hace las órdenes de compra, guarda facturas, paga, clasifica gastos y cierra mes. No valida caja ni autoriza sus propias compras/gastos.',
+    permisos: 'Grupo «Contabilidad y Compras».',
   },
   {
     quien: 'Secretario administrativo',
-    hace: 'Autoriza las compras, revisa qué entró, qué salió y qué no cuadra, baja la carpeta de auditoría y pone los precios y los días para pagar la cuota.',
-    permisos:
-      'Compras: entrar y autorizar. Pagos: entrar, plazo, precios, y ver qué entró y qué salió.',
+    hace: 'Autoriza las compras y gastos, revisa qué entró, qué salió y qué no cuadra, baja la carpeta de auditoría y pone los precios y los días para pagar la cuota.',
+    permisos: 'Grupo «Secretario Administrativo».',
+  },
+  {
+    quien: 'Coordinación de Carrera',
+    hace: 'Arma materias, grupos y horarios, coordina y lleva la asistencia de docentes, aprueba actividades extracurriculares, publica avisos y atiende casos.',
+    permisos: 'Grupo «Coordinación de Carrera».',
   },
   {
     quien: 'Docentes',
     hace: 'Reportan fallas, piden limpieza y hacen la rutina de su taller, si se les encarga. Ven su horario, dicen a qué horas pueden, planean sus clases, ven su asistencia y la justifican, y contestan si van a las reuniones de su academia. Quien coordina una, convoca y pasa lista. Si dan una extracurricular, la proponen y pasan lista. Ven solo lo suyo.',
-    permisos:
-      'Mantenimiento: entrar; ya viene en el grupo «Docentes». Para lo demás, márcale a ese grupo Docentes: entrar, y Extracurriculares: entrar.',
+    permisos: 'Grupo «Docentes» (perfil recomendado disponible en Guía de grupos recomendados).',
   },
   {
     quien: 'Quien arma los horarios',
     hace: 'Lleva las materias de cada plan, abre los grupos, pone quién da cada materia, arma y publica el horario, y abre las intra e intersemestrales.',
     permisos:
-      'Materias y horarios: entrar y armar. Quien solo los consulta: entrar. Para anotar qué puede dar cada docente, también Docentes: entrar y coordinar.',
+      'Materias y horarios: entrar y armar (incluido en «Coordinación de Carrera» y «Secretaría Académica»).',
   },
   {
     quien: 'Quien coordina a los docentes',
@@ -1119,17 +1132,22 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
   {
     quien: 'Quien atiende los datos personales',
     hace: 'Publica el aviso de privacidad y contesta, antes de su día límite, lo que cada persona pide sobre sus datos.',
-    permisos: 'Protección de datos: entrar.',
+    permisos: 'Grupo «Protección de Datos».',
   },
   {
     quien: 'Mantenimiento e intendencia',
     hace: 'Atienden las fallas y la limpieza que se pide, programan las rutinas y llevan el equipo de los talleres y los insumos.',
-    permisos: 'Mantenimiento: entrar y atender. Ya viene en el grupo «Mantenimiento».',
+    permisos: 'Grupo «Mantenimiento».',
   },
   {
     quien: 'Encargados de talleres y laboratorios',
     hace: 'Prestan y reciben herramienta y equipo de talleres; quien administra lleva el catálogo y resuelve adeudos de material.',
-    permisos: 'Talleres (Laboratorios): entrar y, para quien lleva el catálogo, administrar.',
+    permisos: 'Grupo «Talleres y Laboratorios».',
+  },
+  {
+    quien: 'Vinculación y Cursos',
+    hace: 'Gestiona cursos y diplomados (LMS), insignias Open Badges 3.0, evidencias de todos los PTC y capacitación del personal.',
+    permisos: 'Grupo «Vinculación y Cursos».',
   },
   {
     quien: 'Quien lleva la agenda y avisos',
@@ -1139,12 +1157,13 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
   {
     quien: 'Quien lleva capacitación',
     hace: 'Registra cursos, certificaciones, PRODEP/SNI y constancias PDF del personal, y descarga el Excel para acreditaciones.',
-    permisos: 'Capacitación: entrar y administrar.',
+    permisos: 'Capacitación: entrar y administrar (incluido en «Vinculación y Cursos»).',
   },
   {
     quien: 'Atención a alumnos',
     hace: 'Asigna, responde y cierra dudas, quejas y sugerencias con folio AT-XXXX y vigila que no se venzan.',
-    permisos: 'Atención: entrar y atender.',
+    permisos:
+      'Atención: entrar y atender (incluido en «Secretarias», «Control Escolar» y «Coordinación de Carrera»).',
   },
   {
     quien: 'Coordinación y encargados de Extracurriculares',
@@ -1187,8 +1206,8 @@ export const PERSONAS: { quien: string; hace: string; permisos: string }[] = [
   },
   {
     quien: 'Dirección',
-    hace: 'Ve todo (incluido el Tablero ejecutivo y su informe PDF), condona adeudos, enciende módulos y da los permisos.',
-    permisos: 'Administrador (o Tablero: entrar, para consulta ejecutiva).',
+    hace: 'Ve el Tablero ejecutivo y reportes, supervisa finanzas y autoriza compras y gastos (sin tocar caja ni banco). El administrador total configura módulos y permisos.',
+    permisos: 'Grupo «Dirección» (o cuenta Administrador para configuración técnica total).',
   },
 ]
 

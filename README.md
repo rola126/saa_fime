@@ -1064,7 +1064,8 @@ procesa en memoria (máx. 5 MB) y de cada carga queda un registro (quién, cuán
 | `POST /api/gestion/usuarios/{id}/quitar-codigo/` | **Solo admin**: le quita la app de códigos |
 | `GET /api/auth/yo/` | Usuario actual, rol, módulos a los que entra y permisos |
 | `GET /api/gestion/modulos/`, `PATCH …/{clave}/` | **Solo admin**: el catálogo / `{"activo": true\|false}` |
-| `/api/gestion/grupos/` | **Solo admin**: grupos de permisos (listar, crear, `PATCH`, `DELETE`; 400 si tiene personas) |
+| `/api/gestion/grupos/` | **Solo admin**: grupos de permisos (listar con `miembros`, crear, `PATCH`, `DELETE`; 400 si tiene personas) |
+| `GET /api/gestion/grupos/plantillas/`, `POST …/aplicar-plantilla/`, `POST …/{id}/miembros/` | **Solo admin**: catálogo de 13 grupos óptimos FIME (con `grupo_id` y `coincide`), aplicar una plantilla o crear faltantes (`clave` o `todas`/`actualizar_existentes`), y sincronizar integrantes no administradores |
 | `GET/POST /api/documentos/` | Listar (filtros `q`, `estado_pago`, `tipo`, paginado) / emitir. `q` busca por nombre (en cualquier orden y sin importar acentos), matrícula o expediente, folio, código o recibo |
 | `POST /api/documentos/vista-previa/` | Los mismos datos que al emitir; devuelve la hoja en PDF con un letrero «VISTA PREVIA · SIN VALIDEZ», sin folio ni código reales. No guarda nada ni gasta folio |
 | `GET/PATCH /api/documentos/{folio}/` | Detalle / actualizar pago |

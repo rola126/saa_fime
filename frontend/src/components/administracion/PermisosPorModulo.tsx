@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type {
   GrupoPermisos,
   Interruptor,
@@ -6,6 +7,7 @@ import type {
   TipoGestion,
 } from '../../api/types'
 import { useDatos } from '../../api/useDatos'
+import { contiene } from '../../utils/texto'
 import { Casilla } from './Formulario'
 
 interface Props {
@@ -23,6 +25,8 @@ const con = <T,>(lista: T[], x: T, si: boolean) => [
 
 /** Lo que se le da a una persona o a un grupo en cada módulo encendido. */
 export default function PermisosPorModulo({ valor, onCambio, grupos = [] }: Props) {
+  const [busqueda, setBusqueda] = useState('')
+  const [soloActivos, setSoloActivos] = useState(false)
   const modulos = useDatos<ModuloGestion[]>(
     '/gestion/modulos/',
     'No se pudieron cargar los módulos.',
@@ -50,6 +54,24 @@ export default function PermisosPorModulo({ valor, onCambio, grupos = [] }: Prop
     quitados: con(quitados, clave, !si && !!loDa(clave)),
   })
 
+  function aplicarNivelModulo(modulo: ModuloGestion, nivel: 'ninguno' | 'basico' | 'todo') {
+    const entrar = modulo.permisos[0].clave
+    const nuevosQuitados = new Set(quitados)
+    const cambios: Partial<Permisos> = {}
+    for (const p of modulo.permisos) {
+      const si = nivel === 'todo' || (nivel === 'basico' && p.clave === entrar)
+      const grupoDa = Boolean(loDa(p.clave))
+      cambios[p.clave] = si && !grupoDa
+      if (!si && grupoDa) nuevosQuitados.add(p.clave)
+      else nuevosQuitados.delete(p.clave)
+    }
+    if (modulo.clave === 'tramites') {
+      cambios.documentos = []
+      cambios.documentos_quitados = []
+    }
+    poner({ ...cambios, quitados: [...nuevosQuitados] })
+  }
+
   function cambiar(modulo: ModuloGestion, clave: Interruptor, si: boolean) {
     if (clave === modulo.permisos[0].clave && !si) {
       // Sin entrar al módulo, lo demás no sirve: se quita junto.
@@ -67,7 +89,18 @@ export default function PermisosPorModulo({ valor, onCambio, grupos = [] }: Prop
         documentos_quitados: [],
       })
     } else {
-      poner(dar(clave, si))
+      const entrar = modulo.permisos[0].clave
+      if (clave !== entrar && si && !tiene(entrar)) {
+        const extra = dar(entrar, true)
+        const base = dar(clave, true)
+        poner({
+          ...extra,
+          ...base,
+          quitados: quitados.filter((q) => q !== entrar && q !== clave),
+        })
+      } else {
+        poner(dar(clave, si))
+      }
     }
   }
 
@@ -107,21 +140,111 @@ export default function PermisosPorModulo({ valor, onCambio, grupos = [] }: Prop
     )
   }
 
+  const activosCount = encendidos.filter((m) => tiene(m.permisos[0].clave)).length
+  const visibles = encendidos.filter((m) => {
+    const entrar = m.permisos[0].clave
+    if (soloActivos && !tiene(entrar)) return false
+    if (!busqueda.trim()) return true
+    const texto = [
+      m.nombre,
+      m.descripcion,
+      ...m.permisos.map((p) => p.etiqueta),
+      ...(m.clave === 'tramites' ? formatos.map((f) => f.nombre) : []),
+    ].join(' ')
+    return contiene(texto, busqueda)
+  })
+
   return (
     <>
-      {encendidos.map((m) => {
+      {encendidos.length > 0 && (
+        <div className="permisos-herramientas">
+          <input
+            type="search"
+            aria-label="Buscar permiso o módulo"
+            placeholder="Buscar módulo o permiso (ej. conciliar, alumnos)…"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+          />
+          <div className="chips" role="group" aria-label="Filtrar módulos">
+            <button
+              type="button"
+              className={!soloActivos ? 'chip activo' : 'chip'}
+              aria-pressed={!soloActivos}
+              onClick={() => setSoloActivos(false)}
+            >
+              Todos <span className="chip-cuenta">{encendidos.length}</span>
+            </button>
+            <button
+              type="button"
+              className={soloActivos ? 'chip activo' : 'chip'}
+              aria-pressed={soloActivos}
+              onClick={() => setSoloActivos(true)}
+            >
+              Con acceso <span className="chip-cuenta">{activosCount}</span>
+            </button>
+          </div>
+        </div>
+      )}
+      {visibles.map((m) => {
         const entrar = m.permisos[0].clave
+        const moduloActivo = tiene(entrar)
+        const total = m.permisos.length
+        const activos = moduloActivo ? m.permisos.filter((p) => tiene(p.clave)).length : 0
+        const estadoTexto = !moduloActivo
+          ? 'Sin acceso'
+          : activos >= total
+            ? 'Completo'
+            : activos === 1 && total > 1
+              ? 'Solo entrar'
+              : `${activos}/${total}`
+        const mostrarTodo = Boolean(busqueda.trim()) && m.permisos.length > 1
         return (
-          <fieldset key={m.clave}>
+          <fieldset
+            key={m.clave}
+            className={moduloActivo ? 'modulo-permisos activo' : 'modulo-permisos'}
+          >
             <legend>{m.nombre}</legend>
+            <div className="modulo-permisos-cabecera">
+              <span className={moduloActivo ? 'etiqueta beca' : 'etiqueta'}>{estadoTexto}</span>
+              <div className="acciones" role="group" aria-label={`Nivel rápido de ${m.nombre}`}>
+                <button
+                  type="button"
+                  className="btn pequeno secundario"
+                  aria-label={`Sin acceso a ${m.nombre}`}
+                  disabled={!moduloActivo}
+                  onClick={() => aplicarNivelModulo(m, 'ninguno')}
+                >
+                  Sin acceso
+                </button>
+                {m.permisos.length > 1 && (
+                  <button
+                    type="button"
+                    className="btn pequeno secundario"
+                    aria-label={`Solo entrar a ${m.nombre}`}
+                    onClick={() => aplicarNivelModulo(m, 'basico')}
+                  >
+                    Solo entrar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn pequeno secundario"
+                  aria-label={`Todo en ${m.nombre}`}
+                  disabled={moduloActivo && activos >= total}
+                  onClick={() => aplicarNivelModulo(m, 'todo')}
+                >
+                  Todo
+                </button>
+              </div>
+            </div>
             {m.permisos
-              .filter((p) => tiene(entrar) || p.clave === entrar)
+              .filter((p) => moduloActivo || mostrarTodo || p.clave === entrar)
               .map((p) => (
                 <div key={p.clave}>
                   {casilla(p.etiqueta, tiene(p.clave), loDa(p.clave), (si) =>
                     cambiar(m, p.clave, si),
                   )}
-                  {p.clave === 'todos_los_documentos' && (
+                  {p.clave === 'todos_los_documentos' && moduloActivo && (
                     <div className="sangria">
                       {formatos.map((t) =>
                         casilla(`Emitir ${t.nombre}`, emite(t.id), daFormato(t.id), (si) =>
@@ -135,6 +258,9 @@ export default function PermisosPorModulo({ valor, onCambio, grupos = [] }: Prop
           </fieldset>
         )
       })}
+      {encendidos.length > 0 && visibles.length === 0 && (
+        <p className="ayuda">Ningún módulo o permiso coincide con la búsqueda.</p>
+      )}
       {(modulos.error || tipos.error) && <p className="error">{modulos.error || tipos.error}</p>}
     </>
   )

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import { erroresDeFormulario, primerMensaje } from '../../api/errores'
 import type { ErroresDeFormulario } from '../../api/errores'
-import type { GrupoPermisos, Permisos, UsuarioGestion } from '../../api/types'
+import type { GrupoPermisos, ModuloGestion, Permisos, UsuarioGestion } from '../../api/types'
 import { useDatos } from '../../api/useDatos'
 import { useAuth } from '../../auth/AuthContext'
 import { useAvisar } from '../../components/administracion/contextoAvisos'
@@ -10,6 +10,7 @@ import { Campo, Casilla, MarcoDeFormulario } from '../../components/administraci
 import Interruptor from '../../components/administracion/Interruptor'
 import PermisosPorModulo from '../../components/administracion/PermisosPorModulo'
 import { NINGUNO } from '../../modulos'
+import { resumenCortoGrupo, resumenPorModulo, tieneAjustesPropios } from '../../utils/permisos'
 import { contiene, iniciales } from '../../utils/texto'
 
 const SIN_ERRORES: ErroresDeFormulario = { general: '', campos: {} }
@@ -42,7 +43,11 @@ export default function Usuarios() {
     return (datos ?? []).filter(
       (u) =>
         cuenta(u) &&
-        (!busqueda.trim() || contiene(`${u.username} ${nombreDe(u)} ${u.email}`, busqueda)),
+        (!busqueda.trim() ||
+          contiene(
+            `${u.username} ${nombreDe(u)} ${u.email} ${(u.grupos_nombres ?? []).join(' ')}`,
+            busqueda,
+          )),
     )
   }, [datos, busqueda, filtro])
 
@@ -74,10 +79,11 @@ export default function Usuarios() {
         </button>
       </div>
       <p className="ayuda">
-        El <strong>personal</strong> puede lo que le dan sus grupos. En Editar le das o le quitas
-        algo solo a esa persona, por ejemplo un formato. Los <strong>administradores</strong> ven
-        todo, cancelan y administran. Un usuario no se borra (sus documentos quedan a su nombre): se
-        apaga su interruptor.
+        Lo más fácil es asignar al <strong>personal</strong> uno o varios{' '}
+        <strong>grupos de permisos</strong> (puestos listos). Si alguien necesita una excepción,
+        abre «Ajustar permisos uno por uno». Los <strong>administradores</strong> ven todo, cancelan
+        y administran. Un usuario no se borra (sus documentos quedan a su nombre): se apaga su
+        interruptor.
       </p>
       {error && <p className="error">{error}</p>}
       {datos && (
@@ -85,7 +91,7 @@ export default function Usuarios() {
           <div className="herramientas">
             <input
               type="search"
-              placeholder="Buscar por nombre, usuario o correo"
+              placeholder="Buscar por nombre, usuario, correo o grupo"
               aria-label="Buscar usuarios"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
@@ -106,6 +112,7 @@ export default function Usuarios() {
           <ul className="filas">
             {visibles.map((u) => {
               const yo = u.username === perfil?.username
+              const gruposNombres = u.grupos_nombres ?? []
               return (
                 <li key={u.id} className={u.is_active ? 'fila' : 'fila apagada'}>
                   <span className="avatar" aria-hidden="true">
@@ -124,6 +131,15 @@ export default function Usuarios() {
                       acceso{' '}
                       {u.last_login ? new Date(u.last_login).toLocaleString('es-MX') : 'nunca'}
                     </div>
+                    {!u.es_admin && gruposNombres.length > 0 && (
+                      <div className="etiquetas-linea">
+                        {gruposNombres.map((g) => (
+                          <span key={g} className="etiqueta">
+                            {g}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <span className={u.es_admin ? 'etiqueta beca' : 'etiqueta'}>
                     {u.es_admin ? 'Administrador' : 'Personal'}
@@ -156,6 +172,9 @@ export default function Usuarios() {
         <FormUsuario
           key={editando === 'nuevo' ? 'nuevo' : editando.id}
           usuario={editando === 'nuevo' ? null : editando}
+          otrosUsuarios={(datos ?? []).filter(
+            (u) => !u.es_admin && u.is_active && u.id !== (editando === 'nuevo' ? -1 : editando.id),
+          )}
           esYo={editando !== 'nuevo' && editando.username === perfil?.username}
           onGuardado={guardado}
           onCancelar={() => setEditando(null)}
@@ -167,12 +186,13 @@ export default function Usuarios() {
 
 interface FormUsuarioProps {
   usuario: UsuarioGestion | null
+  otrosUsuarios: UsuarioGestion[]
   esYo: boolean
   onGuardado: (aviso: string) => void
   onCancelar: () => void
 }
 
-function FormUsuario({ usuario, esYo, onGuardado, onCancelar }: FormUsuarioProps) {
+function FormUsuario({ usuario, otrosUsuarios, esYo, onGuardado, onCancelar }: FormUsuarioProps) {
   const [username, setUsername] = useState(usuario?.username ?? '')
   const [nombre, setNombre] = useState(usuario?.first_name ?? '')
   const [apellido, setApellido] = useState(usuario?.last_name ?? '')
@@ -182,14 +202,42 @@ function FormUsuario({ usuario, esYo, onGuardado, onCancelar }: FormUsuarioProps
   const [password, setPassword] = useState('')
   const [errores, setErrores] = useState(SIN_ERRORES)
   const [guardando, setGuardando] = useState(false)
+  const [copiadoDe, setCopiadoDe] = useState('')
   const catalogo = useDatos<GrupoPermisos[]>(
     '/gestion/grupos/',
     'No se pudieron cargar los grupos.',
+  )
+  const modulos = useDatos<ModuloGestion[]>(
+    '/gestion/modulos/',
+    'No se pudieron cargar los módulos.',
   )
   const [grupos, setGrupos] = useState(usuario?.grupos ?? [])
   // `null` = sin tocar: al editar no se mandan.
   const [cambiados, setCambiados] = useState<Permisos | null>(null)
   const permisos = cambiados ?? usuario?.permisos ?? NINGUNO
+  const gruposElegidos = useMemo(
+    () => (catalogo.datos ?? []).filter((g) => grupos.includes(g.id)),
+    [catalogo.datos, grupos],
+  )
+  const modulosLista = useMemo(
+    () => (Array.isArray(modulos.datos) ? modulos.datos : []),
+    [modulos.datos],
+  )
+  const resumen = useMemo(
+    () =>
+      resumenPorModulo(permisos, modulosLista, gruposElegidos).filter((m) => m.nivel !== 'ninguno'),
+    [permisos, modulosLista, gruposElegidos],
+  )
+  const tienePersonalizacion = tieneAjustesPropios(permisos)
+
+  function copiarDe(otroId: string) {
+    if (!otroId) return
+    const otro = otrosUsuarios.find((u) => u.id === Number(otroId))
+    if (!otro) return
+    setGrupos([...(otro.grupos ?? [])])
+    setCambiados(otro.permisos ? { ...otro.permisos } : { ...NINGUNO })
+    setCopiadoDe(nombreDe(otro) || otro.username)
+  }
 
   async function guardar() {
     setGuardando(true)
@@ -276,13 +324,37 @@ function FormUsuario({ usuario, esYo, onGuardado, onCancelar }: FormUsuarioProps
       </Campo>
       {!esAdmin && (
         <>
+          {otrosUsuarios.length > 0 && (
+            <Campo
+              etiqueta="Copiar permisos de otra persona (opcional)"
+              ayuda={
+                copiadoDe
+                  ? `Se copiaron los grupos y permisos de ${copiadoDe}. Revisa y pulsa Guardar.`
+                  : 'Útil cuando llega alguien con el mismo puesto que otra persona.'
+              }
+            >
+              <select value="" onChange={(e) => copiarDe(e.target.value)}>
+                <option value="">Elegir persona…</option>
+                {otrosUsuarios.map((o) => (
+                  <option key={o.id} value={String(o.id)}>
+                    {nombreDe(o) ? `${nombreDe(o)} (${o.username})` : o.username}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+          )}
           <fieldset>
             <legend>Grupos de permisos</legend>
+            <p className="ayuda">
+              Elige el puesto (o varios) que desempeña esta persona. Es la forma más rápida de darle
+              permisos.
+            </p>
             {catalogo.datos?.map((g) => (
               <Casilla
                 key={g.id}
                 etiqueta={g.nombre}
                 marcada={grupos.includes(g.id)}
+                ayuda={modulosLista.length > 0 ? resumenCortoGrupo(g, modulosLista) : undefined}
                 onCambio={(si) =>
                   setGrupos(si ? [...grupos, g.id] : grupos.filter((id) => id !== g.id))
                 }
@@ -290,11 +362,47 @@ function FormUsuario({ usuario, esYo, onGuardado, onCancelar }: FormUsuarioProps
             ))}
             {catalogo.error && <p className="error">{catalogo.error}</p>}
           </fieldset>
-          <PermisosPorModulo
-            valor={permisos}
-            onCambio={setCambiados}
-            grupos={catalogo.datos?.filter((g) => grupos.includes(g.id))}
-          />
+          <div className="permisos-resumen" aria-live="polite">
+            <strong>Acceso resultante</strong>
+            {resumen.length === 0 ? (
+              <p className="ayuda">
+                Todavía no tiene acceso a ningún módulo: elige al menos un grupo arriba.
+              </p>
+            ) : (
+              <div className="etiquetas-linea">
+                {resumen.map((m) => (
+                  <span key={m.clave} className="etiqueta beca">
+                    {m.total === 1 || m.nivel === 'completo'
+                      ? m.nombre
+                      : m.nivel === 'basico'
+                        ? `${m.nombre} (solo entrar)`
+                        : `${m.nombre} (${m.activos}/${m.total})`}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          <details className="permisos-avanzados" open={tienePersonalizacion}>
+            <summary>
+              Ajustar permisos uno por uno (opcional)
+              {tienePersonalizacion && <span className="etiqueta">con excepciones</span>}
+            </summary>
+            <div className="permisos-avanzados-cuerpo">
+              {tienePersonalizacion && (
+                <div className="acciones">
+                  <button
+                    type="button"
+                    className="btn pequeno secundario"
+                    onClick={() => setCambiados({ ...NINGUNO })}
+                  >
+                    Quitar ajustes individuales
+                  </button>
+                  <span className="ayuda">Vuelve a usar solo lo que dan sus grupos.</span>
+                </div>
+              )}
+              <PermisosPorModulo valor={permisos} onCambio={setCambiados} grupos={gruposElegidos} />
+            </div>
+          </details>
         </>
       )}
       {usuario && (

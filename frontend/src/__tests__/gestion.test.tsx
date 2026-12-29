@@ -496,6 +496,100 @@ describe('Módulos y grupos', () => {
       usa_mantenimiento: true,
     })
   })
+
+  it('usa botones rápidos y búsqueda en permisos por módulo, y copia permisos de otro usuario', async () => {
+    const compa = usuario({
+      id: 5,
+      username: 'maria',
+      first_name: 'María',
+      last_name: 'Solís',
+      grupos: [7],
+      grupos_nombres: ['Secretarias'],
+      permisos: NINGUNO,
+    })
+    const llamadas = simular((m, r) =>
+      m === 'POST'
+        ? json(usuario({ id: 9 }), 201)
+        : r === '/gestion/usuarios/'
+          ? json([compa])
+          : r === '/gestion/grupos/'
+            ? json([SECRETARIAS])
+            : r === '/gestion/modulos/'
+              ? json(MODULOS)
+              : json([]),
+    )
+    pintar(<Usuarios />)
+    expect(await screen.findByText('Secretarias')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo usuario' }))
+    const panel = within(screen.getByRole('dialog'))
+    fireEvent.change(panel.getByLabelText(/Copiar permisos de otra persona/), {
+      target: { value: '5' },
+    })
+    expect(
+      await panel.findByText(/Se copiaron los grupos y permisos de María Solís/),
+    ).toBeInTheDocument()
+    // Botón rápido «Todo» en Mantenimiento
+    fireEvent.click(await panel.findByRole('button', { name: 'Todo en Mantenimiento' }))
+    // Buscador filtra módulos
+    fireEvent.change(panel.getByLabelText('Buscar permiso o módulo'), {
+      target: { value: 'mantenimiento' },
+    })
+    expect(panel.queryByRole('group', { name: 'Trámites' })).not.toBeInTheDocument()
+    fireEvent.change(panel.getByLabelText('Usuario'), { target: { value: 'lucia' } })
+    fireEvent.change(panel.getByLabelText(/^Contraseña/), { target: { value: 'Clave-larga-2026' } })
+    fireEvent.click(panel.getByRole('button', { name: 'Guardar' }))
+    await screen.findByText('Se creó el usuario «lucia».')
+    expect(llamadas[0].cuerpo).toMatchObject({
+      grupos: [7],
+      permisos: { ...NINGUNO, usa_mantenimiento: true, mantenimiento: true },
+    })
+  })
+
+  it('abre la guía de grupos recomendados y gestiona integrantes desde Personas', async () => {
+    const PLANTILLA = {
+      clave: 'caja',
+      nombre: 'Caja',
+      quien: 'Encargado de caja',
+      resumen: 'Valida pagos y corte.',
+      segregacion: 'No concilia el banco.',
+      permisos: { ...NINGUNO, usa_pagos: true, confirma_pagos: true },
+      grupo_id: null,
+      coincide: false,
+    }
+    const llamadas = simular((m, r) =>
+      m === 'POST' && r === '/gestion/grupos/aplicar-plantilla/'
+        ? json({ creados: ['Caja'], actualizados: [] })
+        : m === 'POST' && r === '/gestion/grupos/7/miembros/'
+          ? json({ ...SECRETARIAS, miembros: [2], personas: 1 })
+          : r === '/gestion/grupos/plantillas/'
+            ? json([PLANTILLA])
+            : r === '/gestion/grupos/'
+              ? json([{ ...SECRETARIAS, miembros: [] }])
+              : r === '/gestion/usuarios/'
+                ? json([usuario({ id: 2, username: 'sec1', es_admin: false })])
+                : r === '/gestion/modulos/'
+                  ? json(MODULOS)
+                  : json([]),
+    )
+    pintar(<Grupos />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Guía de grupos recomendados' }))
+    const guia = within(
+      await screen.findByRole('dialog', { name: 'Guía de grupos recomendados FIME' }),
+    )
+    fireEvent.click(guia.getByRole('button', { name: 'Crear grupo' }))
+    expect(await screen.findByText('Grupos creados: Caja.')).toBeInTheDocument()
+    fireEvent.click(guia.getByRole('button', { name: 'Cerrar panel' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Personas de Secretarias' }))
+    const miembros = within(await screen.findByRole('dialog', { name: 'Personas de Secretarias' }))
+    fireEvent.click(await miembros.findByLabelText(/sec1/))
+    fireEvent.click(miembros.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText('«Secretarias»: 1 persona asignada.')).toBeInTheDocument()
+    expect(llamadas).toEqual([
+      { metodo: 'POST', ruta: '/gestion/grupos/aplicar-plantilla/', cuerpo: { clave: 'caja' } },
+      { metodo: 'POST', ruta: '/gestion/grupos/7/miembros/', cuerpo: { usuarios: [2] } },
+    ])
+  })
 })
 
 describe('Carreras', () => {

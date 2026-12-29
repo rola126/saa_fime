@@ -282,6 +282,19 @@ export interface GrupoPermisos extends Permisos {
   id: number
   nombre: string
   personas: number
+  miembros?: number[]
+}
+
+/** Puesto óptimo recomendado con explicación clara y control interno. */
+export interface PlantillaGrupo {
+  clave: string
+  nombre: string
+  quien: string
+  resumen: string
+  segregacion: string
+  permisos: Record<Interruptor, boolean>
+  grupo_id: number | null
+  coincide: boolean
 }
 
 /** Un módulo del catálogo, con los permisos que reparte; el primero es entrar. */
@@ -369,6 +382,7 @@ export interface UsuarioGestion {
   /** Lo propio, sin contar sus grupos; `null` en los administradores (pueden todo). */
   permisos?: Permisos | null
   grupos: number[]
+  grupos_nombres?: string[]
   is_active: boolean
   last_login: string | null
   documentos: number

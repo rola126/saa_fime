@@ -314,3 +314,153 @@ class ModulosTest(TestCase):
             f"/api/gestion/usuarios/{nueva.pk}/", {"grupos": []}, format="json"
         )
         self.assertFalse(permisos_de(nueva).mantenimiento)
+
+    def test_plantillas_optimas_segregacion_y_migracion(self):
+        from constancias.roles_optimos import PLANTILLAS_GRUPOS, PLANTILLAS_POR_CLAVE
+
+        permiso_a_modulo = {
+            campo: m.permisos[0][0] for m in MODULOS for campo, _ in m.permisos
+        }
+        for p in PLANTILLAS_GRUPOS:
+            for campo in p.permisos:
+                self.assertIn(campo, INTERRUPTORES, f"{p.clave}: {campo}")
+                entrar = permiso_a_modulo[campo]
+                self.assertIn(entrar, p.permisos, f"{p.clave}: {campo} sin {entrar}")
+
+        # Segregación de funciones crítica
+        caja = set(PLANTILLAS_POR_CLAVE["caja"].permisos)
+        self.assertTrue({"usa_pagos", "confirma_pagos"} <= caja)
+        self.assertFalse(caja & {"concilia_pagos", "pone_precios", "autoriza_compras"})
+
+        conta = set(PLANTILLAS_POR_CLAVE["contabilidad_compras"].permisos)
+        self.assertTrue(
+            {"concilia_pagos", "maneja_compras", "maneja_contabilidad"} <= conta
+        )
+        self.assertFalse(
+            conta & {"confirma_pagos", "autoriza_compras", "autoriza_contabilidad"}
+        )
+
+        sadm = set(PLANTILLAS_POR_CLAVE["secretario_administrativo"].permisos)
+        self.assertTrue(
+            {"pone_precios", "autoriza_compras", "autoriza_contabilidad"} <= sadm
+        )
+        self.assertFalse(
+            sadm
+            & {
+                "confirma_pagos",
+                "concilia_pagos",
+                "maneja_compras",
+                "maneja_contabilidad",
+            }
+        )
+
+        # Los 8 grupos nuevos existen tras migrar y los 5 previos se conservan
+        nombres = set(GrupoPermisos.objects.values_list("nombre", flat=True))
+        for esperado in (
+            "Secretarias",
+            "Mantenimiento",
+            "Docentes",
+            "Control Escolar",
+            "Secretaría Académica",
+            "Dirección",
+            "Secretario Administrativo",
+            "Caja",
+            "Contabilidad y Compras",
+            "Coordinación de Carrera",
+            "Vinculación y Cursos",
+            "Talleres y Laboratorios",
+            "Protección de Datos",
+        ):
+            self.assertIn(esperado, nombres)
+
+    def test_aplicar_plantilla_miembros_y_grupos_nombres(self):
+        # Solo admin puede listar plantillas, aplicarlas y cambiar miembros
+        sec_cli = self.cliente(self.sec)
+        self.assertEqual(
+            sec_cli.get("/api/gestion/grupos/plantillas/").status_code, 403
+        )
+        self.assertEqual(
+            sec_cli.post(
+                "/api/gestion/grupos/aplicar-plantilla/",
+                {"clave": "caja"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            sec_cli.post(
+                f"/api/gestion/grupos/{self.mantenimiento.pk}/miembros/",
+                {"usuarios": []},
+                format="json",
+            ).status_code,
+            403,
+        )
+
+        cli = self.cliente(self.admin)
+        r_plan = cli.get("/api/gestion/grupos/plantillas/")
+        self.assertEqual(r_plan.status_code, 200)
+        self.assertEqual(len(r_plan.data), 13)
+        caja_info = next(p for p in r_plan.data if p["clave"] == "caja")
+        self.assertTrue(caja_info["coincide"])
+
+        # Plantilla inválida -> 400
+        self.assertEqual(
+            cli.post(
+                "/api/gestion/grupos/aplicar-plantilla/",
+                {"clave": "no_existe"},
+                format="json",
+            ).status_code,
+            400,
+        )
+
+        # Modifica Caja, verifica coincide=False y restaura con aplicar-plantilla
+        caja = GrupoPermisos.objects.get(nombre="Caja")
+        caja.pone_precios = True
+        caja.save()
+        r_plan2 = cli.get("/api/gestion/grupos/plantillas/")
+        self.assertFalse(
+            next(p for p in r_plan2.data if p["clave"] == "caja")["coincide"]
+        )
+        r_ap = cli.post(
+            "/api/gestion/grupos/aplicar-plantilla/",
+            {"clave": "caja"},
+            format="json",
+        )
+        self.assertEqual(r_ap.status_code, 200, r_ap.data)
+        self.assertEqual(r_ap.data["actualizados"], ["Caja"])
+        caja.refresh_from_db()
+        self.assertFalse(caja.pone_precios)
+
+        # Masivo faltantes sin tocar existentes
+        r_todas = cli.post(
+            "/api/gestion/grupos/aplicar-plantilla/",
+            {"todas": True, "actualizar_existentes": False},
+            format="json",
+        )
+        self.assertEqual(r_todas.status_code, 200)
+        self.assertEqual(r_todas.data["creados"], [])
+        self.assertEqual(r_todas.data["actualizados"], [])
+
+        # Miembros de grupo: rechaza admin, agrega y quita personal no-admin
+        ruta_m = f"/api/gestion/grupos/{caja.pk}/miembros/"
+        self.assertEqual(
+            cli.post(ruta_m, {"usuarios": [self.admin.pk]}, format="json").status_code,
+            400,
+        )
+        self.assertEqual(
+            cli.post(ruta_m, {"usuarios": [999999]}, format="json").status_code, 400
+        )
+        r_add = cli.post(ruta_m, {"usuarios": [self.sec.pk]}, format="json")
+        self.assertEqual(r_add.status_code, 200, r_add.data)
+        self.assertEqual(r_add.data["miembros"], [self.sec.pk])
+        usuarios = cli.get("/api/gestion/usuarios/").data
+        sec_data = next(u for u in usuarios if u["id"] == self.sec.pk)
+        self.assertIn("Caja", sec_data["grupos_nombres"])
+        r_rem = cli.post(ruta_m, {"usuarios": []}, format="json")
+        self.assertEqual(r_rem.data["miembros"], [])
+        self.assertTrue(
+            Evento.objects.filter(accion="Cambió las personas de un grupo").exists()
+        )
+        self.assertTrue(
+            Evento.objects.filter(accion="Aplicó una plantilla de grupo").exists()
+        )
